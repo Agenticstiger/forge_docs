@@ -1,6 +1,6 @@
 ---
 title: Upgrading
-description: How to upgrade and pin data-product-forge, the checklist for each step from 0.15.x to 0.43.0, and what moving the local engine from DuckDB 1.x to 2.x changes, including what breaks, what to do, and how to check it.
+description: How to upgrade and pin data-product-forge, the checklist for each step from 0.15.x to 0.43.1, and what moving the local engine from DuckDB 1.x to 2.x changes, including what breaks, what to do, and how to check it.
 ---
 
 # Upgrading
@@ -19,7 +19,7 @@ fluid version
 $ fluid version
 ╭─────────────────────────── 📦 Version Information ───────────────────────────╮
 │ FLUID CLI                                                                    │
-│ Version: 0.43.0                                                              │
+│ Version: 0.43.1                                                              │
 │ API: v1                                                                      │
 │                                                                              │
 │ Supported Specifications:                                                    │
@@ -40,7 +40,7 @@ DuckDB.
 **Pin an exact version in CI and production:**
 
 ```bash
-pip install "data-product-forge[local]==0.43.0"
+pip install "data-product-forge[local]==0.43.1"
 ```
 
 A range such as `>=0.16,<0.17` is not safe for CLI behaviour. Patch releases have changed
@@ -56,7 +56,7 @@ through the checklist below.
 ```console
 $ fluid generate ci contract.fluid.yaml --system jenkins
 ...
-  |- FLUID_PACKAGE_SPEC default: data-product-forge[local]==0.43.0
+  |- FLUID_PACKAGE_SPEC default: data-product-forge[local]==0.43.1
 ```
 
 Upgrading the CLI on your machine does not upgrade that pipeline. Regenerate it, or set
@@ -138,6 +138,7 @@ when they apply.
 | `0.40.1` | [Changes in 0.41.0](#changes-in-0-41-0) |
 | `0.41.0` | [Changes in 0.42.0](#changes-in-0-42-0) |
 | `0.42.0` | [Changes in 0.43.0](#changes-in-0-43-0) |
+| `0.43.0` | [Changes in 0.43.1](#changes-in-0-43-1), which fixes a security advisory |
 | Anything before `0.24.0`, if you read forge's ODCS or ODPS output | [Read this first if you consume the exported artifacts](#read-this-first-if-you-consume-the-exported-artifacts) (`0.23.0` and `0.24.0`) |
 | Anything before `0.23.0`, and any DuckDB upgrade | [DuckDB 1.x to 2.x](#duckdb-1-x-to-2-x) (`0.22.0` and `0.23.0`) |
 
@@ -1842,7 +1843,7 @@ These changes are in 0.42.0. Most of the actions are for pipelines that seal, pu
 - **`fluid profile --request` answers the consumer queries a request lists, each with its rate**, under a `queries` section. Through 0.41.0 each was named under `Not measured`. A query the profile does not answer is still named with its reason, and `--strict` refuses it before any record is read. The queries of a table are checked together with its facts, and a private release answers none. See [Consumer queries](./cli/profile.md#consumer-queries). *(since 0.42.0, [forge-cli #1112](https://github.com/Agenticstiger/forge-cli/pull/1112))*
 - **`fluid profile` withholds a history's cells, not its members.** `versionsPerEntity`, `versionLength` and `firstStart` are counted on public ladders trimmed to the bins that hold records, and an end bin of fewer than 10 records is joined to the bin beside it. A member is withheld whole only when its records together are fewer than 10. A table with a history can therefore get a new document and digest. See [Withheld a cell at a time](./cli/profile.md#withheld-a-cell-at-a-time). *(since 0.42.0, [forge-cli #1119](https://github.com/Agenticstiger/forge-cli/pull/1119))*
 - **`firstStart` is published**, where 0.41.0 always withheld it whole. It is checked beside the start and end columns, and the first-start cells next to a date are withheld when a small count of later versions' starts or of closed last ends could be formed through them. See [First starts beside the start and end columns](./cli/profile.md#first-starts-beside-the-start-and-end-columns). *(since 0.42.0, [forge-cli #1119](https://github.com/Agenticstiger/forge-cli/pull/1119))*
-- **A declared `endMarker` or `currentFlag` writes the zeros it states.** `lastVersion.closed` is 0 for an `endMarker`, and the marker value's `transitions` group is zeros for an `endMarker` or a `currentFlag`, where the records leave those cells empty. See [Zeros the contract states](./cli/profile.md#zeros-the-contract-states). *(since 0.42.0, [forge-cli #1119](https://github.com/Agenticstiger/forge-cli/pull/1119))*
+- **A declared `endMarker` or `currentFlag` writes the zeros it states.** `lastVersion.closed` is 0 for an `endMarker`, and the marker value's `transitions` group is zeros for an `endMarker` or a `currentFlag`, where the records leave those cells empty. See [Zeros the contract states](./cli/profile.md#zeros-the-contract-states). *(since 0.42.0, [forge-cli #1119](https://github.com/Agenticstiger/forge-cli/pull/1119))* *Since 0.43.1 the `initial` and `transitions` of the column that a marker names are withheld whole, and `lastVersion` still writes `closed` as 0: see [Changes in 0.43.1](#changes-in-0-43-1).*
 - **`lastVersion` is withheld when the rows with no entity and a NULL end are few.** See [`lastVersion` beside the end column's NULLs](./cli/profile.md#lastversion-beside-the-end-column-s-nulls). *(since 0.42.0, [forge-cli #1119](https://github.com/Agenticstiger/forge-cli/pull/1119))*
 - **A small table that its contract marks `Public` is written whole**, under `references` in the profile document. The gate: the expose's own `policy.classification` is `Public`, a relationship the profile counts reaches it, it is not versioned, it holds at most 64 rows, it states no row restriction, none of its columns is labelled, and the key the relationships reference is one column, never null and unique. A table that already carries the label and passes the gate is therefore written with every value of every column the next time you profile. Check the label before you profile again. A table marked `Public` that is left out is named under `Not measured` with its reason. See [Reference tables published whole](./cli/profile.md#reference-tables-published-whole). *(since 0.42.0, [forge-cli #1121](https://github.com/Agenticstiger/forge-cli/pull/1121))*
 - **A profile that holds `references` is format 1-3-0.** Its digest changes, and `fluxsim` 0.10.0 is the first release that reads format 1-3-0. A private release, a `--request` and a table a `--bundle` block answers never write `references`. *(since 0.42.0, [forge-cli #1121](https://github.com/Agenticstiger/forge-cli/pull/1121))*
@@ -1869,7 +1870,7 @@ These changes are in 0.43.0, and all of them are in `fluid profile`. A pipeline 
 #### If you run `fluid profile`
 
 1. **Install the `[profile]` extra again.** `pip install -U 'data-product-forge[profile]'`. It needs flux-stats 0.13 or later (`flux-stats[yaml]>=0.13,<1`), the first release that holds profile format 1-5-0 and profile request format 1-3-0. An environment with an older flux-stats stops before it reads anything and says what to install. *(since 0.43.0)*
-2. **Regenerate a 0.42.0 profile before you share it further, if it writes `references` and a history tracks a foreign key over a small table.** In 0.42.0, `fluid profile` decided from the counts whether such a key's history was published, and on a very small child table that choice could itself narrow a count it withheld. From 0.43.0 the relationship's children per parent are withheld whenever the contract makes a history follow the key, and the key's history goes through the ordinary output check. Profile the data again with 0.43.0 and use that document. *(since 0.43.0)*
+2. **Regenerate a 0.42.0 profile before you share it further, if it writes `references` and a history tracks a foreign key over a small table.** In 0.42.0, `fluid profile` decided from the counts whether such a key's history was published, and on a very small child table that choice could itself narrow a count it withheld. From 0.43.0 the relationship's children per parent are withheld whenever the contract makes a history follow the key, and the key's history goes through the ordinary output check. Profile the data again with 0.43.0 and use that document. *(since 0.43.0)* *Since 0.43.1, profile it with 0.43.1 instead: see [Changes in 0.43.1](#changes-in-0-43-1).*
 3. **Profile again and pin the new digest if a history tracks a foreign key.** A whole-number key into a table published whole is now followed, a key into a table of fewer than three keys no longer is, and the relationship that keys a followed column publishes no children per parent, so the values and the digest of such a profile change. *(since 0.43.0)*
 
 ### What changed
@@ -1890,6 +1891,37 @@ These changes are in 0.43.0, and all of them are in `fluid profile`. A pipeline 
 - **A history follows a whole-number foreign key into a table the profile publishes whole.** A key typed as an integer, or as a decimal of scale 0, is tracked as a text key is: its levels are the published table's keys, and the column is written in the category domain, with `count`, `nullCount` and the withheld `distinctCount`. A key that is not followed keeps its number domain and every metric it had. A float, a decimal with a scale or a date key is named as not followed. See [Following a foreign key](./cli/profile.md#following-a-foreign-key). *(since 0.43.0)*
 - **A history follows a foreign key into a table of at least three keys.** A table of fewer than three keys is not followed, and its profile is byte for byte that of a profile that follows no key. The most columns a history follows now counts the candidates, so a column whose values fail the read keeps its place under the 32-column cap. *(since 0.43.0)*
 - **For a followed key, the relationship's children per parent are withheld, decided by the contract.** The report names the relationship under Not measured. Where 0.42.0 withheld the key's `initial` and `transitions` when their counts would bound a withheld cell, they now go through the ordinary output check. *(since 0.43.0)*
+
+## Changes in 0.43.1
+
+`0.43.1` fixes the security advisory [GHSA-898j-h77w-5phh](https://github.com/Agenticstiger/forge-cli/security/advisories/GHSA-898j-h77w-5phh) in `fluid profile`. Only exact profiles whose history tracks a column read differently: a pipeline that does not run `fluid profile`, a profile whose history tracks no column and a private release behave as before, apart from the release a profile names in `_producer`. The full entry is in the forge-cli [CHANGELOG](https://github.com/Agenticstiger/forge-cli/blob/v0.43.1/CHANGELOG.md#0431--2026-11-28).
+
+### Steps to take
+
+#### If you share exact profiles of a table with a validity window
+
+1. **Regenerate exact profiles of tables with a validity window with 0.43.1 before you share them outside your organization.** Treat a profile from 0.41.0 to 0.43.0 that holds a history with tracked columns as having shared the bounds that [GHSA-898j-h77w-5phh](https://github.com/Agenticstiger/forge-cli/security/advisories/GHSA-898j-h77w-5phh) describes. *(since 0.43.1)*
+2. **Pin the new digest.** A profile names its release in `_producer`, so a profile made with 0.43.1 has a new digest, and one whose history tracks a column can also hold other values: see What changed below. Pin the new digest in the FLUX Simulation. *(since 0.43.1)*
+
+#### If `fluxsim init --strict` reads such a profile with flux-sim-engine 0.13.0
+
+3. **Use flux-sim-engine 0.13.1, or pass `--allow`.** When the history of a column that an `endMarker` names is withheld, engine 0.13.0's `fluxsim init --strict` can list that column's level histogram as a statistic no rule reads, where the same run passed with 0.43.0. Engine 0.13.1 reads the histogram. With 0.13.0, pass `--allow` with the pointer the refusal names. *(since 0.43.1)*
+
+### What changed
+
+- **A tracked column is published only when every count of its version table passes the output check.** Those counts are the first values, every change, every unchanged pair and the last values, checked in one call with the column's own statistics. Otherwise `initial` and `transitions` are both written withheld whole. Under the default rule that happens whenever any count of the table is zero or small, for example a pair of levels that never follow each other, or a column that changes on every version. Through 0.43.0 each member was checked on its own. See [When a tracked column is published](./cli/profile.md#when-a-tracked-column-is-published). *(since 0.43.1)*
+- **NULLs.** A tracked column is published only when none of its values is NULL and either the contract declares it `required` or its published count equals the published row count. At a rounding base above 1, a published history therefore also shows that the column holds no NULL. *(since 0.43.1)*
+- **A column that a declared `endMarker` or `currentFlag` names is always withheld**, with a note that holds no count, whatever value the marker declares. In 0.42.0 and 0.43.0 the marker value's `transitions` group was written as zeros, where the records left those cells empty. `lastVersion` still writes `closed` as 0 for an `endMarker`. See [Zeros the contract states](./cli/profile.md#zeros-the-contract-states). *(since 0.43.1)*
+- **`reasons` is published only when every tracked column is**, a column that a marker names included, and its check now also covers the version pairs where no tracked column changes. So a table with a column that a marker names never publishes `reasons`. *(since 0.43.1)*
+- **A followed foreign key follows the same rule.** In 0.43.0, withholding the relationship's children per parent did not close the exact total of the key's changes. Now the key's `initial` and `transitions` are published only when the key holds no NULL and every count of its version table passes. See [Following a foreign key](./cli/profile.md#following-a-foreign-key). *(since 0.43.1)*
+- **With `fluxsim init`, a withheld column is carried**, so it keeps its first value across an entity's versions. The exception is the marker the engine writes on an ending entity's last version. Engine 0.13.0 takes the share of entities that end from the history's `lastVersion`, which stays published, so the end is unchanged. From engine 0.13.1, when the marker column's history is withheld, `fluxsim init` estimates that share from the column's level histogram, and says so in its assumptions. No engine writes a `currentFlag`, so nothing changes for it. *(since 0.43.1)*
+
+## Not in a release yet
+
+*On forge-cli `main`, not yet in a release ([forge-cli #1136](https://github.com/Agenticstiger/forge-cli/pull/1136)).*
+
+- **`fluid profile --clique-method mst` measures every column's one-way marginal first**, with half of the selection share, and so pairs the columns that depend on each other. An MST release can choose other cliques than on 0.43.1. AIM, the default, is unchanged, and so is a release re-derived from its record.
+- **MST's selection step runs on the largest budget whose composed loss fits its share**, so MST chooses cliques for up to the 32 columns a release offers a selection, and the choice still costs at most a tenth of `--rho`. Through 0.43.1, from six columns on, OpenDP 0.16.0 could refuse that step, and the release stopped with `profile_release_selection_failed`. See [Releasing a table under differential privacy](./cli/profile.md#releasing-a-table-under-differential-privacy).
 
 ## Older releases
 
