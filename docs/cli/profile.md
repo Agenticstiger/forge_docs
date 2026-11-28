@@ -532,6 +532,7 @@ fluid profile contract.fluid.yaml --request orders.request.json \
   A `rho` of 1 or below prints nothing.
 - **A rank correlation carries a row floor.** *(since 0.40.0, [forge-cli #1074](https://github.com/Agenticstiger/forge-cli/pull/1074))* Each noisy rank correlation carries `--row-floor` as its public `rowFloor`, 1000 by default. Its sensitivity for one row is 4 / (floor + 1) for Kendall's tau and 9 / (floor + 1) for Spearman's rho, times the rows one unit contributes, counted as at least two in a keyed or related release.
 - **The cliques are chosen with AIM or MST.** *(since 0.40.0, [forge-cli #1074](https://github.com/Agenticstiger/forge-cli/pull/1074))* `--clique-method mst` chooses them with OpenDP's MST instead of its AIM. The profile records the method, the OpenDP version and the tenth of `rho` the choice cost in `cliqueSelection`. A clique that holds a number or timestamp column is released as `cliqueMarginal/2` on the public bins of the column's declared range, and the bins are never chosen from the data.
+  - *On forge-cli `main`, not yet in a release ([forge-cli #1136](https://github.com/Agenticstiger/forge-cli/pull/1136)).* MST measures every column's one-way marginal first, with half of the selection share, and so pairs the columns that depend on each other. Its selection step runs on the largest budget whose composed loss fits its share, so it chooses cliques for up to the 32 columns a release offers a selection, and the choice still costs at most a tenth of `rho`. Through 0.43.1, from six columns on, OpenDP 0.16.0 (the `[privacy]` extra's pin) could refuse MST's selection step, and the release stopped with `profile_release_selection_failed`. An MST release can choose other cliques than on 0.43.1. AIM, the default, is unchanged, and so is a release re-derived from its record.
 - **The unit can follow its child rows.** *(since 0.40.0, [forge-cli #1074](https://github.com/Agenticstiger/forge-cli/pull/1074))* `--follow PARENT.COL[,COL]=CHILD.COL[,COL]:MAX` makes the unit a row of the privacy unit's expose with at most MAX of its children through that relationship. Repeat it for a tree. The profile names the follows in `privacy.privacyUnit.follows` (format 1-4-0), and the tree is checked before any record is read. `--follow` is not combined with `--release-table`, `--unit-key` or `--max-rows-per-unit`. This unit is an account with up to 3 invoices, each with up to 2 lines:
 
   ```bash
@@ -888,6 +889,34 @@ exposes[cards]: History: 5 of 10 members published whole, 2 in part.
 
 A member is whole when every group of it is published with no cell withheld, and in part when some cell is published and some is not. Here the ten members are the five fixed ones, `initial` and `transitions` of `branch_id` and `tier`, and `reasons`.
 
+### When a tracked column is published
+
+*(since 0.43.1, [GHSA-898j-h77w-5phh](https://github.com/Agenticstiger/forge-cli/security/advisories/GHSA-898j-h77w-5phh))* A tracked column's `initial` and `transitions` are written together or not at all. A reader who holds both, beside the column's own statistics and the table's counts, can work out every count of the column's version table: the first values, every change, every unchanged pair and the last values. So the two are published only when one output check over all of those counts and the column's own statistics publishes every group and every cell, and leaves the column's own statistics as the table wrote them. Otherwise both are written withheld whole, and no note says why: the check decides, not the plan. Under the default rule that happens whenever any count of the version table is zero or small, for example a pair of levels that never follow each other, or a column that changes on every version.
+
+- **No NULL.** A column is published only when none of its values is NULL and either the contract declares it `required` or its published `count` equals the table's published row count. At a rounding base above 1, a published history therefore also shows that the column holds no NULL.
+- **A column that a marker names.** A column that a declared `endMarker` or `currentFlag` names is always withheld whole, with a note: see [Zeros the contract states](#zeros-the-contract-states).
+- **`reasons`.** It is published only when every tracked column's two members are published, no tracked column holds a NULL on a version the history uses, and one check over its cells and the version pairs where no tracked column changes publishes every one. So a table with a column that a marker names never publishes `reasons`.
+
+In the library, 21 of the 30 ordered pairs of branches see fewer than 10 changes from one to the other (2 from `market` to `lakeside`), so both members of `branch_id` are written withheld whole, and `reasons` with them. Every count of `tier`'s version table passes, and both of its members are published:
+
+```json
+"tier": {
+  "initial": {
+    "groups": [
+      {"group": "", "k": 360, "levelCounts": [130, 130, 100], "status": "F"}],
+    "levels": ["basic", "family", "plus"], ...},
+  "transitions": {
+    "groupBy": "tier",
+    "groups": [
+      {"group": "basic", "k": 70, "levelCounts": [0, 30, 40], "status": "F"},
+      {"group": "family", "k": 60, "levelCounts": [25, 0, 35], "status": "F"},
+      {"group": "plus", "k": 60, "levelCounts": [35, 25, 0], "status": "F"}],
+    "levels": ["basic", "family", "plus"], ...}
+}
+```
+
+Through 0.43.0 each member was checked on its own, so a reader who combined them with the profile's other counts could work out counts that the check withholds ([GHSA-898j-h77w-5phh](https://github.com/Agenticstiger/forge-cli/security/advisories/GHSA-898j-h77w-5phh)). On 0.43.0 the same records published the `initial` of `branch_id` whole and its `transitions` in part, and the report read `History: 6 of 10 members published whole, 3 in part.` Regenerate exact profiles of tables with a validity window with 0.43.1 before you share them outside your organization, and treat a profile from 0.41.0 to 0.43.0 that holds a history with tracked columns as having shared the bounds the advisory describes. A private release is not affected. A profile whose history tracks no column holds what it held, apart from the release it names in `_producer`.
+
 ### Withheld a cell at a time
 
 *(since 0.42.0, [forge-cli #1119](https://github.com/Agenticstiger/forge-cli/pull/1119))* `versionsPerEntity`, `versionLength` and `firstStart` are counted on public ladders: versions per entity, whole days, and calendar years. Each is trimmed to the bins that hold records, as a date pair's days are.
@@ -937,10 +966,14 @@ The bins are the starts of 2019, 2020, 2021, 2022 and 2023.
 
 *(since 0.42.0, [forge-cli #1119](https://github.com/Agenticstiger/forge-cli/pull/1119))* A contract can declare a `lifecycle` on the natural entity, with an `endMarker` or a `currentFlag` (see [Versioned tables](../concepts/semantic-layer.md#the-natural-entity-s-life-cycle)). Each states zeros:
 
-- An `endMarker` ends an entity with a marked version, and never by closing its last one. `lastVersion` then writes `closed` as 0, and the marker value's `transitions` group is written as zeros.
-- A `currentFlag` marks the last version of an entity, so its value's `transitions` group is written as zeros.
+- An `endMarker` ends an entity with a marked version, and never by closing its last one. `lastVersion` then writes `closed` as 0. In 0.42.0 and 0.43.0 the marker value's `transitions` group was written as zeros too.
+- A `currentFlag` marks the last version of an entity, so no change leaves its value. In 0.42.0 and 0.43.0 that value's `transitions` group was written as zeros.
 
-This holds only where the records leave those cells empty, as a declared `chain` already does. Where the records break the statement, the cells are checked like any other. In a library whose members end with a final version marked `lapsed`:
+This holds only where the records leave those cells empty, as a declared `chain` already does. Where the records break the statement, the cells are checked like any other.
+
+**The column that a marker names is withheld.** *(since 0.43.1, [GHSA-898j-h77w-5phh](https://github.com/Agenticstiger/forge-cli/security/advisories/GHSA-898j-h77w-5phh))* The `initial` and `transitions` of a column that a declared `endMarker` or `currentFlag` names are always written withheld whole, whatever the records hold and whatever value the marker declares, and the table publishes no `reasons`. The report names the column, with a note that holds no count.
+
+In a library whose members end with a final version marked `lapsed`:
 
 ```yaml
 entities:
@@ -951,7 +984,13 @@ entities:
       endMarker: {column: status, value: lapsed}
 ```
 
-`lastVersion` is published, `closed` as 0 and `open` as 360 (the count the output check rounds to), and the `lapsed` group of `status` is `[0, 0]`. Without the declaration the same records give a zero `closed`, which is withheld, and `lastVersion` is withheld whole. When 40 members end with a closed version that is not marked, `closed` is no zero and is published as any cell is.
+`lastVersion` is published, `closed` as 0 and `open` as 360 (the count the output check rounds to). The history of `status` is withheld whole, and the report says why:
+
+```text
+Not measured: history of cards.status: a declared endMarker or currentFlag names it, so its history is withheld whatever the records hold.
+```
+
+In 0.42.0 and 0.43.0 the `lapsed` group of `status` was published as `[0, 0]`. Without the declaration the same records give a zero `closed`, which is withheld, and `lastVersion` is withheld whole. When 40 members end with a closed version that is not marked, `closed` is no zero and is published as any cell is.
 
 ### `lastVersion` beside the end column's NULLs
 
@@ -981,9 +1020,9 @@ Not measured: history of cards.branch_id: its key is not text or a whole number.
 Not measured: children per parent of cards(branch_id) to branches: its key is one a history may follow by the keys of a table published whole, so it is withheld whatever the records hold.
 ```
 
-The key's `initial` and `transitions` then go through the ordinary output check, like any categorical column's, and are published as it allows. The key's levels and the reference table stay published.
+The key's `initial` and `transitions` then go through the output check like any tracked column's. *(since 0.43.1, [GHSA-898j-h77w-5phh](https://github.com/Agenticstiger/forge-cli/security/advisories/GHSA-898j-h77w-5phh))* Both are published only when the key holds no NULL and every count of its version table passes, and are otherwise withheld whole: see [When a tracked column is published](#when-a-tracked-column-is-published). In 0.43.0 the check published what it allowed of them, and withholding the children per parent did not close the exact total of the key's changes. The key's levels and the reference table stay published.
 
-*Through 0.42.0 the profile decided from the counts. It withheld the key's `initial` and `transitions` whole where their counts, beside the relationship's children per parent, would bound a withheld cell, and so published the children per parent in some profiles and not in others.* That decision read the counts, which on a very small child table could itself narrow a withheld count. A 0.42.0 profile that writes `references` and a history tracking a foreign key over a small table should be regenerated with 0.43.0 before it is shared further.
+*Through 0.42.0 the profile decided from the counts. It withheld the key's `initial` and `transitions` whole where their counts, beside the relationship's children per parent, would bound a withheld cell, and so published the children per parent in some profiles and not in others.* That decision read the counts, which on a very small child table could itself narrow a withheld count. Regenerate such a profile with 0.43.1 before you share it outside your organization: see [When a tracked column is published](#when-a-tracked-column-is-published).
 
 ## Where the time goes: `--timings`
 
