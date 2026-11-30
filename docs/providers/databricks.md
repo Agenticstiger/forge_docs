@@ -896,6 +896,67 @@ A `semantics` block with nothing to compile, such as labels alone, makes no view
 
 A misspelt column inside a longer expression or a filter (`amountt * 2`, say) is not caught here. Databricks refuses it when it creates the view, after `tofu apply`, and the run fails (see [If a statement fails](#if-a-statement-fails)).
 
+## Genie spaces
+
+*(since 0.30.0, [forge-cli #863](https://github.com/Agenticstiger/forge-cli/pull/863))*
+
+A contract opts in to a Databricks AI/BI [Genie](https://docs.databricks.com/aws/en/genie/) space with `extensions.databricksGenie`, an empty mapping or one with a `title` and a `parentPath`:
+
+```yaml
+extensions:
+  databricksGenie:
+    title: Library books
+```
+
+`fluid apply` then gives the product one space, where people ask its example questions in natural language. It holds the product's Databricks tables and every [metric view](#metric-views) whose source is one of those tables. The metric views are read from Unity Catalog at apply time, so one is used as soon as it exists, whoever made it. The space is made after the metric views. For several products in one space, see [`fluid genie`](../cli/genie.md).
+
+What the space holds, from the contract:
+
+- **Sample questions:** each expose's `semantics.labels.ai-example-questions`, separated by `|`.
+- **The tables:** each with its description and, for each column, its description, business definition, allowed values (an `enum` validation rule), range, example (left out for a column that is not public, internal or none, which gets its sensitivity instead) and synonyms (`businessName`, `labels.synonyms`). Genie learns the values from the contract, and does not sample the data.
+- **One instruction:** the grain, the key, the time dimension, each metric as the product defines it, the products it is built from (`consumes`), the expose's `policy.agentPolicy`, its classification and how access works.
+- **Measures:** each simple metric as SQL, when the space holds one table.
+
+### Who can ask
+
+Genie runs each query as the person asking, under that person's own Unity Catalog grants, so column masks and row filters apply. A space never widens access:
+
+- Prompt matching (format assistance and entity matching) is never turned on, because it samples column values with the author's permission and shows them to everyone in the space.
+- The space is shared with `CAN_RUN` only with the principals that hold `SELECT` (or `ALL_PRIVILEGES`) on one of its tables. An apply also takes the share away from a principal that no longer qualifies. The apply prints them: `shared: CAN_RUN for analysts, librarians`.
+- A product whose expose's `policy.agentPolicy` denies `qa` or `analysis`, allows neither of them, or sets `allowedModels: []` is refused.
+
+### Running it
+
+The Databricks provider has no resource for a Genie space, so the space is made through the Genie API, outside OpenTofu, after the apply, like the masks. It needs the `[databricks]` extra. Run on a local stand-in for the Databricks API, on 0.43.1, the first apply prints:
+
+```text
+  Databricks Genie space (Genie API, not OpenTofu):
+    created 'Library books': 1 table(s), 1 sample question(s) (<space id>)
+    shared: CAN_RUN for analysts, librarians
+```
+
+A second apply prints `'Library books': no change (<space id>)`. The space is updated only when what the contract asks differs from what it holds. Dropping the block trashes the space, when it is in the identity's own folder:
+
+```text
+  Databricks Genie space: trashed 'Library books' (<space id>), which extensions.databricksGenie no longer asks for.
+```
+
+### Finding the space again
+
+There is no local record. The space's description ends with `[fluid-genie:<product id>]`. Each apply adopts the space that carries it in the deploying identity's own folder, so a fresh CI runner finds the same space. A space with the marker anywhere else is left alone with a note, so a copy someone plants is never filled, shared or trashed. Two spaces in the adopted folder that carry one product's marker stop the apply.
+
+When the product is deployed from more than one identity (a laptop and CI), each would make its own space in its own folder. Set `parentPath` to one workspace folder instead. A space inherits its folder's permissions, so that folder is the trust boundary, and the apply refuses a folder in which the `users` group holds `CAN_EDIT` or `CAN_MANAGE`. `/Shared` is such a folder, and `fluid validate` refuses it before any apply:
+
+```text
+ 1. extensions.databricksGenie.parentPath is '/Shared/library', in /Shared, where every workspace user holds CAN_MANAGE (the users group, granted on /Shared itself and inherited by every folder in it). Each of them could then edit the Genie space's instructions, read every reader's conversations, and make a space there that the apply takes for the product's. Use a folder outside /Shared that a workspace admin creates (/genie/<domain> at the workspace root, say, which only admins can write) and gives CAN_MANAGE only to the identities that deploy the product.
+```
+
+A space that an earlier apply made in the identity's own folder is moved into the named one, which keeps its conversations. The folder must exist, and the apply adopts only a space directly in it. A space in a `parentPath` folder is not trashed when the whole block is dropped, since the apply looks only in the identity's own folder then: it says so, and you trash the space there by hand.
+
+A Lakeflow pipeline's table is left out of the space, and a product whose tables are all a pipeline's gets none yet: see [Next to the pipeline's table](#next-to-the-pipeline-s-table).
+
+*Not run on a live workspace for this page.* That Genie runs each query as the person asking rests on Databricks' documentation. Which behaviours of the Genie API this rests on (the service keeping a space as sent, a new space showing in the list some seconds after it is made, a taken title coming back with a timestamp, a space inheriting its folder's permissions) are forge-cli's own measurements on a Free Edition workspace on 2026-11-12, not repeated here.
+
 ## dbt builds as jobs
 
 A build with an `engine` of `dbt` or `dbt-databricks` and `execution.runtime.platform: databricks` runs in the workspace, not on the machine that applies. `fluid apply` provisions one serverless job per build with a dbt task. Databricks runs it on the SQL warehouse `DATABRICKS_WAREHOUSE_ID` names, in the catalog and schema of the first Databricks expose the build writes (`builds[].outputs`). The job is named `fluid <product> <build>`.
