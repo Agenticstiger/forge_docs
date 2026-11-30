@@ -61,6 +61,8 @@ The local provider reads the data with DuckDB. If the `duckdb` package is missin
 | `--cache-clear` | Clear the schema cache before running. |
 | `--check-drift` | Compare against historical results. |
 | `--publish URL` | Publish the results to a Data Mesh Manager / Entropy Data test-results endpoint, for example `https://api.entropy-data.com/api/test-results`. |
+| `--results-table CATALOG.SCHEMA.TABLE` | Append the run's results to a Unity Catalog table. Databricks only, native engine only. *(since 0.30.0, [forge-cli #867](https://github.com/Agenticstiger/forge-cli/pull/867))* See [Results table and dashboard on Databricks](#results-table-and-dashboard-on-databricks). |
+| `--results-dashboard WORKSPACE_PATH` | With `--results-table`: keep an AI/BI dashboard over that table. *(since 0.30.0, [forge-cli #867](https://github.com/Agenticstiger/forge-cli/pull/867))* |
 | `--engine` | Quality engine: `native` (default) runs forge's built-in checks; `soda` runs the same rules through Soda. |
 | `--datasource` | Soda data source to run against. Required with `--engine soda`. |
 | `--soda-config` | Path to Soda `configuration.yml`. Defaults to Soda's auto-discovery. |
@@ -78,7 +80,7 @@ The native engine evaluates each expose's `contract.dq.rules[]` against the data
 | `completeness` | Share of non-null values in the `selector` column, compared with `threshold` using `operator`. |
 | `uniqueness` | Share of distinct values in the column. |
 | `accuracy` | Compares the column's values with `threshold` using `operator`. |
-| `valid_values` (alias `validity`) | Every value must be in the allowed list. The schema has no field for the list; write it in the rule's `description`, as `status valid values: paid, refunded.` A rule with no list checks nothing and says so. |
+| `valid_values` (alias `validity`) | Every non-null value must be allowed. The schema has no field for the list, so the rule's `description` holds it, as `status valid values: paid, refunded.`; a list there wins. Without one, every declaration the column makes must hold: its `enum`, `regex` and `range` validationRules, and its `labels.references` (resolved on Databricks only; elsewhere the rule fails and says nothing was checked). A rule that finds no list and no column declaration fails at its severity and says nothing was checked. See [what a `valid_values` rule allows](../providers/databricks.md#what-a-valid-values-rule-allows). |
 | `freshness` | Age of the newest timestamp in the `selector` column, compared with `window`. |
 | `anomaly_detection` | Row-count check: `selector: '*'` means `COUNT(*)`, compared with `threshold`. |
 
@@ -100,6 +102,52 @@ fluid test contract.fluid.yaml --engine soda --datasource warehouse --output jun
 - `--datasource` names the Soda data source and is required in this mode. Without it the command exits with `--datasource is required when --engine soda is set`.
 - `--output junit` writes JUnit XML that drops straight into a CI test report. A failing rule becomes a `<failure>` with `type="DataQualityFailure[warn]"` (or the rule's own severity), and the `expected` and `actual` values in its body.
 - Soda's `stderr` is secret-redacted before it is printed or embedded in a JUnit failure body.
+
+## Results table and dashboard on Databricks
+
+*(since 0.30.0, [forge-cli #867](https://github.com/Agenticstiger/forge-cli/pull/867))*
+
+`--results-table` appends each run to a Unity Catalog table, so pass rates can be tracked over time. `--results-dashboard` keeps an AI/BI dashboard over that table.
+
+```bash
+fluid test contract.fluid.yaml \
+  --results-table ops.dq.fluid_test_results \
+  --results-dashboard "/Workspace/Shared/fluid/Data quality"
+```
+
+**What is written.** One row per check: each data-quality rule that ran, then each structural check of `fluid test` itself (`rule_type` is `structure` for those). They are the same cases as `--output junit`, which still works beside the flag. All rows of a run share a `run_id` and are appended in one statement, all or none. The columns are `run_id`, `run_time`, `product_id`, `product_version`, `layer`, `expose_id`, `table_name`, `rule_id`, `rule_type`, `severity`, `passed`, `observed_value`, `threshold`, `message` and `fluid_version`.
+
+**The table.** It is created with `CREATE TABLE IF NOT EXISTS`, owned by the identity that first runs it. Forge never creates the catalog or the schema: create the schema first, and give the identity `USE CATALOG` on the catalog, `USE SCHEMA` and `CREATE TABLE` on the schema, and `MODIFY` on the table. The table is shared by every product, so it must not be in a product's own schema, which `fluid apply` owns. An existing table that lacks one of the columns above is not written to. The write runs on the warehouse `DATABRICKS_WAREHOUSE_ID` names, and signs in like [`fluid apply`](./apply.md) (`DATABRICKS_HOST` and a token or an OAuth client). It needs the `[databricks]` extra.
+
+**The dashboard.** `--results-dashboard` takes a workspace path whose last part is the dashboard's name. It shows three counters (rules passed, products tested and failing rules, each over every product's latest run), each product's pass rate in its latest run, the daily pass rate per product, and a table of the failing checks of each product's latest run. A product's latest run is the latest one that tested data-quality rules, and the pass rates count those rules, not the structural checks. It is found by its path, so every run on any machine finds the same one:
+
+- Missing: it is created and published.
+- Present with the same definition and the same warehouse: left alone. It is published again only when the published copy is missing or older than the draft.
+- Present with another definition or another warehouse: replaced and published again. An edit made in the dashboard editor is replaced then.
+
+It is published without embedded credentials, so each viewer needs `SELECT` on the results table and access to the warehouse. A run prints `Dashboard created`, `Dashboard updated` or `Dashboard unchanged` with the path on stderr.
+
+**When it is written.** After the report is printed, and before the exit code is decided, so a run that fails its rules is still recorded, and a `--output junit` file exists even when the write fails. A write that fails exits `1` with `test_results_write_failed` and the reason, and leaves the report as it was. A table that exists without one of the columns exits `1` with `test_results_table_mismatch`. A dashboard that cannot be made or published exits `1` with `test_results_dashboard_failed`; the rows are already written by then.
+
+These are refused before any check runs, with exit `2`:
+
+| Flags | Error |
+| --- | --- |
+| `--results-dashboard` without `--results-table` | `test_results_dashboard_needs_table` |
+| `--results-table` with `--engine soda` | `test_results_table_needs_native_engine` |
+| `--results-table` with `--no-data` | `test_results_table_needs_live_checks` |
+| A table that is not three parts, or a dashboard path that does not start with `/`, has no folder and name, or has an empty, `.` or `..` part | `test_results_table_invalid`, `test_results_dashboard_invalid` |
+| A table in a schema that one of the contract's exposes uses | `test_results_table_in_product_schema`, with `fix: name a schema of its own, e.g. lib.dq.results` |
+
+Without `DATABRICKS_HOST` set, the write fails after the report:
+
+```text
+❌ test_results_write_failed  [ERR_TEST_RESULTS_WRITE_FAILED]
+  results_table: lib.dq.results
+  error: UnsupportedBindingError: DATABRICKS_HOST is not set. The workspace comes from the environment only; without it the provider would use the DEFAULT profile of ~/.databrickscfg, whatever workspace that names.
+```
+
+*Not run for this page:* a write to a live workspace. The refusals and the failed write above were run on 0.43.1. How the table and the dashboard are created and updated is read from the code.
 
 ## Notes
 
