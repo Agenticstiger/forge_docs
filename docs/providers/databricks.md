@@ -985,6 +985,51 @@ A job runs as the identity that applies it. A contract can name a service princi
 
 Removing a job, an uploaded file or a folder from the contract needs no `--allow-data-loss`, since no table data is lost. The job's run history goes with the job, and the apply says so.
 
+### The keys task
+
+*(since 0.30.0, [forge-cli #860](https://github.com/Agenticstiger/forge-cli/pull/860))*
+
+A contract declares Unity Catalog keys on a column's `tags` and `labels`:
+
+- `tags: [primary-key]` on each key column makes the table's primary key. Each such column must be `required: true`, since Unity Catalog declares a key only on `NOT NULL` columns. Without it, `fluid validate` warns and the table gets no key.
+- `tags: [foreign-key]` with `labels.references: <product id>.<column>` makes a foreign key to the table of that product whose primary key is that column.
+
+The keys are informational: Unity Catalog does not enforce them, and no query is rewritten on their word. They are declared with `ALTER TABLE ... ADD CONSTRAINT` on the SQL warehouse, outside OpenTofu, and are named `fluid_pk_<table>` and `fluid_fk_<table>__<column>` (a composite key lists each column, and an unusual name gets a short digest).
+
+A dbt `table` build replaces its table with `CREATE OR REPLACE`, which drops the table's keys and the foreign keys of other tables that reference it. So a dbt job that writes a table with keys gets a second task, `fluid_keys`, that declares them again after each run.
+
+For a product whose one dbt-built table `books` has a primary key:
+
+```text
+$ fluid generate iac contract.fluid.yaml --out out
+Wrote OpenTofu module: out/main.tf.json  (provider: databricks, 14 resources)
+```
+
+In `main.tf.json` the job then holds two tasks:
+
+- `dbt` runs `dbt deps` and `dbt build`, as above.
+- `fluid_keys` depends on `dbt`, runs on the same warehouse with a 600-second timeout, and has `run_if: ALL_DONE`. It runs when dbt ends, failed or not: a data-quality test that fails the run does so after the model's `CREATE OR REPLACE`, and the run that finds bad data must not also leave the table without its keys.
+
+The task runs `fluid_keys.sql`, a file `fluid apply` uploads to the job's workspace folder (`.fluid/<product>/<build>/files`), beside the dbt project when that is a local one, and rewrites on every apply. For a product with a `books` table and a `loans` table that points at it, the file reads:
+
+```sql
+BEGIN
+  DECLARE CONTINUE HANDLER FOR SQLEXCEPTION BEGIN END;
+  ALTER TABLE `lib`.`catalog`.`books` ADD CONSTRAINT `fluid_pk_books` PRIMARY KEY (`book_id`);
+  ALTER TABLE `lib`.`catalog`.`loans` ADD CONSTRAINT `fluid_pk_loans` PRIMARY KEY (`loan_id`);
+  ALTER TABLE `lib`.`catalog`.`loans` ADD CONSTRAINT `fluid_fk_loans__book_id` FOREIGN KEY (`book_id`) REFERENCES `lib`.`catalog`.`books` (`book_id`);
+END;
+```
+
+(The file also starts with comment lines, left out here.) The handler passes over a statement that fails, so a key never fails the run. A statement can fail when the key is still in place, when a parent's own key is not back yet, or when the dbt model leaves a key column nullable. A key column that the model leaves nullable is reported only by the next `fluid apply`. To keep it `NOT NULL`, declare `not_null` on the column in the model, with the model contract enforced, as in [Tables a dbt build writes](#tables-a-dbt-build-writes).
+
+- **A parent's rebuild also drops other contracts' foreign keys into it.** Such a child gets them back from its own job's task after its next build, or from its next `fluid apply`.
+- **The script is SQL scripting** (a `BEGIN ... END` block). A current Databricks SQL warehouse runs it; on one that cannot, the task fails, and so does the job's run.
+- **A build that runs on the applying machine** (a dbt build without `runtime.platform: databricks`, under `--mode amend-and-build` or `--mode replace-and-build`) is followed by the same re-declaration.
+- **A job that writes no table with keys** gets no `fluid_keys` task: the same contract without its `primary-key` tag compiles to 13 resources instead of 14, with no keys task and no `fluid_keys.sql`.
+
+*Not run for this page:* these Databricks behaviours, which come from forge-cli's measurements on a serverless warehouse on 2026-11-12: `CREATE OR REPLACE` dropping a table's keys, the handler script running as a SQL file task, and a warehouse without SQL scripting failing the task. The generated module and file above were run on 0.43.1.
+
 ### Running the job from `fluid apply`
 
 *(since 0.30.0, [forge-cli #861](https://github.com/Agenticstiger/forge-cli/pull/861))*
