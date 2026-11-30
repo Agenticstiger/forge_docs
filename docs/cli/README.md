@@ -167,6 +167,7 @@ ODPS and ODCS are **spec exporters**, not cloud providers — they serialize a c
 | --- | --- |
 | [`fluid config`](./config.md) | Read and write `provider`, `project` and `region` in `.fluid/context.json` |
 | [`fluid split`](./split.md) | Split a flat contract into fragment files joined by `$ref`; [`fluid bundle`](./bundle.md) is the inverse. See [Composing a contract with `$ref`](../concepts/contract-refs.md) |
+| [`fluid genie`](./genie.md) | One Databricks Genie space over several data products (`apply`, `remove`), with a join for each declared foreign key |
 | [`fluid describe`](./describe.md) | Machine-readable description of the local install: CLI and schema versions, providers, engines, templates |
 | [`fluid auth`](./auth.md) | Manage provider authentication flows |
 | [`fluid doctor`](./doctor.md) | Run built-in health checks |

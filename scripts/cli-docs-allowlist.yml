@@ -13,9 +13,6 @@ undocumented_ok:
                      # deprecation warning pointing at the canonical
                      # `fluid generate standard --format odps-v4.1`. The
                      # export-odps.md page covers the surface (docs_only_ok below).
-  - genie            # `fluid genie` (forge-cli #870, in 0.30.0) has no page yet: the
-                     # Databricks Genie space is documented only in the Databricks
-                     # pages. Add docs/cli/genie.md and drop this entry.
   - viz-plan         # hidden (argparse.SUPPRESS) — deprecated, use `plan --html`
 
 # Doc pages with no matching CLI subcommand (e.g. conceptual / index pages).
