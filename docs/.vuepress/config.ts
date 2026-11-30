@@ -116,6 +116,7 @@ export default defineUserConfig({
           { text: 'Snowflake', link: '/providers/snowflake' },
           { text: 'Local (DuckDB)', link: '/providers/local' },
           { text: 'Custom Providers', link: '/providers/custom-providers' },
+          { text: 'Cost attribution keys', link: '/providers/cost-attribution-keys' },
           { text: 'Roadmap', link: '/providers/roadmap' }
         ]
       },
