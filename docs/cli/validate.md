@@ -49,9 +49,28 @@ fluid validate runtime/bundle.tgz                         # validate a bundle
 fluid validate --fragment expose fragments/exposes/orders.yaml  # one fragment on its own
 ```
 
-For a single contract, `--format json` prints `valid`, `schema_version`, `errors`, `warnings` and `validation_time`. A [fragment run](#validating-one-fragment) adds a `fragment` field after `valid`, naming the kind (`"fragment": "expose"`); the JSON of a whole-contract run has no such field. For a `.tgz` bundle it prints the same report `--report` writes (`bundleDigest`, `input`, `strict`, `status`, `summary`, `issues`).
+For a single contract, `--format json` prints `valid`, `schema_version`, `errors`, `warnings` and `validation_time`, and `notes` when the run has one (see [Validation notes](#validation-notes)). A [fragment run](#validating-one-fragment) adds a `fragment` field after `valid`, naming the kind (`"fragment": "expose"`); the JSON of a whole-contract run has no such field. For a `.tgz` bundle it prints the same report `--report` writes (`bundleDigest`, `input`, `strict`, `status`, `summary`, `issues`).
 
 *(since 0.30.1, [forge-cli #876](https://github.com/Agenticstiger/forge-cli/pull/876))* A run with a note, a finding that does not fail the run even under `--strict`, also prints `notes`, after `warnings`. *(since 0.31.0, [forge-cli #880](https://github.com/Agenticstiger/forge-cli/pull/880))* A contract run with any finding also prints `issues`, before `validation_time`: each finding again, with a stable `ERR_*` code, a JSON pointer, a fix and an example. [Finding codes and `issues`](#finding-codes-and-issues) explains each code, and is where the `docs_url` of most of them leads.
+
+## Validation notes
+
+*(since 0.30.1, [forge-cli #876](https://github.com/Agenticstiger/forge-cli/pull/876))*
+
+A note is a finding that asks nothing of you. For example, a Databricks table that a dbt build writes keeps the comments dbt sets, so a contract that describes it gets a note saying `fluid apply` sets none. Other checks add notes too, such as the partition-registration note on a partitioned Glue table. The text output prints notes in their own section, after the warnings (here with `DATABRICKS_WAREHOUSE_ID` set; without it the contract is invalid):
+
+```text
+✅ Valid FLUID contract (schema v0.7.5)
+Validation completed in 0.039s
+
+Validation Notes:
+=================
+ 1. exposes[0] (books) is written by dbt, whose CREATE OR REPLACE sets the table and column comments: Unity Catalog shows the dbt model's descriptions (with persist_docs), not the contract's, so fluid apply sets none.
+```
+
+- A note is not a warning. The `⚠️  N warning(s)` line does not count it, and `--strict` ignores it: the run above exits `0` under `--strict`, where a warning would exit `1`.
+- `--quiet` prints errors only, so it prints no notes.
+- `--format json` lists the notes under `notes`, after `warnings`. A run with no note has no `notes` key.
 
 ## Exit codes
 
@@ -730,6 +749,17 @@ A bundle built from the governance example above fails on its contract rules, th
    [error] contract: contract.resolved.yaml: exposes[exports] is a GCP gcs_bucket binding and declares lifecycle.expire, ...
 ```
 
+A [validation note](#validation-notes) in a bundle is a `CONTRACT-RULE` issue with severity `info`, and the bundle still passes, under `--strict` too. The text output prints it as an `[info] contract:` line. The bundle below packs a Databricks contract whose table a dbt build writes (the `DBT-PROJECT-BOUND` info is the other of the two issues; a passing bundle lists it only under `--verbose`):
+
+```text
+✅ Bundle pass: /path/to/n.tgz
+   digest: sha256:9c39da16fc5fcc1e1a2edb6a8496f1156fd5ab47be2d85d65ef1b23d1e851e23
+   issues: 2 total (0 error, 0 warning, 2 info)
+   [info] contract: contract.resolved.yaml: exposes[0] (books) is written by dbt, whose CREATE OR REPLACE sets the table and column comments: Unity Catalog shows the dbt model's descriptions (with persist_docs), not the contract's, so fluid apply sets none.
+```
+
+With `--format json`, that issue has `"severity": "info"`, `"code": "CONTRACT-RULE"` and the rule's own code under `rule` (`ERR_CONTRACT_DATABRICKS_BINDING` here).
+
 A bundle built with `--env prod` from the 0.7.5 contract in [`--env` and environment overlays](#env-and-environment-overlays), whose overlay patches the wrong build, fails under `--strict`:
 
 ```bash
@@ -773,7 +803,7 @@ Codes you will meet in a report:
 | `BUNDLE-ENV-MISMATCH` | `--env` differs from the environment the bundle was built for. |
 | `DBT-PROJECT-BOUND`, `DBT-PROJECT-ORPHAN`, `DBT-PROJECT-INCOMPLETE` | *(since 0.33.0, [forge-cli #972](https://github.com/Agenticstiger/forge-cli/pull/972))* One finding per packed dbt project: an `info` for a bound one, a warning for one that no dbt build runs or that lacks `dbt_project.yml`. |
 | `OVERLAY-WARNING` | `fluid bundle --env` recorded an overlay patch that landed on another entry (a warning; `--strict` fails on it). |
-| `CONTRACT-RULE` | A contract rule failed or warned on the resolved contract. |
+| `CONTRACT-RULE` | A contract rule failed or warned on the resolved contract, or, as an `info`, noted something (a [validation note](#validation-notes)). The issue carries the rule's own `ERR_*` code under `rule`. |
 | `CONTRACT-LOAD` | The resolved contract inside the bundle could not be loaded. |
 | `RESOLVED-PARSE` | The resolved contract could not be parsed. |
 | `BUNDLE-UNEXPECTED` | The bundle holds a file that is not a recognised entry (a warning). |
