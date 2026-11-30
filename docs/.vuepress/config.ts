@@ -317,6 +317,7 @@ export default defineUserConfig({
           { text: 'Databricks', link: '/providers/databricks.md' },
           { text: 'Local (DuckDB)', link: '/providers/local.md' },
           { text: 'Custom providers', link: '/providers/custom-providers.md' },
+          { text: 'Cost attribution keys', link: '/providers/cost-attribution-keys.md' },
           { text: 'Roadmap', link: '/providers/roadmap.md' }
         ]
       },
@@ -599,6 +600,7 @@ export default defineUserConfig({
             '/providers/databricks.md',
             '/providers/local.md',
             '/providers/custom-providers.md',
+            '/providers/cost-attribution-keys.md',
             '/providers/roadmap.md'
           ]
         },
