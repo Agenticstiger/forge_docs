@@ -1,5 +1,5 @@
 import { defineUserConfig } from 'vuepress'
-import { defaultTheme } from '@vuepress/theme-default'
+import { classicTheme } from '@vuepress/theme-classic'
 import { viteBundler } from '@vuepress/bundler-vite'
 import { slimsearchPlugin } from '@vuepress/plugin-slimsearch'
 import { markdownChartPlugin } from '@vuepress/plugin-markdown-chart'
@@ -108,7 +108,16 @@ export default defineUserConfig({
     // "Rendering pages" dies on ERR_UNKNOWN_FILE_EXTENSION ".css". Upstream's
     // own build never hits it: its packages are workspace links, which Vite
     // never externalizes. Drop this once the plugin lists search-helper itself.
-    viteOptions: { ssr: { noExternal: ['@vuepress/search-helper'] } },
+    //
+    // Since @vuepress/theme-classic 2.0.0-rc.142 the theme's client also
+    // imports @vuepress/theme-helper/client, which bundler-vite does not know
+    // as a plugin or client package. Left external, Node imports it raw and
+    // it in turn imports @vuepress/client, which cannot resolve
+    // @internal/routes outside the bundle ("Rendering pages" fails with
+    // ERR_MODULE_NOT_FOUND). Inline it as well.
+    viteOptions: {
+      ssr: { noExternal: ['@vuepress/search-helper', '@vuepress/theme-helper'] },
+    },
   }),
 
   // Both of these default to TRUE in VuePress. They were set to false in the
@@ -183,11 +192,11 @@ export default defineUserConfig({
     ['meta', { name: 'keywords', content: 'fluid forge, data products, declarative data engineering, duckdb, bigquery, snowflake, aws, cli' }],
   ],
 
-  theme: defaultTheme({
+  theme: classicTheme({
     // The theme gates BOTH its bundled @vuepress/plugin-seo and its bundled
     // @vuepress/plugin-sitemap on exactly this option
     // (`hostname && (themePlugins.seo ?? true) ? seoPlugin({ hostname }) : []`
-    // in @vuepress/theme-default 2.0.0-rc.132 dist/node/index.js). Without it
+    // in @vuepress/theme-classic 2.0.0-rc.142 dist/node/index.js). Without it
     // neither plugin was ever registered, which is why every page carried the
     // same hand-written og:url and none carried a canonical.
     hostname: HOSTNAME,
@@ -259,9 +268,9 @@ export default defineUserConfig({
         text: 'Get started',
         children: [
           { text: 'Quickstart', link: '/getting-started/' },
-          { text: 'Snowflake quickstart', link: '/getting-started/snowflake.md' },
-          { text: 'Why Fluid Forge', link: '/why.md' },
-          { text: 'See it run', link: '/see-it-run.md' },
+          { text: 'Snowflake quickstart', link: '/getting-started/snowflake.html' },
+          { text: 'Why Fluid Forge', link: '/why.html' },
+          { text: 'See it run', link: '/see-it-run.html' },
           { text: 'CLI demos', link: '/demos/' },
           { text: 'Playground', link: '/playground/' },
           { text: 'FAQ', link: '/faq/' }
@@ -271,15 +280,15 @@ export default defineUserConfig({
         text: 'Tutorials',
         children: [
           { text: 'All tutorials', link: '/walkthrough/' },
-          { text: 'Local (DuckDB)', link: '/walkthrough/local.md' },
-          { text: 'Source-aligned (Postgres → DuckDB)', link: '/walkthrough/source-aligned-postgres-duckdb.md' },
-          { text: 'Google Cloud (BigQuery)', link: '/walkthrough/gcp.md' },
-          { text: 'Snowflake team review', link: '/walkthrough/snowflake.md' },
-          { text: 'The 11-stage pipeline', link: '/walkthrough/11-stage-pipeline.md' },
-          { text: 'Jenkins CI/CD', link: '/walkthrough/jenkins-cicd.md' },
-          { text: 'Declarative Airflow', link: '/walkthrough/airflow-declarative.md' },
-          { text: 'MCP output port', link: '/walkthrough/mcp-output-port.md' },
-          { text: 'AI forge and data models', link: '/walkthrough/ai-forge-data-model.md' }
+          { text: 'Local (DuckDB)', link: '/walkthrough/local.html' },
+          { text: 'Source-aligned (Postgres → DuckDB)', link: '/walkthrough/source-aligned-postgres-duckdb.html' },
+          { text: 'Google Cloud (BigQuery)', link: '/walkthrough/gcp.html' },
+          { text: 'Snowflake team review', link: '/walkthrough/snowflake.html' },
+          { text: 'The 11-stage pipeline', link: '/walkthrough/11-stage-pipeline.html' },
+          { text: 'Jenkins CI/CD', link: '/walkthrough/jenkins-cicd.html' },
+          { text: 'Declarative Airflow', link: '/walkthrough/airflow-declarative.html' },
+          { text: 'MCP output port', link: '/walkthrough/mcp-output-port.html' },
+          { text: 'AI forge and data models', link: '/walkthrough/ai-forge-data-model.html' }
         ]
       },
       {
@@ -287,10 +296,10 @@ export default defineUserConfig({
         children: [
           { text: 'Recipes', link: '/recipes/' },
           { text: 'CLI by task', link: '/cli/tasks/' },
-          { text: 'One contract, two clouds', link: '/recipes/one-contract-two-clouds.md' },
-          { text: 'Per-environment overlays', link: '/recipes/per-environment-overlays.md' },
-          { text: 'Change a live data product', link: '/recipes/evolve-a-live-product.md' },
-          { text: 'Consume a data product', link: '/data-products/consume.md' }
+          { text: 'One contract, two clouds', link: '/recipes/one-contract-two-clouds.html' },
+          { text: 'Per-environment overlays', link: '/recipes/per-environment-overlays.html' },
+          { text: 'Change a live data product', link: '/recipes/evolve-a-live-product.html' },
+          { text: 'Consume a data product', link: '/data-products/consume.html' }
         ]
       },
       { text: 'Concepts', link: '/concepts/' },
@@ -299,10 +308,10 @@ export default defineUserConfig({
         children: [
           { text: 'CLI reference', link: '/cli/' },
           { text: 'Contract schema', link: '/reference/' },
-          { text: 'Environment variables', link: '/advanced/environment-variables.md' },
-          { text: 'Error codes', link: '/advanced/error-codes.md' },
-          { text: 'API stability', link: '/advanced/api-stability.md' },
-          { text: 'Contract loading API', link: '/advanced/contract-loading-api.md' },
+          { text: 'Environment variables', link: '/advanced/environment-variables.html' },
+          { text: 'Error codes', link: '/advanced/error-codes.html' },
+          { text: 'API stability', link: '/advanced/api-stability.html' },
+          { text: 'Contract loading API', link: '/advanced/contract-loading-api.html' },
           { text: 'FLUID specification', link: 'https://open-data-protocol.github.io/fluid/' }
         ]
       },
@@ -310,42 +319,42 @@ export default defineUserConfig({
         text: 'Providers',
         children: [
           { text: 'Overview', link: '/providers/' },
-          { text: 'Architecture', link: '/providers/architecture.md' },
-          { text: 'GCP (BigQuery)', link: '/providers/gcp.md' },
-          { text: 'AWS (S3 + Athena)', link: '/providers/aws.md' },
-          { text: 'Snowflake', link: '/providers/snowflake.md' },
-          { text: 'Databricks', link: '/providers/databricks.md' },
-          { text: 'Local (DuckDB)', link: '/providers/local.md' },
-          { text: 'Custom providers', link: '/providers/custom-providers.md' },
-          { text: 'Cost attribution keys', link: '/providers/cost-attribution-keys.md' },
-          { text: 'Roadmap', link: '/providers/roadmap.md' }
+          { text: 'Architecture', link: '/providers/architecture.html' },
+          { text: 'GCP (BigQuery)', link: '/providers/gcp.html' },
+          { text: 'AWS (S3 + Athena)', link: '/providers/aws.html' },
+          { text: 'Snowflake', link: '/providers/snowflake.html' },
+          { text: 'Databricks', link: '/providers/databricks.html' },
+          { text: 'Local (DuckDB)', link: '/providers/local.html' },
+          { text: 'Custom providers', link: '/providers/custom-providers.html' },
+          { text: 'Cost attribution keys', link: '/providers/cost-attribution-keys.html' },
+          { text: 'Roadmap', link: '/providers/roadmap.html' }
         ]
       },
       {
         text: 'AI & Agents',
         children: [
-          { text: 'Agent policy (concept)', link: '/concepts/agent-policy.md' },
-          { text: 'MCP server', link: '/advanced/mcp.md' },
-          { text: 'AI-assisted authoring', link: '/advanced/custom-llm-agents.md' },
-          { text: 'LLM providers', link: '/advanced/llm-providers.md' }
+          { text: 'Agent policy (concept)', link: '/concepts/agent-policy.html' },
+          { text: 'MCP server', link: '/advanced/mcp.html' },
+          { text: 'AI-assisted authoring', link: '/advanced/custom-llm-agents.html' },
+          { text: 'LLM providers', link: '/advanced/llm-providers.html' }
         ]
       },
       {
         text: 'Operate & extend',
         children: [
           { text: 'Advanced topics', link: '/advanced/' },
-          { text: 'Operating in CI', link: '/advanced/operating-in-ci.md' },
-          { text: 'Production troubleshooting', link: '/advanced/production-troubleshooting.md' },
-          { text: 'Governance & compliance', link: '/advanced/governance.md' },
+          { text: 'Operating in CI', link: '/advanced/operating-in-ci.html' },
+          { text: 'Production troubleshooting', link: '/advanced/production-troubleshooting.html' },
+          { text: 'Governance & compliance', link: '/advanced/governance.html' },
           { text: 'SDK & Plugins', link: '/sdk-and-plugins/' },
-          { text: 'SDK quickstart', link: '/sdk-and-plugins/quickstart.md' }
+          { text: 'SDK quickstart', link: '/sdk-and-plugins/quickstart.html' }
         ]
       },
       {
         text: 'Releases',
         children: [
-          { text: 'All releases', link: '/releases.md' },
-          { text: 'Upgrading', link: '/upgrading.md' }
+          { text: 'All releases', link: '/releases.html' },
+          { text: 'Upgrading', link: '/upgrading.html' }
         ]
       }
     ],
@@ -723,33 +732,33 @@ export default defineUserConfig({
           text: 'Releases',
           collapsible: true,
           children: [
-            { text: 'All releases', link: '/releases.md' },
+            { text: 'All releases', link: '/releases.html' },
             '/upgrading.md',
-            { text: '0.18.0 – 0.18.2', link: '/RELEASE_NOTES_0.18.0.md' },
-            { text: '0.16.3 – 0.17.0', link: '/RELEASE_NOTES_0.17.0.md' },
-            { text: '0.15.1 – 0.16.2', link: '/RELEASE_NOTES_0.16.0.md' },
-            { text: '0.14.1 – 0.15.0', link: '/RELEASE_NOTES_0.15.0.md' },
-            { text: '0.13.1 – 0.14.0', link: '/RELEASE_NOTES_0.14.0.md' },
-            { text: '0.13.0', link: '/RELEASE_NOTES_0.13.0.md' },
-            { text: '0.12.0', link: '/RELEASE_NOTES_0.12.0.md' },
-            { text: '0.11.0', link: '/RELEASE_NOTES_0.11.0.md' },
-            { text: '0.10.0', link: '/RELEASE_NOTES_0.10.0.md' },
-            { text: '0.9.0', link: '/RELEASE_NOTES_0.9.0.md' },
-            { text: '0.8.11', link: '/RELEASE_NOTES_0.8.11.md' },
-            { text: '0.8.10', link: '/RELEASE_NOTES_0.8.10.md' },
-            { text: '0.8.9', link: '/RELEASE_NOTES_0.8.9.md' },
-            { text: '0.8.8', link: '/RELEASE_NOTES_0.8.8.md' },
-            { text: '0.8.7', link: '/RELEASE_NOTES_0.8.7.md' },
-            { text: '0.8.6', link: '/RELEASE_NOTES_0.8.6.md' },
-            { text: '0.8.5', link: '/RELEASE_NOTES_0.8.5.md' },
-            { text: '0.8.4', link: '/RELEASE_NOTES_0.8.4.md' },
-            { text: '0.8.3', link: '/RELEASE_NOTES_0.8.3.md' },
+            { text: '0.18.0 – 0.18.2', link: '/RELEASE_NOTES_0.18.0.html' },
+            { text: '0.16.3 – 0.17.0', link: '/RELEASE_NOTES_0.17.0.html' },
+            { text: '0.15.1 – 0.16.2', link: '/RELEASE_NOTES_0.16.0.html' },
+            { text: '0.14.1 – 0.15.0', link: '/RELEASE_NOTES_0.15.0.html' },
+            { text: '0.13.1 – 0.14.0', link: '/RELEASE_NOTES_0.14.0.html' },
+            { text: '0.13.0', link: '/RELEASE_NOTES_0.13.0.html' },
+            { text: '0.12.0', link: '/RELEASE_NOTES_0.12.0.html' },
+            { text: '0.11.0', link: '/RELEASE_NOTES_0.11.0.html' },
+            { text: '0.10.0', link: '/RELEASE_NOTES_0.10.0.html' },
+            { text: '0.9.0', link: '/RELEASE_NOTES_0.9.0.html' },
+            { text: '0.8.11', link: '/RELEASE_NOTES_0.8.11.html' },
+            { text: '0.8.10', link: '/RELEASE_NOTES_0.8.10.html' },
+            { text: '0.8.9', link: '/RELEASE_NOTES_0.8.9.html' },
+            { text: '0.8.8', link: '/RELEASE_NOTES_0.8.8.html' },
+            { text: '0.8.7', link: '/RELEASE_NOTES_0.8.7.html' },
+            { text: '0.8.6', link: '/RELEASE_NOTES_0.8.6.html' },
+            { text: '0.8.5', link: '/RELEASE_NOTES_0.8.5.html' },
+            { text: '0.8.4', link: '/RELEASE_NOTES_0.8.4.html' },
+            { text: '0.8.3', link: '/RELEASE_NOTES_0.8.3.html' },
             // The catalog-integration work, first stable in 0.8.3.
-            { text: 'Catalog integration (0.8.3)', link: '/advanced/v1.5-release-notes.md' },
-            { text: '0.8.0', link: '/RELEASE_NOTES_0.8.0.md' },
-            { text: '0.7.11', link: '/RELEASE_NOTES_0.7.11.md' },
-            { text: '0.7.9', link: '/RELEASE_NOTES_0.7.9.md' },
-            { text: '0.7.1', link: '/RELEASE_NOTES_0.7.1.md' }
+            { text: 'Catalog integration (0.8.3)', link: '/advanced/v1.5-release-notes.html' },
+            { text: '0.8.0', link: '/RELEASE_NOTES_0.8.0.html' },
+            { text: '0.7.11', link: '/RELEASE_NOTES_0.7.11.html' },
+            { text: '0.7.9', link: '/RELEASE_NOTES_0.7.9.html' },
+            { text: '0.7.1', link: '/RELEASE_NOTES_0.7.1.html' }
           ]
         }
       ]
@@ -773,7 +782,7 @@ export default defineUserConfig({
   //   show on the live site (without this plugin Mermaid only renders
   //   on github.com READMEs).
   //
-  // copy-code is NOT listed here: @vuepress/theme-default registers it
+  // copy-code is NOT listed here: @vuepress/theme-classic registers it
   // already (themePlugins.copyCode defaults to true). Registering it a
   // second time made the build warn "has been used multiple times".
   //
