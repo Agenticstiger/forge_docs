@@ -247,6 +247,29 @@ dbt renders the names, descriptions and test arguments of a properties file as J
 
 This covers the three properties files. It does not cover the SQL of the models. *(since 0.33.0, [forge-cli #1011](https://github.com/Agenticstiger/forge-cli/pull/1011))* The SQL of a generated model, and a contract's own SQL, is dbt Jinja and still renders as dbt Jinja: `{{ ref('upstream') }}` and `{{ source('raw', 't') }}` in a stage's SQL run as dbt reads them. Only the `{{ env.X }}` and `${X}` placeholders in it are rewritten, to `env_var('X')`, as in 0.32.0. So a contract author is trusted for dbt: whoever can write the contract's SQL can run Jinja when dbt parses the project.
 
+#### String literals per dialect
+
+*(not yet in a release, [forge-cli #1159](https://github.com/Agenticstiger/forge-cli/pull/1159))* forge writes a contract's text as a string literal of the dialect that runs it in three places: the dbt `accepted_values` values above, the quality engine's patterns and value lists, and data rules. On PostgreSQL, such a literal now reads back as its value whatever the server's `standard_conforming_strings` setting says. The setting is on by default, an operator may turn it off on a server up to PostgreSQL 18, and with it off a backslash in a plain `'...'` literal is an escape, so `'C:\temp\new'` comes back with a tab and a newline.
+
+- **A value that holds a backslash** is written as an `E'...'` escape string, with its backslashes and quotes doubled. An escape string reads backslash escapes whatever the setting says, so it reads back the same on every setting.
+- **A non-ASCII character in such a value** is written as `\uXXXX` (`\UXXXXXXXX` above U+FFFF), so the literal is pure ASCII and reads the same in every client encoding, a `psql -f` run in SJIS or GBK included.
+- **Every other PostgreSQL value** keeps its plain literal, and the other dialects are unchanged. Spark SQL and Databricks write a backslash as `\\` and a quote as `\'`.
+
+For the value `C:\temp\new`, the `accepted_values` test above renders per adapter as:
+
+```text
+postgres    E'C:\\temp\\new'
+duckdb      'C:\temp\new'
+databricks  'C:\\temp\\new'
+snowflake   'C:\\temp\\new'
+```
+
+Three limits:
+
+- **An older server.** PostgreSQL 13 and later convert a `\uXXXX` code point to the server's encoding. A server older than 13 whose encoding is not UTF8 takes no code point above U+007F, and a SQL_ASCII server takes none on any version. A value there that holds both a backslash and a non-ASCII character is an error, not a wrong value.
+- **A surrogate code point.** A PostgreSQL value that holds a backslash and a surrogate code point (a UTF-16 half, `U+D800` to `U+DFFF`, which no text encodes) is refused with `Invalid SQL string literal: it holds a surrogate code point`. This does not depend on the server's version.
+- **Spark with `spark.sql.parser.escapedStringLiterals` on.** Spark finds the end of a literal the same way with the setting on or off, so no value ends a literal early. With it on, Spark skips the unescaping afterwards, so a value that holds a backslash or a quote reads back with its escapes kept: `it's` comes back as `it\'s`. Leave the setting off, its default, for contract text that holds either.
+
 #### dbt compatibility
 
 The generator reads `dbt --version` from `$DBT_EXECUTABLE` or `PATH`, and chooses the YAML shapes the detected dbt understands:
