@@ -62,6 +62,31 @@ The rules:
 - A profile for a different workspace than `DATABRICKS_HOST` is refused. So is a missing `DATABRICKS_HOST` and a plain-HTTP host.
 - Before 0.26.0, a run without `DATABRICKS_HOST` went to whatever workspace the `DEFAULT` profile named, with its token.
 
+*(not yet in a release, [forge-cli #1157](https://github.com/Agenticstiger/forge-cli/pull/1157))* A credential input forge cannot use is refused with its own kind and a fix, and the message names the variable and never its value. `fluid doctor` shows it on the Databricks Provider row instead of stopping. `fluid apply` stops with `unsupported_binding` and the kind. `fluid verify` records an error for the target, with the kind in parentheses and the fix after it. `fluid diff` reports `State drift check: FAILED` with the message when there is an apply state to read, and exits 2 with `--exit-on-drift`:
+
+| Kind | When |
+| --- | --- |
+| `databricks-host-userinfo` | `DATABRICKS_HOST` carries a user name or password in the URL. Before, it was kept as the workspace and `fluid doctor` printed it. |
+| `databricks-host-invalid` | `DATABRICKS_HOST` is not a URL forge can read. |
+| `databricks-config-path` | `DATABRICKS_CONFIG_FILE` starts with `~` and names a home directory that does not exist. |
+| `databricks-profile-unreadable` | The config file cannot be read, is a directory or another file that is not a regular file (a FIFO, a terminal), is over 1 MiB, or is not valid text or INI. Before, it was reported as a missing profile. The file is opened without blocking and checked before it is read, so a FIFO does not hang the run. |
+| `databricks-profile-host` | The profile's `host` carries a user name or password, or is not a URL forge can read. A profile for another workspace than `DATABRICKS_HOST` is refused as before. |
+
+`databricks-host-insecure` now names the scheme and host name only, not the whole value. From `fluid doctor --features-only --verbose`:
+
+```text
+credential refused (databricks-host-userinfo): DATABRICKS_HOST carries a user name or password in the URL: it would be sent and printed with the host. Its value is not shown. Fix: Remove the user info from DATABRICKS_HOST; put the credential in DATABRICKS_TOKEN, DATABRICKS_CLIENT_SECRET or a profile.
+credential refused (databricks-host-invalid): DATABRICKS_HOST is not a URL forge can read (its value is not shown). Fix: Set DATABRICKS_HOST to the workspace URL, for example https://<workspace>.cloud.databricks.com.
+credential refused (databricks-config-path): DATABRICKS_CONFIG_FILE names a home directory that does not exist. Fix: Set DATABRICKS_CONFIG_FILE to an absolute path, or unset it to use ~/.databrickscfg.
+credential refused (databricks-profile-unreadable): /work/cfgdir could not be read (not a regular file). Fix: Make /work/cfgdir a file this user may read, or point DATABRICKS_CONFIG_FILE at one.
+credential refused (databricks-profile-host): profile 'p' names a host that carries a user name or password (its value is not shown). Fix: Correct the profile's host in /work/c.cfg, or point DATABRICKS_CONFIG_PROFILE at the profile for https://adb-1.azuredatabricks.net.
+credential refused (databricks-host-insecure): DATABRICKS_HOST is http://adb-1.azuredatabricks.net, not an https:// URL: the credential would cross the network readable by anyone on the path. Fix: Set DATABRICKS_HOST to the workspace's https:// URL.
+```
+
+Messages scrub every secret databricks-sdk marks sensitive: the token, password, client secret, Azure client secret, Google credentials and the metadata service URL, whether they come from the environment or from a profile. `fluid diff`'s state check scrubs them too.
+
+*(not yet in a release, [forge-cli #1157](https://github.com/Agenticstiger/forge-cli/pull/1157))* A project `.env` may set `DATABRICKS_CONFIG_PROFILE` only next to a token of its own, and `DATABRICKS_AUTH_TYPE` only to `pat`. It may not set `DATABRICKS_CLI_PATH`, `AZURE_CONFIG_DIR`, `AZURE_EXTENSION_*`, `ARM_*` or the other databricks-sdk settings that pick an identity or an endpoint. See [Databricks in a project file](../advanced/project-dotenv-trust.md#databricks-in-a-project-file).
+
 *(since 0.31.0, [forge-cli #905](https://github.com/Agenticstiger/forge-cli/pull/905))* The OIDC auth types `github-oidc`, `azure-devops-oidc`, `env-oidc` and `file-oidc` need no secret: the job's own token is exchanged for a Databricks one on behalf of a service principal. `DATABRICKS_CLIENT_ID`, the service principal's application id, is part of that credential. forge keeps it and requires it for these types, and `fluid apply` refuses a run that sets one of them without it. Before #905 forge blanked it for any type but `oauth-m2m`. `tofu` gets GitHub's `ACTIONS_ID_TOKEN_REQUEST_URL` and `ACTIONS_ID_TOKEN_REQUEST_TOKEN` for `github-oidc` only, and Azure DevOps's `SYSTEM_ACCESSTOKEN` and the other `SYSTEM_*` job variables for `azure-devops-oidc` only.
 
 `fluid apply`, `fluid diff` and `fluid verify` all use this one policy. A Databricks personal access token is masked in logs.
