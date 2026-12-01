@@ -714,7 +714,75 @@ The text is the plugin's `plan_notices` output for the example contract, capture
 
 On a live Free Edition workspace on 2026-11-12, a monitor's first scan took about 8 minutes. After the apply, `table_results` held the watched table as `Training`, with freshness and completeness `Unknown` (`RECENTLY_CREATED`), and no row for the excluded one. A result past `Training` was not reached in that run.
 
-forge-cli turns on no alerts: the pinned provider's anomaly detection settings have none (the resource's `notification_settings` belong to data profiling, a separate feature forge-cli does not use). `fluid verify` does not check the monitor.
+The monitor itself notifies no one: the pinned provider's anomaly detection settings have no alerts (the resource's `notification_settings` belong to data profiling, a separate feature forge-cli does not use). *(not yet in a release, [forge-cli #1160](https://github.com/Agenticstiger/forge-cli/pull/1160))* forge-cli adds an alert of its own that emails the contract's owner: see [Emailing the owner](#emailing-the-owner). `fluid verify` does not check the monitor, and checks that alert.
+
+### Emailing the owner
+
+*(not yet in a release, [forge-cli #1160](https://github.com/Agenticstiger/forge-cli/pull/1160))* Each expose that turns monitoring on, in a contract with `metadata.owner.email`, gets one `databricks_alert_v2`, a Databricks SQL alert named `fluid <product id>: <exposeId> data quality`. No contract field is added: whatever turns the monitor on ([above](#what-turns-it-on)) turns the alert on, and `contract.dq.monitoring.enabled: false` turns both off.
+
+- **What it reads.** Every hour (UTC) it reads the table's latest verdict in `system.data_quality_monitoring.table_results` and counts it when it is `Unhealthy`. An expose that asks for freshness only watches `freshness.status`, one that asks for completeness only watches `completeness.status`, and any other watches the table's `status`. The query selects names and verdicts only, never the sample values that table also holds, so no data goes out in an email.
+- **Who it tells.** Only `metadata.owner.email`, as the alert's one user recipient. It emails when the verdict turns `Unhealthy`, again once a day while the table stays so, and once more on recovery.
+- **An empty result is an error.** The query is a `count(*)`, which always returns one row, so an empty result means the query is broken. The alert is set to `empty_result_state: ERROR` on purpose, so it reports an error and never counts as healthy.
+
+For an `orders` expose that states `qos.freshnessSLO: PT6H` and no `completenessTarget`, in a contract whose `metadata.owner.email` is a workspace user, `fluid generate iac` writes this resource. (With a completeness target as well, the query reads `status` instead of `freshness.status`, and the summary says `data quality is unhealthy`.)
+
+```json
+"databricks_alert_v2": {
+  "sales_orders_dbx_main_sales_orders": {
+    "custom_summary": "sales.orders_dbx orders: main.sales.orders freshness is unhealthy",
+    "display_name": "fluid sales.orders_dbx: orders data quality",
+    "evaluation": {
+      "comparison_operator": "GREATER_THAN",
+      "empty_result_state": "ERROR",
+      "notification": {
+        "notify_on_ok": true,
+        "retrigger_seconds": 86400,
+        "subscriptions": [{ "user_email": "owner@example.com" }]
+      },
+      "source": { "name": "unhealthy" },
+      "threshold": { "value": { "double_value": 0 } }
+    },
+    "query_text": "SELECT count(*) AS unhealthy FROM (\n  SELECT freshness.status AS verdict,\n    ROW_NUMBER() OVER (PARTITION BY table_id ORDER BY event_time DESC) AS latest\n  FROM system.data_quality_monitoring.table_results\n  WHERE catalog_name = 'main' AND schema_name = 'sales' AND table_name = 'orders'\n) WHERE latest = 1 AND verdict = 'Unhealthy'",
+    "schedule": {
+      "pause_status": "UNPAUSED",
+      "quartz_cron_schedule": "0 0 * * * ?",
+      "timezone_id": "UTC"
+    },
+    "warehouse_id": "<DATABRICKS_WAREHOUSE_ID>"
+  }
+}
+```
+
+**The alert runs as the identity that applies it.** `system.data_quality_monitoring.table_results` is readable by account admins until they grant it, and forge-cli never grants on `system`. So the identity needs, from an account admin, `USE CATALOG` on the catalog `system`, `USE SCHEMA` on `system.data_quality_monitoring` and `SELECT` on the results table. The apply prints the statements after the plan summary:
+
+```text
+  note: owner breach alerts for orders: every hour each reads its table's latest verdict in system.data_quality_monitoring.table_results and emails metadata.owner.email when it is Unhealthy (again daily while it stays so, and on recovery). The alerts run as this apply's identity, which needs, from an account admin: GRANT USE CATALOG ON CATALOG system TO `<identity>`; GRANT USE SCHEMA ON SCHEMA system.data_quality_monitoring TO `<identity>`; GRANT SELECT ON TABLE system.data_quality_monitoring.table_results TO `<identity>`. forge-cli never grants on system. metadata.owner.email must be a user of this workspace, or Databricks refuses the alert. fluid verify reports an alert that cannot evaluate.
+```
+
+**The owner address must be a user of the workspace.** When Databricks refuses the alert because it is not, `fluid apply` fails with `opentofu_apply_failed` and these two suggestions, among the engine's own:
+
+```text
+Databricks refused the owner breach alert. Its recipient must be a user of this workspace (Settings > Identity and access > Users): add metadata.owner.email there, or set it to an address that is one.
+Or turn monitoring and its alert off for the expose: set contract.dq.monitoring.enabled: false, then re-run fluid apply.
+```
+
+An address that cannot receive mail (a control character, or not one address) is refused at `fluid validate` and apply as `databricks-alert-owner-email`, and the message never shows the address. It is refused only where something would send to it: an expose that turns monitoring on, or a dbt job build with no `notifications`. `fluid generate iac` refuses a product id or `exposeId` with a control character as `databricks-alert-name`, since both reach the alert's name and the email's subject; `fluid apply` and `fluid validate` refuse it earlier, as an id the schema does not allow. With monitoring on and no `metadata.owner.email`, `fluid validate` warns and no alert is made:
+
+```text
+ 1. exposes[0] (orders): data quality monitoring is on, and metadata.owner.email is not set, so no one is emailed when Databricks judges the table unhealthy. Set it to an address that is a user of this workspace.
+```
+
+**`observability.onBreach`.** Before, an entry on a Databricks expose validated and did nothing. Now an entry that emails `metadata.owner.email` is mapped onto the alert, and its `severity` goes into the alert's summary (`[critical] ...`, the highest one wins). Every other entry is refused as `databricks-alert-recipient`, naming its index, so nothing is dropped:
+
+| An `onBreach` entry | Result |
+| --- | --- |
+| `type: email`, `target` is `metadata.owner.email` (any case) | Mapped. |
+| `type: email` to another address | Refused: `exposes[0] (orders) observability.onBreach[0] emails an address that is not metadata.owner.email. On Databricks a breach alert goes to the product's owner only.` The fix: set the target to `metadata.owner.email`, or remove the entry. |
+| `slack`, `webhook`, `pagerduty` or `custom` | Refused: `exposes[0] (orders) observability.onBreach[1] is a slack alert. On Databricks the owner is emailed (metadata.owner.email); a channel such as Slack, a webhook or PagerDuty would need a notification destination a workspace admin creates, which the contract cannot name.` The fix: remove the entry, since the owner alert needs no `onBreach` entry. |
+| An expose nothing watches (monitoring is not on for it, or `contract.dq.monitoring.enabled: false`) | Refused, even when the entry emails the owner: `observability.onBreach[0] asks for a breach email, and nothing on the expose is watched: it sets no freshness or completeness SLO, or turns monitoring off.` Turn monitoring on, for example with `qos.freshnessSLO`, or remove the entry. |
+| An expose a Lakeflow pipeline creates | Refused, whatever the entry says: the pipeline creates the table after the apply, so monitoring and its alert leave it out. |
+
+**Removing it** (the expose stops asking for monitoring, or the owner address goes) deletes the alert's definition and no data, so it needs no `--allow-data-loss`. The provider moves the alert to Databricks' trash, which keeps it for 30 days.
 
 ### What it costs
 
@@ -1043,7 +1111,7 @@ Never uploaded: `profiles.yml`, `target/`, a hidden file or directory (`.dbtigno
 | `trigger.type: manual`, or no trigger | No trigger. Start a run from the job's page or with `databricks jobs run-now`. *(since 0.30.0, [forge-cli #861](https://github.com/Agenticstiger/forge-cli/pull/861))* Or apply with `--mode amend-and-build`, which starts one and waits for it (see [Running the job from `fluid apply`](#running-the-job-from-fluid-apply)). |
 | `retries.maxAttempts` | The first run counts, so `3` is two retries. |
 | `retries.initialDelay` | The fixed interval between attempts. *(not yet in a release, [forge-cli #1156](https://github.com/Agenticstiger/forge-cli/pull/1156))* It needs `maxAttempts` of 2 or more. |
-| `notifications` of `type: email` | The job's email notifications, `condition` of `success`, `failure` or `always` (default `failure`). |
+| `notifications` of `type: email` | The job's email notifications, `condition` of `success`, `failure` or `always` (default `failure`). *(not yet in a release, [forge-cli #1160](https://github.com/Agenticstiger/forge-cli/pull/1160))* A build that sets no `notifications` emails `metadata.owner.email` when a run fails, as `on_failure`; `notifications: []` opts out, and any list you write replaces it. |
 | `runtime.timeout` | The task timeout. |
 | `runtime.serviceAccount` | `run_as`, for a service principal only (below). |
 
@@ -1056,6 +1124,7 @@ A job runs as the identity that applies it. A contract can name a service princi
 - an event or dataset trigger, or a cron and a `schedule` that disagree;
 - a backoff that is not fixed, or a `maxDelay`;
 - a Slack notification, or an email target that is not an address;
+- *(not yet in a release, [forge-cli #1160](https://github.com/Agenticstiger/forge-cli/pull/1160))* an `observability.onBreach[]` entry on a Databricks expose that does not email `metadata.owner.email`, or that sits on an expose nothing watches, naming its index. This holds with or without a dbt build (see [Emailing the owner](#emailing-the-owner));
 - `runtime.image`, `environment`, `executor`, or `resources.cpu`, `memory`, `disk`;
 - a `vars` value holding an `{{ env.* }}` template, which the job settings would store in clear. *(not yet in a release, [forge-cli #1156](https://github.com/Agenticstiger/forge-cli/pull/1156))* `fluid generate iac`, `fluid plan --tofu` and `fluid apply` refuse it as `fluid validate` does. Before, they rendered the template first, so a value whose variable name did not look like a credential (`DB_PASS`) reached `main.tf.json`, the OpenTofu state and the job's settings in clear. A dbt run on your own machine still renders its own vars;
 - a `serviceAccount` that is not an application id, or is not in the allowlist;
@@ -2141,6 +2210,22 @@ Install the extra first: `pip install 'data-product-forge[databricks]'`. Verify 
 5. **Column masks and row filter** (`row_filter_masks`): the expected, content-hashed function names against the table's live `row_filter` and each column's `mask`, and each bound function read back for its owner (this verify's identity or the table's owner), body, parameters and return type. A missing or different binding is `CRITICAL`, with `fluid apply` as the fix. Skipped when the contract restricts nothing. See [Column masks and row filters](#column-masks-and-row-filters).
 6. **Jobs**: each dbt build that writes the expose has exactly one job of its name. None means `fluid apply` did not run or the job was deleted. Several mean an apply without its state created a duplicate. A job that is `PAUSED` while its table's masks or row filter are not in place also fails, with `fluid apply` as the fix.
 7. **Retention** (`retention`, [forge-cli #801](https://github.com/Agenticstiger/forge-cli/pull/801), since 0.27.0): skipped when the contract sets no `lifecycle.expire`. It reads the live table's `delta.logRetentionDuration` and `delta.deletedFileRetentionDuration` (Delta's defaults when unset). `fail`, `CRITICAL`, when the longer of the two exceeds `lifecycle.retention` or one is not an interval; the fix is the `ALTER TABLE … SET TBLPROPERTIES` that sets both, or a longer retention. `warn` when predictive optimization is off for the table (enable it, or schedule `VACUUM`), or when Unity Catalog returned no table properties and Delta's defaults were assumed (check `SHOW TBLPROPERTIES`). See [Retention](#retention).
+
+8. **Owner alerts** (`owner_alerts`): *(not yet in a release, [forge-cli #1160](https://github.com/Agenticstiger/forge-cli/pull/1160))* the owner breach alert of each expose that turns monitoring on, in a contract with `metadata.owner.email` (see [Emailing the owner](#emailing-the-owner)). Skipped when no alert is expected: `no owner breach alert is expected: the expose sets no SLO, or the contract no metadata.owner.email`. The owner's address never appears in the report.
+
+   | Outcome | Result |
+   | --- | --- |
+   | The alert is there once, running, emailing the owner alone, and its last evaluation is not an error | `pass`: `1 owner alert(s) present, one each, emailing the owner` |
+   | No alert of that name | `fail`: `no alert named '<name>'`. Fix: run `fluid apply`; if the alert exists, share it with the identity that runs verify. |
+   | Two or more of that name | `fail`: `2 alerts are named '<name>' (ids ...)`. Fix: keep the one in the apply's state and delete the others. |
+   | Paused | `fail`: `alert '<name>' is paused, so no one is told of a breach`. Fix: `fluid apply` starts it again. |
+   | It emails anyone but the owner, or more than the owner | `fail`: `alert '<name>' does not email metadata.owner.email alone`. Fix: `fluid apply` sets the owner as its one recipient. |
+   | Its evaluation state is `ERROR` | `fail`: `alert '<name>' cannot evaluate its query (state ERROR), most likely because its identity cannot read system.data_quality_monitoring.table_results`. Fix: an account admin grants `USE CATALOG` on `system`, `USE SCHEMA` on `system.data_quality_monitoring` and `SELECT` on the results table to the alert's identity. |
+   | Its state is `TRIGGERED` | `warn`: `<table> is in breach: Databricks judged it Unhealthy (last evaluated <time>), and the owner was emailed. See the table's Quality indicator in Catalog Explorer, and fix what made it late or short`. A breach is the data's state, not drift. |
+   | It runs another query than the contract's | `warn`: `alert '<name>' runs another query than the contract's: fluid apply resets it`. |
+   | It has not evaluated yet | `pass`, with the note `alert '<name>' has not evaluated yet` in the JSON report's `warnings`; the console report shows only the pass line. |
+
+   A failing dimension raises the table's severity to `CRITICAL`.
 
 `USE CATALOG` is checked per table, so a [scoped grant's](#scoping-a-grant-to-an-expose) principal is checked only where it was granted.
 

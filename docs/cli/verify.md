@@ -337,7 +337,7 @@ A Snowflake table is checked for structure, types and constraints. The count of 
 
 *Since 0.26.0 ([forge-cli #769](https://github.com/Agenticstiger/forge-cli/pull/769), [#774](https://github.com/Agenticstiger/forge-cli/pull/774), [#775](https://github.com/Agenticstiger/forge-cli/pull/775)).* Needs the extra: `pip install 'data-product-forge[databricks]'`. The workspace and credential come from `DATABRICKS_HOST` and the credential rules in [Databricks](../providers/databricks.md#credentials).
 
-A Databricks table is checked for three things, and for four more where the contract declares what they read:
+A Databricks table is checked for three things, and for more where the contract declares what they read:
 
 - **Columns** against the contract, as for the other warehouses.
 - **`USE CATALOG`** for every reader. forge-cli never grants it, so a reader without it is `CRITICAL` and the finding carries the `GRANT` statement the catalog's owner runs.
@@ -349,6 +349,8 @@ The four that depend on the contract are new in 0.27.0, and each is skipped when
 - **Governance tags** (`governance_tags`): every tag the contract's labels imply is on the table and its schema with its value. A missing or changed tag is `CRITICAL`, fixed by `fluid apply`; a tag someone else set is ignored. See [Governance tags](../providers/databricks.md#governance-tags) ([#779](https://github.com/Agenticstiger/forge-cli/pull/779)).
 - **Column masks and row filter** (`row_filter_masks`): the table's live row filter and column masks against the expected functions, each bound function read back for its owner, body, parameters and return type. A missing or different binding is `CRITICAL`, fixed by `fluid apply`. See [Column masks and row filters](../providers/databricks.md#column-masks-and-row-filters) ([#785](https://github.com/Agenticstiger/forge-cli/pull/785)).
 - **Retention** (`retention`, [forge-cli #801](https://github.com/Agenticstiger/forge-cli/pull/801), since 0.27.0): the table's live `delta.logRetentionDuration` and `delta.deletedFileRetentionDuration` against `lifecycle.retention`. A history longer than the retention is `CRITICAL`, fixed by the `ALTER TABLE … SET TBLPROPERTIES` the finding carries; predictive optimization off is a warning. See [Retention](../providers/databricks.md#retention).
+
+*(not yet in a release, [forge-cli #1160](https://github.com/Agenticstiger/forge-cli/pull/1160))* One more check reads the owner alert (`owner_alerts`): the alert that emails `metadata.owner.email` when Databricks judges the table unhealthy. A missing, duplicated or paused alert, one that emails anyone but the owner, and one that cannot evaluate are `CRITICAL`, with the fix named; an alert in breach, or running another query than the contract's, is a warning that `--strict` does not fail on. Skipped when the expose asks for no monitoring or the contract has no owner email. See [Emailing the owner](../providers/databricks.md#emailing-the-owner).
 
 `USE CATALOG` is checked per table, so a grant scoped to one expose is checked only on that table.
 
