@@ -1,5 +1,5 @@
 import { defineUserConfig } from 'vuepress'
-import { defaultTheme } from '@vuepress/theme-default'
+import { classicTheme } from '@vuepress/theme-classic'
 import { viteBundler } from '@vuepress/bundler-vite'
 import { slimsearchPlugin } from '@vuepress/plugin-slimsearch'
 import { markdownChartPlugin } from '@vuepress/plugin-markdown-chart'
@@ -108,7 +108,16 @@ export default defineUserConfig({
     // "Rendering pages" dies on ERR_UNKNOWN_FILE_EXTENSION ".css". Upstream's
     // own build never hits it: its packages are workspace links, which Vite
     // never externalizes. Drop this once the plugin lists search-helper itself.
-    viteOptions: { ssr: { noExternal: ['@vuepress/search-helper'] } },
+    //
+    // Since @vuepress/theme-classic 2.0.0-rc.142 the theme's client also
+    // imports @vuepress/theme-helper/client, which bundler-vite does not know
+    // as a plugin or client package. Left external, Node imports it raw and
+    // it in turn imports @vuepress/client, which cannot resolve
+    // @internal/routes outside the bundle ("Rendering pages" fails with
+    // ERR_MODULE_NOT_FOUND). Inline it as well.
+    viteOptions: {
+      ssr: { noExternal: ['@vuepress/search-helper', '@vuepress/theme-helper'] },
+    },
   }),
 
   // Both of these default to TRUE in VuePress. They were set to false in the
@@ -183,11 +192,11 @@ export default defineUserConfig({
     ['meta', { name: 'keywords', content: 'fluid forge, data products, declarative data engineering, duckdb, bigquery, snowflake, aws, cli' }],
   ],
 
-  theme: defaultTheme({
+  theme: classicTheme({
     // The theme gates BOTH its bundled @vuepress/plugin-seo and its bundled
     // @vuepress/plugin-sitemap on exactly this option
     // (`hostname && (themePlugins.seo ?? true) ? seoPlugin({ hostname }) : []`
-    // in @vuepress/theme-default 2.0.0-rc.132 dist/node/index.js). Without it
+    // in @vuepress/theme-classic 2.0.0-rc.132 dist/node/index.js). Without it
     // neither plugin was ever registered, which is why every page carried the
     // same hand-written og:url and none carried a canonical.
     hostname: HOSTNAME,
@@ -771,7 +780,7 @@ export default defineUserConfig({
   //   show on the live site (without this plugin Mermaid only renders
   //   on github.com READMEs).
   //
-  // copy-code is NOT listed here: @vuepress/theme-default registers it
+  // copy-code is NOT listed here: @vuepress/theme-classic registers it
   // already (themePlugins.copyCode defaults to true). Registering it a
   // second time made the build warn "has been used multiple times".
   //
