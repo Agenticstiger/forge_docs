@@ -28,17 +28,17 @@
   focus in a browser, but this site is a router-driven SPA after
   hydration, so focus is moved explicitly and the URL is left clean.
 
-  Everything imported here comes from @vuepress/theme-default's public
+  Everything imported here comes from @vuepress/theme-classic's public
   `exports` map (./client, ./layouts/*, ./components/*) — no deep reach
   into dist/ internals, so a theme upgrade cannot silently break it.
 -->
 
 <script setup lang="ts">
-import { useData, useScrollPromise } from '@vuepress/theme-default/client'
-import ParentLayout from '@vuepress/theme-default/layouts/Layout.vue'
-import VPFadeSlideYTransition from '@vuepress/theme-default/components/VPFadeSlideYTransition.vue'
-import VPHome from '@vuepress/theme-default/components/VPHome.vue'
-import VPPage from '@vuepress/theme-default/components/VPPage.vue'
+import { useData, useScrollPromise } from '@vuepress/theme-classic/client'
+import ParentLayout from '@vuepress/theme-classic/layouts/Layout.vue'
+import VPFadeSlideYTransition from '@vuepress/theme-classic/components/VPFadeSlideYTransition.vue'
+import VPHome from '@vuepress/theme-classic/components/VPHome.vue'
+import VPPage from '@vuepress/theme-classic/components/VPPage.vue'
 
 const MAIN_ID = 'main-content'
 
