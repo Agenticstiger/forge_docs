@@ -264,7 +264,7 @@ databricks  'C:\\temp\\new'
 snowflake   'C:\\temp\\new'
 ```
 
-Two limits:
+Three limits:
 
 - **An older server.** PostgreSQL 13 and later convert a `\uXXXX` code point to the server's encoding. A server older than 13 whose encoding is not UTF8 takes no code point above U+007F, and a SQL_ASCII server takes none on any version. A value there that holds both a backslash and a non-ASCII character is an error, not a wrong value.
 - **A surrogate code point.** A PostgreSQL value that holds a backslash and a surrogate code point (a UTF-16 half, `U+D800` to `U+DFFF`, which no text encodes) is refused with `Invalid SQL string literal: it holds a surrogate code point`. This does not depend on the server's version.
