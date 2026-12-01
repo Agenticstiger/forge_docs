@@ -1013,11 +1013,11 @@ Never uploaded: `profiles.yml`, `target/`, a hidden file or directory (`.dbtigno
 
 | Contract | Job |
 | --- | --- |
-| `trigger.type: schedule` (or no type) with `cron` | A Quartz `schedule`, days of the week by name. `trigger.timezone` is an IANA name; the default is `UTC`. |
-| `trigger.type: continuous` | Databricks' `continuous` trigger. |
+| `trigger.type: schedule` (or no type) with `cron` | A Quartz `schedule`, days of the week by name. `trigger.timezone` is an IANA name, spelled exactly as the tz database does (`Europe/Zurich`); the default is `UTC`. *(not yet in a release, [forge-cli #1156](https://github.com/Agenticstiger/forge-cli/pull/1156))* A name Databricks would not read, such as `europe/zurich`, is refused. |
+| `trigger.type: continuous` | Databricks' `continuous` trigger. *(not yet in a release, [forge-cli #1156](https://github.com/Agenticstiger/forge-cli/pull/1156))* With `retries` of `maxAttempts` 2 or more, the job also sets `task_retry_mode: ON_FAILURE`, which Databricks needs to retry the task at all. Databricks then keeps the count and the backoff, so `maxAttempts` and `initialDelay` are not applied as written, and `fluid validate` warns. |
 | `trigger.type: manual`, or no trigger | No trigger. Start a run from the job's page or with `databricks jobs run-now`. *(since 0.30.0, [forge-cli #861](https://github.com/Agenticstiger/forge-cli/pull/861))* Or apply with `--mode amend-and-build`, which starts one and waits for it (see [Running the job from `fluid apply`](#running-the-job-from-fluid-apply)). |
 | `retries.maxAttempts` | The first run counts, so `3` is two retries. |
-| `retries.initialDelay` | The fixed interval between attempts. |
+| `retries.initialDelay` | The fixed interval between attempts. *(not yet in a release, [forge-cli #1156](https://github.com/Agenticstiger/forge-cli/pull/1156))* It needs `maxAttempts` of 2 or more. |
 | `notifications` of `type: email` | The job's email notifications, `condition` of `success`, `failure` or `always` (default `failure`). |
 | `runtime.timeout` | The task timeout. |
 | `runtime.serviceAccount` | `run_as`, for a service principal only (below). |
@@ -1032,11 +1032,23 @@ A job runs as the identity that applies it. A contract can name a service princi
 - a backoff that is not fixed, or a `maxDelay`;
 - a Slack notification, or an email target that is not an address;
 - `runtime.image`, `environment`, `executor`, or `resources.cpu`, `memory`, `disk`;
-- a `vars` value holding an `{{ env.* }}` template, which the job settings would store in clear;
+- a `vars` value holding an `{{ env.* }}` template, which the job settings would store in clear. *(not yet in a release, [forge-cli #1156](https://github.com/Agenticstiger/forge-cli/pull/1156))* `fluid generate iac`, `fluid plan --tofu` and `fluid apply` refuse it as `fluid validate` does. Before, they rendered the template first, so a value whose variable name did not look like a credential (`DB_PASS`) reached `main.tf.json`, the OpenTofu state and the job's settings in clear. A dbt run on your own machine still renders its own vars;
 - a `serviceAccount` that is not an application id, or is not in the allowlist;
 - a Git URL that breaks the rules above, and a Git host outside those;
 - *(since 0.30.0, [forge-cli #871](https://github.com/Agenticstiger/forge-cli/pull/871))* a contract data-quality rule that no dbt test can run as written, and a Git URL on a build that writes an expose with rules (see [What the rules refuse](#what-the-rules-refuse));
+- *(not yet in a release, [forge-cli #1156](https://github.com/Agenticstiger/forge-cli/pull/1156))* a cron step above what Quartz takes (`*/60` in the minute field, `*/24` in the hour field), and a time zone that is not an exact zone id (`europe/zurich`);
+- *(not yet in a release, [forge-cli #1156](https://github.com/Agenticstiger/forge-cli/pull/1156))* `retries.initialDelay` with no second attempt (`maxAttempts` below 2), since the job never retries and the interval would not apply;
+- *(not yet in a release, [forge-cli #1156](https://github.com/Agenticstiger/forge-cli/pull/1156))* a build whose Databricks outputs sit in two schemas, since the job runs dbt in one catalog and schema: split it in two builds, one per schema;
 - a dbt build with another adapter (`engine: dbt-snowflake`, for example) and `runtime.platform: databricks`: a Databricks job runs dbt with the dbt-databricks adapter only.
+
+Each refusal names the build and the fix. These are from `fluid validate` on a contract with one build, each with the one setting named:
+
+```text
+ 1. builds[0] (transform) execution.trigger: minute field '*/60' has a step of 60; Quartz takes a step of 59 at most there. Write a five-field cron (minute hour day-of-month month day-of-week) or a nickname such as @daily; to run on both some dates and some weekdays, split the build in two.
+ 1. builds[0] (transform) execution.trigger.timezone 'europe/zurich' is not a time zone name. Databricks reads it as a Java zone id, which is exact and case-sensitive. Use an IANA name, spelled as the tz database does: UTC or Europe/Zurich.
+ 1. builds[0] (transform) execution.retries sets initialDelay '5m' and maxAttempts 1; with no second attempt the job never retries, so the interval would not apply. Set maxAttempts to 2 or more (it counts the first run), or remove initialDelay.
+ 1. builds[0] (transform) writes Databricks exposes in main.finance, main.sales; the job runs dbt in one catalog and schema (main.finance first), so the others would be built there. Split the build in two, one per schema, each listing its own outputs.
+```
 
 ### Applying and removing
 

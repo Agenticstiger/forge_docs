@@ -82,6 +82,27 @@ When the contract was produced by `fluid forge data-model`, the generator loads 
 
 `fluid generate speed-transformation` and `fluid generate dbt` are aliases for this path.
 
+#### dbt engines
+
+*(not yet in a release, [forge-cli #1152](https://github.com/Agenticstiger/forge-cli/pull/1152))* A build whose `engine` is `dbt` or `dbt-<adapter>` generates through the dbt engine, for any adapter the contract schema accepts: `dbt-snowflake`, `dbt-databricks`, `dbt-glue` and the rest. `--list` shows one `dbt` row for all of them. Before this, `generate` built only `dbt-bigquery` and `dbt-duckdb` and refused every other adapter with `engine_not_found`, although the schema accepted it and [`fluid apply`](./apply.md) ran it.
+
+The adapter the engine names is the `type:` of the generated `profiles.yml` target, and it sets the column types of the models' contracts. With the engine `dbt` or `dbt-core`, the build's platform picks the adapter, as before. forge writes a target for `bigquery`, `snowflake`, `databricks`, `redshift` and `duckdb`.
+
+Two cases generate the project and print a warning, so check the engine before you run dbt:
+
+- **The engine is on another warehouse than every binding.** `dbt-snowflake` on a contract whose exposes all bind to Databricks:
+
+  ```text
+  Warning: [builds[].engine] warning: Engine 'dbt-snowflake' runs dbt on snowflake, but the contract's outputs land on databricks (exposes[].binding.platform), and the generated profiles.yml targets snowflake. Check builds[].engine: 'dbt-databricks' writes where the binding says.
+  ```
+
+  The check looks only at bindings on a warehouse (`bigquery`, `databricks`, `redshift`, `snowflake`), and stays quiet when one of them is the adapter's own. An output on S3, GCS or disk says nothing about the adapter.
+- **forge writes no target for the adapter.** `dbt-glue`, `dbt-postgres` and the other adapters outside the list above get the target the build's platform picks (DuckDB for `local`, as here), and the warning names the target to put there instead:
+
+  ```text
+  Warning: [builds[].engine] warning: forge writes no profiles.yml target for 'dbt-glue': the generated profiles.yml targets duckdb. Replace its outputs with a 'glue' target before dbt runs.
+  ```
+
 #### What the `sql` engine emits
 
 ::: warning Behaviour change in 0.16.0
