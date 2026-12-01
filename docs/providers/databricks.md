@@ -737,7 +737,7 @@ For an `orders` expose that states `qos.freshnessSLO: PT6H` and no `completeness
       "notification": {
         "notify_on_ok": true,
         "retrigger_seconds": 86400,
-        "subscriptions": [{ "user_email": "maria.keller@acme.dev" }]
+        "subscriptions": [{ "user_email": "owner@example.com" }]
       },
       "source": { "name": "unhealthy" },
       "threshold": { "value": { "double_value": 0 } }
