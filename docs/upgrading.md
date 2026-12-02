@@ -1971,6 +1971,13 @@ These changes are in 0.43.0, and all of them are in `fluid profile`. A pipeline 
 - **`fluid profile --clique-method mst` measures every column's one-way marginal first**, with half of the selection share, and so pairs the columns that depend on each other. An MST release can choose other cliques than on 0.43.1. AIM, the default, is unchanged, and so is a release re-derived from its record.
 - **MST's selection step runs on the largest budget whose composed loss fits its share**, so MST chooses cliques for up to the 32 columns a release offers a selection, and the choice still costs at most a tenth of `--rho`. Through 0.43.1, from six columns on, OpenDP 0.16.0 could refuse that step, and the release stopped with `profile_release_selection_failed`. See [Releasing a table under differential privacy](./cli/profile.md#releasing-a-table-under-differential-privacy).
 
+## Not in a release yet
+
+*On forge-cli `main`, not yet in a release ([forge-cli #1165](https://github.com/Agenticstiger/forge-cli/pull/1165)).*
+
+- **A private release can write a `references` section.** When its request asks a followed table's history and counts a relationship into a table marked `Public` that the unit does not reach, the history tracks the key by that table's keys and the table is written whole. Such a profile is graded below P3, as any profile with `references`. To keep a release that can be graded P3, leave the key out of the history ask, or do not count that relationship. See [`fluid profile`](./cli/profile.md#releasing-a-table-under-differential-privacy).
+- **Two new refusals before anything is read:** `profile_release_expose_repeated` for a contract that repeats an `exposeId`, and `profile_release_reference_source_shared` for a public table's `--source` at another read table's location.
+
 ## Older releases
 
 Upgrading from before `0.15.0`? Start with the
