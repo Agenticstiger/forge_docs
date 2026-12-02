@@ -63,7 +63,7 @@ The local provider reads the data with DuckDB. If the `duckdb` package is missin
 | `--publish URL` | Publish the results to a Data Mesh Manager / Entropy Data test-results endpoint, for example `https://api.entropy-data.com/api/test-results`. |
 | `--results-table CATALOG.SCHEMA.TABLE` | Append the run's results to a Unity Catalog table. Databricks only, native engine only. *(since 0.30.0, [forge-cli #867](https://github.com/Agenticstiger/forge-cli/pull/867))* See [Results table and dashboard on Databricks](#results-table-and-dashboard-on-databricks). |
 | `--results-dashboard WORKSPACE_PATH` | With `--results-table`: keep an AI/BI dashboard over that table. *(since 0.30.0, [forge-cli #867](https://github.com/Agenticstiger/forge-cli/pull/867))* |
-| `--results-alert FOLDER` | With `--results-table`: keep one SQL alert per product in that workspace folder, which emails `metadata.owner.email` when the product's latest run has failed checks. *(not yet in a release, [forge-cli #1168](https://github.com/Agenticstiger/forge-cli/pull/1168))* See [Emailing the owner when checks fail](#emailing-the-owner-when-checks-fail). |
+| `--results-alert FOLDER` | With `--results-table`: keep one SQL alert per product in that workspace folder, which emails `metadata.owner.email` when the product's latest run has failed checks. *(since 0.44.0, [forge-cli #1168](https://github.com/Agenticstiger/forge-cli/pull/1168))* See [Emailing the owner when checks fail](#emailing-the-owner-when-checks-fail). |
 | `--engine` | Quality engine: `native` (default) runs forge's built-in checks; `soda` runs the same rules through Soda. |
 | `--datasource` | Soda data source to run against. Required with `--engine soda`. |
 | `--soda-config` | Path to Soda `configuration.yml`. Defaults to Soda's auto-discovery. |
@@ -132,7 +132,7 @@ It is published without embedded credentials, so each viewer needs `SELECT` on t
 
 ### Emailing the owner when checks fail
 
-*(not yet in a release, [forge-cli #1168](https://github.com/Agenticstiger/forge-cli/pull/1168))* `--results-alert FOLDER` works only with `--results-table`. It keeps one Databricks SQL alert per product, named `fluid <product id>: failed checks`, in that workspace folder:
+*(since 0.44.0, [forge-cli #1168](https://github.com/Agenticstiger/forge-cli/pull/1168))* `--results-alert FOLDER` works only with `--results-table`. It keeps one Databricks SQL alert per product, named `fluid <product id>: failed checks`, in that workspace folder:
 
 ```bash
 fluid test contract.fluid.yaml \
