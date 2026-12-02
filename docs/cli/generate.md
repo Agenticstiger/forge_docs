@@ -270,6 +270,40 @@ Three limits:
 - **A surrogate code point.** A PostgreSQL value that holds a backslash and a surrogate code point (a UTF-16 half, `U+D800` to `U+DFFF`, which no text encodes) is refused with `Invalid SQL string literal: it holds a surrogate code point`. This does not depend on the server's version.
 - **Spark with `spark.sql.parser.escapedStringLiterals` on.** Spark finds the end of a literal the same way with the setting on or off, so no value ends a literal early. With it on, Spark skips the unescaping afterwards, so a value that holds a backslash or a quote reads back with its escapes kept: `it's` comes back as `it\'s`. Leave the setting off, its default, for contract text that holds either.
 
+##### Spark and Databricks: a value holding `${`
+
+*(not yet in a release, [forge-cli #1164](https://github.com/Agenticstiger/forge-cli/pull/1164))* Spark replaces forms such as `${var}`, `${env:X}`, `${system:x}` and `${spark:x}` anywhere in a statement, string literals included, before it parses the statement. This is `spark.sql.variable.substitute`, on by default. So a contract value holding `${` was not read as its text: `${env:PATH}` came back as the driver's `PATH`. On Spark and Databricks, forge now writes such a value across two adjacent literals, so the text holds no `${`:
+
+```text
+spark       ${env:PATH}     '$' '{env:PATH}'
+databricks  cost: ${5}      'cost: $' '{5}'
+databricks  $5 {x}          '$5 {x}'
+bigquery    ${env:PATH}     '${env:PATH}'
+duckdb      ${env:PATH}     '${env:PATH}'
+postgres    ${env:PATH}     '${env:PATH}'
+```
+
+Spark's grammar reads adjacent literals in an expression as one constant, so the split does not depend on `spark.sql.parser.escapedStringLiterals` (whether a backslash or quote in the value reads back unescaped still follows the Spark bullet above), and the substitution, which matches only a `$` directly followed by `{`, finds nothing to replace. A value without `${` keeps its single literal, and every other dialect is unchanged. In a dbt `accepted_values` test the Spark branch covers `dbt-databricks` and `dbt-spark`:
+
+```text
+databricks  '$' '{env:PATH}'
+spark       '$' '{env:PATH}'
+duckdb      '${env:PATH}'
+snowflake   '${env:PATH}'
+```
+
+It reaches the quality engine's patterns and value lists, data rules, FLUID SQL expressions and dbt's `accepted_values` on those two adapters. On Databricks it also reaches the principal tests in row filters and column masks, the dbt tests built from quality rules, the product-tag lookup, the `read_files` path of a load, and the alert's table names.
+
+**Where the grammar takes exactly one literal**, the value is refused instead of split: a `DATE '...'` literal, the `COMMENT` of the results table `fluid test` writes, and a `TBLPROPERTIES` value (the metric view's included). The message names the fix:
+
+```text
+Invalid SQL string literal: it holds '${', which Spark replaces with a variable, setting or environment value before it reads the statement. Write it without '${' (for example '$ {').
+```
+
+Two places refuse a `${` in any text they write, before they quote it, with their own wording: a Lakeflow pipeline's SQL (`<what> '${env:PATH}' cannot be written into the pipeline's SQL (it contains '${').`, fix: remove the `${`, control characters or line breaks), and a table `COMMENT` (`<where> holds '${', which Spark may substitute with a variable, setting or environment value before the COMMENT is stored.`, fix: write it without `${`, for example `$ {`).
+
+A dbt adapter that forge does not know keeps one plain literal, since such an engine may not join adjacent literals.
+
 #### dbt compatibility
 
 The generator reads `dbt --version` from `$DBT_EXECUTABLE` or `PATH`, and chooses the YAML shapes the detected dbt understands:
