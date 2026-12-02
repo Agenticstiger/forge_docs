@@ -1959,7 +1959,7 @@ These changes are in 0.43.0, and all of them are in `fluid profile`. A pipeline 
 
 ### Known issue
 
-**An owner alert moved to the workspace trash blocks `fluid apply`.** The Databricks Terraform provider still reads a trashed `databricks_alert_v2` as present, so `fluid verify --strict` reports the alert missing while `fluid apply` does not recreate it and cannot change or remove it: the apply fails with `failed to delete alert_v2` (`Alert <id> is already trashed`) or `failed to update alert_v2`. Delete the alert permanently with `DELETE /api/2.0/alerts/<id>?purge=true` (the id is in the error), then run `fluid apply`, which recreates it. See [Emailing the owner](./providers/databricks.md#emailing-the-owner).
+**An owner alert moved to the workspace trash blocks `fluid apply`.** The Databricks Terraform provider still reads a trashed `databricks_alert_v2` as present, so `fluid verify --strict` reports the alert missing while `fluid apply` does not recreate it and cannot change or remove it: the apply fails with `failed to delete alert_v2` (`Alert <id> is already trashed`) or `failed to update alert_v2`. Delete the alert permanently with `DELETE /api/2.0/alerts/<id>?purge=true` (the id is in the error), then run `fluid apply`, which recreates it. *(not yet in a release, [forge-cli #1175](https://github.com/Agenticstiger/forge-cli/pull/1175))* The next release fixes it, and the permanent delete stays valid for 0.44.0. See [Emailing the owner](./providers/databricks.md#emailing-the-owner).
 
 ### What changed
 
