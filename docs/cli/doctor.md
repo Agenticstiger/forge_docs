@@ -236,7 +236,7 @@ The report lists the `lossy` and `unsupported` findings, and counts the `exact` 
 
 ##### The Databricks identity
 
-*(not yet in a release, [forge-cli #1167](https://github.com/Agenticstiger/forge-cli/pull/1167))* With `--live`, a contract on Databricks gets a `databricks-identity` check. It asks the workspace who the credential is (`current_user.me()`, the SCIM `Me` read, which changes nothing), with the credential `fluid apply` would use, resolved by the same [credential rules](../providers/databricks.md#credentials). `fluid doctor` reads no project `.env`, so the host comes from your environment. Without `--live` the identity stays `requires-live-proof`:
+*(since 0.44.0, [forge-cli #1167](https://github.com/Agenticstiger/forge-cli/pull/1167))* With `--live`, a contract on Databricks gets a `databricks-identity` check. It asks the workspace who the credential is (`current_user.me()`, the SCIM `Me` read, which changes nothing), with the credential `fluid apply` would use, resolved by the same [credential rules](../providers/databricks.md#credentials). `fluid doctor` reads no project `.env`, so the host comes from your environment. Without `--live` the identity stays `requires-live-proof`:
 
 ```text
   [identity] databricks databricks identity: apply calls databricks as the identity its provider resolves; set here: DATABRICKS_HOST, DATABRICKS_TOKEN. An offline preflight cannot prove it
