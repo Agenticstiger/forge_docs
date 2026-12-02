@@ -784,7 +784,23 @@ An address that cannot receive mail (a control character, or not one address) is
 
 **Removing it** (the expose stops asking for monitoring, or the owner address goes) deletes the alert's definition and no data, so it needs no `--allow-data-loss`. The provider moves the alert to Databricks' trash, which keeps it for 30 days.
 
-**Known issue in 0.44.0: an alert in the workspace trash blocks `fluid apply`.** The Databricks Terraform provider still reads a trashed `databricks_alert_v2` as present. `fluid verify --strict` then reports the alert missing, while `fluid apply` does not recreate it and cannot change or remove it: the apply fails with `failed to delete alert_v2` (`Alert <id> is already trashed`) or `failed to update alert_v2`. Delete the alert permanently with `DELETE /api/2.0/alerts/<id>?purge=true` (the id is in the error), then run `fluid apply`, which recreates it.
+**An alert in the workspace trash.** *(not yet in a release, [forge-cli #1175](https://github.com/Agenticstiger/forge-cli/pull/1175))* An owner alert someone deleted in the workspace goes to the trash, where Databricks keeps it for 30 days and still returns it. Before each plan, `fluid apply` and `fluid plan --tofu` read each owner alert in the state as the apply's identity and drop a trashed one from the OpenTofu state, with a line that names its address:
+
+```text
+  trashed:     databricks_alert_v2.<name> is in the trash: dropped from the state, so this plan creates it again
+```
+
+When the contract no longer asks for the alert, the line ends `; the contract no longer asks for it`.
+
+The plan then creates the alert again, or leaves it in the trash when the contract no longer asks for it. The trashed copy stays in the trash. Three things follow:
+
+- `fluid plan --tofu` writes the state before it saves its plan.
+- `--mode dry-run` writes no state. It says what the apply will drop (`fluid apply drops it from the state and creates it again`) and the plan still counts the trashed alert.
+- A state that refuses the write stops the run before anything is planned, with the `tofu state rm` command to run. Without `databricks-sdk`, or when the read fails, the alert is left as it was, with a note.
+
+Do not restore the trashed copy after the apply has created the alert again. That leaves two alerts of the same name, and `fluid verify` fails it: `Keep the one in the apply's state and delete the others`.
+
+**Known issue in 0.44.0: an alert in the workspace trash blocks `fluid apply`.** The Databricks Terraform provider still reads a trashed `databricks_alert_v2` as present. `fluid verify --strict` then reports the alert missing, while `fluid apply` does not recreate it and cannot change or remove it: the apply fails with `failed to delete alert_v2` (`Alert <id> is already trashed`) or `failed to update alert_v2`. Delete the alert permanently with `DELETE /api/2.0/alerts/<id>?purge=true` (the id is in the error), then run `fluid apply`, which recreates it. *(not yet in a release, [forge-cli #1175](https://github.com/Agenticstiger/forge-cli/pull/1175))* The next release fixes it. The workaround stays valid for 0.44.0.
 
 ### What it costs
 
