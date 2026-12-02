@@ -154,6 +154,31 @@ SELECT
 
 A re-run of `CREATE OR REPLACE VIEW` is not harmless. It drops the grants on the view in Snowflake and Databricks and makes a Snowflake stream over the view stale, and it fails when a table of the same name already exists. Review the generated scripts before pointing them at a shared schema.
 
+#### Contract text on dbt-glue
+
+*(not yet in a release, [forge-cli #1166](https://github.com/Agenticstiger/forge-cli/pull/1166))* dbt-glue hands each statement to its Glue session inside a Python string, where a backslash is an escape and a run of quotes ends the string. It also reads two words in a statement as its own controls: `custom_glue_code_for_dbt_adapter` sends the statement as Python, and `dbt_next_query` splits it in two. No escaping holds in both layers for every dbt-glue release, so forge refuses contract text that would reach a statement holding any of these, and never rewrites it.
+
+A build targets glue when its `engine` is `dbt-glue`, or its `execution.runtime.platform` is `glue` or `aws-glue`. For such a build, these refuse text holding a single quote, a backslash, `${`, a control character or one of those two words (a double quote alone is allowed here):
+
+- a column name, an accepted value, a relationship, a rule's column or values, a stage's name and each `dependsOn` entry;
+- an upstream expose's location values (`database`, `schema`, `dataset`, `table`, `object`, `view` and `path`) and its cursor field, read when `sources.yml` is written, from the consumer's workspace or `FLUID_UPSTREAM_CONTRACTS`. This runs whenever any build of the contract targets glue. A cursor field is checked only when it would be written to `sources.yml`. A `${VAR}` or `$VAR` placeholder stays allowed, and so does the default of an `{{ env_var('X', 'default') }}`, which is checked.
+
+`fluid generate transformation` exits 1 and writes nothing for the build it refuses (with `--all-builds`, a project for another build that has no such text is still written), and `fluid generate dbt-tests` refuses the same text when any build targets glue; a glue contract with clean text generates. The message names the field and the rule and never the value. This is the `generate transformation` log line; `generate dbt-tests` prints the same text in an error panel, with the `why` and `fix` on lines of their own:
+
+```text
+exposes[0].contract.schema[1] accepted values holds a quote, a backslash, '${', a control character or a dbt-glue control word, which dbt-glue cannot send: dbt-glue hands each statement to its Glue session inside a Python string. Remove them from it, or build with another dbt adapter.
+```
+
+For a project generated for another adapter whose profile points at glue, a generated `accepted_values` value that needs escaping is refused when dbt compiles. dbt compiles the same SQL for every other adapter, but the generated `schema.yml` text changes for a value that needs escaping, which now carries the glue branch; a contract whose values are all clean generates the same files.
+
+When `fluid apply` writes the dbt profile itself for a build whose `execution.runtime.platform` is `glue` or `aws-glue`, it refuses the same text in `schema`, `glue_database` and `location`, and a double quote too, since dbt-glue writes those into `"..."` Python strings. It does not check a profile you supply (`properties.profiles_dir`, `DBT_PROFILES_DIR`, or a `profiles.yml` in the project, which `generate transformation` writes), and the check follows the platform, not the engine. The message names the field:
+
+```text
+execution.runtime.resources.schema holds a quote, a backslash, '${', a control character or a dbt-glue control word or a double quote, which dbt-glue cannot send
+```
+
+Two limits. The SQL a contract writes itself (`builds[].properties.sql` and a stage's `properties.sql`) goes in as written, so this protects generated SQL and the values that feed it, not SQL you write. And the check was not run against a live Glue session: the wrapping and the two control words come from dbt-glue's source (`gluedbapi/cursor.py`).
+
 #### How dbt models are named
 
 *(since 0.16.0)* A multi-stage build emits one model per stage, and the model file is named after the stage's declared output, not the stage's name:
