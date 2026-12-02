@@ -1,6 +1,6 @@
 ---
 title: Upgrading
-description: How to upgrade and pin data-product-forge, the checklist for each step from 0.15.x to 0.43.1, and what moving the local engine from DuckDB 1.x to 2.x changes, including what breaks, what to do, and how to check it.
+description: How to upgrade and pin data-product-forge, the checklist for each step from 0.15.x to 0.44.0, and what moving the local engine from DuckDB 1.x to 2.x changes, including what breaks, what to do, and how to check it.
 ---
 
 # Upgrading
@@ -19,7 +19,7 @@ fluid version
 $ fluid version
 ╭─────────────────────────── 📦 Version Information ───────────────────────────╮
 │ FLUID CLI                                                                    │
-│ Version: 0.43.1                                                              │
+│ Version: 0.44.0                                                              │
 │ API: v1                                                                      │
 │                                                                              │
 │ Supported Specifications:                                                    │
@@ -40,7 +40,7 @@ DuckDB.
 **Pin an exact version in CI and production:**
 
 ```bash
-pip install "data-product-forge[local]==0.43.1"
+pip install "data-product-forge[local]==0.44.0"
 ```
 
 A range such as `>=0.16,<0.17` is not safe for CLI behaviour. Patch releases have changed
@@ -56,7 +56,7 @@ through the checklist below.
 ```console
 $ fluid generate ci contract.fluid.yaml --system jenkins
 ...
-  |- FLUID_PACKAGE_SPEC default: data-product-forge[local]==0.43.1
+  |- FLUID_PACKAGE_SPEC default: data-product-forge[local]==0.44.0
 ```
 
 Upgrading the CLI on your machine does not upgrade that pipeline. Regenerate it, or set
@@ -138,7 +138,8 @@ when they apply.
 | `0.40.1` | [Changes in 0.41.0](#changes-in-0-41-0) |
 | `0.41.0` | [Changes in 0.42.0](#changes-in-0-42-0) |
 | `0.42.0` | [Changes in 0.43.0](#changes-in-0-43-0) |
-| `0.43.0` | [Changes in 0.43.1](#changes-in-0-43-1), which fixes a security advisory |
+| `0.43.0` | [Changes in 0.43.1](#changes-in-0-43-1), which fixes a security advisory, and [Changes in 0.44.0](#changes-in-0-44-0) |
+| `0.43.1` | [Changes in 0.44.0](#changes-in-0-44-0) |
 | Anything before `0.24.0`, if you read forge's ODCS or ODPS output | [Read this first if you consume the exported artifacts](#read-this-first-if-you-consume-the-exported-artifacts) (`0.23.0` and `0.24.0`) |
 | Anything before `0.23.0`, and any DuckDB upgrade | [DuckDB 1.x to 2.x](#duckdb-1-x-to-2-x) (`0.22.0` and `0.23.0`) |
 
@@ -1916,10 +1917,57 @@ These changes are in 0.43.0, and all of them are in `fluid profile`. A pipeline 
 - **A followed foreign key follows the same rule.** In 0.43.0, withholding the relationship's children per parent did not close the exact total of the key's changes. Now the key's `initial` and `transitions` are published only when the key holds no NULL and every count of its version table passes. See [Following a foreign key](./cli/profile.md#following-a-foreign-key). *(since 0.43.1)*
 - **With `fluxsim init`, a withheld column is carried**, so it keeps its first value across an entity's versions. The exception is the marker the engine writes on an ending entity's last version. Engine 0.13.0 takes the share of entities that end from the history's `lastVersion`, which stays published, so the end is unchanged. From engine 0.13.1, when the marker column's history is withheld, `fluxsim init` estimates that share from the column's level histogram, and says so in its assumptions. No engine writes a `currentFlag`, so nothing changes for it. *(since 0.43.1)*
 
-## Not in a release yet
+## Changes in 0.44.0
 
-*On forge-cli `main`, not yet in a release ([forge-cli #1136](https://github.com/Agenticstiger/forge-cli/pull/1136)).*
+`0.44.0` changes what a few commands accept. Read these notes first, since each can stop a script or a pipeline that ran on `0.43.1`. The steps after them say what to do.
 
+### Upgrade notes
+
+- **`fluid profile` writes a private release unless told otherwise.** A call without `--privacy-unit` is refused before any record is read (`profile_needs_formal_privacy`). Give the privacy unit and its flags, or add `--allow-non-dp-release` to a script that writes the output-checked profile on purpose. `--rho` above 1 is refused, also when `--rederive` reads a record that holds one.
+- **A Databricks product with an owner email gets an owner alert on its next apply.** For each expose that asks for data quality monitoring, `fluid apply` now creates a `databricks_alert_v2` that emails `metadata.owner.email`, and a dbt job build without `execution.notifications` emails the owner when a run fails. The address must be a user of the workspace: one that Databricks does not know, such as a mailing list, fails the apply at the alert. To keep 0.43.1's result, remove `metadata.owner.email`, or set `contract.dq.monitoring.enabled: false` on the expose.
+- **`fluid verify` checks that alert.** On those exposes, `fluid verify --strict` fails until the next `fluid apply` has created the alert, and while the alert cannot evaluate. For it to evaluate, an account admin grants `USE CATALOG` on `system`, `USE SCHEMA` on `system.data_quality_monitoring` and `SELECT` on `system.data_quality_monitoring.table_results` to the identity the alert runs as. The identity that runs `fluid verify` must be able to see the alert.
+- **Names with the whole word `pass`, `pw` or `salt` count as credentials.** The value of a key such as `DQ_PASS_THRESHOLD`, `pass_rate` or `salt_length` is now masked where forge logs or prints a mapping (structured log fields, JSON output), such a variable is not used in a generated `profiles.yml`, and a `{{ env.* }}` template that names one stays as written in the contract body, with a warning. Rename a variable whose value is not a secret (`DQ_THRESHOLD`).
+- **A `dbt-<adapter>` engine sets the generated project's target.** `fluid generate transformation` writes the adapter the engine names as the `profiles.yml` target and takes the column types from it, where it used to follow the build's platform: a `dbt-duckdb` build on a BigQuery binding now gets a DuckDB target. Regenerate a project that 0.43.1 generated and review the difference.
+- **A project `.env` sets fewer Databricks settings.** A project file still sets the workspace (`DATABRICKS_HOST`), a token of its own, and the warehouse, cluster and serverless compute ids. The settings that choose how forge signs in are ignored there, with a warning that names them: `DATABRICKS_AUTH_TYPE` other than `pat`, `DATABRICKS_CLIENT_ID` (so a project file no longer signs in with an OAuth client), `DATABRICKS_CONFIG_FILE`, `DATABRICKS_CONFIG_PROFILE`, `DATABRICKS_CLI_PATH`, `AZURE_CONFIG_DIR`, `ARM_*` and the other databricks-sdk identity, endpoint and file settings. Export them in your shell or CI instead. While the shell names `DATABRICKS_CONFIG_PROFILE`, a project's `DATABRICKS_HOST` is ignored too: unset the profile to use the project's workspace.
+- **`fluid doctor --contract ... --live` checks Databricks.** For a contract whose provider is Databricks it now asks the workspace who the credential is, so it exits 1 when the runner's Databricks credential is missing, refused or rejected, where 0.43.1 skipped that row and exited 0.
+- **`build_runners.execute_dbt_build` checks the Databricks environment first.** Called directly for a build whose runtime platform is `databricks`, when it writes the dbt profile itself (the project has no `profiles.yml`, and neither `profiles_dir` nor `DBT_PROFILES_DIR` names one), it now refuses an environment `fluid apply` would refuse, such as one without `DATABRICKS_HOST`, before it writes `profiles.yml`, in a dry run too. `fluid apply` runs those builds as Databricks jobs and is not affected.
+
+### Steps to take
+
+#### If a script runs `fluid profile` without `--privacy-unit`
+
+1. **Add `--allow-non-dp-release`, or make the run a private release.** A call that asks for no private release (no `--privacy-unit`, and none of its flags) is refused before any record is read, with `profile_needs_formal_privacy`. To keep writing the output-checked profile, which holds no differential privacy guarantee, give `--allow-non-dp-release`. The report then says so on its first line. The flag beside any of the private release's flags (`--privacy-unit`, `--rho`, `--release-record` and the flags that refine them) is refused with `profile_non_dp_with_release`; a `--request` is allowed beside it. See [`fluid profile`](./cli/profile.md#profiles-are-releases-under-differential-privacy-by-default).
+2. **Give a private release a `--rho` of 1 or less.** A larger `--rho` used to print a warning and go ahead. It is refused with `profile_release_rho_above_ceiling` before any record is read, and no flag lets it through. A `--rederive` from a release record that states a `rho` above 1 is refused the same way: make a new release. The first release example in `fluid profile --help` uses `0.25`.
+
+#### If you use Databricks
+
+3. **Move a `{{ env.* }}` template out of a dbt job build's `properties.vars`.** `fluid validate` already refused it. `fluid generate iac`, `fluid plan --tofu` and `fluid apply` rendered it first, so the value reached the generated module, the OpenTofu state and the job's settings. They now refuse it too. Read the value in the dbt project instead (a Databricks secret), or set a literal that is not a secret. A variable name with the whole word `pass`, `pw` or `salt` now counts as credential-shaped in both redactors, so its value is masked where forge logs or prints a mapping (structured log fields, JSON output). Rename a variable that only looks like one, such as `DQ_PASS_THRESHOLD`, if you need to read its value there.
+4. **Fix a job setting `fluid validate` now refuses.** A cron step above what Quartz takes (`*/60` in the minute field, `*/24` in the hour field), a time zone that is not an exact zone id (`europe/zurich`), `retries.initialDelay` with `maxAttempts` below 2, and a build whose Databricks outputs sit in two schemas. A continuous job with retries now sets `task_retry_mode: ON_FAILURE`, and Databricks keeps the count. See [What is refused](./providers/databricks.md#what-is-refused).
+5. **Remove an `observability.onBreach[]` entry that does not email the owner.** On a Databricks expose it used to validate and do nothing. An entry that emails `metadata.owner.email` is mapped onto the owner alert. A Slack, webhook, PagerDuty or custom entry, an email to another address, and an entry on an expose nothing watches are refused at `fluid validate` and apply, naming the entry's index.
+6. **Expect an owner alert for each monitored table, and a failure email from each dbt job.** An expose that asks for data quality monitoring, in a contract with `metadata.owner.email`, gets a `databricks_alert_v2`. The apply prints the `GRANT` statements an account admin runs on `system.data_quality_monitoring.table_results` for the identity that applies, and `metadata.owner.email` must be a user of the workspace. A dbt job with no `execution.notifications` now emails the owner when a run fails; set `notifications: []` to keep the old behaviour. So the next `fluid apply` of a contract with an owner email and an SLO adds the alert and the job's failure email, and until then `fluid verify --strict` fails that product (the alert is missing, which is `CRITICAL`). It keeps failing after the apply until an account admin grants the apply's identity `SELECT` on `system.data_quality_monitoring.table_results` (with `USE CATALOG` on `system` and `USE SCHEMA` on `system.data_quality_monitoring`), because the alert cannot evaluate its query without it. See [Emailing the owner](./providers/databricks.md#emailing-the-owner).
+7. **Check what a Databricks credential input holds.** A `DATABRICKS_HOST` with a user name or password in the URL is refused (`databricks-host-userinfo`), and so is a profile host of that shape (`databricks-profile-host`). A host that is not a URL (`databricks-host-invalid`), a `DATABRICKS_CONFIG_FILE` under a home directory that does not exist (`databricks-config-path`), and a config file that cannot be read, is not a regular file or is over 1 MiB (`databricks-profile-unreadable`) each get their own refusal with a fix. `fluid doctor` used to stop with an error on these. See [Credentials](./providers/databricks.md#credentials).
+8. **Move Databricks names out of a project `.env`.** A project `.env` may set `DATABRICKS_AUTH_TYPE` only to `pat`. It may not set `DATABRICKS_CONFIG_FILE` or `DATABRICKS_CONFIG_PROFILE`, `DATABRICKS_RUNTIME_VERSION`, `IS_IN_DB_MODEL_SERVING_ENV`, `IS_IN_DATABRICKS_MODEL_SERVING_ENV`, `DATABRICKS_CLI_PATH`, `AZURE_CONFIG_DIR`, `AZURE_EXTENSION_*`, any `ARM_*` variable, or another databricks-sdk setting that picks the identity, where a token comes from, an endpoint, a file or header debug output. Tuning and the warehouse, cluster and serverless ids stay settable. Export a refused name in your shell or CI environment. While your shell names `DATABRICKS_CONFIG_PROFILE`, a project's `DATABRICKS_HOST` or `DATABRICKS_SERVER_HOSTNAME` is not loaded either: unset the profile to use the project's workspace. See [Databricks in a project file](./advanced/project-dotenv-trust.md#databricks-in-a-project-file).
+
+#### If you build with dbt-glue
+
+9. **Remove a single quote, a backslash, `${`, a control character or a dbt-glue control word (`custom_glue_code_for_dbt_adapter`, `dbt_next_query`) from the text a glue build writes into a statement.** A build targets glue when its engine is `dbt-glue` or its runtime platform is `glue` or `aws-glue`. Its column names, accepted values, relationships, rule columns and values, stage names and `dependsOn` entries, and an upstream expose's location and cursor field are refused when `fluid generate transformation` or `fluid generate dbt-tests` runs, naming the field and never the value. The profile values (the runtime `schema`, `dataset`, `glue_database` and `location`, and an expose's location `schema` and `dataset`) also refuse a double quote. See [Contract text on dbt-glue](./cli/generate.md#contract-text-on-dbt-glue).
+
+#### If you generate dbt projects
+
+10. **Regenerate a project whose build names a `dbt-<adapter>` engine.** `fluid generate transformation` knew only `dbt-bigquery` and `dbt-duckdb`. It now generates every `dbt-<adapter>` engine the schema accepts, and the adapter the engine names is the `profiles.yml` target (and sets the column types), so a project for `dbt-databricks`, `dbt-snowflake` or another adapter now writes that adapter's profile. For `dbt-bigquery` and `dbt-duckdb`, which generated before, the platform picked the target. An engine on another warehouse than every binding, and an adapter forge writes no profile for (`dbt-glue`), generate with a warning. See [dbt engines](./cli/generate.md#dbt-engines).
+11. **Regenerate a project whose `accepted_values` or rules hold a backslash (PostgreSQL) or `${` (Spark and Databricks).** A value without them keeps its plain literal. A PostgreSQL value holding a backslash is written as an `E'...'` string, so it reads back the same whatever `standard_conforming_strings` says. A Spark or Databricks value holding `${` is written across two adjacent literals, so `spark.sql.variable.substitute` cannot replace it. A place that takes exactly one literal (a `DATE` literal, a `COMMENT`, a `TBLPROPERTIES` value) refuses `${`, and the message says to write `$ {`. See [String literals per dialect](./cli/generate.md#string-literals-per-dialect).
+
+### Known issue
+
+**An owner alert moved to the workspace trash blocks `fluid apply`.** The Databricks Terraform provider still reads a trashed `databricks_alert_v2` as present, so `fluid verify --strict` reports the alert missing while `fluid apply` does not recreate it and cannot change or remove it: the apply fails with `failed to delete alert_v2` (`Alert <id> is already trashed`) or `failed to update alert_v2`. Delete the alert permanently with `DELETE /api/2.0/alerts/<id>?purge=true` (the id is in the error), then run `fluid apply`, which recreates it. See [Emailing the owner](./providers/databricks.md#emailing-the-owner).
+
+### What changed
+
+- **`fluid test --results-alert FOLDER`** keeps one SQL alert per product over the results table, in a folder only the identity that runs `fluid test` can edit. See [Emailing the owner when checks fail](./cli/test.md#emailing-the-owner-when-checks-fail).
+- **`fluid verify` reports the owner alert** as the `owner_alerts` dimension.
+- **`fluid doctor --contract ... --live` checks the Databricks identity.** It asks the workspace who the credential is with a read, and turns the row from `requires-live-proof` into `exact`, or `unsupported` with the refusal kind or the API's error code. The row never shows the identity or the API's message. See [The Databricks identity](./cli/doctor.md#the-databricks-identity).
+- **Databricks messages scrub every secret databricks-sdk marks sensitive**, from the environment or the profile, and so does `fluid diff`'s state check.
+- **The MCP output port reads every PostgreSQL statement with standard strings.** Each request sets `standard_conforming_strings` on for its own transaction, and the catalog read that types a filtered caller's comparisons quotes the table name for its own engine.
 - **`fluid profile --clique-method mst` measures every column's one-way marginal first**, with half of the selection share, and so pairs the columns that depend on each other. An MST release can choose other cliques than on 0.43.1. AIM, the default, is unchanged, and so is a release re-derived from its record.
 - **MST's selection step runs on the largest budget whose composed loss fits its share**, so MST chooses cliques for up to the 32 columns a release offers a selection, and the choice still costs at most a tenth of `--rho`. Through 0.43.1, from six columns on, OpenDP 0.16.0 could refuse that step, and the release stopped with `profile_release_selection_failed`. See [Releasing a table under differential privacy](./cli/profile.md#releasing-a-table-under-differential-privacy).
 
