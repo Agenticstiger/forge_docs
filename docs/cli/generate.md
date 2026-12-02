@@ -171,11 +171,25 @@ exposes[0].contract.schema[1] accepted values holds a quote, a backslash, '${', 
 
 For a project generated for another adapter whose profile points at glue, a generated `accepted_values` value that needs escaping is refused when dbt compiles. dbt compiles the same SQL for every other adapter, but the generated `schema.yml` text changes for a value that needs escaping, which now carries the glue branch; a contract whose values are all clean generates the same files.
 
-When `fluid apply` writes the dbt profile itself for a build whose `execution.runtime.platform` is `glue` or `aws-glue`, it refuses the same text in `schema`, `glue_database` and `location`, and a double quote too, since dbt-glue writes those into `"..."` Python strings. It does not check a profile you supply (`properties.profiles_dir`, `DBT_PROFILES_DIR`, or a `profiles.yml` in the project, which `generate transformation` writes), and the check follows the platform, not the engine. The message names the field:
+The values a glue build's dbt profile carries get a stricter rule: dbt-glue writes a profile's `schema`, `dataset`, `glue_database` and `location` into `"..."` Python strings, so a double quote is refused there too, on top of the text above. They are checked on every route forge writes them:
 
-```text
-execution.runtime.resources.schema holds a quote, a backslash, '${', a control character or a dbt-glue control word or a double quote, which dbt-glue cannot send
-```
+- **`fluid generate transformation` and `fluid generate dbt-tests`** check the build's `execution.runtime.resources.schema`, `dataset`, `glue_database` and `location`, and each expose's `binding.location.schema` and `dataset`, because you replace the `profiles.yml` it writes (it has no glue target, see the warning under [dbt engines](#dbt-engines)) with a glue one, and these values would reach it. An environment placeholder (`${VAR}`, `$VAR`, `{{ env_var('X', 'default') }}`) is judged by its default. The message is the one above with the profile field named, and does not mention the double quote (`generate dbt-tests` prints it in the panel described above, with a `doc` line too):
+
+  ```text
+  builds[].execution.runtime.resources.schema holds a quote, a backslash, '${', a control character or a dbt-glue control word, which dbt-glue cannot send: dbt-glue hands each statement to its Glue session inside a Python string. Remove them from it, or build with another dbt adapter.
+  ```
+
+  ```text
+  exposes[0].binding.location.schema holds a quote, a backslash, '${', a control character or a dbt-glue control word, which dbt-glue cannot send: dbt-glue hands each statement to its Glue session inside a Python string. Remove them from it, or build with another dbt adapter.
+  ```
+
+- **`fluid apply`**, when it writes the dbt profile itself, runs the check for every build that targets glue (engine `dbt-glue`, or a `glue` or `aws-glue` runtime), whatever its platform, before it builds the profile. It covers `schema`, `glue_database` and `location`, and the message names the double quote:
+
+  ```text
+  execution.runtime.resources.schema holds a quote, a backslash, '${', a control character or a dbt-glue control word or a double quote, which dbt-glue cannot send
+  ```
+
+A `profiles.yml` you supply (`properties.profiles_dir`, `DBT_PROFILES_DIR`, or a file in the project) is not checked.
 
 Two limits. The SQL a contract writes itself (`builds[].properties.sql` and a stage's `properties.sql`) goes in as written, so this protects generated SQL and the values that feed it, not SQL you write. And the check was not run against a live Glue session: the wrapping and the two control words come from dbt-glue's source (`gluedbapi/cursor.py`).
 
