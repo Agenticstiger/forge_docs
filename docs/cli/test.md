@@ -63,6 +63,7 @@ The local provider reads the data with DuckDB. If the `duckdb` package is missin
 | `--publish URL` | Publish the results to a Data Mesh Manager / Entropy Data test-results endpoint, for example `https://api.entropy-data.com/api/test-results`. |
 | `--results-table CATALOG.SCHEMA.TABLE` | Append the run's results to a Unity Catalog table. Databricks only, native engine only. *(since 0.30.0, [forge-cli #867](https://github.com/Agenticstiger/forge-cli/pull/867))* See [Results table and dashboard on Databricks](#results-table-and-dashboard-on-databricks). |
 | `--results-dashboard WORKSPACE_PATH` | With `--results-table`: keep an AI/BI dashboard over that table. *(since 0.30.0, [forge-cli #867](https://github.com/Agenticstiger/forge-cli/pull/867))* |
+| `--results-alert FOLDER` | With `--results-table`: keep one SQL alert per product in that workspace folder, which emails `metadata.owner.email` when the product's latest run has failed checks. *(since 0.44.0, [forge-cli #1168](https://github.com/Agenticstiger/forge-cli/pull/1168))* See [Emailing the owner when checks fail](#emailing-the-owner-when-checks-fail). |
 | `--engine` | Quality engine: `native` (default) runs forge's built-in checks; `soda` runs the same rules through Soda. |
 | `--datasource` | Soda data source to run against. Required with `--engine soda`. |
 | `--soda-config` | Path to Soda `configuration.yml`. Defaults to Soda's auto-discovery. |
@@ -128,6 +129,83 @@ fluid test contract.fluid.yaml \
 It is published without embedded credentials, so each viewer needs `SELECT` on the results table and access to the warehouse. A run prints `Dashboard created`, `Dashboard updated` or `Dashboard unchanged` with the path on stderr.
 
 **When it is written.** After the report is printed, and before the exit code is decided, so a run that fails its rules is still recorded, and a `--output junit` file exists even when the write fails. A write that fails exits `1` with `test_results_write_failed` and the reason, and leaves the report as it was. A table that exists without one of the columns exits `1` with `test_results_table_mismatch`. A dashboard that cannot be made or published exits `1` with `test_results_dashboard_failed`; the rows are already written by then.
+
+### Emailing the owner when checks fail
+
+*(since 0.44.0, [forge-cli #1168](https://github.com/Agenticstiger/forge-cli/pull/1168))* `--results-alert FOLDER` works only with `--results-table`. It keeps one Databricks SQL alert per product, named `fluid <product id>: failed checks`, in that workspace folder:
+
+```bash
+fluid test contract.fluid.yaml \
+  --results-table ops.dq.results \
+  --results-alert "/Workspace/Users/<ci identity>/fluid alerts"
+```
+
+- **What it watches.** Every hour it counts the failed checks of the product's latest run in the results table, and emails `metadata.owner.email` when there are any. It emails again once a day while checks keep failing, and once more on recovery. Every failed rule counts, whatever its severity: `warn` and `info` rules too. A structural check counts when it has an error; one that only has a warning or an info note is written as passed, so it does not count. The query selects a count only, so no value leaves the table in an email:
+
+  ```text
+  SELECT count(*) AS failed FROM `ops`.`dq`.`results` WHERE product_id = 'library.catalog_v1' AND NOT passed AND run_time = (SELECT MAX(run_time) FROM `ops`.`dq`.`results` WHERE product_id = 'library.catalog_v1')
+  ```
+
+  The alert runs on the warehouse `DATABRICKS_WAREHOUSE_ID` names, hourly (UTC), with `empty_result_state: ERROR` since the query always returns one row. Its summary is `library.catalog_v1: the latest fluid test run has failed checks (see ops.dq.results)`.
+- **It is found by its name, in the folder,** so every run on any machine finds the same one. A trashed alert is skipped.
+  - **Missing:** it is created, with the folder.
+  - **Present with the same definition:** left alone.
+  - **Present with another query, recipient, warehouse, evaluation, schedule or summary:** updated, and the status line names what it replaced. An edit made in the workspace is replaced then.
+  - **Paused:** it keeps its pause, and its definition is still kept current. Resume it in the workspace to be emailed.
+  - **Several of that name in the folder, or more alerts in the workspace than forge reads** (50 pages of 100, so 5,000): the run refuses and changes nothing.
+- **The owner must be a user of the workspace.** `metadata.owner.email` has to be one address, and Databricks refuses the alert otherwise.
+
+A run prints one status line on stderr:
+
+```text
+Alert created: /Workspace/Users/ci@example.org/fluid alerts/fluid library.catalog_v1: failed checks
+Alert unchanged: /Workspace/Users/ci@example.org/fluid alerts/fluid library.catalog_v1: failed checks
+Alert updated: /Workspace/Users/ci@example.org/fluid alerts/fluid library.catalog_v1: failed checks (replaced: recipients; edits made in the workspace are replaced)
+Alert updated: /Workspace/Users/ci@example.org/fluid alerts/fluid library.catalog_v1: failed checks (replaced: query; edits made in the workspace are replaced) (paused: resume it in the workspace to be emailed)
+```
+
+**Choose the folder with care.** The alert runs as the identity that runs `fluid test`, and it takes its folder's permissions: whoever may edit the folder may change what the alert's query reads and whom it emails. So forge refuses a folder every workspace user can change, and the advice is a folder only the identity that runs `fluid test` can edit, such as `/Workspace/Users/<ci identity>/fluid alerts`.
+
+- `/Workspace/Shared` (or `/Shared`) and anything under it is refused before any test runs, with exit `2`, since every workspace user holds `CAN_MANAGE` there.
+- Any other folder on which the `users` or `account users` group holds `CAN_EDIT` or `CAN_MANAGE`, set on the folder or inherited from a folder above it, is refused after the results are written, with exit `1`. So is a folder whose permissions cannot be read (reading them takes `CAN_MANAGE` on it). No alert is created, changed or kept in it (a folder that does not exist yet is still created), and a refusal that finds an alert already there says to move it to the trash, since it still runs as this identity. The same refusal covers a path that is not a folder, and permissions that name no user or an access level forge does not know.
+- `CAN_READ` or `CAN_RUN` for all users is a note only: they can see the alert, not change it.
+
+```text
+❌ test_results_alert_unsafe_folder  [ERR_TEST_RESULTS_ALERT_UNSAFE_FOLDER]
+  results_alert: /Workspace/Shared/alerts
+  why: every workspace user holds CAN_MANAGE on /Workspace/Shared and every folder in it, and the alert runs as the identity that runs fluid test: any of them could change what its query reads and whom it emails
+  fix: use a folder only the identity that runs fluid test can edit, such as /Workspace/Users/<ci identity>/fluid alerts
+```
+
+```text
+❌ test_results_alert_unsafe_folder  [ERR_TEST_RESULTS_ALERT_UNSAFE_FOLDER]
+  results_alert: /Workspace/Users/team@example.org/open alerts
+  why: every workspace user holds CAN_EDIT on /Workspace/Users/team@example.org/open alerts (the users group), and the alert runs as the identity that runs fluid test: any of them could change what its query reads and whom it emails
+  fix: take CAN_EDIT and CAN_MANAGE on the folder away from users, or use a folder only the identity that runs fluid test can edit, such as /Workspace/Users/<ci identity>/fluid alerts
+  group: users
+  level: CAN_EDIT
+```
+
+```text
+Note: every workspace user holds CAN_READ on /Workspace/Users/team@example.org/read alerts (the users group): they can see the alert, not change it
+```
+
+*Known limit:* only the `users` and `account users` groups are checked. A folder that is open to everyone through another group, or to a large group you manage yourself, is not refused.
+
+The alert step runs after the rows are written, and after the dashboard, so a failure there leaves the results in place. A failed dashboard does not stop the alert: the first failure is the error, and a later one is printed as `Also failed: <event>`.
+
+| Alert error | Exit | When |
+| --- | --- | --- |
+| `test_results_alert_needs_table` | `2` | `--results-alert` without `--results-table`: `fix: add --results-table CATALOG.SCHEMA.TABLE`. |
+| `test_results_alert_invalid` | `2` | The folder does not start with `/`, or has an empty, blank, `.` or `..` part, or holds a backslash or a control character. |
+| `test_results_alert_unsafe_folder` | `2` before any test (`/Workspace/Shared`), `1` after the results (any other folder) | See above. |
+| `test_results_alert_needs_owner` | `2` before any test, `1` after the results | `metadata.owner.email` is missing, or is not one address: `fix: set metadata.owner.email to an address that is a user of this workspace, or drop --results-alert`. The message never shows an address. |
+| `test_results_alert_product_id` | `2` before any test, `1` after the results | The contract's `id` is missing or is not letters, digits, `.`, `_` and `-` (and does not start or end with `.` or `-`), since the alert is named after it. It also fails when the results rows carry another product id than the contract's. |
+| `test_results_alert_duplicate` | `1` | More than one alert of that name sits in the folder: `fix: move all but one of them to the trash in the workspace, then rerun`. |
+| `test_results_alert_list_too_long` | `1` | The workspace holds more alerts than forge reads, so it cannot tell whether this one exists, and it created nothing. |
+| `test_results_alert_failed` | `1` | Any step of the alert failed (reading the alerts, creating the folder, creating or updating the alert, or finding `DATABRICKS_WAREHOUSE_ID`). The message holds the error and never the owner's address. The usual causes are an owner who is not a user of the workspace, and an identity without `CAN USE` on the warehouse. |
+
+The owner address and the product id are checked before any test runs, on the contract with the `--env` overlay applied, and again after the results on the contract the run used.
 
 These are refused before any check runs, with exit `2`:
 

@@ -199,6 +199,30 @@ environment and the project files. A Snowflake `authenticator` other than `snowf
 project sets is refused outright, so a project cannot sign in with your browser session or your
 identity provider.
 
+### Databricks in a project file
+
+*(since 0.44.0, [forge-cli #1157](https://github.com/Agenticstiger/forge-cli/pull/1157))* A project file may set the workspace and its own credential, and the warehouse, cluster and serverless compute ids. The rest follows the pairing rule above, with these additions.
+
+- **`DATABRICKS_AUTH_TYPE`** may only be `pat`, whichever host is set, and the comparison ignores case. Every other type signs in with your own login, and `azure-cli` and `databricks-cli` run that CLI. A project file that names another type is ignored, and `DATABRICKS_TOKEN` in the file is used as it is.
+- **The config file and its profile are not read from a project file.** *(since 0.44.0, [forge-cli #1172](https://github.com/Agenticstiger/forge-cli/pull/1172))* `DATABRICKS_CONFIG_FILE` and `DATABRICKS_CONFIG_PROFILE` join `AWS_CONFIG_FILE`, `KUBECONFIG` and the other SDK config files that can name a credential helper program. A profile names a stored login and the program the SDK runs to sign in, so a project file may choose neither. Your shell and CI environment may still set them.
+- **A project host does not load while your shell names a profile.** *(since 0.44.0, [forge-cli #1172](https://github.com/Agenticstiger/forge-cli/pull/1172))* While `DATABRICKS_CONFIG_PROFILE` is set in your environment, a project's `DATABRICKS_HOST` or `DATABRICKS_SERVER_HOSTNAME` is ignored, since databricks-sdk would sign in to that host with the profile's credential. The warning says `would receive DATABRICKS_CONFIG_PROFILE`. Unset the profile in your shell to use the project's workspace.
+- **Names a project file may not set at all:** *(since 0.44.0, [forge-cli #1172](https://github.com/Agenticstiger/forge-cli/pull/1172))* `DATABRICKS_CLI_PATH` (the program the `databricks-cli` type runs), `DATABRICKS_RUNTIME_VERSION`, `IS_IN_DB_MODEL_SERVING_ENV` and `IS_IN_DATABRICKS_MODEL_SERVING_ENV` (they switch databricks-sdk to a notebook or model-serving credential), `AZURE_CONFIG_DIR`, `AZURE_EXTENSION_*` (where the az CLI loads extensions from), every `ARM_*` variable, and every other databricks-sdk setting or alias that picks the identity, where a token comes from, an endpoint, a file, or header debug output: `DATABRICKS_METADATA_SERVICE_URL`, `DATABRICKS_TOKEN_AUDIENCE`, `DATABRICKS_AZURE_RESOURCE_ID`, `DATABRICKS_CLIENT_ID` and the rest, including the ones the SDK reads outside its own config, such as the Azure DevOps, GitHub Actions and model-serving variables. A credential of the project's own (`DATABRICKS_TOKEN`, `DATABRICKS_CLIENT_SECRET`, `DATABRICKS_PASSWORD`, `GOOGLE_CREDENTIALS`) still loads, as the pairing rule above says. Settings that only tune the client (timeouts, retries, rate limit, truncation of debug text) and the warehouse, cluster and serverless ids still load. They do not send a credential anywhere. A cluster id does name the compute your identity runs on, so check it as you check the warehouse id.
+
+The warnings name the variable and the file, never a value. Your shell and CI environment may still set every one of these names. This is what a project `.env` that sets some of them prints, with your shell holding no Databricks variable:
+
+```text
+WARNING  Ignored 5 settings from project dotenv files: ARM_CLIENT_ID (.env), DATABRICKS_CLI_PATH (.env), DATABRICKS_CONFIG_FILE (.env), DATABRICKS_CONFIG_PROFILE (.env), DATABRICKS_RUNTIME_VERSION (.env). A project file may hold credentials, but not settings that widen a sandbox, change authentication or trust, or change where data and credentials are sent. If you meant to set them, export them in your shell or CI environment instead.
+WARNING  Ignored 1 sign-in setting from project dotenv files: DATABRICKS_AUTH_TYPE (.env). Next to a Databricks endpoint from the project's files, a project file may set it only to 'pat', which signs in with the project's own credential; other values can sign in with your identity or credentials. If you mean to sign in to that endpoint that way, export it in your shell or CI environment.
+```
+
+With `DATABRICKS_CONFIG_PROFILE=prod` in your shell and a project `.env` that sets `DATABRICKS_HOST`, `DATABRICKS_TOKEN` and `DATABRICKS_WAREHOUSE_ID`, the host is dropped and the other two load:
+
+```text
+WARNING  Ignored 1 endpoint setting from project dotenv files: DATABRICKS_HOST (.env, would receive DATABRICKS_CONFIG_PROFILE). A project file may not point a credential you hold outside the project at a host the project chose. Export it in your shell or CI environment.
+```
+
+A `.env` with its own `DATABRICKS_HOST`, `DATABRICKS_TOKEN` and `DATABRICKS_AUTH_TYPE=pat` loads all three with no warning, while your shell names no profile. See [Databricks credentials](../providers/databricks.md#credentials).
+
 ### dlt destinations are default-deny
 
 dlt layers each value it finds on top of the operator's credentials, and it reads a

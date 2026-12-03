@@ -28,18 +28,40 @@ fluid init orders --discover "file://$PWD/data"
 It writes one contract per file in `data/`, here `contract.orders.fluid.yaml` for `data/orders.parquet`, with the columns and types it found and no records. The project name, `orders`, goes into the product id. Read the contract and correct what a schema cannot tell, such as which columns are required. Then profile the expose it declares:
 
 ```bash
-fluid profile contract.orders.fluid.yaml --expose orders --source data/orders.parquet
+fluid profile contract.orders.fluid.yaml --expose orders --source data/orders.parquet --allow-non-dp-release
 ```
 
 ## Where it runs
 
 The profiler is the one part of FLUX that reads records. It runs inside the environment that holds the data, with that environment's own access to it. Only the profile document leaves: no record, no sample of records, and no per-record value. That is the boundary FLUX keeps, and everything that crosses it has passed the checks below.
 
+## Profiles are releases under differential privacy by default
+
+*(since 0.44.0, [forge-cli #1163](https://github.com/Agenticstiger/forge-cli/pull/1163))* A profile leaves the data owner, so `fluid profile` treats it as a release under differential privacy. A call that asks for no private release (no `--privacy-unit`, and none of its flags) is refused before any record is read:
+
+```text
+❌ profile_needs_formal_privacy  [ERR_PROFILE_NEEDS_FORMAL_PRIVACY]
+  detail: a profile leaves the data owner, so it is a release under differential privacy by default, and no --privacy-unit is given
+  read: nothing: no record was read
+  next: release it with --request, --privacy-unit, --rho and --release-record; or, to write the output-checked profile with no differential privacy guarantee, give --allow-non-dp-release
+```
+
+To write the output-checked profile on purpose, which holds no formal privacy guarantee, give `--allow-non-dp-release`. Its report says so on its first line. The flag does not go beside the private release's flags (`--privacy-unit`, `--rho`, `--release-record`, `--release-table`, `--unit-key`, `--max-rows-per-unit`, `--max-rows-per-cell`, `--clique-method`, `--follow` and `--rederive`). That is refused before any record is read:
+
+```text
+❌ profile_non_dp_with_release  [ERR_PROFILE_NON_DP_WITH_RELEASE]
+  detail: --allow-non-dp-release writes the output-checked profile, and the private release's flags ask for a release under differential privacy
+  read: nothing: no record was read
+  next: leave out --allow-non-dp-release, or the private release's flags
+```
+
+A `--request` may go beside `--allow-non-dp-release`. Every command on this page that has no `--privacy-unit` writes the output-checked profile, so it carries the flag from 0.44.0 on. The transcripts below were captured on earlier releases, so they do not show the first line of the report that 0.44.0 adds.
+
 ## Syntax
 
 ```bash
 fluid profile CONTRACT --source SOURCE [--expose ID]... [--table NAME] [--out FILE] [--fractional-bits N] [--bundle DIR]
-               [--request FILE [--row-floor N] [--strict]] [--timings] [--env ENV]
+               [--request FILE [--row-floor N] [--strict]] [--timings] [--env ENV] [--allow-non-dp-release]
                [--privacy-unit EXPOSE --rho R --release-record PATH [--release-table EXPOSE] [--unit-key COL[,COL]]
                 [--follow PARENT.COL[,COL]=CHILD.COL[,COL]:MAX]... [--max-rows-per-unit N] [--max-rows-per-cell K]
                 [--clique-method aim|mst] [--rederive]]
@@ -61,6 +83,7 @@ fluid profile CONTRACT --source SOURCE [--expose ID]... [--table NAME] [--out FI
 | `--timings` | *(since 0.41.0, [forge-cli #1106](https://github.com/Agenticstiger/forge-cli/pull/1106))* After the report, print how long each table took to read, measure and check, and how long the document took to write. The document is the same bytes without it. Refused with a private release. See [Where the time goes](#where-the-time-goes-timings). |
 | `--follow PARENT.COL[,COL]=CHILD.COL[,COL]:MAX` | *(since 0.40.0, [forge-cli #1074](https://github.com/Agenticstiger/forge-cli/pull/1074))* With `--privacy-unit`, the privacy unit follows its child rows through one declared relationship: at most MAX children of each parent row are kept. Repeat it for each relationship of the tree rooted at `--privacy-unit`. See [Releasing a table under differential privacy](#releasing-a-table-under-differential-privacy). |
 | `--clique-method` | *(since 0.40.0, [forge-cli #1074](https://github.com/Agenticstiger/forge-cli/pull/1074))* `aim` (the default) or `mst`: how a private release chooses its cliques when two or more columns may join them. Both are OpenDP's, from the `[privacy]` extra. |
+| `--allow-non-dp-release` | *(since 0.44.0, [forge-cli #1163](https://github.com/Agenticstiger/forge-cli/pull/1163))* Write the output-checked profile, which holds no differential privacy guarantee. Without it, and without `--privacy-unit`, the call is refused. Not with the private release's flags. See [Profiles are releases under differential privacy by default](#profiles-are-releases-under-differential-privacy-by-default). |
 | `--env` | An environment overlay to apply to the contract first. |
 
 Install the extra, which adds DuckDB and flux-stats:
@@ -97,7 +120,7 @@ A number that needs more than 1,000 digits written out, such as `1E+5000`, is re
 ```bash
 fluid profile contract.fluid.yaml \
   --source customers=data/customers.csv \
-  --source orders=data/orders.csv
+  --source orders=data/orders.csv --allow-non-dp-release
 ```
 
 ```text
@@ -120,7 +143,7 @@ Pin it in the FLUX Simulation:
 ```bash
 fluid profile contract.fluid.yaml \
   --source customers=sqlite:///$PWD/data/shop.db --table customers=customers \
-  --source orders=sqlite:///$PWD/data/shop.db --table orders=orders
+  --source orders=sqlite:///$PWD/data/shop.db --table orders=orders --allow-non-dp-release
 ```
 
 The same records, read from SQLite and from the two CSV files, wrote the same bytes. Each of these is refused before any record is read, and the run reads nothing and exits 1:
@@ -312,7 +335,7 @@ A `correlation` property is not answered: its moments need the exact number of r
 The summary names each statistic the profile publishes, and each one it withholds whole or in part, since a run scores a withheld group as censored. A quantile is named with its level and a histogram with its bins, so two of one column stay apart. Here is a payment-recovery bundle of 400 records in four markets, whose block declares a mean of the amount, a mean by market, a histogram of the amount over three bins, a level histogram and a support of the market, and the amount's median:
 
 ```bash
-fluid profile bundle/payment-recovery.fluid.yml --source data.csv --bundle bundle
+fluid profile bundle/payment-recovery.fluid.yml --source data.csv --bundle bundle --allow-non-dp-release
 ```
 
 ```text
@@ -385,7 +408,7 @@ A query lists a `name`, its `sql`, a `unit` and, optionally, a `groupBy`. This r
 ```
 
 ```bash
-fluid profile contract.yaml --source cards=cards.ndjson --request request.yml --out library.profile.json
+fluid profile contract.yaml --source cards=cards.ndjson --request request.yml --out library.profile.json --allow-non-dp-release
 ```
 
 ```text
@@ -522,17 +545,20 @@ fluid profile contract.fluid.yaml --request orders.request.json \
 ```
 
 - **The privacy unit is an entity.** *(since 0.39.0, [forge-cli #1066](https://github.com/Agenticstiger/forge-cli/pull/1066))* `fluid profile --help` says so too. One row of `--privacy-unit`, or with `--release-table` a child table through one declared relationship, or with `--unit-key COL[,COL]` the rows of one table that share a key. Each entity contributes at most `--max-rows-per-unit` rows and counts at most `--max-rows-per-cell` in one cell, so the stated loss holds for each entity and for each row of it.
-- **A `--rho` above 1 warns.** *(since 0.39.0, [forge-cli #1066](https://github.com/Agenticstiger/forge-cli/pull/1066))* `--rho` still takes any number above zero, and the release goes ahead, but once it is planned (from `--rho`, or from the record under `--rederive`) a `rho` above 1 prints one warning:
+- **A `--rho` above 1 is refused.** *(since 0.44.0, [forge-cli #1163](https://github.com/Agenticstiger/forge-cli/pull/1163))* `--rho` takes a number above zero and at most 1. A larger value is refused before any record is read, from `--rho` or from the record under `--rederive`, and no flag lets it through. Through 0.43.1 a `rho` above 1 printed a warning and the release went ahead.
 
   ```text
-  ⚠️  rho 1.5 is above 1, a large privacy loss. OpenDP's rule of thumb keeps epsilon at most 1, which is rho 0.5 (an epsilon-DP release is (epsilon^2/2)-zCDP); the US Census Bureau's 2020 Census
-  products used rho from about 2.6 to 7.7. The release goes ahead.
+  ❌ profile_release_rho_above_ceiling  [ERR_PROFILE_RELEASE_RHO_ABOVE_CEILING]
+    detail: rho 2 is above 1, the most total privacy loss a release may state
+    written: nothing
+    next: give --rho 1 or less; 0.25 or less is the usual choice for a profile that seeds generated data
+    read: nothing: no record was read
   ```
 
-  A `rho` of 1 or below prints nothing.
+  A release record that states a `rho` above 1 is refused by `--rederive` with `the release record states rho 2 is above 1, ...`, and the next step is a new release at `--rho 1` or less, with a new release record. The first release example in `fluid profile --help` uses `0.25`.
 - **A rank correlation carries a row floor.** *(since 0.40.0, [forge-cli #1074](https://github.com/Agenticstiger/forge-cli/pull/1074))* Each noisy rank correlation carries `--row-floor` as its public `rowFloor`, 1000 by default. Its sensitivity for one row is 4 / (floor + 1) for Kendall's tau and 9 / (floor + 1) for Spearman's rho, times the rows one unit contributes, counted as at least two in a keyed or related release.
 - **The cliques are chosen with AIM or MST.** *(since 0.40.0, [forge-cli #1074](https://github.com/Agenticstiger/forge-cli/pull/1074))* `--clique-method mst` chooses them with OpenDP's MST instead of its AIM. The profile records the method, the OpenDP version and the tenth of `rho` the choice cost in `cliqueSelection`. A clique that holds a number or timestamp column is released as `cliqueMarginal/2` on the public bins of the column's declared range, and the bins are never chosen from the data.
-  - *On forge-cli `main`, not yet in a release ([forge-cli #1136](https://github.com/Agenticstiger/forge-cli/pull/1136)).* MST measures every column's one-way marginal first, with half of the selection share, and so pairs the columns that depend on each other. Its selection step runs on the largest budget whose composed loss fits its share, so it chooses cliques for up to the 32 columns a release offers a selection, and the choice still costs at most a tenth of `rho`. Through 0.43.1, from six columns on, OpenDP 0.16.0 (the `[privacy]` extra's pin) could refuse MST's selection step, and the release stopped with `profile_release_selection_failed`. An MST release can choose other cliques than on 0.43.1. AIM, the default, is unchanged, and so is a release re-derived from its record.
+  - *(since 0.44.0, [forge-cli #1136](https://github.com/Agenticstiger/forge-cli/pull/1136))* MST measures every column's one-way marginal first, with half of the selection share, and so pairs the columns that depend on each other. Its selection step runs on the largest budget whose composed loss fits its share, so it chooses cliques for up to the 32 columns a release offers a selection, and the choice still costs at most a tenth of `rho`. Through 0.43.1, from six columns on, OpenDP 0.16.0 (the `[privacy]` extra's pin) could refuse MST's selection step, and the release stopped with `profile_release_selection_failed`. An MST release can choose other cliques than on 0.43.1. AIM, the default, is unchanged, and so is a release re-derived from its record.
 - **The unit can follow its child rows.** *(since 0.40.0, [forge-cli #1074](https://github.com/Agenticstiger/forge-cli/pull/1074))* `--follow PARENT.COL[,COL]=CHILD.COL[,COL]:MAX` makes the unit a row of the privacy unit's expose with at most MAX of its children through that relationship. Repeat it for a tree. The profile names the follows in `privacy.privacyUnit.follows` (format 1-4-0), and the tree is checked before any record is read. `--follow` is not combined with `--release-table`, `--unit-key` or `--max-rows-per-unit`. This unit is an account with up to 3 invoices, each with up to 2 lines:
 
   ```bash
@@ -544,6 +570,9 @@ fluid profile contract.fluid.yaml --request orders.request.json \
 
 - **A request can ask a table's noisy null counts.** *(since 0.43.0)* For each column whose `nullCount/2` the request lists, and that is not a key, the release writes one `nullCount/2` of two noisy cells, the known records and then the NULL ones. It is a count table of its own, charged like any count table of its table (`m_T`, so the cap of a followed table counts), and it joins no clique. A release whose request asks for none is byte for byte what it was.
 - **A request can ask a followed table's noisy history.** *(since 0.43.0)* When the request asks a table's `history: {}` and the unit follows into that table (the unit's own expose has none), the release writes the table's `versionsPerEntity`, `firstStart`, `versionLength`, `chain`, `lastVersion`, each tracked column's `initial` and `transitions`, and `reasons`, on the same public ladders an exact history uses. Each member is a count table over the followed table, charged `m_T`, with an equal share of the budget of its own, and every cell is published: nothing is withheld. Under one parent row the cap is spent on whole entities. An entity is kept with all of its versions or dropped with all of them, by a priority that reads only that parent's rows, and an entity with more versions than the cap is not described. A release whose records put one entity's versions under two parent rows is refused (`profile_release_entity_units`) before anything is written. The unit's own expose, a table the unit does not reach and a table with no validity window are named under `Not released` with the reason.
+- **A history can follow a key into a public table.** *On forge-cli `main`, not yet in a release ([forge-cli #1165](https://github.com/Agenticstiger/forge-cli/pull/1165)).* When the request asks a followed table's history and counts a relationship out of it (`marginalHistogram/1`) into a table the contract marks `Public`, the unit does not reach and the exact profile would [publish whole](#reference-tables-published-whole), the history tracks the foreign key by that table's keys, with noisy `initial` and `transitions` like any tracked column. The table is written whole in the profile's `references` section, read from its own `--source` after the source and output checks. Its rows are the same in every neighbouring data set and cost no privacy loss, but a profile that holds `references` is graded below P3: the report and the release record say so and name the tables, and `--rederive` computes that statement again.
+  - **Never written whole:** a table the unit reaches, and a table that declares a relationship, or an aggregate invariant over another table's rows, leading through any chain of them into a table the unit reaches. A key into one, into a table the exact profile leaves out, or of more than one relationship is named under `Not released` with the reason. A key whose history part the cell cap leaves out publishes no table and states no grade.
+  - **Refused before anything is read:** a contract that repeats an `exposeId` (`profile_release_expose_repeated`), and a public table's `--source` at the location of another table the release reads (`profile_release_reference_source_shared`). A value of the key that is none of the table's keys refuses, naming the column and the row.
 - **A request's consumer queries are answered with noise.** *(since 0.43.0)* See [Queries answered with noise](#queries-answered-with-noise).
 - **The budget.** A tenth of `rho` chooses the cliques, and the rest is split equally over the count tables. The report names the unit, the loss and its split, each table's noise scale, the cliques, an informational conversion to (epsilon, delta), and every requested item that is not released, with the reason.
 - **The release record.** The noise is drawn from a seeded randomness source that is recorded in `--release-record`, created readable by its owner alone, and the file must not exist for a new release. Keep it inside the data owner's boundary: with the record and the profile, the noise can be taken off. `--rederive` with the existing record draws the release again and writes the profile only when its digest is the recorded one.
@@ -649,7 +678,7 @@ The histogram goes through its own output check. Treat it as one more table abou
 The examples on this page use a small synthetic garden. The `beds` expose has the columns `bed_id`, `planted`, `sprouted` and `harvested`, the last three typed `date`. Its contract says a bed does not sprout or get harvested before it is planted, and a bed is harvested only after it sprouted. The `waterings` expose has a `bed_id` that its relationship `bed` ties to `beds`.
 
 ```bash
-fluid profile contract.json --source beds=./beds.ndjson --source waterings=./waterings.ndjson --out garden.profile.json
+fluid profile contract.json --source beds=./beds.ndjson --source waterings=./waterings.ndjson --out garden.profile.json --allow-non-dp-release
 ```
 
 ```text
@@ -793,7 +822,7 @@ exposes:
 ```
 
 ```bash
-fluid profile contract.yaml --source branches=branches.ndjson --source cards=cards.ndjson --out library.profile.json
+fluid profile contract.yaml --source branches=branches.ndjson --source cards=cards.ndjson --out library.profile.json --allow-non-dp-release
 ```
 
 The lines of the report that matter here (the others are left out):
@@ -841,7 +870,7 @@ The columns stay in the contract's order, and the rows are sorted by the text of
 
 ### Where it is never written
 
-A [private release](#releasing-a-table-under-differential-privacy), a [`--request`](#answering-a-profile-request-request) and a table that a [`--bundle`](#answering-a-fidelity-block-bundle) fidelity block answers never write `references`, whatever the contract marks `Public`.
+A [`--request`](#answering-a-profile-request-request) and a table that a [`--bundle`](#answering-a-fidelity-block-bundle) fidelity block answers never write `references`, whatever the contract marks `Public`. A [private release](#releasing-a-table-under-differential-privacy) writes none either, except a table a history's foreign key is followed into (*on forge-cli `main`, not yet in a release, [forge-cli #1165](https://github.com/Agenticstiger/forge-cli/pull/1165)*): see [A history can follow a key into a public table](#releasing-a-table-under-differential-privacy).
 
 ### What the report names
 
@@ -1029,7 +1058,7 @@ The key's `initial` and `transitions` then go through the output check like any 
 *(since 0.41.0, [forge-cli #1106](https://github.com/Agenticstiger/forge-cli/pull/1106))* `--timings` prints, after the report and for each table in profile order, how long the table took to read, measure and check, and then how long the document took to write:
 
 ```bash
-fluid profile contract.json --source beds=./beds.ndjson --source waterings=./waterings.ndjson --out garden.profile.json --timings
+fluid profile contract.json --source beds=./beds.ndjson --source waterings=./waterings.ndjson --out garden.profile.json --timings --allow-non-dp-release
 ```
 
 ```text
@@ -1053,7 +1082,7 @@ CLI command error
 ## Output
 
 ```bash
-fluid profile contract.fluid.yaml --expose payment --source ./payment.parquet
+fluid profile contract.fluid.yaml --expose payment --source ./payment.parquet --allow-non-dp-release
 ```
 
 ```text

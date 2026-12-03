@@ -82,6 +82,27 @@ When the contract was produced by `fluid forge data-model`, the generator loads 
 
 `fluid generate speed-transformation` and `fluid generate dbt` are aliases for this path.
 
+#### dbt engines
+
+*(since 0.44.0, [forge-cli #1152](https://github.com/Agenticstiger/forge-cli/pull/1152))* A build whose `engine` is `dbt` or `dbt-<adapter>` generates through the dbt engine, for any adapter the contract schema accepts: `dbt-snowflake`, `dbt-databricks`, `dbt-glue` and the rest. `--list` shows one `dbt` row for all of them. Before this, `generate` built only `dbt-bigquery` and `dbt-duckdb` and refused every other adapter with `engine_not_found`, although the schema accepted it and [`fluid apply`](./apply.md) ran it.
+
+The adapter the engine names is the `type:` of the generated `profiles.yml` target, and it sets the column types of the models' contracts. With the engine `dbt` or `dbt-core`, the build's platform picks the adapter, as before. forge writes a target for `bigquery`, `snowflake`, `databricks`, `redshift` and `duckdb`.
+
+Two cases generate the project and print a warning, so check the engine before you run dbt:
+
+- **The engine is on another warehouse than every binding.** `dbt-snowflake` on a contract whose exposes all bind to Databricks:
+
+  ```text
+  Warning: [builds[].engine] warning: Engine 'dbt-snowflake' runs dbt on snowflake, but the contract's outputs land on databricks (exposes[].binding.platform), and the generated profiles.yml targets snowflake. Check builds[].engine: 'dbt-databricks' writes where the binding says.
+  ```
+
+  The check looks only at bindings on a warehouse (`bigquery`, `databricks`, `redshift`, `snowflake`), and stays quiet when one of them is the adapter's own. An output on S3, GCS or disk says nothing about the adapter.
+- **forge writes no target for the adapter.** `dbt-glue`, `dbt-postgres` and the other adapters outside the list above get the target the build's platform picks (DuckDB for `local`, as here), and the warning names the target to put there instead:
+
+  ```text
+  Warning: [builds[].engine] warning: forge writes no profiles.yml target for 'dbt-glue': the generated profiles.yml targets duckdb. Replace its outputs with a 'glue' target before dbt runs.
+  ```
+
 #### What the `sql` engine emits
 
 ::: warning Behaviour change in 0.16.0
@@ -132,6 +153,45 @@ SELECT
 - **A single-stage `embedded-logic` build** emits one bare `SELECT` named after the build id (`clean_customers.sql`), with no view around it.
 
 A re-run of `CREATE OR REPLACE VIEW` is not harmless. It drops the grants on the view in Snowflake and Databricks and makes a Snowflake stream over the view stale, and it fails when a table of the same name already exists. Review the generated scripts before pointing them at a shared schema.
+
+#### Contract text on dbt-glue
+
+*(since 0.44.0, [forge-cli #1166](https://github.com/Agenticstiger/forge-cli/pull/1166))* dbt-glue hands each statement to its Glue session inside a Python string, where a backslash is an escape and a run of quotes ends the string. It also reads two words in a statement as its own controls: `custom_glue_code_for_dbt_adapter` sends the statement as Python, and `dbt_next_query` splits it in two. No escaping holds in both layers for every dbt-glue release, so forge refuses contract text that would reach a statement holding any of these, and never rewrites it.
+
+A build targets glue when its `engine` is `dbt-glue`, or its `execution.runtime.platform` is `glue` or `aws-glue`. For such a build, these refuse text holding a single quote, a backslash, `${`, a control character or one of those two words (a double quote alone is allowed here):
+
+- a column name, an accepted value, a relationship, a rule's column or values, a stage's name and each `dependsOn` entry;
+- an upstream expose's location values (`database`, `schema`, `dataset`, `table`, `object`, `view` and `path`) and its cursor field, read when `sources.yml` is written, from the consumer's workspace or `FLUID_UPSTREAM_CONTRACTS`. This runs whenever any build of the contract targets glue. A cursor field is checked only when it would be written to `sources.yml`. A `${VAR}` or `$VAR` placeholder stays allowed, and so does the default of an `{{ env_var('X', 'default') }}`, which is checked.
+
+`fluid generate transformation` exits 1 and writes nothing for the build it refuses (with `--all-builds`, a project for another build that has no such text is still written), and `fluid generate dbt-tests` refuses the same text when any build targets glue; a glue contract with clean text generates. The message names the field and the rule and never the value. This is the `generate transformation` log line; `generate dbt-tests` prints the same text in an error panel, with the `why` and `fix` on lines of their own:
+
+```text
+exposes[0].contract.schema[1] accepted values holds a quote, a backslash, '${', a control character or a dbt-glue control word, which dbt-glue cannot send: dbt-glue hands each statement to its Glue session inside a Python string. Remove them from it, or build with another dbt adapter.
+```
+
+For a project generated for another adapter whose profile points at glue, a generated `accepted_values` value that needs escaping is refused when dbt compiles. dbt compiles the same SQL for every other adapter, but the generated `schema.yml` text changes for a value that needs escaping, which now carries the glue branch; a contract whose values are all clean generates the same files.
+
+The values a glue build's dbt profile carries get a stricter rule: dbt-glue writes a profile's `schema`, `dataset`, `glue_database` and `location` into `"..."` Python strings, so a double quote is refused there too, on top of the text above. They are checked on every route forge writes them:
+
+- **`fluid generate transformation` and `fluid generate dbt-tests`** check the build's `execution.runtime.resources.schema`, `dataset`, `glue_database` and `location`, and each expose's `binding.location.schema` and `dataset`, because you replace the `profiles.yml` it writes (it has no glue target, see the warning under [dbt engines](#dbt-engines)) with a glue one, and these values would reach it. An environment placeholder (`${VAR}`, `$VAR`, `{{ env_var('X', 'default') }}`) is judged by its default. The message is the one above with the profile field named, and does not mention the double quote (`generate dbt-tests` prints it in the panel described above, with a `doc` line too):
+
+  ```text
+  builds[].execution.runtime.resources.schema holds a quote, a backslash, '${', a control character or a dbt-glue control word, which dbt-glue cannot send: dbt-glue hands each statement to its Glue session inside a Python string. Remove them from it, or build with another dbt adapter.
+  ```
+
+  ```text
+  exposes[0].binding.location.schema holds a quote, a backslash, '${', a control character or a dbt-glue control word, which dbt-glue cannot send: dbt-glue hands each statement to its Glue session inside a Python string. Remove them from it, or build with another dbt adapter.
+  ```
+
+- **`fluid apply`**, when it writes the dbt profile itself, runs the check for every build that targets glue (engine `dbt-glue`, or a `glue` or `aws-glue` runtime), whatever its platform, before it builds the profile. It covers `schema`, `glue_database` and `location`, and the message names the double quote:
+
+  ```text
+  execution.runtime.resources.schema holds a quote, a backslash, '${', a control character or a dbt-glue control word or a double quote, which dbt-glue cannot send
+  ```
+
+A `profiles.yml` you supply (`properties.profiles_dir`, `DBT_PROFILES_DIR`, or a file in the project) is not checked.
+
+Two limits. The SQL a contract writes itself (`builds[].properties.sql` and a stage's `properties.sql`) goes in as written, so this protects generated SQL and the values that feed it, not SQL you write. And the check was not run against a live Glue session: the wrapping and the two control words come from dbt-glue's source (`gluedbapi/cursor.py`).
 
 #### How dbt models are named
 
@@ -225,6 +285,63 @@ dbt renders the names, descriptions and test arguments of a properties file as J
   ```
 
 This covers the three properties files. It does not cover the SQL of the models. *(since 0.33.0, [forge-cli #1011](https://github.com/Agenticstiger/forge-cli/pull/1011))* The SQL of a generated model, and a contract's own SQL, is dbt Jinja and still renders as dbt Jinja: `{{ ref('upstream') }}` and `{{ source('raw', 't') }}` in a stage's SQL run as dbt reads them. Only the `{{ env.X }}` and `${X}` placeholders in it are rewritten, to `env_var('X')`, as in 0.32.0. So a contract author is trusted for dbt: whoever can write the contract's SQL can run Jinja when dbt parses the project.
+
+#### String literals per dialect
+
+*(since 0.44.0, [forge-cli #1159](https://github.com/Agenticstiger/forge-cli/pull/1159))* forge writes a contract's text as a string literal of the dialect that runs it in three places: the dbt `accepted_values` values above, the quality engine's patterns and value lists, and data rules. On PostgreSQL, such a literal now reads back as its value whatever the server's `standard_conforming_strings` setting says. The setting is on by default, an operator may turn it off on a server up to PostgreSQL 18, and with it off a backslash in a plain `'...'` literal is an escape, so `'C:\temp\new'` comes back with a tab and a newline.
+
+- **A value that holds a backslash** is written as an `E'...'` escape string, with its backslashes and quotes doubled. An escape string reads backslash escapes whatever the setting says, so it reads back the same on every setting.
+- **A non-ASCII character in such a value** is written as `\uXXXX` (`\UXXXXXXXX` above U+FFFF), so the literal is pure ASCII and reads the same in every client encoding, a `psql -f` run in SJIS or GBK included.
+- **Every other PostgreSQL value** keeps its plain literal, and the other dialects are unchanged. Spark SQL and Databricks write a backslash as `\\` and a quote as `\'`.
+
+For the value `C:\temp\new`, the `accepted_values` test above renders per adapter as:
+
+```text
+postgres    E'C:\\temp\\new'
+duckdb      'C:\temp\new'
+databricks  'C:\\temp\\new'
+snowflake   'C:\\temp\\new'
+```
+
+Three limits:
+
+- **An older server.** PostgreSQL 13 and later convert a `\uXXXX` code point to the server's encoding. A server older than 13 whose encoding is not UTF8 takes no code point above U+007F, and a SQL_ASCII server takes none on any version. A value there that holds both a backslash and a non-ASCII character is an error, not a wrong value.
+- **A surrogate code point.** A PostgreSQL value that holds a backslash and a surrogate code point (a UTF-16 half, `U+D800` to `U+DFFF`, which no text encodes) is refused with `Invalid SQL string literal: it holds a surrogate code point`. This does not depend on the server's version.
+- **Spark with `spark.sql.parser.escapedStringLiterals` on.** Spark finds the end of a literal the same way with the setting on or off, so no value ends a literal early. With it on, Spark skips the unescaping afterwards, so a value that holds a backslash or a quote reads back with its escapes kept: `it's` comes back as `it\'s`. Leave the setting off, its default, for contract text that holds either.
+
+##### Spark and Databricks: a value holding `${`
+
+*(since 0.44.0, [forge-cli #1164](https://github.com/Agenticstiger/forge-cli/pull/1164))* Spark replaces forms such as `${var}`, `${env:X}`, `${system:x}` and `${spark:x}` anywhere in a statement, string literals included, before it parses the statement. This is `spark.sql.variable.substitute`, on by default. So a contract value holding `${` was not read as its text: `${env:PATH}` came back as the driver's `PATH`. On Spark and Databricks, forge now writes such a value across two adjacent literals, so the text holds no `${`:
+
+```text
+spark       ${env:PATH}     '$' '{env:PATH}'
+databricks  cost: ${5}      'cost: $' '{5}'
+databricks  $5 {x}          '$5 {x}'
+bigquery    ${env:PATH}     '${env:PATH}'
+duckdb      ${env:PATH}     '${env:PATH}'
+postgres    ${env:PATH}     '${env:PATH}'
+```
+
+Spark's grammar reads adjacent literals in an expression as one constant, so the split does not depend on `spark.sql.parser.escapedStringLiterals` (whether a backslash or quote in the value reads back unescaped still follows the Spark bullet above), and the substitution, which matches only a `$` directly followed by `{`, finds nothing to replace. A value without `${` keeps its single literal, and every other dialect is unchanged. In a dbt `accepted_values` test the Spark branch covers `dbt-databricks` and `dbt-spark`:
+
+```text
+databricks  '$' '{env:PATH}'
+spark       '$' '{env:PATH}'
+duckdb      '${env:PATH}'
+snowflake   '${env:PATH}'
+```
+
+It reaches the quality engine's patterns and value lists, data rules, FLUID SQL expressions and dbt's `accepted_values` on those two adapters. On Databricks it also reaches the principal tests in row filters and column masks, the dbt tests built from quality rules, the product-tag lookup, the `read_files` path of a load, and the alert's table names.
+
+**Where the grammar takes exactly one literal**, the value is refused instead of split: a `DATE '...'` literal, the `COMMENT` of the results table `fluid test` writes, and a `TBLPROPERTIES` value (the metric view's included). The message names the fix:
+
+```text
+Invalid SQL string literal: it holds '${', which Spark replaces with a variable, setting or environment value before it reads the statement. Write it without '${' (for example '$ {').
+```
+
+Two places refuse a `${` in any text they write, before they quote it, with their own wording: a Lakeflow pipeline's SQL (`<what> '${env:PATH}' cannot be written into the pipeline's SQL (it contains '${').`, fix: remove the `${`, control characters or line breaks), and a table `COMMENT` (`<where> holds '${', which Spark may substitute with a variable, setting or environment value before the COMMENT is stored.`, fix: write it without `${`, for example `$ {`).
+
+A dbt adapter that forge does not know keeps one plain literal, since such an engine may not join adjacent literals.
 
 #### dbt compatibility
 
@@ -530,7 +647,7 @@ Options:
 | `--no-generate-artifacts` | Skip the transformation and schedule stages, for reference-only contracts. Through 0.32.0 it was also set automatically when any build's `pattern` was `hybrid-reference`, `reference` or `external-reference`. It sets stage 3's default to off on every system. *(since 0.33.0, [forge-cli #1000](https://github.com/Agenticstiger/forge-cli/pull/1000))* Nothing sets it automatically. A contract with reference builds, or only reference builds, still runs stage 3. |
 | `--install-mode {pypi,dev-source}` | 0.30.1: Jenkins and Tekton. `pypi` (default): the install step installs the package spec (Jenkins: `FLUID_PACKAGE_SPEC` into a virtual environment in the workspace). `dev-source` installs from a `/forge-cli-src` bind mount for contributor labs and fails if the mount is missing; on Tekton it also drops the `fluid-package-spec` and pip index parameters from `pipeline.yaml`. *(since 0.31.0, [forge-cli #942](https://github.com/Agenticstiger/forge-cli/pull/942))* Every system reads it. *(since 0.33.0, [forge-cli #1000](https://github.com/Agenticstiger/forge-cli/pull/1000))* `dev-source` runs `pip install -e /forge-cli-src`, which puts `fluid` on `PATH`, instead of exporting `PYTHONPATH`. On the six other systems it stops with a `FATAL` line when `/forge-cli-src/pyproject.toml` is missing, and when the install fails. The runner needs a package index, or `setuptools` and `setuptools-scm` installed with `PIP_NO_BUILD_ISOLATION=0` (pip reads it inverted). Jenkins keeps the agent's installed `fluid` with `PYTHONPATH=/forge-cli-src`. In 0.32.0 every other system exported `PYTHONPATH=/forge-cli-src` in the install step, which ended with the step and provided no `fluid` command, so the install step failed at `fluid --version`. |
 | `--image IMAGE` | *(since 0.33.0, [forge-cli #1000](https://github.com/Agenticstiger/forge-cli/pull/1000))* Tekton only: the image the Task steps run. Default `python:3.12-slim`, pinned by digest. It takes `[registry[:port]/]name[:tag][@sha256:<digest>]`, and a value that is not an image reference is refused with `generate_ci_invalid_option`. Pin yours by digest too (`name:tag@sha256:<digest>`): a tag can move. Another system refuses the flag with `generate_ci_image_unsupported`. |
-| `--fluid-package-spec SPEC` | Default of the `FLUID_PACKAGE_SPEC` parameter. Default: the version that generated the file, with the extras the contract's bindings need across its base and every overlay, such as `data-product-forge[local]==0.43.1` or `data-product-forge[aws,local]==0.43.1`. |
+| `--fluid-package-spec SPEC` | Default of the `FLUID_PACKAGE_SPEC` parameter. Default: the version that generated the file, with the extras the contract's bindings need across its base and every overlay, such as `data-product-forge[local]==0.44.0` or `data-product-forge[aws,local]==0.44.0`. |
 | `--fluid-env-default ENV` | Default of `FLUID_ENV`, the overlay the stages pass to `--env`, and the fallback the stages read, so a build with no parameters runs in `ENV`. Letters, digits, `.`, `_` and `-`, starting with a letter. Default `dev`. |
 | `--apply-mode-default MODE` | Default of `APPLY_MODE`, the mode stage 6 plans and stage 7 applies: `dry-run`, `create-only`, `amend`, `amend-and-build`, `replace` or `replace-and-build`. Default `dry-run` for Jenkins, `amend` for Tekton. |
 | `--default-publish-target TARGET` | Default of `PUBLISH_TARGETS`, and the fallback stage 10 reads when a build has no parameters. Default `datamesh-manager`. Pick the catalog your team publishes to, for example `fluid-command-center`, `horizon`, `datahub` or `collibra`. |
@@ -568,7 +685,7 @@ Below is the 0.30.1 measurement. As measured on 0.18.1 by generating each system
 
 *(since 0.31.0, [forge-cli #942](https://github.com/Agenticstiger/forge-cli/pull/942))* Every stage runs `fluid ship "$CONTRACT" --stage N`, and the header of the file says: "A change request (pull request build) stops after stage 6. A branch build applies after a person approves (APPLY_APPROVAL, an input step), one build per environment at a time (lockable-resources)." Stages 7 to 11 sit behind an `Approve apply` stage with an `input` step and a `milestone`, and then run under a `lock` named `fluid-apply-<FLUID_ENV>`. They run on the default branch only (`main`, or `--default-branch`), or in a job that builds no branch. `APPLY_APPROVAL` defaults to `true`: set it to `false` for an unattended job. A change request build has no applied-plan baseline for stage 5, because its own job never applies. The sections below describe the 0.30.1 file.
 
-- **Install.** Stage 0 creates `$WORKSPACE/.fluid-venv` and installs `FLUID_PACKAGE_SPEC` into it, because an agent whose system Python is externally managed (PEP 668) refuses a bare `pip install`. The spec defaults to the version that generated the file, so a Jenkinsfile generated by 0.43.1 installs `data-product-forge[local]==0.43.1` and does not move when a new release ships. Override it per build with the `FLUID_PACKAGE_SPEC` parameter, `FLUID_PIP_INDEX_URL` and `FLUID_PIP_EXTRA_INDEX_URL` (TestPyPI), or `FLUID_ALLOW_PRERELEASE`. pip takes the highest version across every index it is given, so do not pair a test or private index with PyPI; see [Operating in CI](../advanced/operating-in-ci.md#install).
+- **Install.** Stage 0 creates `$WORKSPACE/.fluid-venv` and installs `FLUID_PACKAGE_SPEC` into it, because an agent whose system Python is externally managed (PEP 668) refuses a bare `pip install`. The spec defaults to the version that generated the file, so a Jenkinsfile generated by 0.44.0 installs `data-product-forge[local]==0.44.0` and does not move when a new release ships. Override it per build with the `FLUID_PACKAGE_SPEC` parameter, `FLUID_PIP_INDEX_URL` and `FLUID_PIP_EXTRA_INDEX_URL` (TestPyPI), or `FLUID_ALLOW_PRERELEASE`. pip takes the highest version across every index it is given, so do not pair a test or private index with PyPI; see [Operating in CI](../advanced/operating-in-ci.md#install).
 - **Plugins.** `workflow-aggregator` and `git`, plus `copyartifact` with `--diff-last-applied`. *(since 0.31.0, [forge-cli #942](https://github.com/Agenticstiger/forge-cli/pull/942))* Also `lockable-resources` and `junit`. The workspace is removed with the core `deleteDir()` step, so the `ws-cleanup` plugin is not needed.
 - **The first build.** Jenkins learns a Pipeline's parameters from its first build, so a `buildWithParameters` request to a job that has never run is refused (observed on a Jenkins controller on 4 Oct 2026). Start the job once from the UI with no parameters. The generated file is written for that run: every parameter default is also the fallback each stage reads, so a first build, or the first build after a restart that re-seeds jobs from job-dsl or JCasC, runs what the declarations say. `--fluid-env-default` and `--apply-mode-default` set what that run does.
 - **Stage 10.** `fluid publish` receives `--env "${FLUID_ENV:-dev}"` by default, so the catalog gets the contract with the overlay stages 5 to 9 used. Before 0.16.3 `fluid publish` had no `--env`, and the default was off. Pass `--no-publish-include-env` only when the pipeline installs a CLI older than `fluid publish --env`. *(since 0.31.0, [forge-cli #942](https://github.com/Agenticstiger/forge-cli/pull/942))* The flag is removed, and ship always passes `--env`. GitLab CI, GitHub Actions, Azure DevOps and Bitbucket pass `--env "${FLUID_ENV:-dev}"` to `fluid publish` in their default output; the default CircleCI output has no `fluid publish` step.

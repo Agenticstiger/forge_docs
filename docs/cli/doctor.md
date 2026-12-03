@@ -232,7 +232,31 @@ The report lists the `lossy` and `unsupported` findings, and counts the `exact` 
 
 **Verdict and exit codes.** The summary line ends in a verdict. `not-ready` means a capability is `unsupported`, and exits `1`. `ready` exits `0`, with its `lossy` findings listed. `needs-live-proof` means nothing is `unsupported` and something still needs `--live` to prove, and exits `0`. `--strict` also exits `1` on `lossy`.
 
-**`--live`.** For `apply` and `ship`, `--live` adds read-only checks, one attempt each: the identity (AWS `GetCallerIdentity`, a GCP token refresh) and whether the state bucket is reachable. It prints no identity. A check that passes makes its capability `exact`, and one that fails makes it `unsupported`, so the run exits `1`. For `validate`, `generate` and `plan` it says that no live check applies. Without `--live` the preflight makes no network call. A failed check names the cloud's status code and never its message, because the message can name the identity or the bucket. A check it cannot run, because the SDK is not installed, is listed as skipped, for example `live gcp-identity: skipped (google is not installed)`.
+**`--live`.** For `apply` and `ship`, `--live` adds read-only checks, one attempt each: the identity (AWS `GetCallerIdentity`, a GCP token refresh, and a Databricks `current_user.me()`, see [The Databricks identity](#the-databricks-identity)) and whether the state bucket is reachable. It prints no identity. A check that passes makes its capability `exact`, and one that fails makes it `unsupported`, so the run exits `1`. For `validate`, `generate` and `plan` it says that no live check applies. Without `--live` the preflight makes no network call. A failed check names the cloud's status code and never its message, because the message can name the identity or the bucket. A check it cannot run, because the SDK is not installed, is listed as skipped, for example `live gcp-identity: skipped (google is not installed)`.
+
+##### The Databricks identity
+
+*(since 0.44.0, [forge-cli #1167](https://github.com/Agenticstiger/forge-cli/pull/1167))* With `--live`, a contract on Databricks gets a `databricks-identity` check. It asks the workspace who the credential is (`current_user.me()`, the SCIM `Me` read, which changes nothing), with the credential `fluid apply` would use, resolved by the same [credential rules](../providers/databricks.md#credentials). `fluid doctor` reads no project `.env`, so the host comes from your environment. Without `--live` the identity stays `requires-live-proof`:
+
+```text
+  [identity] databricks databricks identity: apply calls databricks as the identity its provider resolves; set here: DATABRICKS_HOST, DATABRICKS_TOKEN. An offline preflight cannot prove it
+      fix: Run fluid doctor --contract ... --live for a read-only check.
+```
+
+- **The workspace answers.** The identity capability becomes `exact`, and the live rows say `live databricks-identity: ok (current_user.me answered)`. In the `--json` report the capability's `detail` is `live: current_user.me answered`.
+- **It fails.** The capability becomes `unsupported`, and the run exits `1`. The row names the failure by its refusal kind, when the credential is refused before any request (`databricks-host-unset`, `databricks-host-userinfo`; see [Credentials](../providers/databricks.md#credentials)), or by the API's error code, when the workspace answers with an error:
+
+  ```text
+  live databricks-identity: failed (UnsupportedBindingError databricks-host-unset)
+  live databricks-identity: failed (PermissionDenied PERMISSION_DENIED)
+  ```
+
+  The row never shows the identity or the API's message. It repeats a code only when it is a short word (starting with a letter, then letters, digits, `_` or `-`, up to 64 characters in all), since the workspace sends the text.
+- **A credential problem comes first.** A refused credential is reported as that, whether or not `databricks-sdk` is installed. Without the `[databricks]` extra (`pip install 'data-product-forge[databricks]'`), a credential that is fine leaves the check skipped: `live databricks-identity: skipped (databricks is not installed)`.
+- **Timeout.** Each HTTP attempt has a 10 second connect and read timeout, and no retry starts after 10 seconds, so a runner with no route out fails instead of waiting. The SDK makes more than one request (a probe of the host's metadata, then the `Me` read), each with its own limit, so a host that never answers took about 26 seconds to fail in a test. That is not a cap on the whole call: a server can send its answer slowly or ask for a long `Retry-After`, and the SDK sends its OAuth token requests without a timeout.
+- **What the SDK writes.** `databricks-sdk` writes its own log lines to standard error, and forge's report does not carry them. At the default level it prints a line about its host-metadata probe (`Failed to automatically resolve config from host metadata: ... Falling back to explicit user provided configuration.`) on every `--live` run, which holds the host and, on a failed probe, any text the server sent back. At its debug level (`FLUID_LOG_LEVEL=DEBUG`) it also prints the `Me` response, which names the identity.
+
+Snowflake and Confluent contracts still have no live identity check: their rows say `no read-only identity check for this cloud yet`.
 
 **`--json`.** `--json` writes the report as one document in the format `fluid-preflight/1`, with the keys `version`, `operation`, `mode`, `forge`, `schema_revision`, `contract`, `env`, `needs`, `extras`, `plugins`, `tools`, `adapters`, `state_backend`, `capabilities`, `validation` and `summary`, and `live_checks` with `--live`. Each capability has an `area`, a `class`, a `subject`, a `target`, a `detail` and a `fix`. A report holds no environment value, so no path, account, bucket or variable value, and it goes through both redaction layers.
 
