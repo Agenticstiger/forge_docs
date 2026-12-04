@@ -148,7 +148,7 @@ fluid test contract.fluid.yaml \
 
   The alert runs on the warehouse `DATABRICKS_WAREHOUSE_ID` names, hourly (UTC), with `empty_result_state: ERROR` since the query always returns one row. Its summary is `library.catalog_v1: the latest fluid test run has failed checks (see ops.dq.results)`.
 - **It is found by its name, in the folder,** so every run on any machine finds the same one. A trashed alert is skipped.
-  - **Missing:** it is created, with the folder.
+  - **Missing:** it is created, with the folder, once the folder's permissions pass the check below.
   - **Present with the same definition:** left alone.
   - **Present with another query, recipient, warehouse, evaluation, schedule or summary:** updated, and the status line names what it replaced. An edit made in the workspace is replaced then.
   - **Paused:** it keeps its pause, and its definition is still kept current. Resume it in the workspace to be emailed.
@@ -166,8 +166,8 @@ Alert updated: /Workspace/Users/ci@example.org/fluid alerts/fluid library.catalo
 
 **Choose the folder with care.** The alert runs as the identity that runs `fluid test`, and it takes its folder's permissions: whoever may edit the folder may change what the alert's query reads and whom it emails. So forge refuses a folder every workspace user can change, and the advice is a folder only the identity that runs `fluid test` can edit, such as `/Workspace/Users/<ci identity>/fluid alerts`.
 
-- `/Workspace/Shared` (or `/Shared`) and anything under it is refused before any test runs, with exit `2`, since every workspace user holds `CAN_MANAGE` there.
-- Any other folder on which the `users` or `account users` group holds `CAN_EDIT` or `CAN_MANAGE`, set on the folder or inherited from a folder above it, is refused after the results are written, with exit `1`. So is a folder whose permissions cannot be read (reading them takes `CAN_MANAGE` on it). No alert is created, changed or kept in it (a folder that does not exist yet is still created), and a refusal that finds an alert already there says to move it to the trash, since it still runs as this identity. The same refusal covers a path that is not a folder, and permissions that name no user or an access level forge does not know.
+- `/Workspace/Shared` (or `/Shared`) and anything under it is refused before any test runs, with exit `2`, since every workspace user holds `CAN_MANAGE` there. *(not yet in a release, [forge-cli #1188](https://github.com/Agenticstiger/forge-cli/pull/1188))* Through 0.44.0 the suggestions printed under every refusal of this kind also said to take `CAN_EDIT` and `CAN_MANAGE` away from the `users` groups, which cannot be done on `/Workspace/Shared`. They now point only at a folder the identity that runs `fluid test` alone can edit. A refusal for any other folder still gives that advice in its `fix:` line.
+- Any other folder on which the `users` or `account users` group holds `CAN_EDIT` or `CAN_MANAGE`, set on the folder or inherited from a folder above it, is refused after the results are written, with exit `1`. So is a folder whose permissions cannot be read (reading them takes `CAN_MANAGE` on it). No alert is created, changed or kept in it, and a refusal that finds an alert already there says to move it to the trash, since it still runs as this identity. The same refusal covers a path that is not a folder, and permissions that name no user or an access level forge does not know. *(not yet in a release, [forge-cli #1188](https://github.com/Agenticstiger/forge-cli/pull/1188))* A folder that does not exist yet is checked before it is made. forge reads the permissions of the nearest folder that exists, which the new folder would inherit, and applies the same rule to them. When they let every workspace user edit or manage it, nothing is made, and the refusal names the folder you asked for and the parent whose permissions it would inherit (see the third example below). When that parent is not a folder, or its permissions cannot be read or do not say plainly whether every workspace user can edit it, the check passes: an identity that may make a folder need not manage its parent. The folder is then made, and its own permissions are checked before any alert is created. Through 0.44.0 the folder was made first and checked after, so a refused run left an empty folder behind. A folder that exists is checked as before.
 - `CAN_READ` or `CAN_RUN` for all users is a note only: they can see the alert, not change it.
 
 ```text
@@ -182,6 +182,15 @@ Alert updated: /Workspace/Users/ci@example.org/fluid alerts/fluid library.catalo
   results_alert: /Workspace/Users/team@example.org/open alerts
   why: every workspace user holds CAN_EDIT on /Workspace/Users/team@example.org/open alerts (the users group), and the alert runs as the identity that runs fluid test: any of them could change what its query reads and whom it emails
   fix: take CAN_EDIT and CAN_MANAGE on the folder away from users, or use a folder only the identity that runs fluid test can edit, such as /Workspace/Users/<ci identity>/fluid alerts
+  group: users
+  level: CAN_EDIT
+```
+
+```text
+❌ test_results_alert_unsafe_folder  [ERR_TEST_RESULTS_ALERT_UNSAFE_FOLDER]
+  results_alert: /Workspace/Users/ci@example.org/fluid alerts
+  why: every workspace user holds CAN_EDIT on /Workspace/Users/ci@example.org (the users group), which /Workspace/Users/ci@example.org/fluid alerts would inherit, and the alert runs as the identity that runs fluid test: any of them could change what its query reads and whom it emails
+  fix: take CAN_EDIT and CAN_MANAGE on /Workspace/Users/ci@example.org away from users, or use a folder only the identity that runs fluid test can edit, such as /Workspace/Users/<ci identity>/fluid alerts
   group: users
   level: CAN_EDIT
 ```

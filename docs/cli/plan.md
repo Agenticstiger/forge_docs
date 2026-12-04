@@ -46,7 +46,7 @@ fluid plan CONTRACT [--env ENV] [--mode MODE] [--out PATH]
 | `--estimate-cost` | Ask the provider to estimate cost |
 | `--check-sovereignty` | *(since 0.15.0)* Resolve a real sovereignty verdict and name which source produced it — the provider's `validate_sovereignty` hook when it has one (the `gcp` provider has one since 0.17.0), otherwise the built-in policy engine (the same checker [`fluid validate`](./validate.md) runs), otherwise `NOT CHECKED`. **Exits 1 when the check fails.** *([forge-cli #868](https://github.com/Agenticstiger/forge-cli/pull/868), since 0.30.0)* `plan` checks the policy without this flag too, and refuses before it writes a plan; the flag adds the provider's hook and the printed verdict. See [Sovereignty gate](#sovereignty-gate-since-0-15-0). |
 | `--no-check-sovereignty` | *([forge-cli #868](https://github.com/Agenticstiger/forge-cli/pull/868), since 0.30.0)* Skip the sovereignty check `plan` runs by default, and write the plan whatever the policy says. Prints a warning and logs a WARNING (`sovereignty_check_skipped`). `fluid apply` keeps its own checks. |
-| `--provider` | Override the provider from the contract |
+| `--provider` | Override the provider from the contract. *(not yet in a release, [forge-cli #1188](https://github.com/Agenticstiger/forge-cli/pull/1188))* A `--provider` that contradicts the contract's bindings fails the plan with `generate_iac_provider_mismatch`, as it fails `fluid apply`. Through 0.44.0 the plan was written. |
 | `--project` | Override the project / account from the contract |
 | `--region` | Override the region / location from the contract |
 | `--tofu` | *(since 0.31.0, [forge-cli #898](https://github.com/Agenticstiger/forge-cli/pull/898))* Also run `tofu plan` as `fluid apply` would, for the providers that apply through OpenTofu, and bind the saved plan into `plan.json`. `fluid apply plan.json` then applies exactly that plan. See [Saving the OpenTofu plan](#saving-the-opentofu-plan-tofu). |
@@ -128,9 +128,48 @@ A plan made from a bundle records two more fields. This is a trimmed excerpt of 
 | Field | Written when | What `apply` does with it |
 | --- | --- | --- |
 | `packetDigest` | The plan was made from a bundle. | Compares it with the sha256 of the bundle file it is given. Other bytes are refused with `apply_plan_digest_packet_mismatch`; a bound plan without one, with `apply_plan_digest_packet_missing`. See [`fluid apply`](./apply.md#the-packet). |
-| `dbtProjects` | The bundle packs the dbt project of a dbt build. | Keyed by build id: the sha256 of each project file, by path inside the project, and their merkle `digest`. `fluid apply` compares the checkout's dbt files with it before anything runs. A changed, added or removed file is refused with `apply_plan_digest_bundle_mismatch`. See [`fluid apply`](./apply.md#the-dbt-project). |
+| `dbtProjects` | The bundle packs the dbt project of a dbt build. *(not yet in a release, [forge-cli #1188](https://github.com/Agenticstiger/forge-cli/pull/1188))* Also a plan made from a contract file, for each dbt build that runs a local dbt project. | Keyed by build id: the sha256 of each project file, by path inside the project, and their merkle `digest`. `fluid apply` compares the checkout's dbt files with it before anything runs. For a plan made from a bundle, a changed, added or removed file is refused with `apply_plan_digest_bundle_mismatch`. *(not yet in a release, [forge-cli #1188](https://github.com/Agenticstiger/forge-cli/pull/1188))* For a plan made from a contract file it is refused with `apply_plan_digest_dbt_project_changed`. See [`fluid apply`](./apply.md#the-dbt-project). |
 
-Both are under `planDigest`, so editing either is a plan tamper. `fluid plan` prints one line per bound project (`dbt project bound: transform (2 files, sha256:e738...)`). A plan made from a contract file, not a bundle, has `bindingMode: "raw"` and neither field: it binds no dbt project, because there is no bundle to take the files from.
+Both are under `planDigest`, so editing either is a plan tamper. `fluid plan` prints one line per bound project (`dbt project bound: transform (2 files, sha256:e738...)`). Through 0.44.0, a plan made from a contract file, not a bundle, had `bindingMode: "raw"` and neither field: it bound no dbt project, because there is no bundle to take the files from. *(not yet in a release, [forge-cli #1188](https://github.com/Agenticstiger/forge-cli/pull/1188))* It still has `bindingMode: "raw"` and no `packetDigest`, and it records `dbtProjects` read from the checkout, as described next.
+
+### The dbt project of a plan made from a contract file
+
+*(not yet in a release, [forge-cli #1188](https://github.com/Agenticstiger/forge-cli/pull/1188))* `fluid plan contract.fluid.yaml` records the files of each dbt build's project, so a model edited between `fluid plan` and `fluid apply plan.json` does not run unreviewed. The files are selected and read as [`fluid bundle`](./bundle.md#the-dbt-project-of-a-dbt-build) reads them, from where the dbt runner finds the project, which is beside the contract file for `repository: ./dbt`. They are recorded under `dbtProjects` in the shape a bundle's plan uses, and `planDigest` covers them. For a Databricks job build, hidden files that the upload leaves out are left out of the record. A build whose `repository` is a Git URL is not recorded: its ref pins it.
+
+```text
+dbt project bound: transform (2 files, sha256:46760b91cce85c359ba38a8da795d4382c3403091c7f1fe2f73a1052d2d52235)
+```
+
+```json
+{
+  "bindingMode": "raw",
+  "bundleDigest": "",
+  "planDigest": "sha256:3f308d8b90eec31898a08877c367d192c66e90ae3dc79530a1729a408d09b2b3",
+  "dbtProjects": {
+    "transform": {
+      "digest": "sha256:46760b91cce85c359ba38a8da795d4382c3403091c7f1fe2f73a1052d2d52235",
+      "files": {
+        "dbt_project.yml": "sha256:aacfefbe06d7fd4da014d73e6803ba0277150c8ed3a1f69626dd3aef93c2d3c8",
+        "models/plots.sql": "sha256:46993d097db6b1fb4986d1c00777033f2e73247469e658e79e0410607bfb2f09"
+      }
+    }
+  }
+}
+```
+
+The binding itself does not fail the plan. A build whose project cannot be bound is recorded as `{"unbound": "<why>"}`, the plan prints a `dbt project NOT bound` line and logs a warning (`plan_dbt_project_unbound`), and `fluid apply` refuses the plan until `fluid plan` runs where the project is. A Databricks job build is the exception: the OpenTofu emitter check reads its project too (see [What `fluid plan` refuses](#what-fluid-plan-refuses)), and refuses a missing project, a symbolic link, a file over 2 MiB, a file it cannot read, or a project over 1000 files or 20 MiB, with exit 1 and no `plan.json`. The reason names paths relative to the contract, so two plans of one contract made in two directories record the same `dbtProjects`. A project is unbound when:
+
+- the build's `repository` holds no `dbt_project.yml`, or resolves outside the contract's workspace;
+- the `repository` is a template such as `{{ env.DBT_DIR }}`, since the project it names is known only when the build runs;
+- the project holds a symbolic link, or a file dbt reads inside a hidden or `__pycache__` directory (as a local build, which `fluid bundle` also refuses);
+- the project is over the limits [`fluid bundle`](./bundle.md#the-dbt-project-of-a-dbt-build) applies, or cannot be read;
+- the build has no `id`: nothing is recorded, the plan warns (`plan_dbt_project_unnamed`) and `fluid apply` refuses it until the build has one.
+
+```text
+dbt project NOT bound: transform (no dbt_project.yml for repository './dbt', or it resolves outside the contract's workspace. fluid plan binds the dbt project a build runs: check it out beside the contract, or point repository at it)
+```
+
+`fluid apply` checks the files before anything runs: see [The dbt project](./apply.md#the-dbt-project), including what it refuses and the one checkout rule. A tool that plans each contract alone in an empty temporary directory finds no project there, so it gets unbound dbt builds, and `fluid apply` refuses those plans.
 
 A bundle is never re-overlaid: `fluid plan bundle.tgz --env prod` on a bundle built for `dev` is refused with `bundle_env_mismatch`. Plan the bundle without `--env`, or rebuild it with `fluid bundle <contract> --env prod --format tgz`.
 
@@ -309,6 +348,44 @@ fluid plan contract.fluid.yaml --no-check-sovereignty --out runtime/plan.json
 
 It also logs a WARNING with the event `sovereignty_check_skipped`, so the skip is on record. It changes nothing in `fluid apply`, which keeps its own checks; [Where sovereignty is enforced](../advanced/governance.md#where-sovereignty-is-enforced) lists them.
 
+## What `fluid plan` refuses
+
+*(not yet in a release, [forge-cli #1188](https://github.com/Agenticstiger/forge-cli/pull/1188))* Before it writes `plan.json`, `fluid plan` runs the refusals that `fluid apply`'s OpenTofu emitter raises, for each provider that applies through OpenTofu (`aws`, `gcp`, `snowflake`, `confluent`, `databricks`, and a plugin installed through an entry point). Through 0.44.0 the plan was written and `fluid apply` refused the contract after it had been reviewed.
+
+A refusal fails the plan: exit 1, the error `fluid apply` gives (`unsupported_binding`, its `kind` and the fix), and no `plan.json`. A plan file an earlier run left at `--out` stays as it was. For a Databricks contract with a rule no dbt test can run:
+
+```text
+CLI command error
+❌ unsupported_binding  [ERR_UNSUPPORTED_BINDING]
+  kind: databricks-job-dq-rule
+  error: builds[0] (transform) expose 'orders': rule 'orders_drift' (drift_detection) has no check of the table as it stands here: an anomaly or a drift is judged against the table's history.
+  remediation: ['Check it with fluid test against the deployed table (it reads an anomaly_detection threshold as a row count), or remove it from this expose.']
+```
+
+A refusal that depends on where `fluid apply` runs is a warning, and the plan is written, since the plan and the apply may run with different variables. The warning says what the apply needs, as `apply refuses unless <what>`, where `<what>` is a clause such as `DATABRICKS_WAREHOUSE_ID is set` or `FLUID_SPARK_GLUE_JARS_URL names the jar prefix`:
+
+```text
+{"time": "2026-12-04T06:39:49Z", "level": "WARNING", "name": "fluid.cli", "message": "apply refuses unless DATABRICKS_WAREHOUSE_ID is set: databricks-warehouse-unset: DATABRICKS_WAREHOUSE_ID is not set. Every Unity Catalog table statement runs on a SQL warehouse, and the warehouse comes from the environment, never the contract.", "event": "plan_emitter_refusal_depends_on_environment", "provider": "databricks"}
+```
+
+These refusals become a warning:
+
+- An unset `DATABRICKS_WAREHOUSE_ID` (`databricks-warehouse-unset`), or an operator allowlist that does not list what the contract names: `FLUID_DATABRICKS_RUN_AS_ALLOWLIST` for a service principal, and the Spark allowlists.
+- An unset `FLUID_SPARK_GLUE_JARS_URL` on AWS (`spark-glue-jars-unset`).
+- Any refusal while a `{{ env.* }}` value in the contract is not set where the plan runs, since the plan cannot tell which refusals the value would clear. `plan.json` keeps the placeholder as written, and `fluid apply` still refuses.
+- Any refusal when the plan is made from a bundle and the contract file the bundle was made from is not found where the plan runs, since the dbt project a Databricks job uploads is read from the checkout the bundle was made in. A bundle copied away from its workspace is such a case: its `<bundle>.provenance.json` is missing, or names a file that is gone. The warning says `apply refuses unless it runs in the checkout this bundle was made in`.
+
+What the check does and skips:
+
+- It runs offline and in memory: the provider's `emit_refusals` where it has one (no module is built), otherwise the module `fluid apply` builds, with no state backend, no `tofu`, no file written and no cloud call. Credentials come from the environment only, never the keyring or a secret store.
+- A plan the provider's own validator rejects (an S3 bucket name under 3 characters, say) also fails the plan, with `planner_failed` and no `plan.json`.
+- A streaming plan, and `fluid plan --tofu`, skip it. `--tofu` builds the module itself, at its own step.
+- An error in the check that is not a refusal is a warning (`plan_emitter_check_skipped`), and the plan goes on.
+- A Spark refusal that no operator list can clear fails the plan with `plan_spark_refused`.
+- For AWS, an unset `FLUID_SPARK_GLUE_JARS_URL` is reported after every refusal the contract itself decides. On its own it is the warning above. When the contract is also refused for a reason of its own, the plan fails with that refusal, and the unset prefix shows only once that is fixed.
+
+A pull-request job that runs `fluid plan` on each changed contract now shows a refused contract as a failed plan. The refusal check adds nothing to `plan.json`.
+
 ## Examples
 
 ### Basic plan
@@ -351,7 +428,7 @@ fluid apply runtime/plan.json --mode amend --yes
 - `plan` is the safest place to preview a provider override or environment overlay before you run `apply`.
 - *(since 0.27.0, [forge-cli #813](https://github.com/Agenticstiger/forge-cli/pull/813))* For a contract with `builds`, `plan` prints the warning [`fluid validate` gives](./validate.md#an-id-the-build-phase-refuses) for an `id` or `builds[].id` the build phase refuses, and still writes the plan, whatever `--mode` says. `fluid apply` in a build mode refuses that id before it applies anything; see [Build ids](./apply.md#build-ids).
 - The generated plan can be passed to [`fluid apply`](./apply.md) — the digests pin the apply to exactly this plan. Made with `--tofu`, the plan also binds the OpenTofu plan, and the apply runs that one.
-- When planning from a tgz bundle directly, `bundleDigest` is populated from `MANIFEST.json`. When planning from a raw YAML contract, `bundleDigest` is an empty string and only `planDigest` is verified.
+- When planning from a tgz bundle directly, `bundleDigest` is populated from `MANIFEST.json`. When planning from a raw YAML contract, `bundleDigest` is an empty string and `planDigest` is verified. Through 0.44.0 that was all that was verified. *(not yet in a release, [forge-cli #1188](https://github.com/Agenticstiger/forge-cli/pull/1188))* The files of each dbt build's project are verified too.
 
 ## Visualizing the plan — `fluid viz-graph`
 

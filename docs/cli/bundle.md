@@ -309,11 +309,11 @@ The refusal comes before a provider is touched, and `--dry-run` does not skip
 it. [`fluid apply`](./apply.md#plan-binding) lists the other cases (a removed
 file, a bundle made before this change) and the flag that skips the check.
 
-Two limits. Installed packages are not bound: dbt reads whatever
+Installed packages are not bound: dbt reads whatever
 `packages-install-path` holds, and `fluid apply` neither installs nor checks
-it, so install them from `package-lock.yml` in the job that applies. And a plan
-made from a contract file binds no dbt project, because there is no bundle to
-take it from.
+it, so install them from `package-lock.yml` in the job that applies. Through 0.44.0 a plan
+made from a contract file bound no dbt project, because there is no bundle to
+take it from. *(not yet in a release, [forge-cli #1188](https://github.com/Agenticstiger/forge-cli/pull/1188))* It binds one now: see [The dbt project of a plan made from a contract file](./plan.md#the-dbt-project-of-a-plan-made-from-a-contract-file).
 
 Run [`fluid generate dbt-tests`](./generate.md#fluid-generate-dbt-tests) before
 `fluid bundle`, with `-o` naming a file inside the project (it writes
