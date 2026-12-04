@@ -795,8 +795,10 @@ When the contract no longer asks for the alert, the line ends `; the contract no
 The plan then creates the alert again, or leaves it in the trash when the contract no longer asks for it. The trashed copy stays in the trash. Three things follow:
 
 - `fluid plan --tofu` writes the state before it saves its plan.
-- `--mode dry-run` writes no state. It says what the apply will drop (`fluid apply drops it from the state and creates it again`) and the plan still counts the trashed alert.
-- A state that refuses the write stops the run before anything is planned, with the `tofu state rm` command to run. Without `databricks-sdk`, or when the read fails, the alert is left as it was, with a note.
+- `--mode dry-run` writes no state. It says what the apply will drop (`fluid apply drops it from the state and creates it again`, or `fluid apply drops it from the state instead of deleting it` when the contract no longer asks for the alert) and the plan still counts the trashed alert.
+- A state that refuses the write stops the run before anything is planned, with the `tofu state rm` command to run. Without `databricks-sdk`, or when the read fails, the alert is left as it was, with a note. An alert Databricks no longer finds at all is left to the provider's own refresh.
+
+`fluid apply` of a plan made with `fluid plan --tofu` applies the saved plan and makes no plan of its own, so it drops nothing. When an alert was trashed after the plan was saved, that apply fails and says to make the plan again with `fluid plan --tofu`.
 
 Do not restore the trashed copy after the apply has created the alert again. That leaves two alerts of the same name, and `fluid verify` fails it: `Keep the one in the apply's state and delete the others`.
 
