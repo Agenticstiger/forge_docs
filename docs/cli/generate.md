@@ -252,7 +252,7 @@ The values a glue build's dbt profile carries get a stricter rule: dbt-glue writ
   execution.runtime.resources.schema holds a quote, a backslash, '${', a control character or a dbt-glue control word or a double quote, which dbt-glue cannot send
   ```
 
-A `profiles.yml` you supply (`properties.profiles_dir`, `DBT_PROFILES_DIR`, or a file in the project) is not checked.
+A `profiles.yml` you supply (`DBT_PROFILES_DIR`, or a file in the project) is not checked.
 
 Two limits. The SQL a contract writes itself (`builds[].properties.sql` and a stage's `properties.sql`) goes in as written, so this protects generated SQL and the values that feed it, not SQL you write. And the check was not run against a live Glue session: the wrapping and the two control words come from dbt-glue's source (`gluedbapi/cursor.py`).
 
@@ -471,6 +471,25 @@ dbt-core is pinned at `dbt-core==1.11.17`. An adapter that is not in the table, 
 ```
 
 These outputs are from forge-cli's dbt runner, the code `fluid apply` calls for a dbt build, with a stand-in for the local dbt (its `--version` output) and for `docker`: no container ran and no AWS call was made. The project's path is `<project>`.
+
+#### Where the dbt profile comes from
+
+*(not yet in a release, [forge-cli #1190](https://github.com/Agenticstiger/forge-cli/pull/1190))* `fluid apply` takes the `profiles.yml` for a dbt build from the first of these that applies:
+
+1. The `DBT_PROFILES_DIR` in your environment, if it is set, wherever it points. A project `.env` cannot set it; see [What a project's `.env` may set](../advanced/project-dotenv-trust.md).
+2. A `profiles.yml` in the dbt project's `config/dbt/` directory, then one at the dbt project's root.
+3. A profile forge writes, for the platforms it writes one for.
+4. Otherwise dbt reads `profiles.yml` in its working directory, which is the contract's directory.
+
+A `profiles.yml` the project supplies (steps 2 and 4) must resolve to a file inside the project, with symlinks followed. The project is the contract's directory. For a `hybrid-reference` or `shared-reference` build it is the outermost enclosing repository root, except that a root holding your home directory does not count: the nearest repository around the contract stands in when it does not hold your home directory, and the contract's directory otherwise. When step 4 applies and that file is not there, forge leaves it to dbt, which then reads `~/.dbt/profiles.yml`, your own. Anything else, such as a committed link to `~/.dbt/profiles.yml`, is refused before dbt starts and before a profile is written. This is the message for a `profiles.yml` that links out of the project:
+
+```text
+❌ build 'garden_beds' reads its dbt profile from outside the project (profiles.yml)
+   why: A dbt profile chooses the host dbt connects to and the credentials it sends there, so a profile outside the project or bundle is not the project's to choose.
+   fix: Keep profiles.yml inside the project as a file of its own, not a link to one elsewhere, or export DBT_PROFILES_DIR in the shell or CI environment that runs the build to use a profile kept outside it.
+```
+
+Through 0.44.0 a profile that linked out of the project was used.
 
 #### Mesh hub
 
