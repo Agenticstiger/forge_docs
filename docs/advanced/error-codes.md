@@ -192,7 +192,7 @@ As of 0.18.1 the second suggestion named `azure`, which no provider serves, and 
 
 ## Contract findings
 
-*(since 0.31.0, [forge-cli #880](https://github.com/Agenticstiger/forge-cli/pull/880))* The catalog also has a code for each check `fluid validate` runs on a contract, 38 in all, such as `ERR_CONTRACT_SCHEMA_REQUIRED`, `ERR_CONTRACT_GOVERNANCE` and `ERR_CONTRACT_PLACEHOLDER_EMAIL`. They never print as a failure heading: `fluid validate --format json` gives each finding one in `issues`, with a JSON pointer, a fix and an example. [Finding codes and `issues`](../cli/validate.md#finding-codes-and-issues) lists them.
+*(since 0.31.0, [forge-cli #880](https://github.com/Agenticstiger/forge-cli/pull/880))* The catalog also has a code for each check `fluid validate` runs on a contract, 38 in all, such as `ERR_CONTRACT_SCHEMA_REQUIRED`, `ERR_CONTRACT_GOVERNANCE` and `ERR_CONTRACT_PLACEHOLDER_EMAIL`. They never print as a failure heading: `fluid validate --format json` gives each finding one in `issues`, with a JSON pointer, a fix and an example. [Finding codes and `issues`](../cli/validate.md#finding-codes-and-issues) lists them. *(not yet in a release, [forge-cli #1187](https://github.com/Agenticstiger/forge-cli/pull/1187))* Two checks on a dbt build add `ERR_CONTRACT_DBT_COLUMN_TYPE` and `ERR_CONTRACT_DBT_RUNTIME_PLATFORM`.
 
 ## Bundles
 

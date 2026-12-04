@@ -249,6 +249,14 @@ What the importer recovers:
 Primary keys are inferred with the same precedence dbt itself uses
 (`ModelNode.infer_primary_key`); foreign keys are recovered from `relationships` tests.
 
+*(not yet in a release, [forge-cli #1187](https://github.com/Agenticstiger/forge-cli/pull/1187))* When the manifest's adapter is `databricks`, the build the importer writes for each product that has exposes also sets `execution.runtime.platform: local`, and the import report says so under Notes (with `--split-by`, each line starts with the product's id in brackets):
+
+```text
+    • builds[0].execution.runtime.platform is local: dbt runs on this machine, with the project's own profile; set it to databricks to run the build as a Databricks job
+```
+
+A dbt build that writes a Databricks table has to set the field, or `fluid validate` refuses it (see [Setting where a dbt build runs](../providers/databricks.md#setting-where-a-dbt-build-runs)). To run the build as a Databricks job, set the field to `databricks` and set the build's `repository` to the dbt project, which the importer does not write. A manifest for any other adapter gets no `execution` block.
+
 ### Splitting one project into multiple products (`--split-by`, since `0.13.1`)
 
 By default (`--split-by project`) the importer emits one contract for the whole project —
