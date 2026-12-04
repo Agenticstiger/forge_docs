@@ -1103,6 +1103,23 @@ builds:
       - orders
 ```
 
+### Setting where a dbt build runs
+
+*(not yet in a release, [forge-cli #1187](https://github.com/Agenticstiger/forge-cli/pull/1187))* A dbt build that writes a Databricks table must set `execution.runtime.platform`:
+
+- `databricks` runs it as the job above.
+- `local` keeps it on the machine that runs `fluid apply`. With the engine `dbt`, the project `fluid generate transformation` writes then targets DuckDB, so its models are typed for DuckDB and not for the Databricks table.
+
+Through 0.44.0 a build that set none was not a job. `fluid apply` ran it on the applying machine, on DuckDB unless forge-cli found a `profiles.yml` (one named by `properties.profiles_dir`, then one named by `DBT_PROFILES_DIR`, then one in the dbt project, in `config/dbt/` or at its root), while `fluid generate transformation` typed its models from the platform of the first expose's binding, which can be Databricks, and nothing said so. `fluid validate` and `fluid generate transformation` now refuse such a build when its `engine` is `dbt` or `dbt-<adapter>`, and name the build and the field:
+
+```text
+ 1. build 'transform' is a dbt build for a Databricks expose with no execution.runtime.platform, so it runs on this machine: on DuckDB unless the dbt project's own profiles.yml names another target. Set builds[0].execution.runtime.platform to databricks to run it as a Databricks job, or to local to keep running it on this machine.
+```
+
+The finding's code is `ERR_CONTRACT_DBT_RUNTIME_PLATFORM`. It is judged for the exposes the build writes: those its `outputs` name, or every expose when it declares none. A build whose `outputs` are all on another platform is not refused, and neither is one with `outputs: []`.
+
+[`fluid import dbt`](../cli/import.md#importing-a-dbt-project) writes `local` on the build it makes for a Databricks project and says so in its report. To run that build as a Databricks job, set the field to `databricks` and set the build's `repository` to the dbt project, which the importer does not write (see [Where the dbt project comes from](#where-the-dbt-project-comes-from)).
+
 ### Where the dbt project comes from
 
 `repository` is one of two things.
@@ -1166,7 +1183,7 @@ Each refusal names the build and the fix. These are from `fluid validate` on a c
 
 ### Applying and removing
 
-`fluid apply` never runs such a build's dbt on the applying machine: the build runs as its job. A dbt build without `runtime.platform: databricks` still runs locally with the dbt-databricks profile. forge-cli's own schedules (`fluid generate schedule`, the Airflow DAG `fluid apply` writes) give a Databricks job build no task: Databricks starts its runs. In 0.29.0, `--mode amend-and-build` provisions the job, then prints its name and how to start a run now.
+`fluid apply` never runs such a build's dbt on the applying machine: the build runs as its job. A dbt build with `runtime.platform: local` runs on the applying machine. *(not yet in a release, [forge-cli #1187](https://github.com/Agenticstiger/forge-cli/pull/1187))* A dbt build that sets no platform and writes a Databricks table is refused (see [Setting where a dbt build runs](#setting-where-a-dbt-build-runs)). Through 0.44.0 it ran on the applying machine too, with the `profiles.yml` forge-cli found (see [Setting where a dbt build runs](#setting-where-a-dbt-build-runs)) and, when there was none, a DuckDB profile. forge-cli's own schedules (`fluid generate schedule`, the Airflow DAG `fluid apply` writes) give a Databricks job build no task: Databricks starts its runs. In 0.29.0, `--mode amend-and-build` provisions the job, then prints its name and how to start a run now.
 
 *(since 0.30.0, [forge-cli #861](https://github.com/Agenticstiger/forge-cli/pull/861))* `--mode amend-and-build` and `--mode replace-and-build` start a run of the job and wait for it, as the next section says.
 
@@ -2198,7 +2215,8 @@ What is refused, before the table exists where `fluid validate` or `fluid apply`
 - *(since 0.30.0, [forge-cli #872](https://github.com/Agenticstiger/forge-cli/pull/872))* a lakeflow build setting the pipeline would not honour, a rule no expectation can express, and what would compete with the pipeline for its table (see [What a lakeflow build refuses](#what-a-lakeflow-build-refuses) and [Next to the pipeline's table](#next-to-the-pipeline-s-table));
 - a description with a backslash or `${`, a label set that becomes one of the product's own tag keys, a tag value over 256 characters, more than 1,000 column tags on a table, and a `certification` label other than `certified` *(since 0.28.0, [forge-cli #831](https://github.com/Agenticstiger/forge-cli/pull/831))* (see [Comments and product tags](#comments-and-product-tags) and [Certification](#certification));
 - duplicate partitions;
-- a column type Databricks has no mapping for (it would be created as `string`), or would reject;
+- a column type Databricks has no mapping for (it would be created as `string`), or would reject. *(not yet in a release, [forge-cli #1187](https://github.com/Agenticstiger/forge-cli/pull/1187))* The dialect spellings `int64`, `float64`, `datetime2` and `uniqueidentifier` are mapped now, to `BIGINT`, `DOUBLE`, `TIMESTAMP_NTZ` and `STRING`; through 0.44.0 each was refused as `databricks-column-type`. A type with no Databricks type, such as `bit`, is still refused, and when a dbt build that runs as a job writes the table, `fluid validate` reports it for the table and again for the dbt project, next to a message that the build writes no Databricks expose;
+- *(not yet in a release, [forge-cli #1187](https://github.com/Agenticstiger/forge-cli/pull/1187))* a column type of a dbt build's exposes that the build's adapter has no native type for, and a dbt build that writes a Databricks table and sets no `execution.runtime.platform` (see [Column types in a dbt project](../cli/generate.md#column-types-in-a-dbt-project) and [Setting where a dbt build runs](#setting-where-a-dbt-build-runs));
 - a `semantics` block a metric view cannot hold *([forge-cli #865](https://github.com/Agenticstiger/forge-cli/pull/865), since 0.30.0)* (see [What metric views refuse](#what-metric-views-refuse)).
 
 It warns when a `DECIMAL` has no scale, because it would keep no fractional digits. *(since 0.30.0, [forge-cli #864](https://github.com/Agenticstiger/forge-cli/pull/864))* It also warns about a `contract.dq.monitoring.window` other than one day on an expose that turns on data quality monitoring, since the window is not applied (see [Data quality monitoring](#data-quality-monitoring)). *(since 0.30.0, [forge-cli #872](https://github.com/Agenticstiger/forge-cli/pull/872))* It warns when a Lakeflow pipeline's table asks for Unity Catalog keys, data quality monitoring, a metric view or a Genie space, which `fluid apply` does not set up on such a table yet (see [Next to the pipeline's table](#next-to-the-pipeline-s-table)).

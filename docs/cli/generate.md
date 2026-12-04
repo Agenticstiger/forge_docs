@@ -103,6 +103,69 @@ Two cases generate the project and print a warning, so check the engine before y
   Warning: [builds[].engine] warning: forge writes no profiles.yml target for 'dbt-glue': the generated profiles.yml targets duckdb. Replace its outputs with a 'glue' target before dbt runs.
   ```
 
+#### Column types in a dbt project
+
+A hybrid-reference build writes each column of its exposes as `cast(null as <type>)` in the model, and `--model-contracts` writes each column's `data_type` (see above). The adapter's type table picks the type.
+
+*(not yet in a release, [forge-cli #1187](https://github.com/Agenticstiger/forge-cli/pull/1187))* The 0.7.7 column types include dialect spellings such as `int64`, `float64`, `datetime2` and `uniqueidentifier`. Through 0.44.0, on Redshift, DuckDB and Databricks, a spelling the adapter's table did not list was written as the adapter's catch-all type (`varchar`, `string` on Databricks) without a word. For a contract with `int64`, `datetime2`, `float64` and `uniqueidentifier` columns on Databricks, 0.44.0 wrote:
+
+```text
+    cast(null as string) as bed_id,
+    cast(null as string) as planted_at,
+    cast(null as string) as yield_kg,
+    cast(null as string) as bed_tag
+```
+
+Now each of these spellings maps to a type of the same family that is not narrower, so an `int64` column is not cut to `integer`:
+
+```text
+    cast(null as bigint) as bed_id,
+    cast(null as timestamp_ntz) as planted_at,
+    cast(null as double) as yield_kg,
+    cast(null as string) as bed_tag
+```
+
+These are the types the dialect spellings get:
+
+| Declared | Redshift | DuckDB | Databricks |
+| --- | --- | --- | --- |
+| `int16` | `integer` | `integer` | `smallint` |
+| `year` | `integer` | `integer` | `smallint` |
+| `int32`, `mediumint` | `integer` | `integer` | `int` |
+| `int64`, `longint`, `bigserial` | `bigint` | `bigint` | `bigint` |
+| `float32` | `double precision` | `float` | `double` |
+| `float64` | `double precision` | `double` | `double` |
+| `datetime2`, `smalldatetime`, `timestampntz` | `timestamp` | `timestamp` | `timestamp_ntz` |
+| `varchar2`, `nchar`, `clob`, `enum` | `varchar` | `varchar` | `string` |
+| `uniqueidentifier`, `guid` | `varchar` | `uuid` | `string` |
+| `bytea`, `raw` | `varbyte` | `blob` | `binary` |
+| `row`, `super` | `super` | `varchar` (as before) | `variant` |
+| `geometry`, `geom`, `point` | `geometry` | refused | refused |
+| `geography` | `geography` | refused | refused |
+| `hll` | `hllsketch` | refused | refused |
+| `interval` | refused | `interval` | refused |
+
+A spelling with no native type on the adapter is refused instead of written as the catch-all. Of the 79 spellings the schema admits, these have none:
+
+- Redshift: `bignumeric`, `bit`, `interval`.
+- DuckDB: `bignumeric`, `bit`, `geography`, `geometry`, `geom`, `point`, `hll`.
+- Databricks: `bignumeric`, `bit`, `interval`, `geography`, `geometry`, `geom`, `point`, `hll`.
+- BigQuery, whose types are those of the tables `fluid apply` creates: `row`.
+
+`fluid validate` refuses such a column, and so does `fluid generate transformation`, which exits 1 and writes nothing for the build. The message names the expose, the column, the type and what dbt would write instead. This is from `fluid validate` on a DuckDB build with a `bit` column:
+
+```text
+ 1. exposes[plantings] column 'frost_risk' has type 'bit', which dbt on duckdb does not map: it would become 'varchar'. Declare a FLUID type with the same meaning (string, integer, float, decimal(p,s), boolean, date, timestamp) instead.
+```
+
+With `--format json` the finding's code is `ERR_CONTRACT_DBT_COLUMN_TYPE` (see [Finding codes and `issues`](./validate.md#finding-codes-and-issues)). What the check judges:
+
+- **Which builds.** A build whose `engine` is `dbt` or `dbt-<adapter>` with an adapter forge writes a profile target for (`dbt-postgres` and `dbt-glue` are not judged). Snowflake keeps the mapping it had, so a Snowflake build is not judged. A BigQuery build is judged only for the types its table refuses.
+- **Which exposes.** Those the build writes: the ones its `outputs` name, or every expose when it declares none. An expose bound to a table on another warehouse than the adapter's, a Databricks table in a Redshift build for example, is left out.
+- **Which types.** `fluid validate` judges a hybrid-reference build, the one whose model casts its columns. An embedded-logic or multi-stage build is its own SQL, so `fluid validate` does not judge it. `fluid generate transformation --model-contracts` writes each column's `data_type` for such a build too, and refuses it with the same message. `fluid validate` cannot see that flag.
+
+The Databricks tables `fluid apply` creates read the same type table: see [What validate refuses](../providers/databricks.md#what-validate-refuses).
+
 #### What the `sql` engine emits
 
 ::: warning Behaviour change in 0.16.0
