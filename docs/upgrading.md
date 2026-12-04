@@ -1978,6 +1978,10 @@ These changes are in 0.43.0, and all of them are in `fluid profile`. A pipeline 
 - **A private release can write a `references` section.** When its request asks a followed table's history and counts a relationship into a table marked `Public` that the unit does not reach, the history tracks the key by that table's keys and the table is written whole. Such a profile is graded below P3, as any profile with `references`. To keep a release that can be graded P3, leave the key out of the history ask, or do not count that relationship. See [`fluid profile`](./cli/profile.md#releasing-a-table-under-differential-privacy).
 - **Two new refusals before anything is read:** `profile_release_expose_repeated` for a contract that repeats an `exposeId`, and `profile_release_reference_source_shared` for a public table's `--source` at another read table's location.
 
+*On forge-cli `main`, not yet in a release ([forge-cli #1171](https://github.com/Agenticstiger/forge-cli/pull/1171)).*
+
+- **`fluid diff` reads a Databricks expose's live table.** Through 0.44.0 a `fluid diff --exit-on-drift` gate on a contract with a Databricks expose saw it as `not_checked`, which never fails the gate, so a gate with nothing else to compare exited 0 with the warning `diff_exit_on_drift_skipped`. Now it compares the table's columns with the contract: a column added, removed or retyped outside the contract exits 1 (`drift`; for a table a dbt build or a pipeline writes, only a change its `schemaPolicy` refuses), and a table it cannot read exits 2 (`error`, with the error class and API error code). Give the gate the Databricks credential `fluid apply` uses, and install the `databricks` extra. A contract `fluid apply` refuses already failed `fluid diff` with `diff_failed`; the message now names only the kind of refusal, not its text. Run `fluid validate` for the reason. See [`fluid diff`](./cli/diff.md#live-targets).
+
 ## Older releases
 
 Upgrading from before `0.15.0`? Start with the

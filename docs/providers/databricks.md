@@ -20,7 +20,7 @@ Deploy data products to Databricks Unity Catalog (a schema, a managed Delta tabl
 - ✅ **Residency**: `binding.location.region` is checked against the contract's `sovereignty` policy and against the workspace's metastore (see [Residency](#residency))
 - ✅ **Verify**: `fluid verify` checks the live table's columns, `USE CATALOG` for every reader, the residency, the governance tags, the bound masks and row filter, and that each dbt job exists exactly once
 - ✅ **One pinned credential**: the workspace comes from `DATABRICKS_HOST` only, and a run never falls back to a stray profile
-- ⚠️ **Live drift**: `fluid diff` has no Databricks inspector yet (see [`fluid diff`](#fluid-diff))
+- ✅ **Live drift**: *(not yet in a release, [forge-cli #1171](https://github.com/Agenticstiger/forge-cli/pull/1171))* `fluid diff` reads the live table and compares its columns with the contract. Through 0.44.0 it had no Databricks inspector (see [`fluid diff`](#fluid-diff))
 - ✅ **Column masks, row filters, denied columns**: Unity Catalog SQL functions that `fluid apply` binds on the table (see [Column masks and row filters](#column-masks-and-row-filters))
 - ✅ **Metric views**: an expose's `semantics` block becomes a Unity Catalog metric view beside its table, which Genie, AI/BI dashboards and SQL read with `MEASURE()` (see [Metric views](#metric-views)) *([forge-cli #865](https://github.com/Agenticstiger/forge-cli/pull/865), since 0.30.0)*
 - ✅ **Retention**: `lifecycle.expire` is accepted for a table rebuilt in full on every run, and `fluid verify` checks the table's Delta history against it (see [Retention](#retention))
@@ -798,7 +798,7 @@ The plan then creates the alert again, or leaves it in the trash when the contra
 - `--mode dry-run` writes no state. It says what the apply will drop (`fluid apply drops it from the state and creates it again`, or `fluid apply drops it from the state instead of deleting it` when the contract no longer asks for the alert) and the plan still counts the trashed alert.
 - A state that refuses the write stops the run before anything is planned, with the `tofu state rm` command to run. Without `databricks-sdk`, or when the read fails, the alert is left as it was, with a note. An alert Databricks no longer finds at all is left to the provider's own refresh.
 
-`fluid apply` of a plan made with `fluid plan --tofu` applies the saved plan and makes no plan of its own, so it drops nothing. When an alert was trashed after the plan was saved, that apply fails and says to make the plan again with `fluid plan --tofu`.
+`fluid apply` of a plan made with `fluid plan --tofu` applies the saved plan and makes no plan of its own, so it drops nothing. If an alert was trashed after the plan was saved and the plan changes or removes it, that apply fails, and its hint ends: `For a saved plan, run fluid plan --tofu again.` Make the plan again with `fluid plan --tofu` and apply that.
 
 Do not restore the trashed copy after the apply has created the alert again. That leaves two alerts of the same name, and `fluid verify` fails it: `Keep the one in the apply's state and delete the others`.
 
@@ -2255,7 +2255,21 @@ A missing table is `CRITICAL` ("run `fluid apply`"). A failure to reach the work
 
 ### `fluid diff`
 
-`fluid diff` initialises OpenTofu with the committed lock and checks the state. Its live comparison has no Databricks inspector, so it reports the expose as not checked (`no live inspector for platform 'databricks'`). Use `fluid verify` for the live table.
+`fluid diff` initialises OpenTofu with the committed lock and checks the state.
+
+*On forge-cli `main`, not yet in a release ([forge-cli #1171](https://github.com/Agenticstiger/forge-cli/pull/1171)).* Its live comparison reads the Unity Catalog table that `fluid apply` provisions for each expose and compares the table's columns with the contract, as it does for BigQuery and Glue. It reads the table with the credential `fluid apply` uses, and each HTTP attempt times out after 10 seconds, with no retry after that. This does not cap the whole call: a slow answer is still waited for, and the SDK's OAuth token requests have no timeout. Through 0.44.0 the live comparison had no Databricks inspector, and it reported every Databricks expose as not checked (`no live inspector for platform 'databricks'`).
+
+| The table | Status |
+| --- | --- |
+| Has the declared columns | `match` |
+| Has a column added, removed or retyped outside the contract (a table no build writes) | `drift` |
+| Does not exist yet | `absent` (the console prints `absent (to be created)`; the report's `detail` says `table does not exist yet; apply will create it`, or `table does not exist yet; its pipeline creates it`) |
+| Is written by a dbt build or a Lakeflow pipeline | Judged by the expose's `schemaPolicy`, so a change the policy allows is `evolved` |
+| Cannot be read | `error`, with the error class and the API error code only (for example `PermissionDenied PERMISSION_DENIED`), never the message, which can name the principal |
+
+A credential `fluid apply` refuses, such as an unset `DATABRICKS_HOST`, is also `error`, with the class and the refusal's own text as the detail (for example `UnsupportedBindingError: DATABRICKS_HOST is not set. ...`). When the plan did not refuse the contract (for example with `--provider` naming another provider) but `fluid apply` does, the expose is `error`: `fluid apply refuses this contract, so it names no table for this expose; run fluid validate for the reason`. An expose for which `fluid apply` manages no Unity Catalog table stays `not_checked`. Without `databricks-sdk` the expose is `error` with the hint to install the `databricks` extra, not `absent`. When `fluid apply` refuses the contract while `fluid diff` plans it, `fluid diff` exits 1 with `diff_failed`, names only the kind of refusal, and gives the fix `Run fluid validate on the contract for the reason.`. Through 0.44.0 it repeated the refusal message, which can hold values resolved from the environment.
+
+The statuses, exit codes and report are the ones on the [`fluid diff`](../cli/diff.md#live-targets) page. `fluid verify` checks more of the table than its columns (see [`fluid verify`](#fluid-verify)).
 
 ### `fluid doctor` and the welcome scan
 
@@ -2301,7 +2315,7 @@ It keeps every other profile, writes the file back owner-only (`0600`) and never
 
 ## Limitations
 
-- **No live drift check in `fluid diff`.** Use `fluid verify`.
+- **No live drift check in `fluid diff` through 0.44.0.** *(not yet in a release, [forge-cli #1171](https://github.com/Agenticstiger/forge-cli/pull/1171))* `fluid diff` now reads the table's columns. Use `fluid verify` for the rest of what the table must hold, such as its nullability, governance tags, masks and retention.
 - **Jobs are not adopted.** A job's import id is a job id, which neither the contract nor `tofu` can look up by name. An apply that lost its state creates a second job. `fluid verify` flags the duplicate; delete the extra one.
 - **Shared schemas.** A schema shared between products needs the packaging modes, which are refused for Databricks for now.
 - **dbt rebuild drops `NOT NULL`** unless the model declares it (above).
