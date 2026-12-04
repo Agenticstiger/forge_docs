@@ -584,7 +584,7 @@ What `orchestration` makes `fluid apply` do on AWS:
 
 Edge cases:
 
-- **`fluid validate` and `fluid plan` pass the contract.** `airflow` is a valid engine, and the refusal comes from the module emitter. Run `fluid generate iac` to see it without touching AWS; it needs no `AWS_ACCOUNT_ID` to refuse.
+- **`fluid validate` passes the contract.** `airflow` is a valid engine, and the refusal comes from the module emitter. Run `fluid generate iac` to see it without touching AWS; it needs no `AWS_ACCOUNT_ID` to refuse. Through 0.44.0 `fluid plan` passed the contract too. *(not yet in a release, [forge-cli #1188](https://github.com/Agenticstiger/forge-cli/pull/1188))* `fluid plan` refuses it with `mwaa-environment-not-emitted`, as `fluid apply` does, and writes no `plan.json`.
 - **The refusal follows the contract, not the plan.** It holds when the AWS planner fails on another field (a Glue table name it rejects, `orchestration.tasks` that depend on each other), and under `--provider aws` on a multi-cloud contract whose first expose is on GCP or Snowflake, where that cloud's planner runs instead and never plans the environment.
 - **`engine: mwaa`** asks for the environment too, but `mwaa` is not one of the schema's `orchestration.engine` values: `fluid validate` rejects it, and with [forge-cli #714](https://github.com/Agenticstiger/forge-cli/pull/714) `fluid apply` stops on it with `apply_contract_invalid` first. `fluid generate iac`, which does not validate, refuses it as above.
 - **`orchestration.triggers` with no `schedule`** does not ask for MWAA and is not refused.
@@ -900,7 +900,7 @@ The emitter refuses these, with the error kind `lakeformation-grant-columns`:
 | Puts `SELECT` in `permissionsWithGrantOption` beside `excludedColumns` | Lake Formation takes the grant option on a column-limited `SELECT` only with an allow-list. |
 | Puts `DESCRIBE` in `permissionsWithGrantOption` beside a column limit | Lake Formation will not grant `DESCRIBE` to a principal holding a partial `SELECT`, so no grant can carry its grant option. |
 
-These refusals come from `fluid generate iac` and `fluid apply`. As of 0.18.1, `fluid validate` does not run them, so a contract with a misspelt `excludedColumns` entry passes `fluid validate --strict` and fails when the module is emitted:
+These refusals come from `fluid generate iac` and `fluid apply`, and, *(not yet in a release, [forge-cli #1188](https://github.com/Agenticstiger/forge-cli/pull/1188))* from `fluid plan`. As of 0.18.1, `fluid validate` does not run them, so a contract with a misspelt `excludedColumns` entry passes `fluid validate --strict` and fails when the module is emitted:
 
 ```text
 CLI command error
@@ -942,7 +942,7 @@ and a plain table grant for `data-analyst`. The rules:
   each grant's excluded columns.
   ```
 
-  The same error kind, `column-restriction-unenforceable`, covers a binding whose format has no Glue table. As of 0.18.1, `fluid plan` writes a plan for a contract whose aws binding has no Lake Formation grants without an error; the refusal comes at validate, generate and apply.
+  The same error kind, `column-restriction-unenforceable`, covers a binding whose format has no Glue table. Through 0.44.0, `fluid plan` wrote a plan for a contract whose aws binding has no Lake Formation grants without an error; the refusal came at validate, generate and apply. *(not yet in a release, [forge-cli #1188](https://github.com/Agenticstiger/forge-cli/pull/1188))* `fluid plan` refuses it too.
 - A grant that already carries `excludedColumns` must agree with the restrictions, or the emit is refused with `column-restriction-conflict`. A grant's hand-written `columns` must not include a restricted column the principal may not read. Either way, remove the hand-written list and let the restrictions write it.
 - A restriction on a column the schema does not declare is refused, and so is one that leaves a read grant with no column to read (`lakeformation-grant-columns`).
 - A restriction's principal must be an IAM principal ARN. A logical principal such as `role:intern` fails validation unless [`binding.principals`](#logical-principals-and-binding-principals) maps it:

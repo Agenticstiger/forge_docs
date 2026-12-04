@@ -1767,7 +1767,7 @@ The setting is protected: a project `.env` cannot set it, and the contract never
 - The job's role reads its own artifact prefix and nothing on the platform's. Only the applier needs `s3:GetObject`, and `kms:Decrypt` where the prefix is encrypted, on the platform prefix.
 - A jar swapped in the platform's prefix after an apply therefore never reaches a run, and a changed source ETag is refused by the next plan before it is copied again. A new pin is a new key, and restarts a running stream.
 
-`fluid validate` warns when an Avro Glue build has no prefix or a malformed one. `fluid generate iac` and `fluid apply` refuse with `spark-glue-jars-unset` or `spark-glue-jars-url`. The other fix is to run the build on EMR Serverless, which resolves its jars from Maven.
+`fluid validate` warns when an Avro Glue build has no prefix or a malformed one. `fluid generate iac` and `fluid apply` refuse with `spark-glue-jars-unset` or `spark-glue-jars-url`. *(not yet in a release, [forge-cli #1188](https://github.com/Agenticstiger/forge-cli/pull/1188))* For `spark-glue-jars-unset`, `fluid apply` and `fluid generate iac` raise it after every refusal the contract itself decides, so a contract with another refusal is refused for that one first. `fluid plan` shows an unset prefix as a warning (`apply refuses unless FLUID_SPARK_GLUE_JARS_URL names the jar prefix`) only when nothing else refuses the contract; see [What `fluid plan` refuses](../cli/plan.md#what-fluid-plan-refuses). The other fix is to run the build on EMR Serverless, which resolves its jars from Maven.
 
 ## Lake Formation writes
 

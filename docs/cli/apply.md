@@ -335,6 +335,7 @@ When you pass a saved plan (`runtime/plan.json`) instead of a contract, `apply` 
 | | `apply_plan_digest_packet_missing` | *(since 0.33.0, [forge-cli #985](https://github.com/Agenticstiger/forge-cli/pull/985))* A plan bound to a bundle that records no `packetDigest`, because `fluid plan` 0.32.0 or earlier made it. Run `fluid plan` on the bundle again. |
 | | `apply_plan_digest_bundle_missing` | A plan that carries a `bundleDigest` but has no locatable bundle. It fails closed instead of skipping the check. |
 | | `apply_plan_digest_maintenance_actions_changed` | *(since 0.39.0, [forge-cli #1068](https://github.com/Agenticstiger/forge-cli/pull/1068))* A package's maintenance action in a `spark.maintain` action renders other statements than the plan bound, or only one side lists it. Its plan-binding kind is `maintenance-actions-changed`. The message names the action and the package and version on each side, never the SQL. A package that changed under the same statements only warns. See [A package's maintenance action](../advanced/spark-iceberg-aws.md#a-package-s-maintenance-action). |
+| dbt project of a plan made from a contract file | `apply_plan_digest_dbt_project_changed`, `_dbt_project_missing`, `_dbt_project_unbound` | *(not yet in a release, [forge-cli #1188](https://github.com/Agenticstiger/forge-cli/pull/1188))* The files of each dbt build's project against the `dbtProjects` the plan recorded: a changed, added or removed file, a project not where the build runs it, and a build the plan could not bind, or an older plan for a contract with a dbt build. See [The dbt project](#the-dbt-project). |
 | Mode | `apply_plan_mode_mismatch` | The `mode` recorded in `plan.json` against `--mode`. A plan made without `--mode` and `amend` count as the same. |
 | Saved OpenTofu plan | `apply_plan_digest_tofu_plan_invalid`, `_missing`, `_mismatch`, `_target`, `_stale` | *(since 0.31.0, [forge-cli #898](https://github.com/Agenticstiger/forge-cli/pull/898))* The `opentofuPlan` record of a plan made with `fluid plan --tofu`. *(since 0.33.0, [forge-cli #999](https://github.com/Agenticstiger/forge-cli/pull/999))* It also covers `_target_mismatch`, `_target_unverified`, `_target_missing`, `_toolchain`, `_lock_missing`, `_lock_mismatch` and `_state_missing`. See [Applying a saved OpenTofu plan](#applying-a-saved-opentofu-plan). |
 | Environment | `plan_env_mismatch` | The `contract_metadata.env` recorded in `plan.json` against `--env`. Checked for the build modes (`amend-and-build`, `replace-and-build`). |
@@ -386,11 +387,30 @@ $ fluid apply runtime/plan.json --dry-run --yes
 
 `--dry-run` does not skip the check. `fluid apply <bundle.tgz>`, without a plan, runs the same comparison. In 0.32.0 and earlier none of this ran, and a changed model applied as it was in the checkout.
 
+*(not yet in a release, [forge-cli #1188](https://github.com/Agenticstiger/forge-cli/pull/1188))* **A plan made from a contract file.** `fluid plan contract.fluid.yaml` records each dbt build's project files as `dbtProjects` (see [The dbt project of a plan made from a contract file](./plan.md#the-dbt-project-of-a-plan-made-from-a-contract-file)), and `fluid apply plan.json` compares them with the checkout before anything runs, in every apply mode. Each refusal names paths, never file contents:
+
+| Event | Refused when |
+| --- | --- |
+| `apply_plan_digest_dbt_project_changed` | A file of the project changed, was added or was removed since `fluid plan`. It also refuses a record for a build that is not a dbt build of the plan's contract |
+| `apply_plan_digest_dbt_project_missing` | The project is not where the build runs it, or the checkout to compare with cannot be found: the contract file the plan recorded is gone |
+| `apply_plan_digest_dbt_project_unbound` | `fluid plan` could not bind the build's project (its reason is in the message), the plan records no project for a dbt build because an older fluid made it, or a dbt build has no `id`. Run `fluid plan` again |
+
+```console
+$ fluid apply plan.json --yes --mode amend-and-build
+Loading pre-generated execution plan
+CLI command error
+❌ apply_plan_digest_dbt_project_changed  [ERR_APPLY_PLAN_DIGEST_DBT_PROJECT_CHANGED]
+  kind: dbt-project-changed
+  error: the dbt project of build 'transform' at /work/garden/dbt changed since fluid plan: changed models/plots.sql; added models/extra.sql. Re-run ``fluid plan`` to bind the files as they are now, or restore them.
+```
+
+Apply in the checkout you planned in: the plan records the path of its contract file (`contract_metadata.source_path`), and the project is read beside that file when it still exists. When it is gone, the apply is refused as `apply_plan_digest_dbt_project_missing`. `--no-verify-plan-binding` skips the check with the usual `WARNING`. With `--dry-run`, a plan made from a contract file gets one warning instead of these three refusals (`dry run: a real apply of this plan refuses its dbt project`), since a dry run runs no dbt and uploads nothing; a real apply refuses. The dbt runner compares the directory again just before dbt starts, and a Databricks job upload re-checks the bytes it reads (`databricks-job-project-changed`, and `databricks-job-project-unbound` for a project nothing bound).
+
 What the check does not cover:
 
 - `--no-verify-plan-binding` skips it and logs a `WARNING`, as it skips the digests.
 - Installed packages are not bound. dbt reads whatever `packages-install-path` holds, and `fluid apply` neither installs nor checks it. Run `dbt deps` from `package-lock.yml` in the job that applies.
-- A plan made from a contract file binds no dbt project. A build whose `repository` is a Git URL is not packed, because its ref pins it.
+- Through 0.44.0, a plan made from a contract file bound no dbt project. *(not yet in a release, [forge-cli #1188](https://github.com/Agenticstiger/forge-cli/pull/1188))* It binds the project now (see below). A build whose `repository` is a Git URL is neither packed nor bound, because its ref pins it.
 - Through 0.34.0, plan and apply had to run in the same checkout path: a plan records the planning checkout's absolute paths. The plan records the absolute path of the source contract, and `fluid apply` compares the project at that path, whatever checkout you run it from. If the path is gone, it refused with the same event and said the checkout cannot be found. *(since 0.33.0, [forge-cli #985](https://github.com/Agenticstiger/forge-cli/pull/985))* A bundle copied without its [provenance file](./bundle.md#the-provenance-file) is refused the same way. Since 0.35.0, when those paths are gone, apply finds the contract through the provenance file beside the bundle it has just verified against the plan *(since 0.35.0, [forge-cli #1022](https://github.com/Agenticstiger/forge-cli/pull/1022))*. The recorded paths, which `planDigest` covers, still come first. The provenance file is outside every digest, so the contract it names must declare the bundled contract's id. The dbt files there must match the copy the bundle packs, and an edited file is refused by name. With `--no-verify-plan-binding` nothing is verified, so there is no fallback.
 
 *([forge-cli #714](https://github.com/Agenticstiger/forge-cli/pull/714), since 0.20.0)* After these gates the contract the plan embeds is validated against its schema, and a plan that embeds none is refused with `apply_plan_missing_contract`. See [Contract validation](#contract-validation).

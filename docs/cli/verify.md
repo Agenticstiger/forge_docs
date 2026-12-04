@@ -356,6 +356,25 @@ The four that depend on the contract are new in 0.27.0, and each is skipped when
 
 A table a dbt build writes is rebuilt by dbt, which drops a contract's `NOT NULL`. Verify reports the column unless the dbt model declares the constraint; see [the limitation](../providers/databricks.md#tables-a-dbt-build-writes).
 
+*(not yet in a release, [forge-cli #1188](https://github.com/Agenticstiger/forge-cli/pull/1188))* For such a table, a `required: true` column that the live table holds nullable now comes with a fix. The finding says that dbt rebuilds the table from the model's SELECT, names the dbt model, and prints the model properties that keep the constraint: an enforced model contract that lists every column with its `data_type`, with `not_null` on the required ones. The grade does not change. The text report prints the fix under the constraints dimension. With `--show-diffs` it also lists each entry of `severity.actions`, and prints it as plain text, since an action can quote a model name from the contract. In the JSON report (`--out`) the fix is added in three places:
+
+| Key | Holds |
+| --- | --- |
+| `dimensions.constraints.hint` | The sentence above, with the NOT NULL columns and the model name |
+| `dimensions.constraints.dbt_model_yaml` | The model properties, as YAML text |
+| `severity.actions` | The hint as its first entry, with its first letter in upper case |
+
+```json
+"constraints": {
+  "status": "fail",
+  "mismatches": [{"field": "order_id", "expected": "required", "actual": "nullable"}],
+  "hint": "a dbt build writes this table, and dbt rebuilds the table from the model's SELECT, so the NOT NULL on order_id holds only when dbt model 'orders' declares it under an enforced contract (https://docs.getdbt.com/reference/resource-properties/constraints)",
+  "dbt_model_yaml": "models:\n  - name: orders\n    config:\n      contract:\n        enforced: true\n    columns:\n      - name: order_id\n        data_type: string\n        constraints:\n          - type: not_null\n      - name: amount\n        data_type: decimal(18,2)\n      - name: ordered_at\n        data_type: timestamp"
+}
+```
+
+The two keys are only added: no key is renamed or removed, and a table with no hint has the report it had before. There is no hint for a table no dbt build writes (one only `fluid apply` creates, or one a Lakeflow pipeline or another engine writes), for a dbt-written table whose only nullability mismatch is a column the table holds NOT NULL and the contract leaves nullable, or for a type mismatch alone. See [Tables a dbt build writes](../providers/databricks.md#tables-a-dbt-build-writes) for what the hint names and its limits.
+
 ## Requiring every port
 
 *(since 0.33.0, [forge-cli #986](https://github.com/Agenticstiger/forge-cli/pull/986))*
