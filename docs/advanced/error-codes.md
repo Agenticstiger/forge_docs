@@ -37,7 +37,7 @@ The route table sends an event to one of these pages, and the entries below name
 | Link goes to | Used by |
 |---|---|
 | [`fluid providers`](../cli/providers.md) | The provider events |
-| [`fluid secrets`](../cli/secrets.md) | `copilot_missing_llm_api_key` |
+| [`fluid secrets`](../cli/secrets.md) | `copilot_missing_llm_api_key`, and *(not yet in a release, [forge-cli #1190](https://github.com/Agenticstiger/forge-cli/pull/1190))* `copilot_llm_key_withheld` |
 | [Sovereignty](../concepts/sovereignty.md) | The policy and sovereignty events, except `policy_compiler_crashed` |
 | [`fluid apply`, Iceberg catalog move guard](../cli/apply.md#iceberg-catalog-move-guard) | `iceberg_catalog_move_blocked` |
 | [`fluid policy compile`, Errors](../cli/policy-compile.md#errors) | `policy_compiler_crashed` *(since 0.20.0, [forge-cli #710](https://github.com/Agenticstiger/forge-cli/pull/710))* |
@@ -374,6 +374,14 @@ The `fluid generate iac` and `fluid apply` runs print the refusal and exit befor
 
 *(since 0.31.0, [forge-cli #881](https://github.com/Agenticstiger/forge-cli/pull/881))* `mcp-sampling` is removed; use `--llm-provider claude-code` (or `codex`, `cursor`, `kiro`) for keyless authoring.
 
+
+### copilot_llm_key_withheld
+
+*(not yet in a release, [forge-cli #1190](https://github.com/Agenticstiger/forge-cli/pull/1190))* `ERR_COPILOT_LLM_KEY_WITHHELD`. The documentation link lands on [`fluid secrets`](../cli/secrets.md). A project `.env` that sets `DATABRICKS_HOST` together with its own `DATABRICKS_TOKEN` has been loaded, `DATABRICKS_API_BASE` is not set, and the `databricks` provider would send your LLM key to that workspace, so forge stops before it makes a request. The staged agents do not retry it. See [The databricks provider and a project's workspace](./llm-providers.md#the-databricks-provider-and-a-project-s-workspace).
+
+- Export DATABRICKS_API_BASE (your model serving endpoint, `https://<workspace>/serving-endpoints`) in your shell or CI environment
+- Or export DATABRICKS_HOST for your own Databricks workspace in your shell; it replaces the project's
+- Or run the command outside this project
 
 ### copilot_missing_llm_model
 

@@ -99,6 +99,14 @@ Ignored 11 settings from project dotenv files: FLUID_SPARK_LOCAL_NAMESPACE_ALLOW
 
 On 0.32.0 the same file ignores only the four `FLUID_SPARK_*` names, and the `SPARK_*`, `PYSPARK_*`, `HADOOP_*` and `YARN_*` names reach the CLI's environment. Set what you need in the shell or in the environment of the CI job.
 
+*(not yet in a release, [forge-cli #1190](https://github.com/Agenticstiger/forge-cli/pull/1190))* A dbt profile names the host dbt connects to and the credentials it sends there, so a project file may not pick one. A project dotenv file can no longer set `DBT_PROFILES_DIR`, `DBT_PROFILE`, `DBT_TARGET` or `DBT_PROJECT_DIR`, nor the `DBT_ENGINE_` form of each (`DBT_ENGINE_PROFILES_DIR` and the rest). It can no longer set `DBT_UPLOAD_TO_ARTIFACTS_INGEST_API` or `DBT_ENGINE_UPLOAD_TO_ARTIFACTS_INGEST_API` either, which turn on dbt's artifact upload. Each is ignored with the usual warning. A project `.env` with `DBT_TARGET=prod`, run with `fluid apply contract.fluid.yaml --dry-run --yes`, prints:
+
+```text
+Ignored 1 setting from project dotenv files: DBT_TARGET (.env). A project file may hold credentials, but not settings that widen a sandbox, change authentication or trust, or change where data and credentials are sent. If you meant to set it, export it in your shell or CI environment instead.
+```
+
+Set these in your shell or in the environment of the CI job, where they work as before. To choose a target from the contract, set `builds[].properties.target` on a `hybrid-reference` build ([the contract reference](../reference/contract-0.7.6.md#builds-properties)). Through 0.44.0 a project file could set all of them. A `profiles.yml` that the project supplies must also sit inside the project: see [Where the dbt profile comes from](../cli/generate.md#where-the-dbt-profile-comes-from).
+
 ::: tip Two more since `0.23.0`
 `FLUID_ACQUISITION_SECRET_REF_ALLOWLIST`, which allows an acquisition source's `env://`
 reference against a remote host, and `TESTCONTAINERS_HOST_OVERRIDE`, which rewrites a
@@ -190,6 +198,8 @@ how git matches a stored credential to a URL's host.
 *(since 0.29.0, [forge-cli #853](https://github.com/Agenticstiger/forge-cli/pull/853))* For OpenAI, Anthropic, Gemini and GitHub Models, only the provider's own key in the project file pairs an endpoint such as `OPENAI_BASE_URL`, `ANTHROPIC_BASE_URL`, `GEMINI_API_BASE` or `GITHUB_API_BASE`: `OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, `GEMINI_API_KEY` or `GOOGLE_API_KEY`, and `GITHUB_API_KEY`. `FLUID_LLM_API_KEY` no longer pairs them; for Anthropic it did only beside `ANTHROPIC_AUTH_TOKEN`. Forge can pick these providers without a name (GitHub Models only in interactive setup), and a provider it picked gets your keyring key, not the project's `FLUID_LLM_API_KEY`. The endpoints of providers forge reaches only by name, such as `GROQ_API_BASE` and `DEEPSEEK_API_BASE`, still pair with `FLUID_LLM_API_KEY`.
 
 While a project endpoint of a provider is in effect, interactive `fluid forge` and `fluid init` leave that provider's key variable alone, so the project's own key is the one sent, and they warn that your key was not used. `fluid ai setup` asks for no key for that provider, skips a key it would import, and checks none, because the check would send the key to the project's host; run it outside the project. For a provider other than these four, any LLM endpoint a project file sets counts. Through 0.28.0, setup copied the key it had saved over the project's key (for Gemini into `GOOGLE_API_KEY`, which forge reads first), so your key went to the project's host.
+
+*(not yet in a release, [forge-cli #1190](https://github.com/Agenticstiger/forge-cli/pull/1190))* The `databricks` provider (`FLUID_LLM_PROVIDER=databricks`) sends your LLM key to the workspace in `DATABRICKS_HOST` when `DATABRICKS_API_BASE` is not set. In a command that has loaded a project file's `DATABRICKS_HOST`, while `DATABRICKS_API_BASE` is not set, forge stops that call with `copilot_llm_key_withheld` instead of sending your key. A project's own `FLUID_LLM_API_KEY` still goes to its own workspace. See [The databricks provider and a project's workspace](./llm-providers.md#the-databricks-provider-and-a-project-s-workspace).
 
 ### A Snowflake account from the project pins every Snowflake reader
 

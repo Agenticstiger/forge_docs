@@ -354,6 +354,8 @@ The four that depend on the contract are new in 0.27.0, and each is skipped when
 
 `USE CATALOG` is checked per table, so a grant scoped to one expose is checked only on that table.
 
+*(not yet in a release, [forge-cli #1190](https://github.com/Agenticstiger/forge-cli/pull/1190))* Verify reads the workspace with a 10 second timeout on each HTTP attempt, except for the SDK's OAuth token requests, which have none. When the contract is one `fluid apply` refuses, the table's result is an error that names the refusal kind and points to `fluid validate` for the reason. See [`fluid verify`](../providers/databricks.md#fluid-verify).
+
 A table a dbt build writes is rebuilt by dbt, which drops a contract's `NOT NULL`. Verify reports the column unless the dbt model declares the constraint; see [the limitation](../providers/databricks.md#tables-a-dbt-build-writes).
 
 *(not yet in a release, [forge-cli #1188](https://github.com/Agenticstiger/forge-cli/pull/1188))* For such a table, a `required: true` column that the live table holds nullable now comes with a fix. The finding says that dbt rebuilds the table from the model's SELECT, names the dbt model, and prints the model properties that keep the constraint: an enforced model contract that lists every column with its `data_type`, with `not_null` on the required ones. The grade does not change. The text report prints the fix under the constraints dimension. With `--show-diffs` it also lists each entry of `severity.actions`, and prints it as plain text, since an action can quote a model name from the contract. In the JSON report (`--out`) the fix is added in three places:

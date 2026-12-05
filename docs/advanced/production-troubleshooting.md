@@ -330,6 +330,16 @@ The suggestions under it are the same in each case:
 - `FLUID_LLM_API_KEY is set but not used: it is for anthropic, the provider you named, and this run uses openai.` You named a provider, and the interactive setup of `fluid forge` or `fluid init` chose another, so the key is not sent to the provider setup chose.
 - `Your key is not used: a project dotenv file points OpenAI at its own host (OPENAI_BASE_URL), so your key is not sent there; run 'fluid ai setup' outside this project.` Interactive `fluid forge` or `fluid init` found a project `.env` endpoint for the provider it set up, so it left that provider's key variable to the project's own key. See [LLM endpoints in a project file](./project-dotenv-trust.md#llm-endpoints-in-a-project-file).
 
+### A key forge withheld
+
+*(not yet in a release, [forge-cli #1190](https://github.com/Agenticstiger/forge-cli/pull/1190))* `copilot_llm_key_withheld` means that `FLUID_LLM_PROVIDER=databricks` would have sent your LLM key to the Databricks workspace a project's `.env` names (`DATABRICKS_HOST`), because `DATABRICKS_API_BASE` is not set. forge stops before it makes a request, and the staged agents do not retry. Pick one:
+
+- Export `DATABRICKS_API_BASE`, your model serving endpoint (`https://<workspace>/serving-endpoints`), in your shell or CI environment.
+- Export `DATABRICKS_HOST` for your own workspace in your shell. It replaces the project's.
+- Run the command outside the project.
+
+A project that holds its own `FLUID_LLM_API_KEY` in its `.env` is not stopped: that key goes to the project's own workspace. See [The databricks provider and a project's workspace](./llm-providers.md#the-databricks-provider-and-a-project-s-workspace).
+
 ### A coding agent that is not signed in
 
 *(since 0.29.0, [forge-cli #850](https://github.com/Agenticstiger/forge-cli/pull/850))* With `--llm-provider claude-code`, a login problem reads `claude-code is installed but not authenticated.` Run `claude` once and sign in, or set `ANTHROPIC_API_KEY`. Authentication kept in a Claude Code setting (an `apiKeyHelper`, or Bedrock or Vertex variables in `settings.json`) does not reach forge's calls: export those variables in the shell. See [Claude Code](./llm-providers.md#claude-code).

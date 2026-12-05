@@ -161,6 +161,8 @@ fluid apply contract.fluid.yaml --yes
 fluid verify contract.fluid.yaml
 ```
 
+*(not yet in a release, [forge-cli #1190](https://github.com/Agenticstiger/forge-cli/pull/1190))* The repository has this shape as a worked example, `examples/databricks-unity-catalog`: one Unity Catalog table with `SELECT` for a reader group, and the commands that validate, apply, diff and verify it. Its catalog has to exist before the first apply, and the reader group needs the one-time `USE CATALOG` grant that [the catalog's owner runs](#use-catalog-is-the-owner-s-to-grant).
+
 ## What `fluid apply` provisions
 
 | Contract | Databricks object |
@@ -1110,7 +1112,7 @@ builds:
 - `databricks` runs it as the job above.
 - `local` keeps it on the machine that runs `fluid apply`. With the engine `dbt`, the project `fluid generate transformation` writes then targets DuckDB, so its models are typed for DuckDB and not for the Databricks table.
 
-Through 0.44.0 a build that set none was not a job. `fluid apply` ran it on the applying machine, on DuckDB unless forge-cli found a `profiles.yml` (one named by `properties.profiles_dir`, then one named by `DBT_PROFILES_DIR`, then one in the dbt project, in `config/dbt/` or at its root), while `fluid generate transformation` typed its models from the platform of the first expose's binding, which can be Databricks, and nothing said so. `fluid validate` and `fluid generate transformation` now refuse such a build when its `engine` is `dbt` or `dbt-<adapter>`, and name the build and the field:
+Through 0.44.0 a build that set none was not a job. `fluid apply` ran it on the applying machine, on DuckDB unless forge-cli found a `profiles.yml` (one named by `DBT_PROFILES_DIR`, then one in the dbt project, in `config/dbt/` or at its root), while `fluid generate transformation` typed its models from the platform of the first expose's binding, which can be Databricks, and nothing said so. `fluid validate` and `fluid generate transformation` now refuse such a build when its `engine` is `dbt` or `dbt-<adapter>`, and name the build and the field:
 
 ```text
  1. build 'transform' is a dbt build for a Databricks expose with no execution.runtime.platform, so it runs on this machine: on DuckDB unless the dbt project's own profiles.yml names another target. Set builds[0].execution.runtime.platform to databricks to run it as a Databricks job, or to local to keep running it on this machine.
@@ -2302,6 +2304,18 @@ Install the extra first: `pip install 'data-product-forge[databricks]'`. Verify 
 `USE CATALOG` is checked per table, so a [scoped grant's](#scoping-a-grant-to-an-expose) principal is checked only where it was granted.
 
 A missing table is `CRITICAL` ("run `fluid apply`"). A failure to reach the workspace is reported as a result, not a traceback, and no message carries a token.
+
+*(not yet in a release, [forge-cli #1190](https://github.com/Agenticstiger/forge-cli/pull/1190))* Verify reads the workspace with a 10 second timeout on each HTTP attempt, and starts no retry after 10 seconds, as `fluid doctor --live` does. Through 0.44.0 it used the SDK's defaults, 60 seconds on each attempt and 300 seconds of retries, which the SDK's probe of the host's metadata used too, so a host that did not answer held verify for about five minutes before its first read. The timeout bounds each HTTP attempt, not the whole call: the SDK sends its OAuth token requests without a timeout and waits out a server's whole `Retry-After`. The SDK also probes the host's metadata before its first read: [The Databricks identity](../cli/doctor.md#the-databricks-identity) says what that costs against a host that never answers. The calls `fluid apply` makes to the workspace (binding [column masks and row filters](#column-masks-and-row-filters), keys, metric views, Genie, loads, and job and pipeline runs), and the calls `fluid test` makes (its reads, its results table and its dashboard), keep 60 seconds on each HTTP attempt and the SDK's 300 seconds of retries, so a long throttle while a mask or row filter is bound is waited out. The one exception is the check of whether an owner alert is in the trash, which `fluid apply` and `fluid plan --tofu` make before the plan: it times out after 10 seconds.
+
+*(not yet in a release, [forge-cli #1190](https://github.com/Agenticstiger/forge-cli/pull/1190))* When the contract is one `fluid apply` refuses, verify cannot work out what apply provisions, and the table's result is an error that names only the refusal kind. Run `fluid validate` on the contract for the reason:
+
+```text
+fluid apply refuses this contract (<kind>); run fluid validate on it for the reason
+```
+
+Through 0.44.0 the error repeated the refusal's message and its fix, which can hold values read from `{{ env.X }}`. `fluid validate` reads the contract before `{{ env.X }}` is substituted, so a refusal that comes from a variable's value may not show there.
+
+*(not yet in a release, [forge-cli #1190](https://github.com/Agenticstiger/forge-cli/pull/1190))* Text from a workspace error reaches the terminal with each character that is not printable replaced by `?`, so a terminal escape sequence in it does not act on your terminal. That covers the message of an SDK or HTTP error that verify reports and the SDK's own warnings. Names and values that verify reads from the workspace and quotes in a finding, such as a column name, a tag or a comment, are not changed by this. A traceback, and the few debug lines the SDK writes on the root logger (shown only at `FLUID_LOG_LEVEL=DEBUG`), are not filtered.
 
 *(since 0.30.0, [forge-cli #872](https://github.com/Agenticstiger/forge-cli/pull/872))* A Lakeflow pipeline's table is checked the same way, with a few differences (see [`fluid verify` on a pipeline's table](#fluid-verify-on-a-pipeline-s-table)).
 
