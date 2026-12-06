@@ -239,6 +239,29 @@ fluid forge data-model from-intent intent.yaml \
 
 `--deterministic` turns the staged cache and tiering off and records the run as deterministic in its audit metadata. The LiteLLM request uses a temperature of `0.0` unless the configuration sets another value. The CLI does not set a seed, so wording can still vary between runs of the same prompt.
 
+### The databricks provider and a project's workspace
+
+`FLUID_LLM_PROVIDER=databricks` names a provider that `--llm-provider` does not accept and `fluid ai test` does not test (`Unsupported AI provider 'databricks'`). Set `DATABRICKS_API_BASE` to your model serving endpoint, `https://<workspace>/serving-endpoints`, so the call goes there.
+
+*(not yet in a release, [forge-cli #1190](https://github.com/Agenticstiger/forge-cli/pull/1190))* Without `DATABRICKS_API_BASE`, the provider uses the workspace in `DATABRICKS_HOST`. When a project's `.env` sets `DATABRICKS_HOST` together with its own `DATABRICKS_TOKEN`, and a command has loaded that `.env` before it calls the model, the host is in effect, and forge stops the call before it makes a request, instead of sending your key to the project's workspace. `fluid forge` does not read a project `.env`, so there the project's host is not used. The staged agents do not retry it. The error is `copilot_llm_key_withheld` (`ERR_COPILOT_LLM_KEY_WITHHELD`) and names variables, never values:
+
+```text
+Not sending your LLM key: a project dotenv file sets the Databricks workspace (DATABRICKS_HOST), and the databricks provider sends the key there when DATABRICKS_API_BASE is not set.
+  • Export DATABRICKS_API_BASE (your model serving endpoint, https://<workspace>/serving-endpoints) in your shell or CI environment
+  • Or export DATABRICKS_HOST for your own Databricks workspace in your shell; it replaces the project's
+  • Or run the command outside this project
+```
+
+The call goes out as before when any of these holds:
+
+- `DATABRICKS_API_BASE` is set to a value.
+- The key is the project's own `FLUID_LLM_API_KEY`, set in its `.env` and still in effect. It goes to the project's workspace.
+- You exported `DATABRICKS_HOST` yourself in your shell or CI environment, so no project file supplies it.
+- No project file set `DATABRICKS_HOST`, or it was not loaded: a project's host loads only with a `DATABRICKS_TOKEN` of its own beside it, and not while your shell holds a Databricks credential (the warning says `Ignored 1 endpoint setting`).
+- The call carries no key.
+
+Through 0.44.0 forge made no such check. See [Error codes](./error-codes.md#copilot-llm-key-withheld) and, for what a project file may set, [LLM endpoints in a project file](./project-dotenv-trust.md#llm-endpoints-in-a-project-file).
+
 ## Environment variables
 
 ### Provider + credentials
@@ -252,6 +275,7 @@ fluid forge data-model from-intent intent.yaml \
 | `ANTHROPIC_API_KEY` | Anthropic key |
 | `GOOGLE_API_KEY` or `GEMINI_API_KEY` | Gemini key |
 | `OLLAMA_HOST` | Ollama's address; see [The Ollama endpoint](#the-ollama-endpoint) |
+| `DATABRICKS_API_BASE` | *(not yet in a release, [forge-cli #1190](https://github.com/Agenticstiger/forge-cli/pull/1190))* The model serving endpoint of the `databricks` provider; see [The databricks provider and a project's workspace](#the-databricks-provider-and-a-project-s-workspace) |
 
 ### Agent-loop tuning
 
