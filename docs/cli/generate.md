@@ -491,6 +491,71 @@ A `profiles.yml` the project supplies (steps 2 and 4) must resolve to a file ins
 
 Through 0.44.0 a profile that linked out of the project was used.
 
+#### The DuckDB database path
+
+*(on forge-cli `main`, not yet in a release, [forge-cli #1237](https://github.com/Agenticstiger/forge-cli/pull/1237))* A `dbt-duckdb` build on the local platform names its database in `execution.runtime.resources.path`. With no path, the profile forge writes (step 3 above) uses `<dbt project>/target/dev.duckdb`, and forge makes that `target/` directory before dbt starts. A dry run makes nothing. A build that runs in a container keeps the relative `target/dev.duckdb`, because its working directory is the mounted project.
+
+Through 0.45.0 the default was `target/dev.duckdb` under the contract's directory, where dbt runs. A dbt project in a folder of its own has its `target/` there. DuckDB creates the file but not the directories above it, so the first query failed. This build has a one-model project in `dbt/` and names no path:
+
+```yaml
+builds:
+  - id: beds_dbt
+    pattern: hybrid-reference
+    engine: dbt-duckdb
+    repository: ./dbt
+    properties:
+      model: beds
+    execution:
+      trigger:
+        type: manual
+      runtime:
+        platform: local
+    outputs: [beds]
+```
+
+```bash
+fluid apply contract.fluid.yaml --mode amend-and-build --build-id beds_dbt --yes
+```
+
+On 0.45.0 the command exits 1, and dbt reports this, with the contract's directory shortened:
+
+```text
+IO Error: Cannot open file "<contract dir>/target/dev.duckdb": No such file or directory
+```
+
+On `main` it exits 0 with `Done. PASS=1 WARN=0 ERROR=0 SKIP=0 NO-OP=0 TOTAL=1`, and writes `<contract dir>/dbt/target/dev.duckdb`.
+
+A path the contract names is a file that DuckDB creates or overwrites, so forge checks it before it makes any directory. It must resolve inside the project, as defined above, with `~` and symlinks followed, or inside a directory listed in `FLUID_DUCKDB_ALLOWED_DIRS`. Set that variable in the shell or the CI environment that runs the build: a project `.env` cannot set it (see [What a project's `.env` may set](../advanced/project-dotenv-trust.md)). What happens to each value:
+
+| `path` | Result |
+| --- | --- |
+| Inside the project, such as `db/garden/beds.duckdb`, read from the contract's directory when relative | Used, and the directories above the file are made. |
+| Inside a directory in `FLUID_DUCKDB_ALLOWED_DIRS` | Used. |
+| `:memory:`, named or not | Used. No file is written. |
+| `md:<name>` | A MotherDuck database. Export `motherduck_token` in the environment that runs the build. |
+| Anywhere else on the machine | Refused, with the field named. |
+| A URL, or a `name:` prefix that DuckDB reads as an extension, such as `s3://...` or `sqlite:x.db` | Refused. |
+| `md:<name>` with options, such as `?motherduck_token=...` | Refused, because the connection string can carry the token. |
+| A path with `{{`, `{%` or `{#` | Refused. dbt renders every profile value as Jinja after forge has checked the path, so `{{ '..' }}` would become `..`. A `{{ env.NAME }}` is filled in by forge first, and still works. |
+| A `{{ env.NAME }}` for a variable named like a credential (`..._PASSWORD`, `..._TOKEN`, `..._KEY` and the other names forge treats as secrets), or a path that holds a credential's value | Refused. dbt prints the path in its errors and logs, and forge records it. |
+| More than 1024 characters | Refused, before the environment is looked at. |
+
+A refusal stops `fluid apply` with exit 1 before dbt starts, in a dry run too, and the log then carries `dbt_profile_refused build_id=beds_dbt code=DbtProfileError`. `fluid validate` does not read the field. The message names the field and the variable, never the value. These two came from the build above, with `path` set to `../outside.duckdb`, and to `"{{ env.GARDEN_DB_PASSWORD }}"` with that variable set:
+
+```text
+❌ build 'beds_dbt' names a DuckDB database outside its project (execution.runtime.resources.path)
+   why: dbt creates that file, so a path the contract names would choose which file on this machine is created or overwritten (a leading ~ and symlinks count).
+   fix: Keep the database file inside the project (leave the path out for target/dev.duckdb under the dbt project), list its directory in FLUID_DUCKDB_ALLOWED_DIRS in the shell or CI environment that runs the build, or export DBT_PROFILES_DIR there to use a profile kept outside it.
+```
+
+```text
+❌ build 'beds_dbt' reads GARDEN_DB_PASSWORD, which looks like a credential (execution.runtime.resources.path)
+   why: The database path is printed in dbt's errors and run logs and recorded in the apply log, and a MotherDuck name is sent to the service, so a credential in it would be disclosed.
+   fix: Name the location with a variable outside the password/secret/token/key family, or leave the path out for target/dev.duckdb under the dbt project; for MotherDuck write md:<database> and export motherduck_token in the environment that runs the build.
+```
+
+A build that kept its file outside the project has three ways on: move the file into the project, list its directory in `FLUID_DUCKDB_ALLOWED_DIRS`, or export `DBT_PROFILES_DIR` to use a profile of your own (step 1 above). These outputs ran on forge-cli `main` with dbt-core 1.11.17 and dbt-duckdb 1.11.1, on a project that was not in a Git repository, so its project was the contract's directory.
+
 #### Mesh hub
 
 ```bash
