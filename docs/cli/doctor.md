@@ -157,7 +157,7 @@ fluid doctor --scope authoring --json
     {
       "name": "schema:latest_version",
       "severity": "ok",
-      "detail": "bundled latest version is 0.7.5",
+      "detail": "bundled latest version is 0.7.6",
       "fix": null,
       "doc": "https://agenticstiger.github.io/forge_docs/cli/doctor.html"
     }

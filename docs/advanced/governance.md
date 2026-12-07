@@ -313,10 +313,10 @@ Besides sovereignty, `fluid apply` emits, and `fluid verify` checks on the live 
 
 | Field | AWS | GCP | Schema |
 |---|---|---|---|
-| `exposes[].lifecycle {retention, expire: true}` | An S3 lifecycle rule for the binding's prefix | Daily partitions with an expiration, never a table expiration | `0.7.6` (preview) |
-| `binding.encryption.kms` | A KMS key per bucket, or the key you name | A Cloud KMS key ring and key per dataset, or the key you name | `0.7.6` (preview) |
+| `exposes[].lifecycle {retention, expire: true}` | An S3 lifecycle rule for the binding's prefix | Daily partitions with an expiration, never a table expiration | `0.7.6` |
+| `binding.encryption.kms` | A KMS key per bucket, or the key you name | A Cloud KMS key ring and key per dataset, or the key you name | `0.7.6` |
 | `exposes[].policy.authz.columnRestrictions` | Lake Formation grants that exclude the restricted columns | Data Catalog policy tags with fine-grained readers | `0.7.5` |
-| `binding.principals` | Maps logical principals to IAM identities | Maps logical principals to IAM identities | `0.7.6` (preview) |
+| `binding.principals` | Maps logical principals to IAM identities | Maps logical principals to IAM identities | `0.7.6` |
 
 The `0.7.6` fields validate only with `fluidVersion: "0.7.6"`. `columnRestrictions` is in `0.7.5` and is enforced there. [Governance parity](../concepts/governance-parity.md) has the emitted resources per cloud, what `fluid verify` checks on each, and what has been measured against a real account.
 

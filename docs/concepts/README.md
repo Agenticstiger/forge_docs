@@ -61,4 +61,4 @@ Each page builds on the ones before it.
 
 - **First time here?** Read [What is a contract](./contract.md), then [Builds, exposes, bindings](./builds-exposes-bindings.md).
 - **Taking a product to two clouds?** Read [Environments and overlays](./environments-and-overlays.md) and [Governance parity](./governance-parity.md), then follow [One contract, two clouds](../recipes/one-contract-two-clouds.md).
-- **Looking up a field?** The [contract reference](../reference/README.md) lists the fields of schema 0.7.5 and the 0.7.6 preview.
+- **Looking up a field?** The [contract reference](../reference/README.md) lists the fields of schema 0.7.6 and the 0.7.7 preview delta.

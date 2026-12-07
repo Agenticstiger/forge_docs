@@ -2,7 +2,7 @@
 
 A source-aligned (Bronze, SDP) data product copies data out of a source system and lands it as it is. The `acquisition` build pattern lets you declare that copy in the contract, rather than writing the ingestion code or an Airflow DAG: you say what to read, which engine reads it, and where the result goes.
 
-Acquisition arrived with schema `0.7.3`. The examples on this page use `0.7.5`, the current stable schema.
+Acquisition arrived with schema `0.7.3`. The examples on this page use `0.7.5`, a stable schema.
 
 <iframe
   src="/forge_docs/reels/source-aligned-bronze.html"

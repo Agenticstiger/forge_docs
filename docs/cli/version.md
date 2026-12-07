@@ -17,7 +17,7 @@ fluid version --short
 ```
 
 ```text
-0.18.1
+0.45.0
 ```
 
 Gate a pipeline on the schema versions this CLI accepts:
@@ -29,15 +29,15 @@ fluid version --format json
 ```json
 {
   "cli": {
-    "version": "0.18.1",
+    "version": "0.45.0",
     "api_version": "v1",
     "build": "production"
   },
   "spec_versions": {
-    "supported": ["0.7.1", "0.7.2", "0.7.3", "0.7.4", "0.7.5", "0.7.6"],
-    "default": "0.7.5",
-    "latest": "0.7.5",
-    "preview": ["0.7.6"]
+    "supported": ["0.7.1", "0.7.2", "0.7.3", "0.7.4", "0.7.5", "0.7.6", "0.7.7"],
+    "default": "0.7.6",
+    "latest": "0.7.6",
+    "preview": ["0.7.7"]
   },
   "features": {
     "core_validation": true,
@@ -87,8 +87,8 @@ System: Darwin arm64
 | --- | --- |
 | `supported` | The schema versions bundled with this CLI, preview versions included. |
 | `latest` | The newest **stable** schema. A contract that declares no `fluidVersion` is validated against it first. |
-| `default` | The stable version a tool should author against. In 0.18.1 it is computed as the same value as `latest`. |
-| `preview` | Schema versions that validate only when a contract declares them, such as `fluidVersion: "0.7.6"`. They are never picked automatically. |
+| `default` | The stable version a tool should author against. It is computed as the same value as `latest`. |
+| `preview` | Schema versions that validate only when a contract declares them, such as `fluidVersion: "0.7.7"`. They are never picked automatically. |
 
 With `--verbose --format json`, the JSON also carries `python` (version, executable, platform) and `system` (platform, system, machine) objects.
 

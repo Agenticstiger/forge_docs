@@ -17,7 +17,7 @@ The PyPI package was renamed. Canonical name as of v0.8.0: **`data-product-forge
 
 ## What's the difference between `fluidVersion` and the CLI version?
 
-`fluidVersion` is the **contract schema version** declared inside each YAML file (current: `"0.7.5"`). The CLI version is the version of the `data-product-forge` package itself (current: `0.18.1`). The CLI accepts contracts with `fluidVersion` `0.7.1`, `0.7.2`, `0.7.3`, `0.7.4` or `0.7.5`, plus `0.7.6` as a preview. `0.4.0` and `0.5.7` are not accepted and fail with `ERR_CONTRACT_VERSION_UNSUPPORTED`. Run `fluid version` for the authoritative compatibility list.
+`fluidVersion` is the **contract schema version** declared inside each YAML file (current: `"0.7.6"`). The CLI version is the version of the `data-product-forge` package itself (current: `0.45.0`). The CLI accepts contracts with `fluidVersion` `0.7.1`, `0.7.2`, `0.7.3`, `0.7.4`, `0.7.5` or `0.7.6`, plus `0.7.7` as a preview. `0.4.0` and `0.5.7` are not accepted and fail with `ERR_CONTRACT_VERSION_UNSUPPORTED`. Run `fluid version` for the authoritative compatibility list.
 
 ## Can I extend the CLI with my own scaffolding, validators, or governance rules?
 

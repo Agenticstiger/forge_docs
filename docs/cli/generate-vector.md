@@ -71,7 +71,7 @@ fluid generate vector [contract] [--out DIR] [--env NAME]
 Declare a `vector` expose bound to `pgvector`, and drive the DDL from `binding.vectorConfig`:
 
 ```yaml
-fluidVersion: "0.7.5"          # stable since 0.12.0 — also the default for untagged contracts
+fluidVersion: "0.7.5"          # stable since 0.12.0
 # ...
 exposes:
   - exposeId: kb_articles

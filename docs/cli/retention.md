@@ -89,7 +89,7 @@ The command returns `0` whenever it completes, so a CI step cannot use its exit 
 Three things carry the word retention, and the sweeper reads none of them:
 
 - **Top-level `retention:`** (schema 0.7.3): `runState`, `runLogs`, `lineage` and `dlq`, each an ISO-8601 duration. The values must be ISO-8601 (`P90D`, not `90d`) to pass `fluid validate`. The block describes the horizons you intend for run artifacts, but `fluid retention sweep` does not consult it, and nothing in the CLI reads the `.fluid/policies/<id>/retention.json` that the acquisition stage writes from it.
-- **`exposes[].lifecycle.retention`**: how long the data itself is kept. It is a declaration unless the expose also sets `lifecycle.expire: true` (contract schema 0.7.6, a preview schema selected with `fluidVersion: "0.7.6"`), which turns it into deletion of data in the bucket or table. That is unrelated to the state-root sweep.
+- **`exposes[].lifecycle.retention`**: how long the data itself is kept. It is a declaration unless the expose also sets `lifecycle.expire: true` (contract schema 0.7.6 or later, selected with `fluidVersion: "0.7.6"`), which turns it into deletion of data in the bucket or table. That is unrelated to the state-root sweep.
 - **`exposes[].lifecycle.state` and `deprecationPolicy`**: the lifecycle state of a product (`preview`, `active`, `deprecated`, `retired`) and how it is retired.
 
 ## Scheduling the sweeper

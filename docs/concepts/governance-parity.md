@@ -14,18 +14,18 @@ checks the live platform against the same derivation apply emitted from.
 This page is the reference. The how-to is
 [One contract, two clouds](../recipes/one-contract-two-clouds.md).
 
-## Which fields need the preview schema
+## Which schema version each field needs
 
 | Field | Schema |
 |---|---|
-| `exposes[].lifecycle.expire` | 0.7.6 (preview) |
-| `exposes[].binding.encryption.kms` | 0.7.6 (preview) |
-| `exposes[].binding.principals` | 0.7.6 (preview) |
-| `exposes[].policy.authz.columnRestrictions` | 0.7.5 (stable) |
-| `accessPolicy.grants[]` | 0.7.5 (stable) |
+| `exposes[].lifecycle.expire` | 0.7.6 |
+| `exposes[].binding.encryption.kms` | 0.7.6 |
+| `exposes[].binding.principals` | 0.7.6 |
+| `exposes[].policy.authz.columnRestrictions` | 0.7.5 |
+| `accessPolicy.grants[]` | 0.7.5 |
 
-0.7.5 is the stable schema and the default. A contract opts into the preview
-with `fluidVersion: "0.7.6"`. Under 0.7.5 the preview fields fail validation:
+0.7.6 is the stable schema and the default. A contract that uses the 0.7.6 fields
+declares `fluidVersion: "0.7.6"`. Under 0.7.5 those fields fail validation:
 
 ```console
 $ fluid validate contract.fluid.yaml          # fluidVersion: "0.7.5"
@@ -157,7 +157,7 @@ exposes:
   identity that does not exist.
 - On AWS, an unmapped column-restriction principal must already be an IAM ARN.
 
-::: warning A stable (0.7.5) contract cannot follow the placeholder error's advice
+::: warning A 0.7.5 contract cannot follow the placeholder error's advice
 The placeholder error says "Map the logical principal in this environment's
 binding.principals". `binding.principals` exists only in schema 0.7.6. A 0.7.5
 contract that adds it fails with "Additional properties are not allowed

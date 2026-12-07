@@ -12,10 +12,10 @@ contract records **which** mesh it comes from and a **digest** of the upstream
 contract as it was when you built against it. `fluid apply` then fetches the
 upstream's current digest and warns when it no longer matches.
 
-::: warning Preview schema
-`upstreamWorkspace` and `upstreamDigest` exist only in the **0.7.6 preview**
-schema. Set `fluidVersion: "0.7.6"` to use them. Under 0.7.5, the stable
-schema, `fluid validate` rejects both keys.
+::: warning Needs schema 0.7.6
+`upstreamWorkspace` and `upstreamDigest` need schema **0.7.6** or later. Set
+`fluidVersion: "0.7.6"` to use them. Under 0.7.5, `fluid validate` rejects both
+keys.
 :::
 
 ## Example

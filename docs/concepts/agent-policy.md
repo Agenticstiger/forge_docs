@@ -25,7 +25,7 @@ Most teams discover their data is being read by AI agents only after it's alread
 
 ## The shape
 
-Verified field list from `fluid-schema-0.7.5.json` (the current schema) — `agentPolicy` is **not** a contract-root key; it lives per-expose at `exposes[].policy.agentPolicy`, so each expose carries its own AI-access boundary. The object has these properties:
+Verified field list from `fluid-schema-0.7.6.json` (the current stable schema): `agentPolicy` is **not** a contract-root key; it lives per-expose at `exposes[].policy.agentPolicy`, so each expose carries its own AI-access boundary. The object has these properties:
 
 | Field | Type | Purpose |
 |-------|------|---------|

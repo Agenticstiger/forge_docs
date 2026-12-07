@@ -498,7 +498,7 @@ exposes:
           - principal: group:contractors
             columns: [amount, ordered_at]
             access: deny
-        rowFilters:               # fluidVersion 0.7.6 (preview)
+        rowFilters:               # fluidVersion 0.7.6
           - principal: group:data-analysts
             where: "region = 'EMEA'"
 ```

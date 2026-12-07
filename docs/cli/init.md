@@ -100,15 +100,15 @@ Commit `fluid.workspace.yaml`, `.gitignore`, `.fluid/team-memory.yaml` and every
 
 ## Which `fluidVersion` each path writes
 
-Each contract declares its own `fluidVersion`, and `fluid validate` checks it against that version's schema, so an older version keeps validating. 0.7.5 is the latest stable version; 0.7.6 is a preview you opt into by hand.
+Each contract declares its own `fluidVersion`, and `fluid validate` checks it against that version's schema, so an older version keeps validating. 0.7.6 is the latest stable version; 0.7.7 is a preview you opt into by hand.
 
 | Path | `fluidVersion` |
 | --- | --- |
-| `--quickstart`, `--template` with a directory template, `--blank` | `0.7.5` |
+| `--quickstart`, `--template` with a directory template such as `customer-360` | `0.7.5` |
 | `--quickstart --provider gcp\|snowflake`, `--blueprint` (`fluid.starter`, `fluid.analytics-daily`) | `0.7.4` |
-| `--template` with a code template (`analytics`, `etl_pipeline`, `ml_pipeline`, `starter`, `streaming`), `--discover` | `0.7.3` |
+| `--blank`, `--template` with a code template (`analytics`, `etl_pipeline`, `ml_pipeline`, `starter`, `streaming`), `--discover` | `0.7.6` |
 
-A blueprint writes the version its own file declares. The GCP starter's placeholder project and missing region are described on the [GCP provider](../providers/gcp.md) page. [`fluid product-new`](./product-new.md) and [`fluid import`](./import.md) also write `0.7.3`. To move a `0.7.3` or `0.7.4` contract to `0.7.5`, change the `fluidVersion` line and run [`fluid validate`](./validate.md). The fields each version adds are listed in the [contract concept page](../concepts/contract.md).
+A blueprint writes the version its own file declares. The GCP starter's placeholder project and missing region are described on the [GCP provider](../providers/gcp.md) page. [`fluid product-new`](./product-new.md) and [`fluid import`](./import.md) also write `0.7.6`. To move an older contract up, change the `fluidVersion` line and run [`fluid validate`](./validate.md); [Contracts do not need a new `fluidVersion`](../upgrading.md#contracts-do-not-need-a-new-fluidversion) says what moving to `0.7.6` changes for overlays. The fields each version adds are listed in the [contract concept page](../concepts/contract.md).
 
 ## Templates
 

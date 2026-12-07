@@ -119,7 +119,7 @@ The CI version of this review flow should run with key-pair or OAuth credentials
 
 ### Sample Contract Excerpt In The PR
 
-This is the kind of first draft the data engineer might propose. It declares `fluidVersion: "0.7.5"`, the latest stable schema:
+This is the kind of first draft the data engineer might propose. It declares `fluidVersion: "0.7.5"`, a stable schema:
 
 ```yaml
 fluidVersion: "0.7.5"

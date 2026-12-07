@@ -74,6 +74,6 @@ fluid validate products/gold_customer360_v1/contract.fluid.json
 ## Notes
 
 - The file is JSON (`contract.fluid.json`), in `<out-dir>/<id-with-underscores>/`. The skeleton has one `dbt` build with a 02:15 daily cron, and empty `consumes` and `exposes`.
-- `fluid product-new` writes `fluidVersion: 0.7.3`. `0.7.3` still validates; to move to the latest stable version, change the line to `0.7.5` and run `fluid validate`. See [which `fluidVersion` each scaffolder writes](./init.md#which-fluidversion-each-path-writes) for the other paths.
+- `fluid product-new` writes `fluidVersion: 0.7.6`, the latest stable version. An older version still validates; to move a contract up, change the line and run `fluid validate`. See [which `fluidVersion` each scaffolder writes](./init.md#which-fluidversion-each-path-writes) for the other paths.
 - For a fuller scaffold (with sample data, overlays and CI), use [`fluid init`](./init.md) or [`fluid demo`](./demo.md). For AI-guided creation, use [`fluid forge`](./forge.md).
 - To extend an existing product contract with sources, exposures, or DQ checks, use [`fluid product-add`](./product-add.md).

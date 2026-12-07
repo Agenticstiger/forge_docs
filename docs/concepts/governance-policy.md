@@ -93,7 +93,7 @@ fluid validate contract.fluid.yaml
 # exit 1
 ```
 
-The message suggests `binding.principals`, which exists only in fluid-schema 0.7.6 (preview). On a 0.7.5 contract, either write the real identity (a real domain; `example.com` is accepted), or move the contract to `fluidVersion: "0.7.6"` and map it as shown [below](#one-contract-two-clouds-binding-principals). Adding `binding.principals` to a 0.7.5 contract fails with `Additional properties are not allowed ('principals' was unexpected)`.
+The message suggests `binding.principals`, which needs fluid-schema 0.7.6 or later. On a 0.7.5 contract, either write the real identity (a real domain; `example.com` is accepted), or move the contract to `fluidVersion: "0.7.6"` and map it as shown [below](#one-contract-two-clouds-binding-principals). Adding `binding.principals` to a 0.7.5 contract fails with `Additional properties are not allowed ('principals' was unexpected)`.
 
 ## Column restrictions: `policy.authz.columnRestrictions`
 
@@ -211,7 +211,7 @@ With `jurisdiction: EU` and `enforcementMode: strict`, a binding in `us-central1
 
 ## What gets emitted per cloud
 
-What `fluid apply` and `fluid generate iac` write for each field on 0.18.1. Cells marked 0.7.6 need `fluidVersion: "0.7.6"` (preview); 0.7.5 is the stable schema.
+What `fluid apply` and `fluid generate iac` write for each field on 0.18.1. Cells marked 0.7.6 need `fluidVersion: "0.7.6"`.
 
 | Contract field | AWS | GCP / BigQuery | Snowflake |
 |---|---|---|---|

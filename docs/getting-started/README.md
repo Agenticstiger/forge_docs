@@ -158,7 +158,7 @@ Three blocks do the work:
 - **`exposes[]`** says what the product offers: one table, with a typed schema.
 - **`binding`**, inside the expose, says where it lands: a CSV file on this machine. It is the block that changes when the product moves to another platform: `platform`, `format` and `location` together ([Builds, exposes, bindings](../concepts/builds-exposes-bindings.md#moving-a-product-to-another-platform)).
 
-`fluidVersion` is the version of the contract schema the file is written against. The blueprint writes `0.7.4`; `0.7.5` is the latest stable schema, and the CLI accepts both. See [Understand the version numbers](#understand-the-version-numbers).
+`fluidVersion` is the version of the contract schema the file is written against. The blueprint writes `0.7.4`; `0.7.6` is the latest stable schema, and the CLI accepts both. See [Understand the version numbers](#understand-the-version-numbers).
 
 ## Step 3: Validate and plan
 
@@ -376,9 +376,9 @@ The apply succeeded and wrote the bad row: `fluid apply` does not evaluate `dq.r
 Two numbers, two meanings:
 
 - `fluid version` reports the CLI release you installed: `0.18.1`.
-- `fluidVersion` inside a contract selects the [contract schema](../reference/README.md) it is written against. `0.7.5` is the latest stable schema and the default for a contract that does not say. `0.7.6` is a preview you opt into by writing `fluidVersion: "0.7.6"`; [Fields that need 0.7.6](../reference/preview-fields.md) lists what it adds.
+- `fluidVersion` inside a contract selects the [contract schema](../reference/README.md) it is written against. `0.7.6` is the latest stable schema and the default for a contract that does not say. `0.7.7` is a preview you opt into by writing `fluidVersion: "0.7.7"`; the [0.7.7 preview delta](../reference/contract-0.7.7-preview.md) lists what it adds.
 
-Each scaffolder writes its own version: `--quickstart` and directory templates write `0.7.5`, the `fluid.starter` blueprint `0.7.4`, and `--discover`, `fluid product-new` and `fluid import` `0.7.3`. The table is in [Which `fluidVersion` each path writes](../cli/init.md#which-fluidversion-each-path-writes). An older version keeps validating; to move a contract up, change the line and run `fluid validate`. The schema itself is published as the [FLUID specification](https://open-data-protocol.github.io/fluid/).
+Each scaffolder writes its own version: `--quickstart` and directory templates write `0.7.5`, the `fluid.starter` blueprint `0.7.4`, and `--blank`, code templates, `--discover`, `fluid product-new` and `fluid import` `0.7.6`. The table is in [Which `fluidVersion` each path writes](../cli/init.md#which-fluidversion-each-path-writes). An older version keeps validating; to move a contract up, change the line and run `fluid validate`. The schema itself is published as the [FLUID specification](https://open-data-protocol.github.io/fluid/).
 
 ## The AI-assisted path: `fluid forge`
 
