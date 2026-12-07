@@ -2066,6 +2066,14 @@ These changes are in 0.43.0, and all of them are in `fluid profile`. A pipeline 
 - **`fluid bundle --env` reports one compile.** The check that an overlay leaves the contract's `privacy` block alone no longer logs `compile_start` and `compile_done` twice.
 - **A Databricks example contract.** `examples/databricks-unity-catalog/` in forge-cli holds one Unity Catalog table with a reader group, and its README lists the environment and the commands from `validate` to `verify`.
 
+## Not in a release yet
+
+These changes are on forge-cli `main`, and no release has shipped them. Each note names its pull request. When a release ships the change, its note moves under that release's "Changes in" heading.
+
+### Upgrade notes
+
+- **Generated CI files use current pins, and the code-scanning upload is CodeQL Action v4.** ([forge-cli #1237](https://github.com/Agenticstiger/forge-cli/pull/1237)) Run `fluid generate ci` again to pick up the new commits and image digests: a pipeline you committed keeps the old ones. On GitHub Enterprise Server, the `--add security` workflow needs 3.19 or newer, and on 3.19 an administrator enables GitHub Connect first. 3.18 and older cannot run `github/codeql-action/upload-sarif` v4. See [Add-ons](./advanced/operating-in-ci.md#add-ons).
+
 ## Older releases
 
 Upgrading from before `0.15.0`? Start with the
