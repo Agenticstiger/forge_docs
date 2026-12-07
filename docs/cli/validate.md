@@ -684,8 +684,8 @@ Each of the other checks has one code, whatever its message says:
 | `ERR_CONTRACT_GCP_BINDING` | [GCP binding checks](#gcp-binding-checks-since-0-15-0) |
 | `ERR_CONTRACT_CONFLUENT_BINDING` | A Confluent Tableflow binding |
 | `ERR_CONTRACT_DATABRICKS_BINDING` | A Databricks binding |
-| `ERR_CONTRACT_DBT_COLUMN_TYPE` | *(not yet in a release, [forge-cli #1187](https://github.com/Agenticstiger/forge-cli/pull/1187))* A column of a dbt build whose type the build's adapter has no native type for ([Column types in a dbt project](./generate.md#column-types-in-a-dbt-project)) |
-| `ERR_CONTRACT_DBT_RUNTIME_PLATFORM` | *(not yet in a release, [forge-cli #1187](https://github.com/Agenticstiger/forge-cli/pull/1187))* A dbt build that writes a Databricks table and sets no `execution.runtime.platform` ([dbt builds as jobs](../providers/databricks.md#dbt-builds-as-jobs)) |
+| `ERR_CONTRACT_DBT_COLUMN_TYPE` | *(since 0.45.0, [forge-cli #1187](https://github.com/Agenticstiger/forge-cli/pull/1187))* A column of a dbt build whose type the build's adapter has no native type for ([Column types in a dbt project](./generate.md#column-types-in-a-dbt-project)) |
+| `ERR_CONTRACT_DBT_RUNTIME_PLATFORM` | *(since 0.45.0, [forge-cli #1187](https://github.com/Agenticstiger/forge-cli/pull/1187))* A dbt build that writes a Databricks table and sets no `execution.runtime.platform` ([dbt builds as jobs](../providers/databricks.md#dbt-builds-as-jobs)) |
 | `ERR_CONTRACT_VECTOR_BINDING` | A pgvector binding |
 | `ERR_CONTRACT_STREAMING_TYPES` | A nested column type (`fields`, `element`, `key`, `value`) |
 | `ERR_CONTRACT_MANAGED_FLINK` | A managed Flink build ([Managed Flink to Iceberg](../advanced/managed-flink-iceberg.md)) |
@@ -705,7 +705,7 @@ Each of the other checks has one code, whatever its message says:
 
 That makes 45 codes a finding can carry, each with a fix and an example.
 
-*(not yet in a release, [forge-cli #1187](https://github.com/Agenticstiger/forge-cli/pull/1187))* The two dbt checks in the table above add `ERR_CONTRACT_DBT_COLUMN_TYPE` and `ERR_CONTRACT_DBT_RUNTIME_PLATFORM` to those.
+*(since 0.45.0, [forge-cli #1187](https://github.com/Agenticstiger/forge-cli/pull/1187))* The two dbt checks in the table above add `ERR_CONTRACT_DBT_COLUMN_TYPE` and `ERR_CONTRACT_DBT_RUNTIME_PLATFORM` to those.
 
 ## Validating a bundle (`.tgz`)
 

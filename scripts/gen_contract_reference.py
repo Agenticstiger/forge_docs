@@ -61,7 +61,7 @@ PACKAGE = "data-product-forge"
 KNOWN_KEYWORDS = {
     "$comment", "$defs", "$id", "$ref", "$schema", "additionalProperties",
     "allOf", "anyOf", "const", "default", "dependentRequired", "description",
-    "enum", "errorMessage", "examples", "format", "if", "items", "maximum",
+    "enum", "errorMessage", "examples", "exclusiveMinimum", "format", "if", "items", "maximum",
     "maxItems", "maxLength", "maxProperties", "minItems", "minLength", "minProperties", "minimum", "not", "oneOf", "pattern",
     "properties", "propertyNames", "required", "then", "else", "title", "type", "uniqueItems", "writeOnly",
 }
@@ -367,6 +367,8 @@ class Walker:
             lines.append(f"max length {eff['maxLength']}")
         if "minimum" in eff:
             lines.append(f"min {eff['minimum']}")
+        if "exclusiveMinimum" in eff:
+            lines.append(f"greater than {eff['exclusiveMinimum']}")
         if "maximum" in eff:
             lines.append(f"max {eff['maximum']}")
         if "minItems" in eff:

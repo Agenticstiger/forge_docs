@@ -335,10 +335,10 @@ When you pass a saved plan (`runtime/plan.json`) instead of a contract, `apply` 
 | | `apply_plan_digest_packet_missing` | *(since 0.33.0, [forge-cli #985](https://github.com/Agenticstiger/forge-cli/pull/985))* A plan bound to a bundle that records no `packetDigest`, because `fluid plan` 0.32.0 or earlier made it. Run `fluid plan` on the bundle again. |
 | | `apply_plan_digest_bundle_missing` | A plan that carries a `bundleDigest` but has no locatable bundle. It fails closed instead of skipping the check. |
 | | `apply_plan_digest_maintenance_actions_changed` | *(since 0.39.0, [forge-cli #1068](https://github.com/Agenticstiger/forge-cli/pull/1068))* A package's maintenance action in a `spark.maintain` action renders other statements than the plan bound, or only one side lists it. Its plan-binding kind is `maintenance-actions-changed`. The message names the action and the package and version on each side, never the SQL. A package that changed under the same statements only warns. See [A package's maintenance action](../advanced/spark-iceberg-aws.md#a-package-s-maintenance-action). |
-| dbt project of a plan made from a contract file | `apply_plan_digest_dbt_project_changed`, `_dbt_project_missing`, `_dbt_project_unbound` | *(not yet in a release, [forge-cli #1188](https://github.com/Agenticstiger/forge-cli/pull/1188))* The files of each dbt build's project against the `dbtProjects` the plan recorded: a changed, added or removed file, a project not where the build runs it, and a build the plan could not bind, or an older plan for a contract with a dbt build. See [The dbt project](#the-dbt-project). |
+| dbt project of a plan made from a contract file | `apply_plan_digest_dbt_project_changed`, `_dbt_project_missing`, `_dbt_project_unbound` | *(since 0.45.0, [forge-cli #1188](https://github.com/Agenticstiger/forge-cli/pull/1188))* The files of each dbt build's project against the `dbtProjects` the plan recorded: a changed, added or removed file, a project not where the build runs it, and a build the plan could not bind, or an older plan for a contract with a dbt build. See [The dbt project](#the-dbt-project). |
 | Mode | `apply_plan_mode_mismatch` | The `mode` recorded in `plan.json` against `--mode`. A plan made without `--mode` and `amend` count as the same. |
 | Saved OpenTofu plan | `apply_plan_digest_tofu_plan_invalid`, `_missing`, `_mismatch`, `_target`, `_stale` | *(since 0.31.0, [forge-cli #898](https://github.com/Agenticstiger/forge-cli/pull/898))* The `opentofuPlan` record of a plan made with `fluid plan --tofu`. *(since 0.33.0, [forge-cli #999](https://github.com/Agenticstiger/forge-cli/pull/999))* It also covers `_target_mismatch`, `_target_unverified`, `_target_missing`, `_toolchain`, `_lock_missing`, `_lock_mismatch` and `_state_missing`. See [Applying a saved OpenTofu plan](#applying-a-saved-opentofu-plan). |
-| Environment | `plan_env_mismatch` | The `contract_metadata.env` recorded in `plan.json` against `--env`. Checked for the build modes (`amend-and-build`, `replace-and-build`). |
+| Environment | `apply_env_differs_from_plan` | *(since 0.45.0)* The `contract_metadata.env` recorded in `plan.json` against `--env`, in every mode. The plan digest covers the environment, so another one would write keys the approved plan never held. See [The plan's environment](#the-plan-s-environment). |
 
 This is the Terraform-style "apply consumes exact plan" guarantee, enforced cryptographically. A tampered plan stops here:
 
@@ -387,7 +387,7 @@ $ fluid apply runtime/plan.json --dry-run --yes
 
 `--dry-run` does not skip the check. `fluid apply <bundle.tgz>`, without a plan, runs the same comparison. In 0.32.0 and earlier none of this ran, and a changed model applied as it was in the checkout.
 
-*(not yet in a release, [forge-cli #1188](https://github.com/Agenticstiger/forge-cli/pull/1188))* **A plan made from a contract file.** `fluid plan contract.fluid.yaml` records each dbt build's project files as `dbtProjects` (see [The dbt project of a plan made from a contract file](./plan.md#the-dbt-project-of-a-plan-made-from-a-contract-file)), and `fluid apply plan.json` compares them with the checkout before anything runs, in every apply mode. Each refusal names paths, never file contents:
+*(since 0.45.0, [forge-cli #1188](https://github.com/Agenticstiger/forge-cli/pull/1188))* **A plan made from a contract file.** `fluid plan contract.fluid.yaml` records each dbt build's project files as `dbtProjects` (see [The dbt project of a plan made from a contract file](./plan.md#the-dbt-project-of-a-plan-made-from-a-contract-file)), and `fluid apply plan.json` compares them with the checkout before anything runs, in every apply mode. Each refusal names paths, never file contents:
 
 | Event | Refused when |
 | --- | --- |
@@ -410,7 +410,7 @@ What the check does not cover:
 
 - `--no-verify-plan-binding` skips it and logs a `WARNING`, as it skips the digests.
 - Installed packages are not bound. dbt reads whatever `packages-install-path` holds, and `fluid apply` neither installs nor checks it. Run `dbt deps` from `package-lock.yml` in the job that applies.
-- Through 0.44.0, a plan made from a contract file bound no dbt project. *(not yet in a release, [forge-cli #1188](https://github.com/Agenticstiger/forge-cli/pull/1188))* It binds the project now (see below). A build whose `repository` is a Git URL is neither packed nor bound, because its ref pins it.
+- Through 0.44.0, a plan made from a contract file bound no dbt project. *(since 0.45.0, [forge-cli #1188](https://github.com/Agenticstiger/forge-cli/pull/1188))* It binds the project now (see below). A build whose `repository` is a Git URL is neither packed nor bound, because its ref pins it.
 - Through 0.34.0, plan and apply had to run in the same checkout path: a plan records the planning checkout's absolute paths. The plan records the absolute path of the source contract, and `fluid apply` compares the project at that path, whatever checkout you run it from. If the path is gone, it refused with the same event and said the checkout cannot be found. *(since 0.33.0, [forge-cli #985](https://github.com/Agenticstiger/forge-cli/pull/985))* A bundle copied without its [provenance file](./bundle.md#the-provenance-file) is refused the same way. Since 0.35.0, when those paths are gone, apply finds the contract through the provenance file beside the bundle it has just verified against the plan *(since 0.35.0, [forge-cli #1022](https://github.com/Agenticstiger/forge-cli/pull/1022))*. The recorded paths, which `planDigest` covers, still come first. The provenance file is outside every digest, so the contract it names must declare the bundled contract's id. The dbt files there must match the copy the bundle packs, and an edited file is refused by name. With `--no-verify-plan-binding` nothing is verified, so there is no fallback.
 
 *([forge-cli #714](https://github.com/Agenticstiger/forge-cli/pull/714), since 0.20.0)* After these gates the contract the plan embeds is validated against its schema, and a plan that embeds none is refused with `apply_plan_missing_contract`. See [Contract validation](#contract-validation).
@@ -423,17 +423,20 @@ What the check does not cover:
 
 `fluid plan --env X` records `contract_metadata.env: X` in `plan.json`. What `apply` does with it:
 
-- **Build modes.** Without `--env`, the builds run in `X`. A different `--env` is refused before any build:
+- **Every mode.** *(since 0.45.0)* Without `--env`, `apply` runs in `X`. A different `--env` is refused before anything runs, because the plan digest covers the environment and the keys that `apply` writes on each resource name it. The refusal names both environments and gives the next step: apply with the planned `--env`, or plan again with the one meant.
 
   ```text
-  ❌ plan_env_mismatch  [ERR_PLAN_ENV_MISMATCH]
+  ❌ apply_env_differs_from_plan  [ERR_APPLY_ENV_DIFFERS_FROM_PLAN]
+    error: the plan was made for environment 'dev' and this apply names 'prod'; the plan's digest covers its environment, so another one would write keys the approved plan never held
+    planned: dev
+    applied: prod
     plan: ./runtime/plan-dev.json
-    plan_env: dev
-    requested_env: prod
-    hint: the plan was made with --env dev and carries that overlay; apply it with --env dev (or without --env), or re-plan with --env prod.
+    💡 Suggestions
+    • Run fluid apply with --env dev, or run fluid plan again with --env prod
   ```
 
-- **Other modes.** As of 0.18.1 the check does not run: `fluid apply plan.json --env prod` on a plan made with `--env dev` and no build mode applied without error when measured. The plan's own contract, with its `dev` overlay, is what runs, so pass the `--env` the plan was made with.
+- **A plan that names no environment.** `--env` still selects the overlay, but `apply` writes no `fluid_env` key and prints one line saying so, so the keys match the reviewed plan.
+- **Before 0.45.0.** Only the build modes (`amend-and-build`, `replace-and-build`) checked the environment, with `plan_env_mismatch`. In the other modes `fluid apply plan.json --env prod` on a plan made with `--env dev` applied without error, and the plan's own contract, with its `dev` overlay, is what ran.
 
 When the plan records no env but was made from a bundle, the bundle's own env is used. A bundle is never re-overlaid, so an `--env` that disagrees with the env a bundle was built for is refused with `bundle_env_mismatch`, at `plan` and `apply` alike:
 
@@ -540,6 +543,12 @@ Some governance changes cannot be made to a live BigQuery table in place and pla
 ```
 
 Reverting the column type in the contract restores reads. A difference in spacing alone, such as `decimal(10, 2)` and `decimal(10,2)`, is no change and never trips the gate. When an AWS plan has in-place updates and its change list cannot be read back, the gate fails closed and needs the flag as well. Why a table gets new column types after an upgrade is in [AWS column types](../providers/aws.md#column-types).
+
+### A trashed Databricks alert
+
+*(since 0.45.0, [forge-cli #1175](https://github.com/Agenticstiger/forge-cli/pull/1175))* An owner alert that someone deleted in the workspace goes to the trash, where Databricks keeps it 30 days and still returns it. The Databricks provider read it as present, so an apply never created it again, and an apply that changed or removed it failed (`failed to delete alert_v2`: `Alert <id> is already trashed`). Before each plan, `fluid apply` reads each owner alert in the state as the apply's identity and removes a trashed one from the OpenTofu state, with a line naming its address. The plan then creates the alert again, or leaves it in the trash when the contract no longer asks for it; the trashed copy stays in the trash. `--mode dry-run` says what the apply will remove and writes no state.
+
+A state that refuses the write stops the run before anything is planned, with `opentofu_trashed_not_dropped`: run again with a role that may write the state, or run the printed `tofu state rm` command. Without `databricks-sdk`, or when the read fails, the alert is left as it was, with a note, and the apply fails as in 0.44.0; install `databricks-sdk` and run again, or delete the alert permanently (see the [upgrade notes](../upgrading.md#changes-in-0-45-0)). An apply of a saved plan made before the alert was trashed meets the trashed alert and says to run the apply again. `fluid plan --tofu` does the same before it saves its plan: see [`fluid plan`](./plan.md).
 
 ### Region-move guard
 
@@ -980,7 +989,7 @@ Each failure prints the typed event name and an `[ERR_<EVENT>]` slug, and exits 
 | `apply_contract_invalid` | *(since 0.20.0, [forge-cli #714](https://github.com/Agenticstiger/forge-cli/pull/714))* The contract, or the contract a `plan.json` embeds, is not valid against its schema. Raised on both engines and in every mode. See [Contract validation](#contract-validation). |
 | `contract_version_unsupported` | *(since 0.20.0, [forge-cli #714](https://github.com/Agenticstiger/forge-cli/pull/714))* The contract's `fluidVersion` is below 0.7. Raised on both engines and in every mode. |
 | `apply_plan_missing_contract` | *(since 0.20.0, [forge-cli #714](https://github.com/Agenticstiger/forge-cli/pull/714))* A `plan.json` embeds no contract. Re-run `fluid plan` and apply the new plan. |
-| `plan_env_mismatch` | A build mode is given an `--env` that differs from the plan's. |
+| `apply_env_differs_from_plan` | *(since 0.45.0)* `--env` differs from the environment the plan names. Apply with the planned `--env`, or plan again with the one meant. |
 | `bundle_env_mismatch` | `--env` differs from the env a bundle was built for. |
 | `apply_build_id_requires_build_mode` | `--build-id` with a mode that runs no build. |
 | `apply_build_identifier_invalid` | *(since 0.27.0, [forge-cli #803](https://github.com/Agenticstiger/forge-cli/pull/803))* A build mode, and an `id` or `builds[].id` the build phase cannot use. Nothing is applied. See [Build ids](#build-ids). |
@@ -992,6 +1001,7 @@ Each failure prints the typed event name and an `[ERR_<EVENT>]` slug, and exits 
 | `opentofu_apply_failed` | `tofu apply` failed. See [A failed OpenTofu apply](#a-failed-opentofu-apply). |
 | `table_adoption_requires_flag`, `table_adoption_mismatch`, `table_adoption_unavailable` | *(since 0.37.0)* An existing Glue table is not taken over without `--adopt-tables`, differs from the contract, or cannot be looked for. See [Adopting existing Glue tables](#adopting-existing-glue-tables-since-0-37-0). |
 | `iceberg_table_update_in_place` | A live Iceberg table would be updated in place. See [Live Iceberg tables are not updated in place](#live-iceberg-tables-are-not-updated-in-place). *(since 0.38.0, [forge-cli #1054](https://github.com/Agenticstiger/forge-cli/pull/1054))* |
+| `opentofu_trashed_not_dropped` | *(since 0.45.0)* A trashed Databricks owner alert could not be removed from the state. Run again with a role that may write the state, or run the printed `tofu state rm` command. See [A trashed Databricks alert](#a-trashed-databricks-alert). |
 | `opentofu_region_moved` | State holds the contract's resources in another region than its bindings name. |
 | `packaging_transition_blocked` | A container's ownership flips under existing state. See [Packaging modes](#packaging-modes). |
 | `iceberg_catalog_move_blocked` | *(since 0.20.0, [forge-cli #707](https://github.com/Agenticstiger/forge-cli/pull/707))* State holds Glue resources an earlier release created for an AWS Iceberg table that now lives in another catalog. *([forge-cli #709](https://github.com/Agenticstiger/forge-cli/pull/709), since 0.20.0)* Or it holds the Snowflake EXTERNAL VOLUME an earlier release created for a Snowflake Iceberg table in an external catalog. See [Iceberg catalog-move guard](#iceberg-catalog-move-guard). |

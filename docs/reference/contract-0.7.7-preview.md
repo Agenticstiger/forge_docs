@@ -9,13 +9,13 @@ description: "What the FLUID 0.7.7 preview schema adds to, and changes in, the s
 
 Status: **preview**. A contract opts in with `fluidVersion: "0.7.7"`; a contract that declares 0.7.6 is unaffected. This page lists the difference between the 0.7.6 schema and the 0.7.7 schema as bundled with the CLI: added fields, fields whose definition changed, and fields removed. A field not listed here has the same type, required flag, allowed values, default and description in both; for those, use the [0.7.6 reference](./contract-0.7.6.md). A definition used at several paths is listed once, at its first path.
 
-Generated from `fluid_build/schemas/fluid-schema-0.7.7.json` in the `data-product-forge` 0.44.0 package (sha256 `649b9bc59bb509b5`). It is the schema `fluid validate` checks a contract against, rendered without edits. To regenerate: `python scripts/gen_contract_reference.py`.
+Generated from `fluid_build/schemas/fluid-schema-0.7.7.json` in the `data-product-forge` 0.45.0 package (sha256 `03f4d2bfbc946b58`). It is the schema `fluid validate` checks a contract against, rendered without edits. To regenerate: `python scripts/gen_contract_reference.py`.
 
 Each table row is one field, addressed by its path from the contract root: `.` descends into an object, `[]` marks the items of a list, and `<key>` stands for any key of a map. **Required** means required inside its parent object; the parent can itself be optional. **Allowed values** lists the enum, pattern and range the schema enforces. An object typed plainly `object` rejects keys the schema does not list; `object (open)` accepts extra keys and `object (free-form)` has no listed keys. A row that begins "Only when ..." exists only under that condition. See [how to read this reference](./README.md#how-to-read-a-row).
 
 ## At a glance
 
-- Added: 371 rows
+- Added: 386 rows
 - Changed: 18 rows
 - Removed: 0 rows
 
@@ -113,6 +113,10 @@ Each table row is one field, addressed by its path from the contract root: `.` d
 | `exposes[].semantics.entities[].lifecycle.currentFlag` | object | no |  |  | The column holds value on exactly one version of each entity: its last one (a current-row indicator). |
 | `exposes[].semantics.entities[].lifecycle.currentFlag.column` | string | yes | min length 1 |  |  |
 | `exposes[].semantics.entities[].lifecycle.currentFlag.value` | string or number or boolean | yes |  |  |  |
+| `exposes[].semantics.entities[].lifecycle.transitions` | array of object | no | min items 1 |  | NEW in v0.7.7 (preview): The moves a tracked categorical column may make from one version of an entity to the next, as allowed (from, to) pairs. A column named here moves only along a listed pair between consecutive versions, and staying at its value is always allowed. Every level named is a value of the column's enum, and each move is listed once. |
+| `exposes[].semantics.entities[].lifecycle.transitions[].column` | string | yes | min length 1 |  | A column of the expose that declares an enum. |
+| `exposes[].semantics.entities[].lifecycle.transitions[].from` | string | yes |  |  | A value of the column's enum: the level it holds on a version. |
+| `exposes[].semantics.entities[].lifecycle.transitions[].to` | string | yes |  |  | A value of the column's enum: the level it may hold on the next version. |
 | `exposes[].semantics.relationships` | array of object | no |  |  | NEW in v0.7.7 (preview): Named joins from this expose to an expose of the same contract, declared on the many side. Entities join by entity name only; a relationship names its target expose and the ordered key columns on both sides, so a composite key is one relationship. Names are unique within the expose. |
 | `exposes[].semantics.relationships[].name` | string | yes |  |  | Relationship name, unique within the expose (e.g., 'orders_to_customers'). |
 | `exposes[].semantics.relationships[].to` | string | yes | matches `^[A-Za-z0-9_][A-Za-z0-9_.-]*[A-Za-z0-9_]$\|^[A-Za-z0-9_]$` |  | exposeId of the target expose, in the same contract. It may be the declaring expose itself, for a self-join such as employees to their managers. |
@@ -122,6 +126,7 @@ Each table row is one field, addressed by its path from the contract root: `.` d
 | `exposes[].semantics.relationships[].joinType` | string | no | one of `left`, `inner` | `"left"` | How a consumer joins the target: left keeps the declaring expose's rows that have no match, inner drops them. Defaults to left. |
 | `exposes[].semantics.relationships[].sharedColumns` | array of string | no | min items 1<br>unique items<br>each item: min length 1 |  | NEW in v0.7.7 (preview): Columns copied through this relationship (RFC-data-rules.md section 5): each is in both exposes' schemas under one name and of one type, and on every row whose link reaches a target row it IS NOT DISTINCT FROM the target's. Short for a derive of the column with expr &lt;name&gt;.&lt;column&gt; on the rows the link reaches. The relationship's own key columns are never listed: they agree by definition. |
 | `exposes[].semantics.relationships[].asOf` | string | no | min length 1 |  | A DATE or TIMESTAMP column of this expose; the relationship reaches the version valid on it. |
+| `exposes[].semantics.relationships[].minChildren` | integer | no | min 0 | `0` | NEW in v0.7.7 (preview): The least number of rows of the declaring expose (the many side) that each row of the target expose has. 0 (the default) allows a target row with none, 1 says every target row has at least one (every parent has a child). Against a target with a validity window the count is over the declaring rows linked to the entity. A one_to_one relationship takes at most 1. |
 | `exposes[].semantics.dimensions[].typeParams.validityParams` | object | no |  |  | NEW in v0.7.7 (preview): Marks this time dimension as one bound of the validity window of a type II slowly changing dimension, field for field dbt's validity_params. A model with a window has exactly two such dimensions, one with isStart and one with isEnd, and one natural entity: the key whose versions the window separates. |
 | `exposes[].semantics.dimensions[].typeParams.validityParams.isStart` | boolean | no |  |  | This dimension holds the time each version starts to apply. |
 | `exposes[].semantics.dimensions[].typeParams.validityParams.isEnd` | boolean | no |  |  | This dimension holds the time each version stops applying. |
@@ -411,6 +416,21 @@ Each table row is one field, addressed by its path from the contract root: `.` d
 | `packaging.containers.athenaWorkgroup` | string | no | one of `isolated`, `shared` |  | NEW in v0.7.7 (preview): Ownership of the Athena workgroup (aws_athena_workgroup) the product's queries and dbt builds run in. |
 | `packaging.containers.kmsKey` | string | no | one of `isolated`, `shared` |  | NEW in v0.7.7 (preview): Ownership of the KMS key (aws_kms_key) that encrypts the product's data, checkpoints and logs. |
 | `packaging.containers.mwaaEnvironment` | string | no | must be `shared` |  | NEW in v0.7.7 (preview): The MWAA environment (aws_mwaa_environment) is the platform team's, so shared is the only value: a product ships its DAG files into the environment's bucket and never creates or changes the environment. |
+
+### privacy
+
+| Path | Type | Required | Allowed values | Default | Description |
+| --- | --- | --- | --- | --- | --- |
+| `privacy` | object | no | min properties 1 |  | NEW in v0.7.7 (preview): The owner's rules for any release of this product's records: the privacy unit, the most total privacy loss a release may state, whether a release must hold a formal differential privacy guarantee, the smallest cell an output-checked release may publish, and the columns no release may publish outside the formal guarantee. Every rule only tightens forge's own defaults, except `formalDpRequired: false`, the owner's explicit opt-in to an output-checked release. An ABSENT block leaves the defaults in force. |
+| `privacy.unit` | object | no |  |  | NEW in v0.7.7 (preview): The privacy unit, the entity whose presence a release hides. One row of `expose` is one entity; with `key`, an entity owns every row that holds its value of that column. A private release names this unit. |
+| `privacy.unit.expose` | string | yes | matches `^[A-Za-z0-9_][A-Za-z0-9_.-]*[A-Za-z0-9_]$\|^[A-Za-z0-9_]$` |  | The exposeId of the expose whose one row is one entity. |
+| `privacy.unit.key` | string | no | min length 1 |  | A column of `expose` that identifies the entity, when one entity spans several rows. |
+| `privacy.maxRho` | number | no | greater than 0<br>max 1 |  | NEW in v0.7.7 (preview): The most total privacy loss, zero-concentrated (rho), that one release may state. Above 0 and at most 1, the ceiling forge applies to every release; 0.25 or less is usual. Absent: the ceiling of 1. |
+| `privacy.formalDpRequired` | boolean | no |  | `true` | NEW in v0.7.7 (preview): Whether every release must hold a formal differential privacy guarantee. True (the default) refuses an output-checked release, which holds none. False lets the owner opt in to one, and its record and statement then say so. |
+| `privacy.minimumCell` | integer | no | min 10 | `10` | NEW in v0.7.7 (preview): The fewest records a cell of an output-checked release may hold and still be published. At least 10, the default output check's threshold. |
+| `privacy.sensitiveColumns` | array of object | no | min items 1 |  | NEW in v0.7.7 (preview): Columns that leave only under the formal guarantee: an output-checked release publishes nothing about them, and a table that holds one is never copied whole. Each column is listed once. |
+| `privacy.sensitiveColumns[].expose` | string | yes | matches `^[A-Za-z0-9_][A-Za-z0-9_.-]*[A-Za-z0-9_]$\|^[A-Za-z0-9_]$` |  | The exposeId of the expose that holds the column. |
+| `privacy.sensitiveColumns[].column` | string | yes | min length 1 |  | A column the expose's contract.schema declares. |
 
 ## Changed fields
 

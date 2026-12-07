@@ -26,7 +26,7 @@ fluid verify missing.fluid.yaml
 | `💡 Suggestions` | Next steps. A raise site may supply its own, and then they replace the catalog's, so the same event can print different suggestions from different commands. `fluid plan missing.fluid.yaml` prints the same code with three other suggestions |
 | `📖 Documentation` | A link chosen from a fixed route table. An event with no dedicated page links to [Production troubleshooting](./production-troubleshooting.md), without an anchor |
 
-An event the catalog does not list still prints its `ERR_` code, with no curated suggestions and the same fallback link. [Production troubleshooting](./production-troubleshooting.md) covers events by name, for example `bundle_env_mismatch`, `plan_env_mismatch` and the `state_*` family.
+An event the catalog does not list still prints its `ERR_` code, with no curated suggestions and the same fallback link. [Production troubleshooting](./production-troubleshooting.md) covers events by name, for example `bundle_env_mismatch`, `apply_env_differs_from_plan` and the `state_*` family.
 
 Build runners, providers and imports raise a second kind of error that prints as a panel with `why`, `fix` and `doc` rows. Those are in [Typed CLI errors](./typed-cli-errors.md).
 
@@ -37,7 +37,7 @@ The route table sends an event to one of these pages, and the entries below name
 | Link goes to | Used by |
 |---|---|
 | [`fluid providers`](../cli/providers.md) | The provider events |
-| [`fluid secrets`](../cli/secrets.md) | `copilot_missing_llm_api_key`, and *(not yet in a release, [forge-cli #1190](https://github.com/Agenticstiger/forge-cli/pull/1190))* `copilot_llm_key_withheld` |
+| [`fluid secrets`](../cli/secrets.md) | `copilot_missing_llm_api_key`, and *(since 0.45.0, [forge-cli #1190](https://github.com/Agenticstiger/forge-cli/pull/1190))* `copilot_llm_key_withheld` |
 | [Sovereignty](../concepts/sovereignty.md) | The policy and sovereignty events, except `policy_compiler_crashed` |
 | [`fluid apply`, Iceberg catalog move guard](../cli/apply.md#iceberg-catalog-move-guard) | `iceberg_catalog_move_blocked` |
 | [`fluid policy compile`, Errors](../cli/policy-compile.md#errors) | `policy_compiler_crashed` *(since 0.20.0, [forge-cli #710](https://github.com/Agenticstiger/forge-cli/pull/710))* |
@@ -192,7 +192,7 @@ As of 0.18.1 the second suggestion named `azure`, which no provider serves, and 
 
 ## Contract findings
 
-*(since 0.31.0, [forge-cli #880](https://github.com/Agenticstiger/forge-cli/pull/880))* The catalog also has a code for each check `fluid validate` runs on a contract, 38 in all, such as `ERR_CONTRACT_SCHEMA_REQUIRED`, `ERR_CONTRACT_GOVERNANCE` and `ERR_CONTRACT_PLACEHOLDER_EMAIL`. They never print as a failure heading: `fluid validate --format json` gives each finding one in `issues`, with a JSON pointer, a fix and an example. [Finding codes and `issues`](../cli/validate.md#finding-codes-and-issues) lists them. *(not yet in a release, [forge-cli #1187](https://github.com/Agenticstiger/forge-cli/pull/1187))* Two checks on a dbt build add `ERR_CONTRACT_DBT_COLUMN_TYPE` and `ERR_CONTRACT_DBT_RUNTIME_PLATFORM`.
+*(since 0.31.0, [forge-cli #880](https://github.com/Agenticstiger/forge-cli/pull/880))* The catalog also has a code for each check `fluid validate` runs on a contract, 38 in all, such as `ERR_CONTRACT_SCHEMA_REQUIRED`, `ERR_CONTRACT_GOVERNANCE` and `ERR_CONTRACT_PLACEHOLDER_EMAIL`. They never print as a failure heading: `fluid validate --format json` gives each finding one in `issues`, with a JSON pointer, a fix and an example. [Finding codes and `issues`](../cli/validate.md#finding-codes-and-issues) lists them. *(since 0.45.0, [forge-cli #1187](https://github.com/Agenticstiger/forge-cli/pull/1187))* Two checks on a dbt build add `ERR_CONTRACT_DBT_COLUMN_TYPE` and `ERR_CONTRACT_DBT_RUNTIME_PLATFORM`.
 
 ## Bundles
 
@@ -280,6 +280,20 @@ The state refusals (`state_shared_with_another_provider`, `state_migration_ambig
 `ERR_OPENTOFU_PLAN_FAILED`. The documentation link lands on [Production troubleshooting](./production-troubleshooting.md).
 
 - Run 'fluid plan &lt;contract&gt;' and inspect the emitted plan for the failing action
+
+### opentofu_trashed_not_dropped
+
+`ERR_OPENTOFU_TRASHED_NOT_DROPPED`. *(since 0.45.0, [forge-cli #1175](https://github.com/Agenticstiger/forge-cli/pull/1175))* The documentation link lands on [Production troubleshooting](./production-troubleshooting.md). A Databricks owner alert in the workspace trash could not be removed from the OpenTofu state, so a plan would still count it. See [A trashed Databricks alert](../cli/apply.md#a-trashed-databricks-alert).
+
+- Nothing was planned or applied, and the state is as it was
+- Run the plan again with a role that may write the state, or run the 'tofu state rm' command on the last line, then run it again
+
+### apply_env_differs_from_plan
+
+`ERR_APPLY_ENV_DIFFERS_FROM_PLAN`. *(since 0.45.0, [forge-cli #1158](https://github.com/Agenticstiger/forge-cli/pull/1158))* The documentation link lands on [Production troubleshooting](./production-troubleshooting.md). `fluid apply` was given an `--env` that differs from the environment the plan names. See [The plan's environment](../cli/apply.md#the-plan-s-environment).
+
+- Nothing was applied: the plan and this apply name different environments
+- Apply with the planned `--env`, or plan again with the one meant
 
 ### opentofu_region_moved
 
@@ -377,7 +391,7 @@ The `fluid generate iac` and `fluid apply` runs print the refusal and exit befor
 
 ### copilot_llm_key_withheld
 
-*(not yet in a release, [forge-cli #1190](https://github.com/Agenticstiger/forge-cli/pull/1190))* `ERR_COPILOT_LLM_KEY_WITHHELD`. The documentation link lands on [`fluid secrets`](../cli/secrets.md). A project `.env` that sets `DATABRICKS_HOST` together with its own `DATABRICKS_TOKEN` has been loaded, `DATABRICKS_API_BASE` is not set, and the `databricks` provider would send your LLM key to that workspace, so forge stops before it makes a request. The staged agents do not retry it. See [The databricks provider and a project's workspace](./llm-providers.md#the-databricks-provider-and-a-project-s-workspace).
+*(since 0.45.0, [forge-cli #1190](https://github.com/Agenticstiger/forge-cli/pull/1190))* `ERR_COPILOT_LLM_KEY_WITHHELD`. The documentation link lands on [`fluid secrets`](../cli/secrets.md). A project `.env` that sets `DATABRICKS_HOST` together with its own `DATABRICKS_TOKEN` has been loaded, `DATABRICKS_API_BASE` is not set, and the `databricks` provider would send your LLM key to that workspace, so forge stops before it makes a request. The staged agents do not retry it. See [The databricks provider and a project's workspace](./llm-providers.md#the-databricks-provider-and-a-project-s-workspace).
 
 - Export DATABRICKS_API_BASE (your model serving endpoint, `https://<workspace>/serving-endpoints`) in your shell or CI environment
 - Or export DATABRICKS_HOST for your own Databricks workspace in your shell; it replaces the project's

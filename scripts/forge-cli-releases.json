@@ -21,7 +21,7 @@
   ],
   "repo": "Agenticstiger/forge-cli",
   "changelogUrl": "https://raw.githubusercontent.com/Agenticstiger/forge-cli/main/CHANGELOG.md",
-  "reviewedThroughRelease": "0.44.0",
+  "reviewedThroughRelease": "0.45.0",
   "releaseOfPr": {
     "707": "0.20.0",
     "709": "0.20.0",
@@ -118,6 +118,13 @@
     "1125": "0.42.0",
     "1126": "0.42.0",
     "1127": "0.42.0",
-    "1128": "0.42.0"
+    "1128": "0.42.0",
+    "1158": "0.45.0",
+    "1165": "0.45.0",
+    "1171": "0.45.0",
+    "1175": "0.45.0",
+    "1187": "0.45.0",
+    "1188": "0.45.0",
+    "1190": "0.45.0"
   }
 }

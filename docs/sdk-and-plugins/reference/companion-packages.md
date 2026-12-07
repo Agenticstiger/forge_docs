@@ -48,7 +48,7 @@ The PyPI name reflects the product brand (`data-product-forge`). The import path
 
 ```toml
 dependencies = [
-    "data-product-forge==0.44.0",  # pin exact for reproducibility
+    "data-product-forge==0.45.0",  # pin exact for reproducibility
 ]
 ```
 
