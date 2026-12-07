@@ -40,7 +40,7 @@ The contract schema accepts these types. The native engine of `fluid test` runs 
 | Type | What it checks | Typical use |
 |---|---|---|
 | `completeness` | Non-null ratio of the `selector` column | Required IDs, mandatory metrics |
-| `uniqueness` | Share of distinct values in a column. *(on forge-cli `main`, not yet in a release, [forge-cli #1240](https://github.com/Agenticstiger/forge-cli/pull/1240))* Or in a combination of columns, such as `site_id,changed_at` | Primary keys, business keys |
+| `uniqueness` | Share of distinct values in a column. *(since 0.46.0, [forge-cli #1240](https://github.com/Agenticstiger/forge-cli/pull/1240))* Or in a combination of columns, such as `site_id,changed_at` | Primary keys, business keys |
 | `freshness` | Age of the newest timestamp in the `selector` column, against `window` | SLA-bound products |
 | `valid_values` | Every value is in an allowed list written in the rule's `description` | ISO codes, status enums |
 | `accuracy` | Column values compared with `threshold` using `operator` | Amounts that must not be negative |

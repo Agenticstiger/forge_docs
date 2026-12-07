@@ -221,9 +221,23 @@ This contract fragment uses several of them. It is valid as written, in a contra
 
 ### Names
 
-Keywords and function names are case-insensitive. A column name is case-sensitive and is spelled exactly as in `contract.schema[].name`. Double-quote a name that is a keyword (`"end"`) or that does not match `[A-Za-z_][A-Za-z0-9_]*` (`"Net Amount"`), and write `""` for a quote inside it. Function names are not keywords, so a column may be called `round`. A string literal compared with a column that has an `enum` rule, or listed in an `IN` against one, must be one of its values or placeholders: `kind = 'other'` is an error when the enum is `base_fee,usage`.
+Keywords and function names are case-insensitive. A column name is case-sensitive and is spelled exactly as in `contract.schema[].name`. Double-quote a name that is a keyword (`"end"`) or that does not match `[A-Za-z_][A-Za-z0-9_]*` (`"Net Amount"`), and write `""` for a quote inside it. Function names are not keywords, so a column may be called `round`. A string literal compared with a column that has an `enum` rule, or listed in an `IN` against one, must be one of its values or placeholders: `kind = 'other'` is an error when the enum is `base_fee,usage`. *(since 0.46.0)* The levels of the column's `enum(...)` type close it too, as described in [Levels a column lists](#levels-a-column-lists).
 
 The text has no `;`, and `--` and `/*` are refused outside a string, because SQL reads them as comments. A text is at most 4,096 code points long after NFC normalization, and so is its canonical form (which adds a space after each comma). It nests at most 64 levels deep: every operator, `NOT`, minus sign, call, `CASE` and pair of parentheses is one level, so a chain of 64 `AND`s is too deep.
+
+### Levels a column lists
+
+*(since 0.46.0)* A column lists levels in two places: the `enum(...)` of its type and the values of its `enum` rule. A string literal compared with the column, or listed in an `IN` against it, is refused only when neither lists it and it is not one of the column's placeholders. Before 0.46.0 only the `enum` rule counted, so a column typed `enum('a (b)', 'c, d')` with no rule accepted `grade = 'a(b)'`.
+
+The lint reads the levels of the type as the FLUID 0.7.7 type pattern writes them. A level is a quoted string, in single or double quotes, with its own quote doubled, or a list of words of ASCII letters, digits, `_` and `-`, separated by white space:
+
+| The type | Its levels |
+| --- | --- |
+| `enum('a (b)', 'c, d')` | `a (b)` and `c, d` |
+| `enum('O''Brien', "say ""hi""")` | `O'Brien` and `say "hi"` |
+| `enum(gold, in review)` | `gold` and `in review` |
+
+A level keeps its text as written, so its case and the spaces inside it count, and it is normalized to NFC as the contract's other texts are. A type with an empty list lists no level, and neither does a list the pattern does not derive (an empty level, two quoted strings with no comma between them, a quote that never closes). The schema reports such a type, and the lint does not guess its levels, so a column it leaves open refuses no literal. A column whose type is not a string type reads only its `enum` rule.
 
 ### Two-valued truth
 
@@ -247,6 +261,8 @@ Every number also has a scale: a literal has its written scale, a column its dec
 `ROUND(x, s)` rounds ties away from zero, as warehouses round fixed-point numbers: 2.5 becomes 3 and -2.5 becomes -3. `ROUND(x, s, 'HALF_TO_EVEN')` rounds ties to the even neighbor. `'HALF_AWAY_FROM_ZERO'` spells the default. `s` is an integer literal from 0 to 38, the widest `DECIMAL` scale.
 
 A float column is read as the shortest decimal that converts back to the same double, and it cannot be the target of a `derive`.
+
+*(since 0.46.0)* Wherever a rule is rendered as SQL (the [ODCS export](../cli/odcs.md#declared-invariants-as-quality-rules) and the [dbt tests](../cli/generate.md#declared-rules-as-dbt-tests)), the number operands of a comparison, `IN`, `BETWEEN` or `IS [NOT] DISTINCT FROM`, and the number branches of a `CASE` or `COALESCE`, are cast to one exact decimal type. The cast takes the largest scale a value of those operands can hold. That is the static scale above, except under `ROUND(x, s)`: its static scale is `s` whatever `x` holds, but it holds the digits of `x` and no more, so its scale for the cast is `x`'s when that is below `s`. `ROUND(net, 38) = net` over a `decimal(12,2)` column therefore casts at scale 2. Casting at scale 38 left no room for an integer digit, and an engine stopped with "value is out of range" on a `net` of 1.25 where FLUID SQL/1 gives TRUE. The same holds when the `ROUND` sits under a minus sign, `+`, `-`, `*`, a `CASE` or a `COALESCE`. A division's dividend keeps up to 18 places of its static scale, so no quotient digit is lost. No verdict changes. The rendered text can: `ROUND(i, 2) = i` over an integer `i` reads `DECIMAL(38, 0)` in the cast where it read `DECIMAL(38, 2)`, so anything that pins or digests rendered SQL sees the difference. Operands that no decimal of 38 digits holds together still raise an error, rather than compare a rounded value.
 
 ### Dates
 
@@ -364,7 +380,7 @@ The entry is short for a `derive` invariant with `expr: "account.status"` and `w
 
 `fluid validate` parses every text with its own parser, resolves every name, and checks types and scales. It reports two kinds of finding. Each has a JSON pointer to the field and the code `ERR_CONTRACT_DATA_RULES`. The pointer shows in `--format json`, in `issues[]`.
 
-**Errors** fail validation. They include: an unknown name or a text outside FLUID SQL/1, a type or scale error, a string literal outside its column's enum, an id that another rule already uses, a band that does not fit (two operators, a percent over 100, a range whose ends are reversed), a format or placeholders on a column that is not a string, a cycle among derived columns, a column with two sources, overlapping masks, a foreign key whose format differs from its target's, a `sharedAttribute` with a missing or ambiguous owner, and a path through a relationship whose target has a validity window. *(since 0.41.0, [forge-cli #1099](https://github.com/Agenticstiger/forge-cli/pull/1099))* On `main`, only a read that is neither by entity nor as of a date is an error there.
+**Errors** fail validation. They include: an unknown name or a text outside FLUID SQL/1, a type or scale error, a string literal outside its column's levels (its `enum` rule and the `enum(...)` of its type), an id that another rule already uses, a band that does not fit (two operators, a percent over 100, a range whose ends are reversed), a format or placeholders on a column that is not a string, a cycle among derived columns, a column with two sources, overlapping masks, a foreign key whose format differs from its target's, a `sharedAttribute` with a missing or ambiguous owner, and a path through a relationship whose target has a validity window. *(since 0.41.0, [forge-cli #1099](https://github.com/Agenticstiger/forge-cli/pull/1099))* On `main`, only a read that is neither by entity nor as of a date is an error there.
 
 **Notes** never fail validation, and `--strict` does not count them. They are: same-named columns on the two ends of a relationship that nothing relates, a division or float arithmetic (exact here and approximate in engines), a column with both a format and a regex rule, and a `contract.quality[]` expression that could become an invariant.
 
@@ -446,9 +462,90 @@ The declarations travel with the contract. What reads them in this version:
 
 On forge-cli `main`, `fluid generate dbt-tests` runs the bounded declarations as dbt tests (`--coverage` says which engines can run each rule, and `--require-rule` fails the command when one cannot, see [Which engines run each rule](../cli/generate.md#which-engines-run-each-rule)), a Databricks dbt job runs them as singular tests ([forge-cli #997](https://github.com/Agenticstiger/forge-cli/pull/997); see [Declared rules about valid data](../providers/databricks.md#declared-rules-about-valid-data)), and the ODCS export renders them as executable quality rules, so a quality engine that reads ODCS can run them. Through 0.32.0, an invariant is declared and validated, but dbt does not run it against warehouse data.
 
+## Using the rules from Python
+
+*(since 0.46.0)* A program can compile a contract's rules and judge them on a connection it holds, without `fluid` or dbt. Both functions are in `fluid_build.fluid_sql`:
+
+- `compile_rules(contract, dialect=None)` returns one `Rule` for each declared rule, in contract order, including a rule that has no SQL. A rule carries its `id`, `kind`, `expose`, `status`, `severity`, `band` and the `reason` and `code` that say why it has no SQL.
+- `judge_rules(connection, contract, *, dialect)` runs the rules that have SQL on a connection you hold and says whether each one's band holds, compared exactly as the generated dbt tests compare it. `dialect` is required and names the one engine the connection speaks. A call without it is a `TypeError`.
+
+```python
+import duckdb
+
+from fluid_build.fluid_sql import compile_rules, judge_rules
+
+contract = {
+    "fluidVersion": "0.7.7",
+    "kind": "DataProduct",
+    "id": "library",
+    "name": "library",
+    "exposes": [
+        {
+            "exposeId": "books",
+            "binding": {"platform": "local", "format": "parquet"},
+            "contract": {
+                "schema": [
+                    {"name": "book_id", "type": "string"},
+                    {"name": "copies", "type": "integer"},
+                ],
+                "invariants": [{"id": "copies_positive", "check": "copies > 0"}],
+            },
+        }
+    ],
+}
+
+connection = duckdb.connect()
+connection.execute("CREATE TABLE books (book_id VARCHAR, copies INTEGER)")
+connection.execute("INSERT INTO books VALUES ('b1', 3), ('b2', 0), ('b3', 2)")
+
+print([rule.id for rule in compile_rules(contract)])
+print(judge_rules(connection, contract, dialect="duckdb"))
+print(judge_rules(connection, {**contract, "fluidVersion": "0.7.6"}, dialect="duckdb"))
+```
+
+```text
+['copies_positive']
+{'copies_positive': {'covered': 3, 'violating': 1, 'holds': False}}
+{}
+```
+
+The rule covers three rows and one of them has no copies, so its default band of no violating row does not hold. The last line shows a contract below `fluidVersion` 0.7.7: it has no rules, so the result is `{}`.
+
+### What comes back
+
+`judge_rules` answers for every rule `compile_rules` returns, in the same order, with one entry for each key:
+
+- A judged rule is `{"covered": 3, "violating": 1, "holds": False}`: the two counts as integers and the verdict of the band, which the engine evaluates on those counts.
+- A rule that cannot be judged is `{"covered": None, "violating": None, "holds": None, "skipped": "<code>"}`. Because `holds` is `None`, `all(v["holds"] for v in result.values())` is false whenever a rule was skipped.
+- `{}` means the contract has no rules to judge: its `fluidVersion` is below 0.7.7, or it declares none. It is the only empty result.
+
+| Skipped code | Meaning |
+| --- | --- |
+| `duplicate-id` | Two or more rules share one key, so none of them is judged. |
+| `refused-by-validator` | The data-rules lint refuses the declaration. Run `fluid validate` to see why. |
+| `informational` | The rule is declared with no operator, so it has no band to judge. |
+| `unsupported` | Any other rule with no SQL. |
+
+### Keys
+
+A rule's key is its `id` when no other rule in the contract has that id. When another rule has the same id, the key is `"<expose>:<id>"`, so `books:book_id.identifierFormat` and `loans:book_id.identifierFormat` are two entries. The same happens to an id that spells another rule's key. When the same id appears twice in one expose, its key has a single skipped `duplicate-id` entry and none of those rules is judged. Keys are worked out over every rule, judged or not, so a skipped rule never changes another rule's key.
+
+### The connection
+
+- Each expose is read as a table named by its `exposeId`, so `books` above is the table `books`.
+- `dialect` is one of `fluid_sql.DIALECTS` (`duckdb`, `snowflake`, `bigquery`, `databricks`, `postgres`, `athena`) and names the one engine the connection speaks. Every rule is written in it, whatever its expose's binding says, so contract text is never quoted for an engine other than the connection's.
+- An expose bound to another platform is read as a table of the connection, as any other expose is, and is not skipped. A link across platforms is judged on the one connection.
+- The connection is a DB-API connection: `cursor()` with `execute` and `fetchall`. One cursor serves every rule and is closed at the end. A connection with no `cursor`, one that executes itself, is used as it is and left open.
+- With `dialect="databricks"`, contract column names are written as backticked identifiers, which Spark variable substitution (`${...}`) still reads. To judge a contract you did not write on Databricks, set `spark.sql.variable.substitute=false` on the session first.
+- Forge imports no database driver for this. You open the connection and own what it may read. `import fluid_build.fluid_sql` and both functions load the standard library only; the compiler and the judge are imported on the first call.
+
+### What it refuses
+
+`judge_rules` raises `TypeError` for a call without `dialect`. It raises `ValueError` before it runs any query for a `dialect` that is not one of `fluid_sql.DIALECTS`, for an `exposeId` the engine cannot name as a table, and for a band with no exact SQL (a value that is not a finite number, or `mustBeBetween` without two bounds). The message names the rule. `compile_rules` raises it for an unknown `dialect` too. If the engine returns a malformed result row, `judge_rules` raises `ValueError` naming the rule and never repeating the engine's value: the message says that the count is not a whole number of rows, or that the holds value is not 0, 1, true or false. A row is malformed when a count is NULL or not a whole number, the row has the wrong width, or the verdict is anything but a bool, 0, 1 or the text `0`, `1`, `false` or `true`.
+
 ## The conformance vectors
 
-`fluid_build/fluid_sql/fluid-sql-vectors.json` ships in the forge-cli wheel. Each vector gives a text, its verdict (accepted, or refused with a reason), its syntax tree, its canonical text, its type and scale, and its value against given rows. forge-cli's validator runs the file, and DuckDB must agree with the SQL rendering of every accepted vector. flux-expr/2, the expression language of FLUX, runs the same file through its own parser. The vectors define the subset, and neither parser does.
+`fluid_build/fluid_sql/fluid-sql-vectors.json` ships in the forge-cli wheel. Each vector gives a text, its verdict (accepted, or refused with a reason), its syntax tree, its canonical text, its type and scale, and its value against given rows. forge-cli's validator runs the file, and DuckDB must agree with the SQL rendering of every accepted vector. flux-expr/2, the expression language of FLUX, runs the same file through its own parser. The vectors define the subset, and neither parser does. *(since 0.46.0)* The file is version 1.3.0: it adds a model whose columns carry their levels in the type alone, and vectors that put a scale of 38 beside a value of 1 or more.
 
 ## Where to look next
 

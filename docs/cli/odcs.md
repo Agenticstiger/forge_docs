@@ -108,7 +108,7 @@ The `fluidExtras` custom property carries a binding verbatim, at 3.1.0 too, `loc
 | `completeness`, threshold 1.0 | `nullValues` with `mustBe: 0` |
 | `completeness`, a partial share, as in `>= 0.95` | The null share, as a percentage: `nullValues` with `mustBeLessOrEqualTo: 5` and `unit: percent` |
 | `uniqueness`, threshold 1.0 | `duplicateValues` with `mustBe: 0` |
-| `uniqueness` over several columns, threshold 1.0 | *(on forge-cli `main`, not yet in a release, [forge-cli #1240](https://github.com/Agenticstiger/forge-cli/pull/1240))* One object-level `duplicateValues` with `arguments.properties` naming the columns, and `mustBe: 0` |
+| `uniqueness` over several columns, threshold 1.0 | *(since 0.46.0, [forge-cli #1240](https://github.com/Agenticstiger/forge-cli/pull/1240))* One object-level `duplicateValues` with `arguments.properties` naming the columns, and `mustBe: 0` |
 | `uniqueness`, a partial share | Not exported, with a warning: no ODCS metric equals a share of distinct values over the non-null ones |
 | `valid_values`, any threshold | `invalidValues` with `mustBe: 0`, as `fluid test` checks it |
 | `freshness` | A `text` rule, as before |
@@ -118,7 +118,7 @@ A threshold with no `operator` reads as `>=`, as `fluid test` reads it. A thresh
 *(since 0.31.0, [forge-cli #921](https://github.com/Agenticstiger/forge-cli/pull/921))* **A rule lands on the columns it checks.** Up to 0.30.1 a completeness rule on `"a, b"`, or with no selector, was exported as an object-level `nullValues` check that named no column. Now:
 
 - `completeness` and `valid_values` give one check for each listed column, matched in any case;
-- `uniqueness` gives one check, for one column. *(on forge-cli `main`, not yet in a release, [forge-cli #1240](https://github.com/Agenticstiger/forge-cli/pull/1240))* A `uniqueness` rule over several columns gives one check on the expose's schema object, which names the columns;
+- `uniqueness` gives one check, for one column. *(since 0.46.0, [forge-cli #1240](https://github.com/Agenticstiger/forge-cli/pull/1240))* A `uniqueness` rule over several columns gives one check on the expose's schema object, which names the columns;
 - a rule that selects no column, or a column the schema does not declare, or (for `uniqueness`, through 0.45.0) several columns, is **not exported**. The export logs a warning that names the rule and the reason, and the rule is still carried verbatim under `customProperties.fluidExtras`.
 - A document that was exported before and imported again no longer doubles the rule.
 
@@ -142,7 +142,7 @@ dq rule 'id_unique' (type 'uniqueness') on expose 'orders' has no ODCS v3.1.0 qu
 dq rule 'ghost' (type 'completeness') on expose 'orders' has no ODCS v3.1.0 quality form: it selects 'nosuchcol', which the expose's schema does not declare. It is NOT exported as ODCS quality; it rides along verbatim under customProperties.fluidExtras so nothing is lost. ...
 ```
 
-*(on forge-cli `main`, not yet in a release, [forge-cli #1240](https://github.com/Agenticstiger/forge-cli/pull/1240))* A composite rule, `selector: "site_id,changed_at"` at threshold 1.0, is exported as one check on the object, beside the properties:
+*(since 0.46.0, [forge-cli #1240](https://github.com/Agenticstiger/forge-cli/pull/1240))* A composite rule, `selector: "site_id,changed_at"` at threshold 1.0, is exported as one check on the object, beside the properties:
 
 ```yaml
 quality:
@@ -211,6 +211,8 @@ This is the rule written for `gross_from_net`, a derived column, on a Snowflake 
 
 The same contract bound to BigQuery quotes names with backticks and casts to `BIGNUMERIC(38, 2)`, where Snowflake casts to `NUMBER(38, 2)`. A percent rule divides as `FLOAT64` on BigQuery and `DOUBLE` on Snowflake.
 
+*(since 0.46.0)* The scale of such a cast is the largest a value of the operands can hold, so a `ROUND` to more places than its argument holds casts at the argument's scale: `ROUND(i, 2) = i` over an integer `i` reads `DECIMAL(38, 0)` where 0.45.0 wrote `DECIMAL(38, 2)`. No verdict changes, but a query text that you pinned or digested changes, so re-export and re-publish a contract that has such a rule. See [Exact numbers and scales](../concepts/data-rules.md#exact-numbers-and-scales).
+
 **What has no exact SQL becomes a text rule.** A declaration on a platform with no dialect (a Redshift table, for example), a link to an expose whose binding names no table to quote, a link to another platform, and a declaration `fluid validate` refuses each become a `text` rule that says why, and the export logs a warning. Nothing is dropped or approximated.
 
 ```text
@@ -223,6 +225,7 @@ gross is ROUND(net * (1 + tax_rate), 2). Not executable here: its binding is aws
 
 ## Notes
 
+- *(since 0.46.0)* A contract on schema 0.7.7 can state its own `version`. The ODCS export writes it as the document's `version`, and a per-port contract still shows the port's own `exposes[].version` first. A contract that states none keeps the default `1.0.0`. An import writes the document's `version` back as the contract's root `version` when the schema version the document records has one (0.7.7) and the value is a semantic version; otherwise it stays in the round-trip bucket, as before. On export, a root `version` you edited wins over the bucket's copy. See [Versioning](../concepts/contract.md#versioning-the-schema-and-the-product-evolve-separately).
 - ODCS is bidirectional: `export` goes FLUID -> ODCS, `import` goes ODCS -> FLUID. The underlying exporter was modularised under `providers/odcs/` in `v0.8.3` with paired `to_fluid()` / `to_odcs()` mappers and per-level `odcs_passthrough` buckets for lossless round-trip. As of `0.10.0`, ODCS is a spec exporter (surfaced by [`fluid exporters`](./exporters.md)), not a registered cloud provider — it is not listed by [`fluid providers`](./providers.md).
 - Validation uses the bundled ODCS JSON Schema for the version in use (v3.1.0 by default) from Bitol.io. Validation runs by default on every export (`ODCS_VALIDATE=true`); failures warn rather than raise. Hard-fail via `ODCS_VALIDATE_STRICT=true`. *(since 0.15.0)* That schema is now validated with the 2019-09 dialect it declares rather than with Draft 7, which **ignored** the nine `unevaluatedProperties: false` guards it carries — so an export that validated clean on `0.14.1` may now warn. Same change, same cause, as [`fluid validate-artifacts` → Schema dialect](./validate-artifacts.md#schema-dialect-since-0-15-0).
 - **`description` field mapping.** ODCS models `description` as an object of string fields (`purpose`, `limitations`, `usage`); FLUID models it as a single string, so converting needs a type check in both directions. *(since 0.15.0)* The exporter mirrors the importer: a mapping passes through as siblings under `description`, a string is still wrapped as `{purpose: <string>}`, and an empty mapping emits no `description` key at all. Previously the exporter wrapped **unconditionally**, so a mapping came out as `description.purpose: {purpose: …, limitations: …, usage: …}` — an object where the schema declares a string, i.e. invalid ODCS written with only a warning (or, on installs carrying the optional `vowl` validator via `data-product-forge[odcs-strict]`, an aborted `fluid generate artifacts` that wrote no artifacts at all). Round-trips never saw it, because the import path stashes the original object in metadata passthrough and the exporter reads it back; only a caller rendering a document it had not imported reached the broken branch. The old shape was already schema-invalid, so only a consumer written against the bug breaks.

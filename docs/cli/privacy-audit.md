@@ -40,6 +40,8 @@ The distance and membership checks read a sample of at most 20,000 rows of each 
 
 A boolean column reads `true`, `false`, `1` and `0` in any case as one level, a category is compared after Unicode composition, and a number is compared exactly (digits past the twenty-eighth count) and only as ASCII number text.
 
+*(since 0.46.0)* A JSON-lines source is read as [`fluid profile`](./profile.md#numbers-in-a-json-lines-source) reads it: a number with a fraction or an exponent is read as the decimal it spells, and a column whose type states a scale takes its numbers at that scale. A value that is a number with a fraction, in a column the audit treats as a category, is refused, naming the column and the row and never the value, as a profile refuses it.
+
 ## Refusals
 
 Every refusal comes before any record is read, except where a check needs the records, and names a column and a row, never a count of records.

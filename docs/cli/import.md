@@ -249,7 +249,7 @@ What the importer recovers:
 Primary keys are inferred with the same precedence dbt itself uses
 (`ModelNode.infer_primary_key`); foreign keys are recovered from `relationships` tests.
 
-*(on forge-cli `main`, not yet in a release, [forge-cli #1240](https://github.com/Agenticstiger/forge-cli/pull/1240))* Each version of a versioned model becomes its own expose, named `<name>_v<version>`: a model `customers` with versions 1 and 2 gives `customers_v1` and `customers_v2`. The versions share one name, so through 0.45.0 the importer wrote an expose `customers` twice, and the repeat is now an error at [`fluid validate`](./validate.md#a-repeated-build-or-expose-id).
+*(since 0.46.0, [forge-cli #1240](https://github.com/Agenticstiger/forge-cli/pull/1240))* Each version of a versioned model becomes its own expose, named `<name>_v<version>`: a model `customers` with versions 1 and 2 gives `customers_v1` and `customers_v2`. The versions share one name, so through 0.45.0 the importer wrote an expose `customers` twice, and the repeat is now an error at [`fluid validate`](./validate.md#a-repeated-build-or-expose-id).
 
 *(since 0.45.0, [forge-cli #1187](https://github.com/Agenticstiger/forge-cli/pull/1187))* When the manifest's adapter is `databricks`, the build the importer writes for each product that has exposes also sets `execution.runtime.platform: local`, and the import report says so under Notes (with `--split-by`, each line starts with the product's id in brackets):
 

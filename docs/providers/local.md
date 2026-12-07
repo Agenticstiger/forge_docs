@@ -177,7 +177,7 @@ Move remote data into the contract's directory with an acquisition build first, 
 
 ## Iceberg is not a local format
 
-*(on forge-cli `main`, not yet in a release, [forge-cli #1240](https://github.com/Agenticstiger/forge-cli/pull/1240))* The local provider writes a plain file at `location.path`: parquet, or CSV for any other format. A table in an Iceberg catalog is not a file, so an expose bound to `platform: local` with `format: iceberg` (or `iceberg-table`, in any case) is refused. `fluid validate`, `fluid plan` and `fluid apply` each stop, with exit 1, and name the expose, the binding and the two ways out. This is the error of `fluid validate`:
+*(since 0.46.0, [forge-cli #1240](https://github.com/Agenticstiger/forge-cli/pull/1240))* The local provider writes a plain file at `location.path`: parquet, or CSV for any other format. A table in an Iceberg catalog is not a file, so an expose bound to `platform: local` with `format: iceberg` (or `iceberg-table`, in any case) is refused. `fluid validate`, `fluid plan` and `fluid apply` each stop, with exit 1, and name the expose, the binding and the two ways out. This is the error of `fluid validate`:
 
 ```text
  1. exposes[0].binding.format: the local provider cannot write format iceberg (expose 'customers'). The binding (platform local, format iceberg) asks for an Iceberg table, which lives in a catalog. The local provider writes a plain file at location.path (parquet, or CSV for any other format), so apply would report success while no table exists. Set binding.format: parquet to write a file, or land the table with a Spark build whose properties.parameters.spark.runtime is local, which writes it through the catalog.

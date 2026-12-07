@@ -37,6 +37,7 @@ Each page builds on the ones before it.
 | --- | --- |
 | [Quality, SLAs and lineage](./quality-sla-lineage.md) | Data-quality rules (`dq.rules`), SLAs (`qos`), and lineage declared in the contract and then checked. |
 | [Governance and policy](./governance-policy.md) | `accessPolicy.grants`, column restrictions and masking, and which command does what with them. |
+| [Masking that keeps a column's type](./masking-distortions.md) | The `scale`, `shift` and `permute` strategies: the secret, families and bands, `fluid mask`, what they protect against, and the `fluid verify --strict` limit. |
 | [Governance parity](./governance-parity.md) | Retention, encryption, column restrictions and grants declared once and enforced on AWS and on GCP, and what `fluid verify` checks on each. |
 | [Sovereignty](./sovereignty.md) | Where data may live: `enforcementMode`, and the provision-time and query-time gates. |
 | [Agent policy](./agent-policy.md) | `exposes[].policy.agentPolicy`: which AI models may read an expose, and for what. |

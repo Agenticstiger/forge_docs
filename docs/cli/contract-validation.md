@@ -41,10 +41,11 @@ fluid contract-validation contract.fluid.yaml --output-format json --output-file
 
 - Connects to the live resource for the contract's provider (BigQuery, Snowflake, AWS, or local DuckDB) and verifies schema, bindings, quality specs, and metadata.
 - Returns exit code `1` if any errors are found, or if `--strict` is set and any warnings are present. *(since 0.22.0, [forge-cli #734](https://github.com/Agenticstiger/forge-cli/pull/734))* With `--env`, an overlay patch that lands on another entry is such a warning (category `overlay`); see [`fluid validate`](./validate.md#env-and-environment-overlays).
+- *(since 0.46.0)* The report names the contract's own `version` (a root `version` on schema 0.7.7, see [Versioning](../concepts/contract.md#versioning-the-schema-and-the-product-evolve-separately)). A contract that states none is reported as `0.0.0`.
 - Provider is auto-detected from `exposes[].binding.platform` (or `builds[].execution.runtime.platform`) — the `--provider`, `--project`, and `--region` flags only override the detected values.
 - Schema lookups are cached per `(table, provider)` for `--cache-ttl` seconds; use `--cache-clear` to force a refresh.
 - With `--check-drift`, results are compared against the recorded validation history for the same contract and resource.
-- *(on forge-cli `main`, not yet in a release, [forge-cli #1240](https://github.com/Agenticstiger/forge-cli/pull/1240))* On the local provider a reference rule (`valid_values` on a column with `labels.references`) reads the referenced product's file, where through 0.45.0 it always reported that nothing was checked: see [Reference rules on the local provider](./test.md#reference-rules-on-the-local-provider).
+- *(since 0.46.0, [forge-cli #1240](https://github.com/Agenticstiger/forge-cli/pull/1240))* On the local provider a reference rule (`valid_values` on a column with `labels.references`) reads the referenced product's file, where through 0.45.0 it always reported that nothing was checked: see [Reference rules on the local provider](./test.md#reference-rules-on-the-local-provider).
 - Complementary to [`fluid contract-tests`](./contract-tests.md) (schema comparison against a baseline) and [`fluid validate`](./validate.md) (contract syntax).
 
 ## Provider values
