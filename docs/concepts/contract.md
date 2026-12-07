@@ -157,9 +157,10 @@ You do not need every block. A local-only Bronze contract can be `fluidVersion`,
 
 ## Versioning: the schema and the product evolve separately
 
-The contract has its own version (`fluidVersion`), separate from the data product's version (`exposes[].version`):
+The contract declares the schema it is written against (`fluidVersion`), separate from the data product's version (`exposes[].version`):
 
 - **`fluidVersion`** is the contract schema version, described [above](#which-fluidversion-to-write). It is pinned per file, so an older contract keeps validating under a newer CLI.
+- **`version`** *(since 0.46.0, schema 0.7.7 preview)* is the version of the contract as a whole, as semver (for example `1.2.0`, `1.2.0-rc.1` or `1.2.0+build.7`). It is optional: a contract that states none has none, and each export keeps its own default (`1.0.0`). A 0.7.6 contract that sets it fails `fluid validate` and is told to declare `fluidVersion: "0.7.7"`. The validation report of [`fluid contract-validation`](../cli/contract-validation.md), the catalog entry that a catalog publish builds, and the ODPS, ODCS, Data Mesh Manager and OPDS exports, state it. Each expose keeps its own `version`, and a per-port ODCS contract shows the port's version first.
 - **`exposes[].version`** is the data product's version, as semver. Bump it when the expose changes in a way consumers care about: `1.0.0` to `1.1.0` for an optional column, `1.0.0` to `2.0.0` for a removed or renamed one. Nothing in the CLI bumps it for you.
 
 `fluid plan` does not compare two versions of a contract. Removing a column from `exposes[].contract.schema` without changing `exposes[].version` plans cleanly, with no warning. `fluid diff` is the command with a contract-against-contract mode:

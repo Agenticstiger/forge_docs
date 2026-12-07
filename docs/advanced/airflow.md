@@ -96,7 +96,7 @@ In practice:
 
 ## Build graphs and dataset triggers
 
-*(since 0.33.0, [forge-cli #966](https://github.com/Agenticstiger/forge-cli/pull/966))* This whole section describes it. Builds that `builds[].dependencies` link run in one DAG, one `fluid apply --build-id` task per build, each after the builds it names. A build with a `dataset` or `schedule_and_dataset` trigger gets a DAG that runs when the datasets it names are updated. A task declares, as `outlets`, the assets of the exposes its build writes (see [Outlets](#outlets) for the exposes that name none), so one product's DAG can start another's. *(on forge-cli `main`, not yet in a release, [forge-cli #1237](https://github.com/Agenticstiger/forge-cli/pull/1237))* Every expose also has a logical asset, `x-fluid://<productId>/<exposeId>`, which needs no binding, so a DAG can start on another product's expose whatever its binding.
+*(since 0.33.0, [forge-cli #966](https://github.com/Agenticstiger/forge-cli/pull/966))* This whole section describes it. Builds that `builds[].dependencies` link run in one DAG, one `fluid apply --build-id` task per build, each after the builds it names. A build with a `dataset` or `schedule_and_dataset` trigger gets a DAG that runs when the datasets it names are updated. A task declares, as `outlets`, the assets of the exposes its build writes (see [Outlets](#outlets) for the exposes that name none), so one product's DAG can start another's. *(since 0.46.0, [forge-cli #1237](https://github.com/Agenticstiger/forge-cli/pull/1237))* Every expose also has a logical asset, `x-fluid://<productId>/<exposeId>`, which needs no binding, so a DAG can start on another product's expose whatever its binding.
 
 ### Example: ingest, transform, publish, then a second product
 
@@ -148,7 +148,7 @@ Generated 1 files (airflow scheduler):
 ...
 ```
 
-One file, named after `ingest`, the build that carries the trigger. *(on forge-cli `main`, not yet in a release, [forge-cli #1237](https://github.com/Agenticstiger/forge-cli/pull/1237))* The `outlets` below are from `main`: each task declares the logical asset of the expose it writes, then its storage asset (see [Outlets](#outlets)). Through 0.45.0 each list holds the storage asset only, such as `Asset('s3://acme-lake/raw/orders')`. Its DAG, trimmed:
+One file, named after `ingest`, the build that carries the trigger. *(since 0.46.0, [forge-cli #1237](https://github.com/Agenticstiger/forge-cli/pull/1237))* The `outlets` below are from `main`: each task declares the logical asset of the expose it writes, then its storage asset (see [Outlets](#outlets)). Through 0.45.0 each list holds the storage asset only, such as `Asset('s3://acme-lake/raw/orders')`. Its DAG, trimmed:
 
 ```python
 with DAG(
@@ -196,7 +196,7 @@ with DAG(
     tasks['transform'] >> tasks['publish']
 ```
 
-A second product, `finance.revenue_daily`, runs when the `orders_daily` table is updated. *(on forge-cli `main`, not yet in a release, [forge-cli #1237](https://github.com/Agenticstiger/forge-cli/pull/1237))* It names the expose by its product id and expose id, which needs nothing but the producer's contract, and not its binding:
+A second product, `finance.revenue_daily`, runs when the `orders_daily` table is updated. *(since 0.46.0, [forge-cli #1237](https://github.com/Agenticstiger/forge-cli/pull/1237))* It names the expose by its product id and expose id, which needs nothing but the producer's contract, and not its binding:
 
 ```yaml
 id: finance.revenue_daily
@@ -275,7 +275,7 @@ A contract whose only builds are such streams gets `No build needs a DAG` from `
 `trigger.datasets` lists the datasets. `datasetsOperator` is `all` (the default: every dataset has been updated since the DAG's last run) or `any` (one of them). `dataset` takes no cron. `schedule_and_dataset` needs one that recurs, so `@once` is refused. A dataset is one of:
 
 - **An asset URI**, as a string. It is checked as Airflow checks it and written in the form Airflow stores: a lower-case scheme and no trailing slash after a path (a bare `s3://bucket` keeps its slash). A URI with user info, a query, a fragment, a space or a `{{ ... }}` or `${...}` placeholder is refused.
-- **`{productId, exposeId}`** of an expose. Through 0.45.0 it had to name an expose of this contract, and the generator turned it into that expose's asset URI (see [Outlets](#outlets)): the `productId` had to be this contract's id, and for another product's expose you wrote the URI. *(on forge-cli `main`, not yet in a release, [forge-cli #1237](https://github.com/Agenticstiger/forge-cli/pull/1237))* It can name an expose of any product, and the generator turns it into that expose's logical asset, `x-fluid://<productId>/<exposeId>`, with `/<env>` last for DAGs generated with `--env`: see [Outlets](#outlets). For this contract's own `productId` the `exposeId` must be one the contract declares. For another product it is not checked, because only that product's contract can say.
+- **`{productId, exposeId}`** of an expose. Through 0.45.0 it had to name an expose of this contract, and the generator turned it into that expose's asset URI (see [Outlets](#outlets)): the `productId` had to be this contract's id, and for another product's expose you wrote the URI. *(since 0.46.0, [forge-cli #1237](https://github.com/Agenticstiger/forge-cli/pull/1237))* It can name an expose of any product, and the generator turns it into that expose's logical asset, `x-fluid://<productId>/<exposeId>`, with `/<env>` last for DAGs generated with `--env`: see [Outlets](#outlets). For this contract's own `productId` the `exposeId` must be one the contract declares. For another product it is not checked, because only that product's contract can say.
 
 An `any` trigger on a cron renders like this (trimmed):
 
@@ -292,7 +292,7 @@ The files load on Airflow 2.6 and later, and on Airflow 3. On Airflow 2, a `data
 
 Each task declares the exposes its build writes as `outlets`, so Airflow starts a DAG scheduled on one of them when the task succeeds, in this product's DAGs or another's. A build writes the exposes in its `outputs`. A build with no `outputs` counts as writing every expose that no build lists.
 
-*(on forge-cli `main`, not yet in a release, [forge-cli #1237](https://github.com/Agenticstiger/forge-cli/pull/1237))* Each task also declares the logical asset of every expose its build writes, ahead of the storage asset. It is `x-fluid://<productId>/<exposeId>`, built from the two ids and nothing else, so every expose has one whatever its binding: a relative `local` path, a value filled in on the worker and a platform that is not in the table below included. Every part, the env included, must be a valid identifier, or generation stops. Airflow leaves a scheme that starts with `x-` alone, so the files load unchanged: forge-cli's CI loads the generated DAGs in Airflow 2.6, 2.11 and 3.x. The [writer pools](#writer-pools) read storage assets only, so they do not change.
+*(since 0.46.0, [forge-cli #1237](https://github.com/Agenticstiger/forge-cli/pull/1237))* Each task also declares the logical asset of every expose its build writes, ahead of the storage asset. It is `x-fluid://<productId>/<exposeId>`, built from the two ids and nothing else, so every expose has one whatever its binding: a relative `local` path, a value filled in on the worker and a platform that is not in the table below included. Every part, the env included, must be a valid identifier, or generation stops. Airflow leaves a scheme that starts with `x-` alone, so the files load unchanged: forge-cli's CI loads the generated DAGs in Airflow 2.6, 2.11 and 3.x. The [writer pools](#writer-pools) read storage assets only, so they do not change.
 
 An expose is named by the URI that Airflow's own providers use for the same storage, built from its `binding`:
 
@@ -307,9 +307,9 @@ An expose is named by the URI that Airflow's own providers use for the same stor
 | `kafka`, `confluent` | `kafka://<first bootstrap server>/<topic>` |
 | `local` with an absolute `location.path` | `file://` and the path: `/data/out/x.parquet` gives `file:///data/out/x.parquet` |
 
-An expose gets no outlet when its URI cannot be fixed at generation: a relative `local` path (the project directory is somewhere else on each worker), a value filled in on the worker (`{{ env.X }}`, `${X}`), a missing location field, or a platform not in the table. The task is generated without it. *(on forge-cli `main`, not yet in a release, [forge-cli #1237](https://github.com/Agenticstiger/forge-cli/pull/1237))* On `main` the task still declares the expose's logical asset.
+An expose gets no outlet when its URI cannot be fixed at generation: a relative `local` path (the project directory is somewhere else on each worker), a value filled in on the worker (`{{ env.X }}`, `${X}`), a missing location field, or a platform not in the table. The task is generated without it. *(since 0.46.0, [forge-cli #1237](https://github.com/Agenticstiger/forge-cli/pull/1237))* On `main` the task still declares the expose's logical asset.
 
-A one-build DAG you generated before gains the `Asset` import and an `outlets=` list when its build writes an expose that has an asset URI, and nothing else. When none of them has one, the file does not change. *(on forge-cli `main`, not yet in a release, [forge-cli #1237](https://github.com/Agenticstiger/forge-cli/pull/1237))* On `main` every expose has a logical asset, so a DAG whose build writes an expose always gains the list: a build that writes a relative `local` path has no `outlets=` on 0.45.0, and declares `Asset('x-fluid://garden.beds_v1/beds')` on `main`. A DAG that gains them:
+A one-build DAG you generated before gains the `Asset` import and an `outlets=` list when its build writes an expose that has an asset URI, and nothing else. When none of them has one, the file does not change. *(since 0.46.0, [forge-cli #1237](https://github.com/Agenticstiger/forge-cli/pull/1237))* On `main` every expose has a logical asset, so a DAG whose build writes an expose always gains the list: a build that writes a relative `local` path has no `outlets=` on 0.45.0, and declares `Asset('x-fluid://garden.beds_v1/beds')` on `main`. A DAG that gains them:
 
 ```python
 try:  # Airflow 3
@@ -324,7 +324,7 @@ except ImportError:  # Airflow 2.x
 
 ### Generating a producer and its consumers
 
-*(on forge-cli `main`, not yet in a release, [forge-cli #1237](https://github.com/Agenticstiger/forge-cli/pull/1237))* DAGs generated with `--env` carry the env as the last segment of the logical asset, `x-fluid://<productId>/<exposeId>/<env>`: the env that is in the DAG id `<product>__<env>__<build>`. The DAGs of several environments of one product can share one Airflow, and the env keeps a producer in `dev` from starting a consumer in `prod`. So generate a producer and the consumers that trigger on it with the same `--env`. With `--env prod`, the `publish` task of the first product above declares this, beside its storage asset:
+*(since 0.46.0, [forge-cli #1237](https://github.com/Agenticstiger/forge-cli/pull/1237))* DAGs generated with `--env` carry the env as the last segment of the logical asset, `x-fluid://<productId>/<exposeId>/<env>`: the env that is in the DAG id `<product>__<env>__<build>`. The DAGs of several environments of one product can share one Airflow, and the env keeps a producer in `dev` from starting a consumer in `prod`. So generate a producer and the consumers that trigger on it with the same `--env`. With `--env prod`, the `publish` task of the first product above declares this, beside its storage asset:
 
 ```python
         outlets=[
@@ -355,7 +355,7 @@ Each of these stops `fluid generate schedule` with `generate_schedule_invalid_sc
 - two conditions among one build's dependencies, because Airflow gives a task one trigger rule;
 - a dependency on a build that another engine runs (its `execution.orchestration.engine` names another engine, or `none`);
 - a DAG that its own output would trigger, or two or more DAGs that trigger each other through their outputs;
-- a dataset Airflow would refuse, or a `{productId, exposeId}` that names another product or an expose the contract does not declare. *(on forge-cli `main`, not yet in a release, [forge-cli #1237](https://github.com/Agenticstiger/forge-cli/pull/1237))* Another product's expose is no longer refused. This contract's own `productId` with an `exposeId` it does not declare still is, and so is a product id or expose id that is not a valid identifier, or an env with a character the identifier grammar does not allow, such as a space. An env with a `/` is refused earlier, by `--env` itself, as `contract_env_invalid` with exit 1.
+- a dataset Airflow would refuse, or a `{productId, exposeId}` that names another product or an expose the contract does not declare. *(since 0.46.0, [forge-cli #1237](https://github.com/Agenticstiger/forge-cli/pull/1237))* Another product's expose is no longer refused. This contract's own `productId` with an `exposeId` it does not declare still is, and so is a product id or expose id that is not a valid identifier, or an env with a character the identifier grammar does not allow, such as a space. An env with a `/` is refused earlier, by `--env` itself, as `contract_env_invalid` with exit 1.
 
 Two messages (trimmed):
 
@@ -369,7 +369,7 @@ generate_schedule_invalid_schedule: {'error': "builds 'ingest' and 'publish' are
 
 Both came from forge-cli `main`, the first with `publish` made a dependency of `ingest`, the second with a second cron on `publish`.
 
-*(on forge-cli `main`, not yet in a release, [forge-cli #1237](https://github.com/Agenticstiger/forge-cli/pull/1237))* Two more (trimmed). The first is the message for a DAG that its own output would trigger, which now names the logical asset: it came from a `revenue` build that writes `revenue_daily` and triggers on `{productId: finance.revenue_daily, exposeId: revenue_daily}`. The second came from the first product above with the expose `orders_raw` renamed `orders raw`:
+*(since 0.46.0, [forge-cli #1237](https://github.com/Agenticstiger/forge-cli/pull/1237))* Two more (trimmed). The first is the message for a DAG that its own output would trigger, which now names the logical asset: it came from a `revenue` build that writes `revenue_daily` and triggers on `{productId: finance.revenue_daily, exposeId: revenue_daily}`. The second came from the first product above with the expose `orders_raw` renamed `orders raw`:
 
 ```text
 generate_schedule_invalid_schedule: {'error': "the DAG of build 'revenue' writes x-fluid://finance.revenue_daily/revenue_daily, which is also one of its own trigger.datasets, so each run would start the next. Trigger it by another build's output, or on a schedule. If its builds do not write that expose, list what each writes in builds[].outputs: a build with no outputs counts as writing every expose no build lists"}

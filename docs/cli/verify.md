@@ -62,8 +62,8 @@ Without `--strict` the same run reports the drift and exits `0`. Remove the extr
 | --- | --- |
 | `--expose`, `--expose-id` | Verify only a specific expose |
 | `--streaming-timeout SECONDS` | *(since 0.27.0, [forge-cli #784](https://github.com/Agenticstiger/forge-cli/pull/784))* For a [managed Flink](../advanced/managed-flink-iceberg.md) contract: how long to wait for a fresh Iceberg snapshot and a recent checkpoint before the run fails. Default `120`. `0` checks once and does not wait; a negative or non-finite value is refused. It has no effect on any other contract. |
-| `--strict` | Exit non-zero on CRITICAL drift (see [Severity](#severity)). Non-critical drift (nullable-vs-required constraints, extra columns in a warehouse table) is reported and downgraded to a warning. Verification errors fail with or without `--strict`. |
-| `--fail-on-warning` | Exit non-zero on any mismatch, including the non-critical drift `--strict` downgrades. Use it for a CI gate that must not let a required-to-nullable change through. Works with or without `--strict`. |
+| `--strict` | Exit non-zero on CRITICAL drift (see [Severity](#severity)). Non-critical drift (nullable-vs-required constraints, extra columns in a warehouse table) is reported and downgraded to a warning. Verification errors fail with or without `--strict`. *(since 0.46.0)* It also fails an expose that carries a `scale`, `shift` or `permute` masking rule, which the data cannot show was applied; see [Masking rules that cannot be checked](#masking-rules-that-cannot-be-checked). |
+| `--fail-on-warning` | Exit non-zero on any mismatch, including the non-critical drift `--strict` downgrades. Use it for a CI gate that must not let a required-to-nullable change through. Works with or without `--strict`. *(since 0.46.0)* It fails an expose with a `scale`, `shift` or `permute` rule the same way. |
 | `--out` | Write the JSON verification report to this path. No default: omit it and no report file is written. |
 | `--release SRC` | *(since 0.42.0, [forge-cli #1122](https://github.com/Agenticstiger/forge-cli/pull/1122))* The sealed release this run checks: a release directory or its `s3://` prefix. It is verified first and must be a release of the contract's product. *(since 0.42.0, [forge-cli #1128](https://github.com/Agenticstiger/forge-cli/pull/1128))* It must also be the release this run checks: verify rebuilds the contract's bundle digest the way `fluid bundle --format tgz` builds it, under `--env`, and refuses before any check (exit `2`, `verify_release_refused`) when `--env` is not the release's environment (no `--env` against a release that has one included) or the digest is not the one the release sealed (a contract edited since the seal, or another overlay). A stage-1 bundle given as the contract is compared by its own MANIFEST digest, and a bundle built for another `--env` is refused the same way (exit `2`, `verify_release_refused`), not with the loader's `bundle_env_mismatch` (exit `1`). The `--out` report (required with it) gains `release: {source, product, environment, identity_digest, code_digest, contract_digest, expose}`, where `environment` and `contract_digest` are what this run used, which [`fluid runs receipt record`](./runs.md#fluid-runs-receipt-record) requires. Not for a managed Flink contract. |
 | `--show-diffs` | Show field-by-field differences |
@@ -72,7 +72,7 @@ Without `--strict` the same run reports the drift and exits `0`. Remove the extr
 | `--state-drift` | Also refresh the OpenTofu state that `fluid apply` keeps for a cloud contract, and fail on resources changed outside the apply, as [`fluid diff`](./diff.md) does. Skipped, with a note, when no state is reachable. |
 | `--state-backend` | With `--state-drift`: the remote state `fluid apply` used. Defaults to `$FLUID_STATE_BACKEND`, else local; `""` forces local. |
 | `--workspace-dir DIR` | With `--state-drift`: the directory `fluid apply` ran in. Default `.`. |
-| `--warn-only` | Downgrade `--reconcile-dbt`, `--reconcile-lineage` and `--state-drift` drift to a warning (exit `0`). |
+| `--warn-only` | Downgrade `--reconcile-dbt`, `--reconcile-lineage` and `--state-drift` drift to a warning (exit `0`). *(since 0.46.0)* It also downgrades the failure for a masking rule the data cannot show, the nothing-verified failure, and a missed freshness objective. |
 | `--require-every-port` | *(since 0.33.0, [forge-cli #986](https://github.com/Agenticstiger/forge-cli/pull/986))* Exit `1` unless every expose was verified: each one that was skipped fails the run and is named. `--warn-only` does not downgrade it, and `--expose` beside it exits `2`. See [Requiring every port](#requiring-every-port). |
 | `--athena-output-location S3_URI` | Where Athena writes the row-count query result. Env `FLUID_ATHENA_OUTPUT_LOCATION`. See [S3 and Glue](#s3-and-glue-athena). |
 | `--athena-workgroup NAME` | Athena workgroup for the row-count query. Env `FLUID_ATHENA_WORKGROUP`, default `primary`. |
@@ -156,6 +156,12 @@ Each mismatch is scored:
 
 `--strict` fails on CRITICAL. `--fail-on-warning` also fails on WARNING and INFO. The JSON report carries the severity under `results.<expose>.severity.level`, so CI dashboards can key off it for red, amber and green.
 
+### Masking rules that cannot be checked
+
+*(since 0.46.0)* `fluid verify` checks every non-null value of a column masked by `mask`, `hash`, `tokenize` or `encrypt` for its strategy's shape, and the values of a `permute` column against its declared levels. It cannot check a `scale` or a `shift` column from the data, so it reports it as not checkable instead of a pass, and counts a masking dimension of only such columns apart from a match. The run record of the landing says whether the rule was applied.
+
+Under `--strict` or `--fail-on-warning` the run fails for such an expose, because a file that was never masked would pass the same check (a `permute` column that passes its level check is reported the same way). `fluid ship` stage 9 and every generated pipeline run `--strict`: set `VERIFY_STRICT=false` in the pipeline, or pass `--warn-only` on a direct call. Each also relaxes other checks. [Checking with verify](../concepts/masking-distortions.md#checking-with-verify) shows the refusal and what each switch relaxes.
+
 ### Exit codes
 
 | Result | Exit code |
@@ -163,6 +169,7 @@ Each mismatch is scored:
 | An expose could not be verified: authentication failure, unreachable target, missing object, a failed Athena or BigQuery query, or a governance check that could not run | `1`, always |
 | CRITICAL drift | `1` with `--strict`, otherwise `0` |
 | Any non-critical mismatch | `1` with `--fail-on-warning`, otherwise `0` |
+| An expose with a `scale`, `shift` or `permute` masking rule, with `--strict` or `--fail-on-warning` | `1`, unless `--warn-only` |
 | `--reconcile-dbt` drift | `1`, unless `--warn-only` |
 | `--reconcile-lineage` critical drift | `1` with `--strict`, unless `--warn-only` |
 | `--state-drift`: resources changed outside the apply | `1`, unless `--warn-only` |

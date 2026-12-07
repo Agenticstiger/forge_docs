@@ -79,9 +79,9 @@ The native engine evaluates each expose's `contract.dq.rules[]` against the data
 | Rule `type` | What it computes |
 | --- | --- |
 | `completeness` | Share of non-null values in the `selector` column, compared with `threshold` using `operator`. |
-| `uniqueness` | Share of distinct values in the column. *(on forge-cli `main`, not yet in a release, [forge-cli #1240](https://github.com/Agenticstiger/forge-cli/pull/1240))* A `selector` that lists several columns is one composite key: see [Uniqueness over several columns](#uniqueness-over-several-columns). |
+| `uniqueness` | Share of distinct values in the column. *(since 0.46.0, [forge-cli #1240](https://github.com/Agenticstiger/forge-cli/pull/1240))* A `selector` that lists several columns is one composite key: see [Uniqueness over several columns](#uniqueness-over-several-columns). |
 | `accuracy` | Compares the column's values with `threshold` using `operator`. |
-| `valid_values` (alias `validity`) | Every non-null value must be allowed. The schema has no field for the list, so the rule's `description` holds it, as `status valid values: paid, refunded.`; a list there wins. Without one, every declaration the column makes must hold: its `enum`, `regex` and `range` validationRules, and its `labels.references` (resolved on Databricks, *(on forge-cli `main`, not yet in a release, [forge-cli #1240](https://github.com/Agenticstiger/forge-cli/pull/1240))* and on the local provider, see [Reference rules on the local provider](#reference-rules-on-the-local-provider); elsewhere the rule fails and says nothing was checked). A rule that finds no list and no column declaration fails at its severity and says nothing was checked. See [what a `valid_values` rule allows](../providers/databricks.md#what-a-valid-values-rule-allows). |
+| `valid_values` (alias `validity`) | Every non-null value must be allowed. The schema has no field for the list, so the rule's `description` holds it, as `status valid values: paid, refunded.`; a list there wins. Without one, every declaration the column makes must hold: its `enum`, `regex` and `range` validationRules, and its `labels.references` (resolved on Databricks, *(since 0.46.0, [forge-cli #1240](https://github.com/Agenticstiger/forge-cli/pull/1240))* and on the local provider, see [Reference rules on the local provider](#reference-rules-on-the-local-provider); elsewhere the rule fails and says nothing was checked). A rule that finds no list and no column declaration fails at its severity and says nothing was checked. See [what a `valid_values` rule allows](../providers/databricks.md#what-a-valid-values-rule-allows). |
 | `freshness` | Age of the newest timestamp in the `selector` column, compared with `window`. |
 | `anomaly_detection` | Row-count check: `selector: '*'` means `COUNT(*)`, compared with `threshold`. |
 
@@ -91,7 +91,7 @@ A rule's severity decides the result: `info` failures are recorded and count as 
 
 ### Reference rules on the local provider
 
-*(on forge-cli `main`, not yet in a release, [forge-cli #1240](https://github.com/Agenticstiger/forge-cli/pull/1240))* A `valid_values` rule on a column that declares `labels.references: <product id>.<column>` is checked against that product's file by `fluid test` and by [`fluid contract-validation`](./contract-validation.md): every non-null value must exist in the referenced column, as dbt's `relationships` test and Soda's reference check read it. A NULL child passes. Through 0.45.0 the local provider could not look up another product's table, so the rule always failed with `but this platform cannot look up another product's table, so nothing was checked`.
+*(since 0.46.0, [forge-cli #1240](https://github.com/Agenticstiger/forge-cli/pull/1240))* A `valid_values` rule on a column that declares `labels.references: <product id>.<column>` is checked against that product's file by `fluid test` and by [`fluid contract-validation`](./contract-validation.md): every non-null value must exist in the referenced column, as dbt's `relationships` test and Soda's reference check read it. A NULL child passes. Through 0.45.0 the local provider could not look up another product's table, so the rule always failed with `but this platform cannot look up another product's table, so nothing was checked`.
 
 ```yaml
 # loans/contract.fluid.yaml, an expose of the product library.loans_v1
@@ -140,7 +140,7 @@ The last one is the upstream file sitting outside every granted directory. List 
 
 ### Uniqueness over several columns
 
-*(on forge-cli `main`, not yet in a release, [forge-cli #1240](https://github.com/Agenticstiger/forge-cli/pull/1240))* A `uniqueness` rule whose `selector` lists several columns checks their combination. A row with a NULL in any key column leaves both counts, as Soda and datacontract-cli leave it out, so the share is the distinct combinations over the rows whose key columns all hold a value. Through 0.45.0 `fluid test` reported such a rule as not executed (`Rule 'site_change_unique' is a uniqueness rule over 2 columns; a uniqueness rule takes one column, so nothing was checked. Write one rule per column.`), and the other surfaces refused it or wrote a column named `site_id,changed_at`.
+*(since 0.46.0, [forge-cli #1240](https://github.com/Agenticstiger/forge-cli/pull/1240))* A `uniqueness` rule whose `selector` lists several columns checks their combination. A row with a NULL in any key column leaves both counts, as Soda and datacontract-cli leave it out, so the share is the distinct combinations over the rows whose key columns all hold a value. Through 0.45.0 `fluid test` reported such a rule as not executed (`Rule 'site_change_unique' is a uniqueness rule over 2 columns; a uniqueness rule takes one column, so nothing was checked. Write one rule per column.`), and the other surfaces refused it or wrote a column named `site_id,changed_at`.
 
 ```yaml
 rules:
@@ -218,7 +218,7 @@ It is published without embedded credentials, so each viewer needs `SELECT` on t
 
 ### Emailing the owner when checks fail
 
-*(since 0.44.0, [forge-cli #1168](https://github.com/Agenticstiger/forge-cli/pull/1168))* `--results-alert FOLDER` works only with `--results-table`. It keeps one Databricks SQL alert per product, named `fluid <product id>: failed checks`, in that workspace folder. *(on forge-cli `main`, not yet in a release, [forge-cli #1238](https://github.com/Agenticstiger/forge-cli/pull/1238))* It keeps one per product and results table, named `fluid <product id>: failed checks (<results table>)`, and renames one an earlier release made under the product's name in the same folder, in place, on its next run: see [Object names and two deployments](../providers/databricks.md#object-names-and-two-deployments).
+*(since 0.44.0, [forge-cli #1168](https://github.com/Agenticstiger/forge-cli/pull/1168))* `--results-alert FOLDER` works only with `--results-table`. It keeps one Databricks SQL alert per product, named `fluid <product id>: failed checks`, in that workspace folder. *(since 0.46.0, [forge-cli #1238](https://github.com/Agenticstiger/forge-cli/pull/1238))* It keeps one per product and results table, named `fluid <product id>: failed checks (<results table>)`, and renames one an earlier release made under the product's name in the same folder, in place, on its next run: see [Object names and two deployments](../providers/databricks.md#object-names-and-two-deployments).
 
 ```bash
 fluid test contract.fluid.yaml \

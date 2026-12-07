@@ -102,10 +102,31 @@ pip install 'data-product-forge[profile]'
 
 | `--source` | Read how |
 |---|---|
-| a `.ndjson` or `.jsonl` file | As FLUX reads a committed slice: one JSON object per line, blank lines skipped. A number written as a JSON float (`12.5`) is refused; write it as a decimal string (`"12.50"`). |
+| a `.ndjson` or `.jsonl` file | As FLUX reads a committed slice: one JSON object per line, blank lines skipped. A number is read exactly, as the decimal it spells. See [Numbers in a JSON-lines source](#numbers-in-a-json-lines-source). |
 | a `.csv` file | Through DuckDB, every column as text, so a decimal arrives as the digits the file holds. |
 | a `.parquet` file | Through DuckDB, with the file's own types. |
 | `postgres://`, `postgresql://`, `mysql://` or `sqlite:///` | Attached read-only, the way `fluid init --discover` attaches a database. Name the table with `--table`. A sqlite path that does not exist is refused, not created. The URI's password is never printed. |
+
+### Numbers in a JSON-lines source
+
+*(since 0.46.0)* A JSON number is read as the decimal it spells, never as a binary float, so a table written by a tool that writes numbers as numbers (`12.5`, `4e7`) profiles without rewriting every amount as a string. Before 0.46.0 such a number was refused. The same table as JSON lines and as Parquet gives byte-identical profiles.
+
+| Written | Read as |
+|---|---|
+| `12.50` | `12.50` (the digits written are kept) |
+| `4e7` | `40000000` |
+| `1.5E-3` | `0.0015` |
+| `-0.0` | `0.0` (zero has no sign) |
+| `0e999` | `0` (a zero with any exponent is zero) |
+| `"12.50"` | the string `"12.50"`, as before |
+
+A column whose type in the contract states a scale takes its numbers at that scale, as a Parquet decimal column holds them. In a `decimal(10,2)` column `12.5` is read as `12.50`, `4` as `4.00` and `1.230` as `1.23`. An integer type, or a decimal of scale 0, takes its numbers as whole numbers, so `7.0` is `7`. A type that states no scale (`decimal`, `money`, a float) leaves a number as it is spelled. A boolean, a null and a string pass untouched.
+
+Three cases are refused, and the message names the column and the line, never the value. The error is `profile_source_unreadable` and nothing is written. [`fluid privacy-audit`](./privacy-audit.md) reads a JSON-lines source the same way and refuses with `privacy_audit_source_unreadable`:
+
+- A number with a fraction digit past the column's scale: `1.234` in a `decimal(10,2)` column, or `2.5` in an integer column. The refusal says the number holds more fraction digits than the scale its type states.
+- A number too long to write out: more than 1,000 digits once written without an exponent (`1e999999999` is refused before it is formed). An integer of more than 1,000 digits is refused too.
+- `NaN`, `Infinity` and `-Infinity`, as a number that is not a finite number.
 
 A path can be relative, absolute or a `file://` URL. DuckDB runs in the same sandbox as the rest of forge-cli, allowed the one file it reads.
 
@@ -113,7 +134,7 @@ A timestamp value is read as RFC 3339 with an offset (`2026-07-01T10:00:00.000Z`
 
 A date or timestamp that is infinite (PostgreSQL's `infinity`) is refused, by column, rather than read as the year 9999. Every value of the profiled columns is held in memory while it is measured, so a table larger than the machine's memory is out of reach for now.
 
-A number that needs more than 1,000 digits written out, such as `1E+5000`, is refused by its cell before it is read, as `value class 'over-long number'`: a profile declares no range to bound it. A sum longer than 1,000 digits is refused when the document is checked, and nothing is written.
+A number that needs more than 1,000 digits written out, such as `1E+5000`, is refused by its cell before it is read, as `value class 'over-long number'`: a profile declares no range to bound it. *(since 0.46.0)* A JSON-lines source refuses it earlier, in the reader, as described in [Numbers in a JSON-lines source](#numbers-in-a-json-lines-source). A sum longer than 1,000 digits is refused when the document is checked, and nothing is written.
 
 ## Profiling a whole data product
 

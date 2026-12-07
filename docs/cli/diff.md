@@ -193,7 +193,7 @@ FLUID_PROVIDER=snowflake fluid diff contract.fluid.yaml
 
 The binding's project and region are used as `fluid plan` uses them. `--region` overrides the region for the provider plan and for where the live check reads each target; without it the order is the binding's, then the global `--region` or `FLUID_REGION`.
 
-Version-diff mode (`--baseline`) needs no provider at all: it is a pure structural comparison between two contract files. *(on forge-cli `main`, not yet in a release, [forge-cli #1240](https://github.com/Agenticstiger/forge-cli/pull/1240))* The baseline may repeat a `builds[].id` or an `exposeId`, which `fluid validate` refuses (see [A repeated build or expose id](./validate.md#a-repeated-build-or-expose-id)), so that the change that removes the repeat can be diffed against the contract that has it. The contract you compare must not: it stops with `ERR_DIFF_CONTRACT_INVALID`.
+Version-diff mode (`--baseline`) needs no provider at all: it is a pure structural comparison between two contract files. *(since 0.46.0, [forge-cli #1240](https://github.com/Agenticstiger/forge-cli/pull/1240))* The baseline may repeat a `builds[].id` or an `exposeId`, which `fluid validate` refuses (see [A repeated build or expose id](./validate.md#a-repeated-build-or-expose-id)), so that the change that removes the repeat can be diffed against the contract that has it. The contract you compare must not: it stops with `ERR_DIFF_CONTRACT_INVALID`.
 
 ## Options
 

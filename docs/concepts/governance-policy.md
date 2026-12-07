@@ -156,12 +156,14 @@ Masking is applied to the data as it lands, not by the warehouse at query time. 
 | `encrypt` | `aesgcm:v1:` and base64url of nonce, ciphertext and tag. Reversible with the key, not deterministic | `keyEnv` | `FLUID_PII_ENCRYPTION_SECRET_KEY` by default: base64 of a 16, 24 or 32-byte key (`openssl rand -base64 32`) |
 | `k_anonymity` | Refused at landing: it is a property of a whole table, not a per-value transformation | — | — |
 
-The build is refused, rather than landing cleartext, when a secret is unset or too short, when `params` holds a literal `salt` or `key` or any key not listed above, or when a masked column is not declared with a string type (a treated value always lands as a string). `fluid validate` rejects any other `strategy` value, such as `partial`. The `params` keys are typed in fluid-schema 0.7.6 and accepted untyped on 0.7.5.
+The build is refused, rather than landing cleartext, when a secret is unset or too short, when `params` holds a literal `salt` or `key` or any key not listed above, or when a column masked by `hash`, `mask`, `tokenize` or `encrypt` is not declared with a string type (a treated value always lands as a string). `fluid validate` rejects any other `strategy` value, such as `partial`. The `params` keys are typed in fluid-schema 0.7.6 and accepted untyped on 0.7.5.
 
 Two other paths behave differently:
 
 - An embedded-SQL build on DuckDB whose landed expose declares masking fails before landing with `MaskingNotAppliedError` ("the embedded-SQL landing path does not apply yet"). Land the expose through an engine that applies masking, or write the masking into `properties.sql` and declare the columns as they then land.
 - No warehouse masking object is emitted from this field on any cloud: no BigQuery data policy, no Snowflake masking policy, nothing on Lake Formation (which controls access and does not mask values).
+
+*(since 0.46.0, schema 0.7.7 preview)* Three more strategies, `scale`, `shift` and `permute`, keep a column's type and need no string column. They have their own secret, `FLUID_DISTORTION_SECRET`, and are described in [Masking that keeps a column's type](./masking-distortions.md); `fluid mask` applies every masking rule to records you already hold.
 
 Since 0.17.0, `fluid verify` fails (CRITICAL) a masked column whose landed values lack the strategy's shape, on local files, S3 with Glue, and BigQuery, whichever path wrote them.
 
