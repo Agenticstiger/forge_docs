@@ -2,7 +2,7 @@
 
 Forge stamps one product key on every billable resource it creates, so a cloud bill can be split by data product. It also records what it stamped and what it could not stamp, so you can check the result against the bill.
 
-*On forge-cli `main`, not yet in a release ([forge-cli #1158](https://github.com/Agenticstiger/forge-cli/pull/1158)).*
+*(since 0.45.0, [forge-cli #1158](https://github.com/Agenticstiger/forge-cli/pull/1158))*
 
 ## Examples
 

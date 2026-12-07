@@ -17,7 +17,7 @@ Since `0.20.0`, a project's `.env`, `.env.<environment>` and `.env.local` may ho
 
 *(since 0.33.0, [forge-cli #1004](https://github.com/Agenticstiger/forge-cli/pull/1004))* A project file can no longer set a name that is not a shell identifier, a name that starts with `BASH_FUNC_`, `BASH_XTRACEFD`, `ZDOTDIR`, `FPATH`, `NULLCMD` or `READNULLCMD` either. *(since 0.33.0, [forge-cli #975](https://github.com/Agenticstiger/forge-cli/pull/975))* Nor can it set a name that starts with `SPARK_`, `PYSPARK_`, `HADOOP_` or `YARN_`.
 
-*(not yet in a release, [forge-cli #1190](https://github.com/Agenticstiger/forge-cli/pull/1190))* Nor can it set dbt's profile, target or project (`DBT_PROFILES_DIR`, `DBT_PROFILE`, `DBT_TARGET`, `DBT_PROJECT_DIR`, and the `DBT_ENGINE_` form of each) or turn on dbt's artifact upload (`DBT_UPLOAD_TO_ARTIFACTS_INGEST_API` and its `DBT_ENGINE_` form). See [What a project's `.env` may set](./project-dotenv-trust.md).
+*(since 0.45.0, [forge-cli #1190](https://github.com/Agenticstiger/forge-cli/pull/1190))* Nor can it set dbt's profile, target or project (`DBT_PROFILES_DIR`, `DBT_PROFILE`, `DBT_TARGET`, `DBT_PROJECT_DIR`, and the `DBT_ENGINE_` form of each) or turn on dbt's artifact upload (`DBT_UPLOAD_TO_ARTIFACTS_INGEST_API` and its `DBT_ENGINE_` form). See [What a project's `.env` may set](./project-dotenv-trust.md).
 :::
 
 ## CLI behaviour
@@ -26,6 +26,8 @@ Since `0.20.0`, a project's `.env`, `.env.<environment>` and `.env.local` may ho
 |---|---|
 | `FLUID_LOG_LEVEL` | Default of `--log-level`: `DEBUG`, `INFO`, `WARNING` or `ERROR`. Default `INFO`. |
 | `FLUID_LOG_FILE` | Default of `--log-file`: also write logs to this file. |
+| `FLUID_JAX_CACHE` | *(since 0.45.0)* `off` turns off the cache of compiled JAX programs that the privacy selection of `fluid profile --privacy-unit` keeps. Compiling takes about half of an AIM or MST selection, so a repeat selection reuses them. |
+| `FLUID_JAX_CACHE_DIR` | *(since 0.45.0)* An absolute path for that cache, held to the same rules. The default is `~/.cache/fluid/jax`, or under `XDG_CACHE_HOME`. The directory is created mode 0700 and used only while it is the user's, mode 0700 and not a link, because JAX runs what it reads from it; in any other state the cache stays off and a warning names why. A directory JAX already has (`JAX_COMPILATION_CACHE_DIR`, or one set on `jax.config`) is kept only if it passes the same checks. A file untouched for 30 days is removed. |
 | `FLUID_QUIET` | `1` suppresses banners, the agent progress panel and the capability-warning print. Only the value `1` counts. |
 | `FLUID_NONINTERACTIVE` | `1` suppresses the same chrome and skips the interactive `fluid forge` surfaces. Only the value `1` counts. It does not change whether `fluid apply` prompts; see [Operating in CI](./operating-in-ci.md#non-interactive-operation). |
 | `FLUID_NO_TUI` | `1` silences the agent progress panel. |
@@ -174,7 +176,7 @@ The CLI itself does not read these; the generated pipeline and the generated DAG
 
 | Variable | Read by | Effect |
 |---|---|---|
-| `FLUID_PACKAGE_SPEC` | the generated Jenkins stage 0 | Package spec installed into the workspace venv. Defaults to the generating CLI version with the extras the contract needs, for example `data-product-forge[local]==0.44.0`. |
+| `FLUID_PACKAGE_SPEC` | the generated Jenkins stage 0 | Package spec installed into the workspace venv. Defaults to the generating CLI version with the extras the contract needs, for example `data-product-forge[local]==0.45.0`. |
 | `FLUID_PIP_INDEX_URL`, `FLUID_PIP_EXTRA_INDEX_URL` | the generated install step | Primary and extra pip index. Blank means PyPI. pip takes the highest version across both, so for private packages use one mirror that proxies PyPI in `FLUID_PIP_INDEX_URL` and leave the extra index empty; see [Operating in CI](./operating-in-ci.md#install). |
 | `FLUID_ALLOW_PRERELEASE` | the generated install step | `true` adds `pip --pre`. |
 | `FLUID_CONFIG_PATH` | set by generated pipelines | `./fluid_config`. Nothing in the CLI reads it. |
@@ -198,8 +200,8 @@ See [Airflow](./airflow.md) for which variables reach `fluid apply` on the worke
 | `FLUID_RUNNER_HOST_OVERRIDE` | Host the runners use to reach containers they start. Wins over `TESTCONTAINERS_HOST_OVERRIDE`. |
 | `FLUID_DBT_FORWARD_ENV` | Extra environment variable names or prefixes the dbt runner forwards. |
 | `DBT_EXECUTABLE` | The dbt command the runner and the `--dbt-validate` and `--dbt-tests-key auto` probes resolve first: an absolute path, a bare name on `PATH`, or a multi-token wrapper. Falls back to `dbt` on `PATH`, then the active venv. |
-| `DBT_PROFILES_DIR`, `DBT_PROFILE`, `DBT_TARGET`, `DBT_PROJECT_DIR` | *(not yet in a release, [forge-cli #1190](https://github.com/Agenticstiger/forge-cli/pull/1190))* dbt's profile directory, profile name, target and project directory, and their `DBT_ENGINE_` forms. Set them in your shell or CI environment: a project `.env` cannot. `fluid apply` uses your `DBT_PROFILES_DIR` wherever it points; a `profiles.yml` the project supplies must sit inside the project, see [Where the dbt profile comes from](../cli/generate.md#where-the-dbt-profile-comes-from). |
-| `DBT_UPLOAD_TO_ARTIFACTS_INGEST_API` | *(not yet in a release, [forge-cli #1190](https://github.com/Agenticstiger/forge-cli/pull/1190))* Turns on dbt's artifact upload, with its `DBT_ENGINE_` form. Set it in your shell or CI environment: a project `.env` cannot. |
+| `DBT_PROFILES_DIR`, `DBT_PROFILE`, `DBT_TARGET`, `DBT_PROJECT_DIR` | *(since 0.45.0, [forge-cli #1190](https://github.com/Agenticstiger/forge-cli/pull/1190))* dbt's profile directory, profile name, target and project directory, and their `DBT_ENGINE_` forms. Set them in your shell or CI environment: a project `.env` cannot. `fluid apply` uses your `DBT_PROFILES_DIR` wherever it points; a `profiles.yml` the project supplies must sit inside the project, see [Where the dbt profile comes from](../cli/generate.md#where-the-dbt-profile-comes-from). |
+| `DBT_UPLOAD_TO_ARTIFACTS_INGEST_API` | *(since 0.45.0, [forge-cli #1190](https://github.com/Agenticstiger/forge-cli/pull/1190))* Turns on dbt's artifact upload, with its `DBT_ENGINE_` form. Set it in your shell or CI environment: a project `.env` cannot. |
 | `FLUID_DBT_TESTS_KEY` | `auto` (default), `tests` or `data_tests`: which YAML key generated dbt tests attach under. The `--dbt-tests-key` flag wins. |
 | `DBT_DOCKER_IMAGE` | A prebuilt image for the dbt container fallback. *(since 0.34.0, [forge-cli #1009](https://github.com/Agenticstiger/forge-cli/pull/1009))* It must be pinned by digest (`name[:tag]@sha256:<digest>`), and a tag is refused. See [Which dbt `fluid apply` runs](../cli/generate.md#which-dbt-fluid-apply-runs). |
 | `DBT_BOOTSTRAP_IMAGE` | Base image the dbt container fallback installs dbt into. Default `python:3.12-slim`. *(since 0.34.0, [forge-cli #1009](https://github.com/Agenticstiger/forge-cli/pull/1009))* The default is `python:3.12-slim` pinned by digest, and an override must be pinned by digest too. |

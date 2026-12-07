@@ -43,10 +43,10 @@ fluid plan CONTRACT [--env ENV] [--mode MODE] [--out PATH]
 | `--out`, `--output` | Write the plan JSON, default `plan.json` in the current directory |
 | `--verbose`, `-v` | Show detailed action information |
 | `--validate-actions` | Validate generated provider actions against the ProviderAction SDK schema |
-| `--estimate-cost` | Ask the provider to estimate cost |
+| `--estimate-cost` | Ask the provider to estimate cost. *(since 0.45.0)* Hidden from `--help`: no provider implements cost estimation, so the flag never produced an estimate and, when the provider could not be built, said nothing. It is still accepted and now prints that cost estimation is not available. |
 | `--check-sovereignty` | *(since 0.15.0)* Resolve a real sovereignty verdict and name which source produced it — the provider's `validate_sovereignty` hook when it has one (the `gcp` provider has one since 0.17.0), otherwise the built-in policy engine (the same checker [`fluid validate`](./validate.md) runs), otherwise `NOT CHECKED`. **Exits 1 when the check fails.** *([forge-cli #868](https://github.com/Agenticstiger/forge-cli/pull/868), since 0.30.0)* `plan` checks the policy without this flag too, and refuses before it writes a plan; the flag adds the provider's hook and the printed verdict. See [Sovereignty gate](#sovereignty-gate-since-0-15-0). |
 | `--no-check-sovereignty` | *([forge-cli #868](https://github.com/Agenticstiger/forge-cli/pull/868), since 0.30.0)* Skip the sovereignty check `plan` runs by default, and write the plan whatever the policy says. Prints a warning and logs a WARNING (`sovereignty_check_skipped`). `fluid apply` keeps its own checks. |
-| `--provider` | Override the provider from the contract. *(not yet in a release, [forge-cli #1188](https://github.com/Agenticstiger/forge-cli/pull/1188))* A `--provider` that contradicts the contract's bindings fails the plan with `generate_iac_provider_mismatch`, as it fails `fluid apply`. Through 0.44.0 the plan was written. |
+| `--provider` | Override the provider from the contract. *(since 0.45.0, [forge-cli #1188](https://github.com/Agenticstiger/forge-cli/pull/1188))* A `--provider` that contradicts the contract's bindings fails the plan with `generate_iac_provider_mismatch`, as it fails `fluid apply`. Through 0.44.0 the plan was written. |
 | `--project` | Override the project / account from the contract |
 | `--region` | Override the region / location from the contract |
 | `--tofu` | *(since 0.31.0, [forge-cli #898](https://github.com/Agenticstiger/forge-cli/pull/898))* Also run `tofu plan` as `fluid apply` would, for the providers that apply through OpenTofu, and bind the saved plan into `plan.json`. `fluid apply plan.json` then applies exactly that plan. See [Saving the OpenTofu plan](#saving-the-opentofu-plan-tofu). |
@@ -99,7 +99,7 @@ Besides the digests, `plan.json` carries what `apply` needs to refuse a plan tha
 | Field | Written when | What `apply` does with it |
 | --- | --- | --- |
 | `mode` | Always; `null` without `--mode`. | `fluid apply plan.json --mode Y` with a `Y` other than the recorded mode is refused with `apply_plan_mode_mismatch`, before any build. A missing mode and `amend` count as the same. |
-| `contract_metadata.env` | `--env` was given, or the plan was made from a bundle that records an env. | In a build mode (`amend-and-build`, `replace-and-build`), `apply` without `--env` runs the builds in that env, and a different `--env` is refused with `plan_env_mismatch`. See [`fluid apply`](./apply.md#the-plan-s-environment). |
+| `contract_metadata.env` | `--env` was given, or the plan was made from a bundle that records an env. | `apply` without `--env` runs in that env, and *(since 0.45.0)* a different `--env` is refused with `apply_env_differs_from_plan`, in every mode, because the plan digest covers the environment. See [`fluid apply`](./apply.md#the-plan-s-environment). |
 | `contract_metadata.source_contract` | The plan was made from a bundle. | Names the source contract file the bundle was built from. |
 | `contract` | Always. | Apply runs the embedded contract, which already has the overlay applied. *([forge-cli #714](https://github.com/Agenticstiger/forge-cli/pull/714), since 0.20.0)* It validates it against its schema first, on both engines, and refuses a plan with no embedded contract with `apply_plan_missing_contract`. See [Contract validation](./apply.md#contract-validation). |
 
@@ -128,13 +128,13 @@ A plan made from a bundle records two more fields. This is a trimmed excerpt of 
 | Field | Written when | What `apply` does with it |
 | --- | --- | --- |
 | `packetDigest` | The plan was made from a bundle. | Compares it with the sha256 of the bundle file it is given. Other bytes are refused with `apply_plan_digest_packet_mismatch`; a bound plan without one, with `apply_plan_digest_packet_missing`. See [`fluid apply`](./apply.md#the-packet). |
-| `dbtProjects` | The bundle packs the dbt project of a dbt build. *(not yet in a release, [forge-cli #1188](https://github.com/Agenticstiger/forge-cli/pull/1188))* Also a plan made from a contract file, for each dbt build that runs a local dbt project. | Keyed by build id: the sha256 of each project file, by path inside the project, and their merkle `digest`. `fluid apply` compares the checkout's dbt files with it before anything runs. For a plan made from a bundle, a changed, added or removed file is refused with `apply_plan_digest_bundle_mismatch`. *(not yet in a release, [forge-cli #1188](https://github.com/Agenticstiger/forge-cli/pull/1188))* For a plan made from a contract file it is refused with `apply_plan_digest_dbt_project_changed`. See [`fluid apply`](./apply.md#the-dbt-project). |
+| `dbtProjects` | The bundle packs the dbt project of a dbt build. *(since 0.45.0, [forge-cli #1188](https://github.com/Agenticstiger/forge-cli/pull/1188))* Also a plan made from a contract file, for each dbt build that runs a local dbt project. | Keyed by build id: the sha256 of each project file, by path inside the project, and their merkle `digest`. `fluid apply` compares the checkout's dbt files with it before anything runs. For a plan made from a bundle, a changed, added or removed file is refused with `apply_plan_digest_bundle_mismatch`. *(since 0.45.0, [forge-cli #1188](https://github.com/Agenticstiger/forge-cli/pull/1188))* For a plan made from a contract file it is refused with `apply_plan_digest_dbt_project_changed`. See [`fluid apply`](./apply.md#the-dbt-project). |
 
-Both are under `planDigest`, so editing either is a plan tamper. `fluid plan` prints one line per bound project (`dbt project bound: transform (2 files, sha256:e738...)`). Through 0.44.0, a plan made from a contract file, not a bundle, had `bindingMode: "raw"` and neither field: it bound no dbt project, because there is no bundle to take the files from. *(not yet in a release, [forge-cli #1188](https://github.com/Agenticstiger/forge-cli/pull/1188))* It still has `bindingMode: "raw"` and no `packetDigest`, and it records `dbtProjects` read from the checkout, as described next.
+Both are under `planDigest`, so editing either is a plan tamper. `fluid plan` prints one line per bound project (`dbt project bound: transform (2 files, sha256:e738...)`). Through 0.44.0, a plan made from a contract file, not a bundle, had `bindingMode: "raw"` and neither field: it bound no dbt project, because there is no bundle to take the files from. *(since 0.45.0, [forge-cli #1188](https://github.com/Agenticstiger/forge-cli/pull/1188))* It still has `bindingMode: "raw"` and no `packetDigest`, and it records `dbtProjects` read from the checkout, as described next.
 
 ### The dbt project of a plan made from a contract file
 
-*(not yet in a release, [forge-cli #1188](https://github.com/Agenticstiger/forge-cli/pull/1188))* `fluid plan contract.fluid.yaml` records the files of each dbt build's project, so a model edited between `fluid plan` and `fluid apply plan.json` does not run unreviewed. The files are selected and read as [`fluid bundle`](./bundle.md#the-dbt-project-of-a-dbt-build) reads them, from where the dbt runner finds the project, which is beside the contract file for `repository: ./dbt`. They are recorded under `dbtProjects` in the shape a bundle's plan uses, and `planDigest` covers them. For a Databricks job build, hidden files that the upload leaves out are left out of the record. A build whose `repository` is a Git URL is not recorded: its ref pins it.
+*(since 0.45.0, [forge-cli #1188](https://github.com/Agenticstiger/forge-cli/pull/1188))* `fluid plan contract.fluid.yaml` records the files of each dbt build's project, so a model edited between `fluid plan` and `fluid apply plan.json` does not run unreviewed. The files are selected and read as [`fluid bundle`](./bundle.md#the-dbt-project-of-a-dbt-build) reads them, from where the dbt runner finds the project, which is beside the contract file for `repository: ./dbt`. They are recorded under `dbtProjects` in the shape a bundle's plan uses, and `planDigest` covers them. For a Databricks job build, hidden files that the upload leaves out are left out of the record. A build whose `repository` is a Git URL is not recorded: its ref pins it.
 
 ```text
 dbt project bound: transform (2 files, sha256:46760b91cce85c359ba38a8da795d4382c3403091c7f1fe2f73a1052d2d52235)
@@ -239,6 +239,19 @@ An identity field the run cannot read, such as the AWS account without `boto3` o
 
 **Brownfield adoption.** A saved plan carries the state it was made from, so planning must leave the state as it was. Adoption runs `tofu import` to confirm each resource exists, hands the import back with `state rm`, and puts it into the plan as an `import` block. The reviewer sees the resource listed as to be imported, and the apply does the import. If the hand-back fails, the plan stops with `plan_tofu_adoption_not_released` and prints the `tofu state rm` command to run.
 
+**A trashed Databricks alert.** *(since 0.45.0, [forge-cli #1175](https://github.com/Agenticstiger/forge-cli/pull/1175))* `fluid plan --tofu` writes state for one reason: it drops an alert in the trash, so the reviewed plan shows the re-create. An owner alert that someone deleted in the workspace goes to the trash, where Databricks keeps it 30 days and still returns it, so OpenTofu would read it as present and plan nothing. Before it plans, `fluid plan --tofu` reads each owner alert in the state as the apply's identity and runs `tofu state rm` on a trashed one, with a line naming its address. The plan then creates the alert again, or leaves it in the trash when the contract no longer asks for it, and the trashed copy stays in the trash. Without `databricks-sdk`, or when the read fails, the alert is left as it was, with a note. It runs `tofu state rm` only for an alert the read finds trashed.
+
+A state that refuses the write stops the run before anything is planned, with `opentofu_trashed_not_dropped`. Nothing is planned or applied, and the state is as it was:
+
+```text
+❌ opentofu_trashed_not_dropped  [ERR_OPENTOFU_TRASHED_NOT_DROPPED]
+  error: what is in the trash could not be dropped from the state, so the plan would still count it: <the tofu diagnostic>
+  💡 Suggestions
+  • Run tofu -chdir=<the contract's OpenTofu workdir> state rm <address>, then fluid apply again
+```
+
+The next step is to run the plan again with a role that may write the state, or to run the printed `tofu state rm` command and then plan again. The role that runs `fluid plan --tofu` for a Databricks contract therefore needs to write the state, as the role that applies does. See [`fluid apply`](./apply.md#a-trashed-databricks-alert).
+
 Other errors:
 
 | Event | Meaning |
@@ -246,11 +259,12 @@ Other errors:
 | `plan_tofu_unsupported` | The contract's apply engine is not OpenTofu |
 | `plan_tofu_show_failed` | `tofu show -json` could not read the plan it just saved |
 | `plan_tofu_adoption_not_released` | An adopted resource could not be released from state; see above |
+| `opentofu_trashed_not_dropped` | *(since 0.45.0)* A trashed Databricks owner alert could not be removed from the state; see above |
 
 ::: warning What to know before you store a saved plan
 - **The plan files are plaintext.** `plan.tfplan.json` holds every sensitive value in clear, as `tofu show -json` does. Mode `0600` does not protect a CI artifact download. Keep them in protected, short-lived job artifacts. With [`FLUID_STATE_ENCRYPTION`](./apply.md#state-and-plan-encryption) set, OpenTofu encrypts the saved plan.
 - **The digests are not signatures.** `planDigest` and `opentofuPlan.sha256` catch a plan that was changed by accident or by an edit. They do not prove who wrote it. Store the plan artifacts where only the plan job can write them, as for any `tofu apply <planfile>`: a forged saved plan can do anything OpenTofu can do on the apply runner.
-- **Planning writes state.** `fluid plan --tofu` moves a legacy state key as `fluid apply` does, and its adoption imports and then removes. *(not yet in a release, [forge-cli #1175](https://github.com/Agenticstiger/forge-cli/pull/1175))* On Databricks it also drops an owner alert that sits in the workspace trash from the state before it plans (see [An alert in the workspace trash](../providers/databricks.md#emailing-the-owner)). Apart from that, the net content of the state is unchanged, but the plan role needs write access to the state, and to the lock.
+- **Planning writes state.** `fluid plan --tofu` moves a legacy state key as `fluid apply` does, and its adoption imports and then removes. *(since 0.45.0, [forge-cli #1175](https://github.com/Agenticstiger/forge-cli/pull/1175))* On Databricks it also drops an owner alert that sits in the workspace trash from the state before it plans (see [An alert in the workspace trash](../providers/databricks.md#emailing-the-owner)). Apart from that, the net content of the state is unchanged, but the plan role needs write access to the state, and to the lock.
 - **Plan and apply must share a remote state.** Local state in a CI workspace does not reach the apply job, and the plan is then refused as stale or as made for another state. *(since 0.33.0, [forge-cli #999](https://github.com/Agenticstiger/forge-cli/pull/999))* With a state backend that both runners reach, a plan made on one runner applies on another, at another checkout path: hand over `plan.json`, the saved plan and the lock. A plan made against existing local state that the applying runner does not have is refused as `apply_plan_digest_tofu_plan_state_missing`. A first plan on local state is not refused, but the state it creates stays on the runner that applied it.
 :::
 
@@ -350,7 +364,7 @@ It also logs a WARNING with the event `sovereignty_check_skipped`, so the skip i
 
 ## What `fluid plan` refuses
 
-*(not yet in a release, [forge-cli #1188](https://github.com/Agenticstiger/forge-cli/pull/1188))* Before it writes `plan.json`, `fluid plan` runs the refusals that `fluid apply`'s OpenTofu emitter raises, for each provider that applies through OpenTofu (`aws`, `gcp`, `snowflake`, `confluent`, `databricks`, and a plugin installed through an entry point). Through 0.44.0 the plan was written and `fluid apply` refused the contract after it had been reviewed.
+*(since 0.45.0, [forge-cli #1188](https://github.com/Agenticstiger/forge-cli/pull/1188))* Before it writes `plan.json`, `fluid plan` runs the refusals that `fluid apply`'s OpenTofu emitter raises, for each provider that applies through OpenTofu (`aws`, `gcp`, `snowflake`, `confluent`, `databricks`, and a plugin installed through an entry point). Through 0.44.0 the plan was written and `fluid apply` refused the contract after it had been reviewed.
 
 A refusal fails the plan: exit 1, the error `fluid apply` gives (`unsupported_binding`, its `kind` and the fix), and no `plan.json`. A plan file an earlier run left at `--out` stays as it was. For a Databricks contract with a rule no dbt test can run:
 
@@ -428,7 +442,7 @@ fluid apply runtime/plan.json --mode amend --yes
 - `plan` is the safest place to preview a provider override or environment overlay before you run `apply`.
 - *(since 0.27.0, [forge-cli #813](https://github.com/Agenticstiger/forge-cli/pull/813))* For a contract with `builds`, `plan` prints the warning [`fluid validate` gives](./validate.md#an-id-the-build-phase-refuses) for an `id` or `builds[].id` the build phase refuses, and still writes the plan, whatever `--mode` says. `fluid apply` in a build mode refuses that id before it applies anything; see [Build ids](./apply.md#build-ids).
 - The generated plan can be passed to [`fluid apply`](./apply.md) — the digests pin the apply to exactly this plan. Made with `--tofu`, the plan also binds the OpenTofu plan, and the apply runs that one.
-- When planning from a tgz bundle directly, `bundleDigest` is populated from `MANIFEST.json`. When planning from a raw YAML contract, `bundleDigest` is an empty string and `planDigest` is verified. Through 0.44.0 that was all that was verified. *(not yet in a release, [forge-cli #1188](https://github.com/Agenticstiger/forge-cli/pull/1188))* The files of each dbt build's project are verified too.
+- When planning from a tgz bundle directly, `bundleDigest` is populated from `MANIFEST.json`. When planning from a raw YAML contract, `bundleDigest` is an empty string and `planDigest` is verified. Through 0.44.0 that was all that was verified. *(since 0.45.0, [forge-cli #1188](https://github.com/Agenticstiger/forge-cli/pull/1188))* The files of each dbt build's project are verified too.
 
 ## Visualizing the plan — `fluid viz-graph`
 

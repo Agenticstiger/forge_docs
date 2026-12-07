@@ -243,7 +243,7 @@ fluid forge data-model from-intent intent.yaml \
 
 `FLUID_LLM_PROVIDER=databricks` names a provider that `--llm-provider` does not accept and `fluid ai test` does not test (`Unsupported AI provider 'databricks'`). Set `DATABRICKS_API_BASE` to your model serving endpoint, `https://<workspace>/serving-endpoints`, so the call goes there.
 
-*(not yet in a release, [forge-cli #1190](https://github.com/Agenticstiger/forge-cli/pull/1190))* Without `DATABRICKS_API_BASE`, the provider uses the workspace in `DATABRICKS_HOST`. When a project's `.env` sets `DATABRICKS_HOST` together with its own `DATABRICKS_TOKEN`, and a command has loaded that `.env` before it calls the model, the host is in effect, and forge stops the call before it makes a request, instead of sending your key to the project's workspace. `fluid forge` does not read a project `.env`, so there the project's host is not used. The staged agents do not retry it. The error is `copilot_llm_key_withheld` (`ERR_COPILOT_LLM_KEY_WITHHELD`) and names variables, never values:
+*(since 0.45.0, [forge-cli #1190](https://github.com/Agenticstiger/forge-cli/pull/1190))* Without `DATABRICKS_API_BASE`, the provider uses the workspace in `DATABRICKS_HOST`. When a project's `.env` sets `DATABRICKS_HOST` together with its own `DATABRICKS_TOKEN`, and a command has loaded that `.env` before it calls the model, the host is in effect, and forge stops the call before it makes a request, instead of sending your key to the project's workspace. `fluid forge` does not read a project `.env`, so there the project's host is not used. The staged agents do not retry it. The error is `copilot_llm_key_withheld` (`ERR_COPILOT_LLM_KEY_WITHHELD`) and names variables, never values:
 
 ```text
 Not sending your LLM key: a project dotenv file sets the Databricks workspace (DATABRICKS_HOST), and the databricks provider sends the key there when DATABRICKS_API_BASE is not set.
@@ -275,7 +275,7 @@ Through 0.44.0 forge made no such check. See [Error codes](./error-codes.md#copi
 | `ANTHROPIC_API_KEY` | Anthropic key |
 | `GOOGLE_API_KEY` or `GEMINI_API_KEY` | Gemini key |
 | `OLLAMA_HOST` | Ollama's address; see [The Ollama endpoint](#the-ollama-endpoint) |
-| `DATABRICKS_API_BASE` | *(not yet in a release, [forge-cli #1190](https://github.com/Agenticstiger/forge-cli/pull/1190))* The model serving endpoint of the `databricks` provider; see [The databricks provider and a project's workspace](#the-databricks-provider-and-a-project-s-workspace) |
+| `DATABRICKS_API_BASE` | *(since 0.45.0, [forge-cli #1190](https://github.com/Agenticstiger/forge-cli/pull/1190))* The model serving endpoint of the `databricks` provider; see [The databricks provider and a project's workspace](#the-databricks-provider-and-a-project-s-workspace) |
 
 ### Agent-loop tuning
 

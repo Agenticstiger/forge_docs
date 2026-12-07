@@ -46,7 +46,7 @@ LiteLLM reports the cost of each call, and Forge folds it into `.fluid/agents/<r
 | `FLUID_LITELLM_MODEL_PREFIX` | Replace the LiteLLM prefix Forge puts in front of the model name (`<prefix>/<model>`). |
 | `OPENAI_API_KEY` / `ANTHROPIC_API_KEY` / `GEMINI_API_KEY` | Provider keys. LiteLLM reads the same names the underlying SDKs use. |
 | `OLLAMA_HOST` | Ollama's address. See [The Ollama endpoint](./llm-providers.md#the-ollama-endpoint). |
-| `DATABRICKS_API_BASE` | *(not yet in a release, [forge-cli #1190](https://github.com/Agenticstiger/forge-cli/pull/1190))* The model serving endpoint of `FLUID_LLM_PROVIDER=databricks`. Without it, a project `DATABRICKS_HOST` that is in effect stops the call; see [The databricks provider and a project's workspace](./llm-providers.md#the-databricks-provider-and-a-project-s-workspace). |
+| `DATABRICKS_API_BASE` | *(since 0.45.0, [forge-cli #1190](https://github.com/Agenticstiger/forge-cli/pull/1190))* The model serving endpoint of `FLUID_LLM_PROVIDER=databricks`. Without it, a project `DATABRICKS_HOST` that is in effect stops the call; see [The databricks provider and a project's workspace](./llm-providers.md#the-databricks-provider-and-a-project-s-workspace). |
 | `LITELLM_*` | Any LiteLLM-specific variable. LiteLLM reads these directly; Forge does not filter them. |
 
 See the [environment variables index](./environment-variables.md) for everything else.

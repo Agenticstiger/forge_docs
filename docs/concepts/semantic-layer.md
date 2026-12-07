@@ -282,6 +282,7 @@ A relationship has five required fields and one optional one:
 | `toColumns` | The key columns of the target, in the order of `fromColumns` |
 | `cardinality` | `many_to_one` or `one_to_one`. Required |
 | `joinType` | `left` (the default) keeps rows with no match. `inner` drops them |
+| `minChildren` | *(since 0.45.0)* The least number of rows of the declaring expose that each row of the target has: 0 by default, 1 when every parent has a child. `fluid validate` checks that it is a whole number of 0 or more, and at most 1 on a `one_to_one` relationship. A `minChildren` of 1 or more lets [`fluid profile`](../cli/profile.md#structural-classes-and-exposure) state the childless class |
 
 Declare a relationship on the many side, the expose that holds the foreign key.
 The two column lists pair up by position, so they must have the same length and
@@ -473,15 +474,16 @@ A window that declares neither keeps the meaning it had on 0.7.7 before: `openEn
 
 #### The natural entity's life cycle
 
-`lifecycle` goes on the `natural` entity of a model that declares a window. It has three optional members, and at least one is required:
+`lifecycle` goes on the `natural` entity of a model that declares a window. It has optional members, and at least one is required:
 
 | Member | Holds | Declares |
 |---|---|---|
 | `activation` | A column of the expose, of the window's type | Every version of an entity holds one value there: the start of the entity's first version |
 | `endMarker` | `{column, value}`: a column of the expose, and a literal of its type | An entity ends with a final version that holds `value` in `column`. That version's start is the entity's end, and no earlier version holds `value` |
 | `currentFlag` | `{column, value}` | `column` holds `value` on exactly one version of each entity: its last |
+| `transitions` | *(since 0.45.0)* A list of `{column, from, to}` | The moves a tracked column may make between consecutive versions. Staying at a value is always allowed, and every other change between two levels is ruled out. [`fluid profile`](../cli/profile.md#moves-a-contract-rules-out) publishes the ruled-out moves as zeros |
 
-`fluid validate` checks that each column is declared in `contract.schema`, that `activation` has the window's type, and that each `value` is a literal its column can hold. The dbt export reads a boolean `endMarker` (see [dbt MetricFlow](#dbt-metricflow)), and the ODCS export carries all three. No export checks the data against `activation` or `currentFlag`.
+`fluid validate` checks that each column is declared in `contract.schema`, that `activation` has the window's type, and that each `value` is a literal its column can hold. *(since 0.45.0)* It checks that each `transitions` entry names a declared column with an enum, uses levels from that enum, moves rather than stays, is listed once, and does not name a column that `endMarker` or `currentFlag` already uses. The dbt export reads a boolean `endMarker` (see [dbt MetricFlow](#dbt-metricflow)), and the ODCS export carries every member, `transitions` included. No export checks the data against `activation` or `currentFlag`.
 
 #### Reading a versioned table through a relationship
 

@@ -526,6 +526,7 @@ export default defineUserConfig({
                 '/cli/test.md',
                 '/cli/verify.md',
                 '/cli/profile.md',
+                '/cli/privacy-audit.md',
                 '/cli/contract-tests.md',
                 '/cli/contract-validation.md',
                 '/cli/policy.md',
