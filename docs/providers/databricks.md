@@ -720,7 +720,7 @@ The monitor itself notifies no one: the pinned provider's anomaly detection sett
 
 ### Emailing the owner
 
-*(since 0.44.0, [forge-cli #1160](https://github.com/Agenticstiger/forge-cli/pull/1160))* Each expose that turns monitoring on, in a contract with `metadata.owner.email`, gets one `databricks_alert_v2`, a Databricks SQL alert named `fluid <product id>: <exposeId> data quality`. No contract field is added: whatever turns the monitor on ([above](#what-turns-it-on)) turns the alert on, and `contract.dq.monitoring.enabled: false` turns both off.
+*(since 0.44.0, [forge-cli #1160](https://github.com/Agenticstiger/forge-cli/pull/1160))* Each expose that turns monitoring on, in a contract with `metadata.owner.email`, gets one `databricks_alert_v2`, a Databricks SQL alert named `fluid <product id>: <exposeId> data quality`. *(on forge-cli `main`, not yet in a release, [forge-cli #1238](https://github.com/Agenticstiger/forge-cli/pull/1238))* The name is `fluid <catalog>.<schema>.<table> data quality` (see [Object names and two deployments](#object-names-and-two-deployments)). No contract field is added: whatever turns the monitor on ([above](#what-turns-it-on)) turns the alert on, and `contract.dq.monitoring.enabled: false` turns both off.
 
 - **What it reads.** Every hour (UTC) it reads the table's latest verdict in `system.data_quality_monitoring.table_results` and counts it when it is `Unhealthy`. An expose that asks for freshness only watches `freshness.status`, one that asks for completeness only watches `completeness.status`, and any other watches the table's `status`. The query selects names and verdicts only, never the sample values that table also holds, so no data goes out in an email.
 - **Who it tells.** Only `metadata.owner.email`, as the alert's one user recipient. It emails when the verdict turns `Unhealthy`, again once a day while the table stays so, and once more on recovery.
@@ -1072,9 +1072,56 @@ A Lakeflow pipeline's table is left out of the space, and a product whose tables
 
 *Not run on a live workspace for this page.* That Genie runs each query as the person asking rests on Databricks' documentation. Which behaviours of the Genie API this rests on (the service keeping a space as sent, a new space showing in the list some seconds after it is made, a taken title coming back with a timestamp, a space inheriting its folder's permissions) are forge-cli's own measurements on a Free Edition workspace on 2026-11-12, not repeated here.
 
+## Object names and two deployments
+
+*(on forge-cli `main`, not yet in a release, [forge-cli #1238](https://github.com/Agenticstiger/forge-cli/pull/1238))* One module builds every name forge-cli gives a Databricks object, and each name carries what the object serves. A product deployed twice into one workspace, such as a team's own schema, a blue and green copy, or a test schema beside a dev one, now gets two of each object. Through 0.45.0 the owner alert, the dbt job and the Lakeflow pipeline were named after the product alone, and every deployment of a product uploaded its dbt project and pipeline source into one folder. The second apply then failed on the alert's name, `fluid verify` reported two jobs of one name, and the second upload overwrote the first one's models.
+
+| Object | Name through 0.45.0 | Name on `main` |
+| --- | --- | --- |
+| Owner alert | `fluid <product id>: <exposeId> data quality` | `fluid <catalog>.<schema>.<table> data quality` |
+| dbt job | `fluid <product> <build>` | `fluid <product> <build> (<catalog>.<schema>)` |
+| Lakeflow pipeline | `fluid <product> <build>` | `fluid <product> <build> (<catalog>.<schema>.<table>)` |
+| Upload folder of a dbt job | `.fluid/<product>/<build>/files` | `.fluid/<product>/<target>/<build>/files` |
+| Source folder of a pipeline | `.fluid/<product>/<build>/pipeline` | `.fluid/<product>/<target>/<build>/pipeline` |
+| Results alert of `fluid test --results-alert` | `fluid <product id>: failed checks` | `fluid <product id>: failed checks (<catalog>.<schema>.<table>)`, the results table |
+
+The folders sit below the applying identity's home, and each part of the path is replaced by a digest. The target is a job's catalog and schema, because a dbt job runs dbt in one schema, so reordering exposes never renames it, and a pipeline's catalog, schema and table, because a pipeline owns one table. The resource addresses in the module are unchanged.
+
+`fluid generate iac` shows the names without a workspace. One contract with two overlays, `branch_a` and `branch_b`, each changing `location.schema` of the `loans` expose, was generated once per overlay (the folder's digests are shortened to `<digest>`):
+
+```text
+Through 0.45.0
+--env branch_a
+   alert | fluid library.loans_dbx: loans data quality
+   job   | fluid library.loans_dbx transform
+   folder| <home>/.fluid/library_loans_dbx_<digest>/transform_<digest>/files
+--env branch_b
+   alert | fluid library.loans_dbx: loans data quality
+   job   | fluid library.loans_dbx transform
+   folder| <home>/.fluid/library_loans_dbx_<digest>/transform_<digest>/files
+
+On main
+--env branch_a
+   alert | fluid main.branch_a.loans data quality
+   job   | fluid library.loans_dbx transform (main.branch_a)
+   folder| <home>/.fluid/library_loans_dbx_<digest>/main_branch_a_<digest>/transform_<digest>/files
+--env branch_b
+   alert | fluid main.branch_b.loans data quality
+   job   | fluid library.loans_dbx transform (main.branch_b)
+   folder| <home>/.fluid/library_loans_dbx_<digest>/main_branch_b_<digest>/transform_<digest>/files
+```
+
+The state of an apply is per product id, so two deployments that live side by side keep one workdir each (`--workspace-dir`, see [OpenTofu state](../concepts/state.md)).
+
+**From an older apply.** The next `fluid apply` from state that an older forge-cli wrote renames each alert, job and pipeline in place, and replaces each upload folder, since the provider's folder path cannot change in place: the files are deleted and uploaded again. No table data is touched, so the data-loss gate does not count it and `--allow-data-loss` is not asked for. The empty `.fluid/<product>/<build>` folder that an older apply made stays and can be deleted. Until that apply, `fluid verify` reports the alert and the job as missing, and nothing else that finds them by name has a fallback for the old names.
+
+**The results alert.** `fluid test --results-alert` keeps its alert in no state, so it finds it by name in the folder. When the new name is missing, it renames the alert that an earlier forge-cli made under the product's name in the same folder, in place, and points it at the results table it is given, so one alert is left. When both exist, the run changes neither and names the earlier one so it can be moved to the trash. Two under the earlier name are refused as a duplicate. This was not run against a workspace here: it is read from forge-cli's changelog and its tests.
+
+A name another alert already holds in the folder gets its own hint, where the old hint blamed the recipient. The new names, which hold dots and parentheses, were checked on `fluid generate iac` and not on a live workspace.
+
 ## dbt builds as jobs
 
-A build with an `engine` of `dbt` or `dbt-databricks` and `execution.runtime.platform: databricks` runs in the workspace, not on the machine that applies. `fluid apply` provisions one serverless job per build with a dbt task. Databricks runs it on the SQL warehouse `DATABRICKS_WAREHOUSE_ID` names, in the catalog and schema of the first Databricks expose the build writes (`builds[].outputs`). The job is named `fluid <product> <build>`.
+A build with an `engine` of `dbt` or `dbt-databricks` and `execution.runtime.platform: databricks` runs in the workspace, not on the machine that applies. `fluid apply` provisions one serverless job per build with a dbt task. Databricks runs it on the SQL warehouse `DATABRICKS_WAREHOUSE_ID` names, in the catalog and schema of the first Databricks expose the build writes (`builds[].outputs`). The job is named `fluid <product> <build>`. *(on forge-cli `main`, not yet in a release, [forge-cli #1238](https://github.com/Agenticstiger/forge-cli/pull/1238))* It is named `fluid <product> <build> (<catalog>.<schema>)`.
 
 The job runs `dbt deps`, then `dbt build` with the selectors and vars a local run uses. It runs in a serverless environment (version 2) with `dbt-databricks>=1.8.0,<2.0.0`.
 
@@ -1126,7 +1173,7 @@ The finding's code is `ERR_CONTRACT_DBT_RUNTIME_PLATFORM`. It is judged for the 
 
 `repository` is one of two things.
 
-**A local project** is uploaded to the workspace as files, under the applying identity's home folder: `.fluid/<product>/<build>/files`, with each id replaced by a digest so no two products share a folder. Only what dbt reads goes up:
+**A local project** is uploaded to the workspace as files, under the applying identity's home folder: `.fluid/<product>/<build>/files`, with each id replaced by a digest so no two products share a folder. *(on forge-cli `main`, not yet in a release, [forge-cli #1238](https://github.com/Agenticstiger/forge-cli/pull/1238))* The folder is `.fluid/<product>/<target>/<build>/files`, with the job's catalog and schema as its target, so two deployments of one product share none either. Only what dbt reads goes up:
 
 - `dbt_project.yml`, `packages.yml`, `dependencies.yml`, `package-lock.yml` and `selectors.yml`;
 - the directories the `*-paths` keys of `dbt_project.yml` name (by default `models`, `macros`, `seeds`, `snapshots`, `tests` and `analyses`).
@@ -1218,7 +1265,7 @@ In `main.tf.json` the job then holds two tasks:
 - `dbt` runs `dbt deps` and `dbt build`, as above.
 - `fluid_keys` depends on `dbt`, runs on the same warehouse with a 600-second timeout, and has `run_if: ALL_DONE`. It runs when dbt ends, failed or not: a data-quality test that fails the run does so after the model's `CREATE OR REPLACE`, and the run that finds bad data must not also leave the table without its keys.
 
-The task runs `fluid_keys.sql`, a file `fluid apply` uploads to the job's workspace folder (`.fluid/<product>/<build>/files`), beside the dbt project when that is a local one, and rewrites on every apply. For a product with a `books` table and a `loans` table that points at it, the file reads:
+The task runs `fluid_keys.sql`, a file `fluid apply` uploads to the job's workspace folder (`.fluid/<product>/<build>/files`, and on forge-cli `main` `.fluid/<product>/<target>/<build>/files`), beside the dbt project when that is a local one, and rewrites on every apply. For a product with a `books` table and a `loans` table that points at it, the file reads:
 
 ```sql
 BEGIN
@@ -1775,8 +1822,8 @@ With `fluidVersion: "0.7.6"`, `fluid validate` refuses the engine:
 
 | Contract | Databricks object |
 | --- | --- |
-| The build | A serverless `databricks_pipeline` named `fluid <product> <build>`, tagged `fluid_product` and `fluid_build`, that publishes into the expose's catalog and schema. It runs on the `CURRENT` channel, not in development mode. A triggered one does not retry a failed update: `pipelines.numUpdateRetryAttempts` is `0`, where Lakeflow's default is five, since the same rows would fail the same rule. |
-| The pipeline's source | A `databricks_workspace_file`, `<table>.sql`, in a folder under the applying identity's home: `.fluid/<product>/<build>/pipeline/`, each id with a digest, so no two products share a folder. |
+| The build | A serverless `databricks_pipeline` named `fluid <product> <build>` (*(on forge-cli `main`, not yet in a release, [forge-cli #1238](https://github.com/Agenticstiger/forge-cli/pull/1238))* `fluid <product> <build> (<catalog>.<schema>.<table>)`), tagged `fluid_product` and `fluid_build`, that publishes into the expose's catalog and schema. It runs on the `CURRENT` channel, not in development mode. A triggered one does not retry a failed update: `pipelines.numUpdateRetryAttempts` is `0`, where Lakeflow's default is five, since the same rows would fail the same rule. |
+| The pipeline's source | A `databricks_workspace_file`, `<table>.sql`, in a folder under the applying identity's home: `.fluid/<product>/<build>/pipeline/`, each id with a digest, so no two products share a folder. *(on forge-cli `main`, not yet in a release, [forge-cli #1238](https://github.com/Agenticstiger/forge-cli/pull/1238))* The folder is `.fluid/<product>/<target>/<build>/pipeline/`, with the pipeline's table as its target. |
 | `location.schema` | The `databricks_schema`, as for any table, with the contract's tags. |
 | `location.table`, `contract.schema` | No table resource. The pipeline creates the table at its first update, as its source defines it. |
 | `accessPolicy.grants`, `policy.authz.readers` | `SELECT` and `USE_SCHEMA` on the schema for each reader. The table does not exist yet when they are granted. |
@@ -2419,7 +2466,7 @@ It keeps every other profile, writes the file back owner-only (`0600`) and never
 - **Landing-time masking needs a DuckDB acquisition.** `policy.privacy.masking` is applied by the acquisition runner before the data leaves the machine, so an expose written by anything else is refused (see [Landing a DuckDB acquisition](#landing-a-duckdb-acquisition)).
 - **Retention is a Delta history limit.** It holds only for a table rebuilt in full. forge-cli does not set the table's retention properties and does not check that the build runs within the retention (see [Retention](#retention)).
 - *([forge-cli #873](https://github.com/Agenticstiger/forge-cli/pull/873), since 0.30.0)* **A schema the contract stops using is cleared only of this product's own objects.** `fluid apply` drops the metric views and the mask and row filter functions this product made there, when the deploy identity owns them. Anything else keeps the schema, and its destroy fails until that is moved or dropped (see [A schema the contract stops using](#a-schema-the-contract-stops-using)).
-- **Empty folders stay.** The `.fluid/<product>/<build>` folders above `files/` are not managed; only `files/` and below are.
+- **Empty folders stay.** The `.fluid/<product>/<build>` folders above `files/` are not managed; only `files/` and below are. *(on forge-cli `main`, not yet in a release, [forge-cli #1238](https://github.com/Agenticstiger/forge-cli/pull/1238))* The folder `.fluid/<product>/<build>` that an apply before the target was part of the path made stays too.
 - *(since 0.30.0, [forge-cli #872](https://github.com/Agenticstiger/forge-cli/pull/872))* **A Lakeflow pipeline's table takes no masks, row filters or partitions yet**, and gets no Unity Catalog keys, data quality monitor, metric view or Genie space. forge-cli does not write them into the pipeline's definition, and the rest is set up before the pipeline creates its table (see [Next to the pipeline's table](#next-to-the-pipeline-s-table)).
 - *(since 0.30.0, [forge-cli #872](https://github.com/Agenticstiger/forge-cli/pull/872))* **A Lakeflow pipeline gets no schedule from the contract.** A cron trigger is refused. Start updates with `fluid apply --mode amend-and-build`, from the pipeline's page, or with a Databricks job's pipeline task.
 - *(since 0.30.0, [forge-cli #872](https://github.com/Agenticstiger/forge-cli/pull/872))* **A failing whole-table check does not stop the write.** A `critical` uniqueness, freshness or reference rule runs in a check view after the table is written, so the failed update leaves the table with its rows (see [Rules as expectations](#rules-as-expectations)).

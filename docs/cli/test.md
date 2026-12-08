@@ -218,7 +218,7 @@ It is published without embedded credentials, so each viewer needs `SELECT` on t
 
 ### Emailing the owner when checks fail
 
-*(since 0.44.0, [forge-cli #1168](https://github.com/Agenticstiger/forge-cli/pull/1168))* `--results-alert FOLDER` works only with `--results-table`. It keeps one Databricks SQL alert per product, named `fluid <product id>: failed checks`, in that workspace folder:
+*(since 0.44.0, [forge-cli #1168](https://github.com/Agenticstiger/forge-cli/pull/1168))* `--results-alert FOLDER` works only with `--results-table`. It keeps one Databricks SQL alert per product, named `fluid <product id>: failed checks`, in that workspace folder. *(on forge-cli `main`, not yet in a release, [forge-cli #1238](https://github.com/Agenticstiger/forge-cli/pull/1238))* It keeps one per product and results table, named `fluid <product id>: failed checks (<results table>)`, and renames one an earlier release made under the product's name in the same folder, in place, on its next run: see [Object names and two deployments](../providers/databricks.md#object-names-and-two-deployments).
 
 ```bash
 fluid test contract.fluid.yaml \
