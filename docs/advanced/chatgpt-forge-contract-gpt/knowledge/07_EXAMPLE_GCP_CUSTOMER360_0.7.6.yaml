@@ -1,4 +1,4 @@
-fluidVersion: "0.7.5"
+fluidVersion: "0.7.6"
 kind: "DataProduct"
 id: "gold.customer.customer360_v1"
 name: "Customer 360"
