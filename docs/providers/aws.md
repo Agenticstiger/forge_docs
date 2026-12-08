@@ -752,6 +752,7 @@ For DuckDB builds:
 - `AWS_ENDPOINT_URL_S3` is used first, then `AWS_ENDPOINT_URL`. A value that is not an `http(s)://` URL naming a host, or that carries a user name or password, is ignored with a warning, and the build then reaches AWS itself.
 - The store is addressed path-style unless its host ends in `.amazonaws.com`.
 - `AWS_IGNORE_CONFIGURED_ENDPOINT_URLS=true` turns the override off.
+- *(on forge-cli `main`, not yet in a release, [forge-cli #1238](https://github.com/Agenticstiger/forge-cli/pull/1238))* The same variables name an S3-compatible store for OpenTofu state: see [State on an S3-compatible store](../concepts/state.md#state-on-an-s3-compatible-store).
 - With an override set, a DuckDB `CREATE SECRET` that fails (for example because the `aws` extension cannot load) fails the run with `ObjectStoreEndpointError`. Without that, the build would read and write real AWS while the infrastructure was in the emulator. Make the DuckDB `httpfs` and `aws` extensions loadable, or unset the variable.
 
 ## Governance on AWS

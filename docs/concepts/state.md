@@ -96,6 +96,75 @@ not locked: run the applies of one state key one at a time. From 0.27.0,
 backend locks state itself.
 :::
 
+## State on an S3-compatible store
+
+*(on forge-cli `main`, not yet in a release, [forge-cli #1238](https://github.com/Agenticstiger/forge-cli/pull/1238))* `--state-backend s3://<bucket>[/<key>]` works on an S3-compatible store such as MinIO, Ceph or SeaweedFS when the operator's environment names the store: `AWS_ENDPOINT_URL_S3`, else `AWS_ENDPOINT_URL`. OpenTofu's S3 backend checks the caller against AWS STS, checks the region and the account, and addresses a bucket as `<bucket>.<host>`. The four switches that turn those checks off (`use_path_style`, `skip_credentials_validation`, `skip_region_validation` and `skip_requesting_account_id`) have no environment variable, and forge-cli passed none of them, so through 0.45.0 `tofu init` failed against such a store. With no region set it stopped with:
+
+```text
+❌ opentofu_init_failed  [ERR_OPENTOFU_INIT_FAILED]
+  error:
+Error: Missing region value
+```
+
+Where the store serves no STS, a region does not help: forge-cli's changelog records the credentials check failing with `STS: GetCallerIdentity` and a 403. Now `fluid apply`, `fluid diff` and `fluid verify --state-drift` pass the four switches to `tofu init` as `-backend-config` flags, and a default region (`us-east-1`) when nothing names one. Set `AWS_REGION` for a store that wants another. Every custom endpoint is addressed by path. The endpoint itself stays in the environment, where OpenTofu reads it, and the emitted module and the backend block `fluid apply` writes do not change.
+
+What switches it on, and what does not:
+
+- **On:** `AWS_ENDPOINT_URL_S3`, else `AWS_ENDPOINT_URL`, naming a store. Both are operator variables: a project `.env` cannot set them (see [What a project's `.env` may set](../advanced/project-dotenv-trust.md)).
+- **Off:** another service's variable, such as a lone `AWS_ENDPOINT_URL_GLUE`, an AWS host, and `AWS_IGNORE_CONFIGURED_ENDPOINT_URLS=true`. The state stays on AWS S3 with its checks.
+- **Refused, without showing it:** an endpoint with credentials, a query or a fragment, or one that is not `http(s)`. An `http` endpoint on a host that is not loopback draws a warning.
+
+Against a local moto S3 server, with a bucket `fluid-state` made first and dummy credentials, the first apply of a small AWS contract prints this, after the engine's header line and with other lines left out:
+
+```bash
+export AWS_ENDPOINT_URL=http://127.0.0.1:5599 AWS_ACCESS_KEY_ID=test AWS_SECRET_ACCESS_KEY=test AWS_REGION=us-east-1
+fluid apply contract.fluid.yaml --yes --state-backend s3://fluid-state
+```
+
+```text
+  module:      .fluid/iac/aws/library_catalog_aws_v1/main.tf.json
+  state:       remote: s3://fluid-state/fluid/terraform.tfstate (from --state-backend)
+  auth vars:   AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY, AWS_REGION
+  tofu plan: +2 ~1 -0
+  tofu apply complete: +2 ~1 -0
+```
+
+The state object is `fluid/terraform.tfstate` in the bucket, and a second apply plans `+0 ~0 -0`. The workdir records where its state was initialised, in `s3-endpoint.json` beside the module. The record holds the normalised endpoint, the bucket and the key, and no credential, and the first init that writes it logs one line:
+
+```json
+{"endpoint": "http://127.0.0.1:5599", "bucket": "fluid-state", "key": "fluid/terraform.tfstate"}
+```
+
+```text
+This workdir now records where its S3 state is initialised (s3-endpoint.json: the endpoint, when one is set, the bucket and the key; no credential). A later run with another endpoint under the same bucket and key is refused.
+```
+
+With the same bucket and key under another endpoint, OpenTofu would read an empty state and plan every resource as new. So `fluid` stops, with exit 1, before it plans:
+
+```text
+❌ opentofu_init_failed  [ERR_OPENTOFU_INIT_FAILED]
+  error: This state was initialised at http://127.0.0.1:5599; the environment now names http://127.0.0.1:5598 for the same bucket and key, so OpenTofu would find an empty state and plan everything as new. Set AWS_ENDPOINT_URL[_S3] back to the old endpoint. If the state is now at http://127.0.0.1:5598 (you copied it there, or it is a separate state), delete s3-endpoint.json in the workdir, beside main.tf.json.
+```
+
+To move a state to another store, copy its object to the new store (a manual `tofu init` there would lack the switches), then delete `s3-endpoint.json`. A workdir made before this change has no record and adopts the endpoint it is given. The same endpoint with a changed switch set reconfigures the backend, never together with `-force-copy`. Alternating between two stores that share a bucket and key is refused the same way: delete `s3-endpoint.json` when you switch.
+
+`fluid diff` and `fluid verify --state-drift` read the same state:
+
+```bash
+fluid diff contract.fluid.yaml --state-backend s3://fluid-state
+```
+
+```text
+State drift check: 3 resource(s) in the apply's state (remote: s3://fluid-state/fluid/terraform.tfstate)
+  3 resource(s) match
+```
+
+`fluid doctor --contract contract.fluid.yaml --operation apply --live --state-backend s3://fluid-state` looks at the state bucket by path for such a store, and prints `live state-backend: ok (state bucket readable)` against it (it needs `boto3`, from the `aws` extra).
+
+**The limit.** The AWS provider that applies the resources reads the same variables. State on a store with the resources on real AWS needs another route, because no variable names the store for the state alone. With only `AWS_ENDPOINT_URL_S3` set, the state initialises, and the provider then checks its credentials against the real STS: the plan stopped with `reading STS Caller Identity` and `InvalidClientTokenId` for the dummy credentials.
+
+These outputs came from a local moto S3 server and OpenTofu 1.13.1 with the AWS provider 6, with the global `AWS_ENDPOINT_URL` set so the emulated resources went to the same server. forge-cli's own CI also runs its state tests against SeaweedFS 4.56. MinIO was not tried: its images need an account to pull.
+
 ## Locking
 
 *(since 0.27.0, [forge-cli #787](https://github.com/Agenticstiger/forge-cli/pull/787))*

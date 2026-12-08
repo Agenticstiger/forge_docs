@@ -640,6 +640,8 @@ A spec with a key (or prefix) is used as written. A bucket-only spec gets a defa
 - **From the flag**, a contract with a `packaging` block gets `fluid/<safe-id>/<provider>/terraform.tfstate`, where `<safe-id>` folds `.` and `-` into `_`. A contract without one gets the shared legacy key `fluid/terraform.tfstate`, which is how two contracts pointed at one bucket-only flag share a state. Use the environment variable, or give the flag a key per contract, when that is not what you want.
 - The `<provider>` segment keeps one contract deployed to two clouds through `--env` overlays in two states. With one shared state, each cloud's plan read the other's resources as orphans to destroy.
 
+*(on forge-cli `main`, not yet in a release, [forge-cli #1238](https://github.com/Agenticstiger/forge-cli/pull/1238))* A store that speaks the S3 API but is not AWS (MinIO, Ceph, SeaweedFS) takes `--state-backend s3://...` when `AWS_ENDPOINT_URL_S3` or `AWS_ENDPOINT_URL` names it in your environment: see [State on an S3-compatible store](../concepts/state.md#state-on-an-s3-compatible-store).
+
 ### Moving existing state to the provider key (since 0.17.0)
 
 State that an earlier release wrote at `fluid/<id>/terraform.tfstate` has to follow the key change, or the first apply after upgrading plans every resource as new. `apply` moves it:
