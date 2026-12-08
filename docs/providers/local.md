@@ -175,6 +175,31 @@ Move remote data into the contract's directory with an acquisition build first, 
 
 ---
 
+## Iceberg is not a local format
+
+*(on forge-cli `main`, not yet in a release, [forge-cli #1240](https://github.com/Agenticstiger/forge-cli/pull/1240))* The local provider writes a plain file at `location.path`: parquet, or CSV for any other format. A table in an Iceberg catalog is not a file, so an expose bound to `platform: local` with `format: iceberg` (or `iceberg-table`, in any case) is refused. `fluid validate`, `fluid plan` and `fluid apply` each stop, with exit 1, and name the expose, the binding and the two ways out. This is the error of `fluid validate`:
+
+```text
+ 1. exposes[0].binding.format: the local provider cannot write format iceberg (expose 'customers'). The binding (platform local, format iceberg) asks for an Iceberg table, which lives in a catalog. The local provider writes a plain file at location.path (parquet, or CSV for any other format), so apply would report success while no table exists. Set binding.format: parquet to write a file, or land the table with a Spark build whose properties.parameters.spark.runtime is local, which writes it through the catalog.
+```
+
+`fluid plan` and `fluid apply` print the same reason as a typed error, with the fix as its hint:
+
+```text
+❌ local_iceberg_unsupported  [ERR_LOCAL_ICEBERG_UNSUPPORTED]
+  error: expose 'customers': the local provider cannot write format iceberg. The binding (platform local, format iceberg) asks for an Iceberg table, which lives in a catalog. The local provider writes a plain file at location.path (parquet, or CSV for any other format), so apply would report success while no table exists.
+  hint: Set binding.format: parquet to write a file, or land the table with a Spark build whose properties.parameters.spark.runtime is local, which writes it through the catalog.
+```
+
+Through 0.45.0 all three passed. `fluid apply` wrote a Parquet file at `location.path`, printed `Data product deployed successfully` and created no table. Pick one of the two ways out:
+
+- **`binding.format: parquet`** keeps the file the build wrote before.
+- **A Spark build on `runtime: local`** writes the Iceberg table through a catalog: see [Running a build on this machine](../advanced/spark-iceberg-aws.md#running-a-build-on-this-machine).
+
+Only an expose that a build the local provider runs writes is refused. A Spark build on `runtime: local`, a streaming sink's runner and a job that runs outside forge-cli keep writing their Iceberg output, and `fluid apply --mode reconcile` and `--mode maintain`, which write no file, are not stopped. These outputs came from forge-cli `main`, on a one-build product whose expose `customers` is bound as in the error above.
+
+---
+
 ## What a run leaves behind
 
 ```text
