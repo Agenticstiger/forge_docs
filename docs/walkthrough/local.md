@@ -183,7 +183,7 @@ Read it in four parts:
 - **`exposes[]`** declares the product's output: a CSV at `output/genre_preferences.csv`, with a typed schema.
 - **`contract.dq.rules[]`** are data-quality rules that `fluid test` runs against the output. Each rule needs an `id`, a `type`, a `selector` and a `severity`.
 
-The contract declares `fluidVersion: "0.7.5"`, the latest stable schema. See [Contract](../concepts/contract.md) for the fields and [Builds, exposes and bindings](../concepts/builds-exposes-bindings.md) for how the three sections connect.
+The contract declares `fluidVersion: "0.7.5"`, a stable schema. See [Contract](../concepts/contract.md) for the fields and [Builds, exposes and bindings](../concepts/builds-exposes-bindings.md) for how the three sections connect.
 
 ## Step 4: Validate
 

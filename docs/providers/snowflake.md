@@ -11,7 +11,7 @@ Deploy data products to Snowflake Data Cloud (databases, schemas and tables) usi
 > Set `binding.platform: snowflake` and `fluid apply` compiles the contract to an OpenTofu module for the `snowflakedb/snowflake` provider and runs it.
 
 ::: warning Compatibility note
-Examples on this page use the current `fluidVersion: 0.7.5` shape. New orchestration examples should prefer `fluid generate schedule --scheduler airflow` over the older `fluid generate-airflow`.
+Examples on this page use the `fluidVersion: 0.7.5` shape. New orchestration examples should prefer `fluid generate schedule --scheduler airflow` over the older `fluid generate-airflow`.
 :::
 
 ---

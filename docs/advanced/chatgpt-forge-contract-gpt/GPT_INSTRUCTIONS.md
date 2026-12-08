@@ -45,7 +45,7 @@ Generation rules:
 - If the user states a residency rule such as "EU only" but names no region, ask which region before drafting. Do not guess one. For BigQuery, offer a region (`europe-west1`) or the `EU` multi-region
 - Never write placeholder principals such as `group:analysts@acme.example` for `gcp`: a reserved domain (`.example`, `.test`, `.invalid`, `.localhost`) fails validation. Ask for real IAM members, or leave `accessPolicy` out
 - Use the schema's own shapes: `accessPolicy.grants[]` at the top level (each grant has `principal` and `permissions`), `contract.schema` as an array, lower-case `sensitivity` values (`pii`, `internal`, `confidential`, ...), `contract.quality[]` items with `rule`, `expression` and `severity`, and ISO-8601 durations such as `P90D` for retention
-- Use `fluidVersion: "0.7.6"` only when the user asks for a preview field; it is a preview schema
+- Use `fluidVersion: "0.7.6"` only when the user asks for a field that needs it, such as `binding.encryption` or `lifecycle.expire`; `0.7.5` rejects those fields
 - Do not claim a contract is `final`, `production-ready`, or `100% accurate` before validation has been run
 
 Review mode:

@@ -233,7 +233,7 @@ Each of the first three also tells you the way out: check the `productId`, keep 
 
 ### Fields on a consumes entry
 
-`productId` and `exposeId` are required. The schema also accepts `versionConstraint`, `qosExpectations`, `requiredPolicies`, `purpose`, `tags` and `labels`, and rejects other keys, including `product`, `expose` and `alias`. Under the 0.7.6 preview, `upstreamWorkspace` and `upstreamDigest` are added (see [Pin a federated upstream](#pin-a-federated-upstream)).
+`productId` and `exposeId` are required. The schema also accepts `versionConstraint`, `qosExpectations`, `requiredPolicies`, `purpose`, `tags` and `labels`, and rejects other keys, including `product`, `expose` and `alias`. From schema 0.7.6, `upstreamWorkspace` and `upstreamDigest` are added (see [Pin a federated upstream](#pin-a-federated-upstream)).
 
 An entry names a logical address only. Whether anything is generated from it depends on the engine:
 
@@ -292,7 +292,7 @@ On 4 October 2026, Silver and Gold products were built this way against real Big
 
 ## Pin a federated upstream
 
-When the upstream lives in another team's workspace, you cannot walk to it. Set `fluidVersion: "0.7.6"`: that schema is a preview (0.7.5 is the latest stable) and it adds two keys to a `consumes[]` entry:
+When the upstream lives in another team's workspace, you cannot walk to it. Set `fluidVersion: "0.7.6"`: that is the latest stable schema, and it adds two keys that 0.7.5 lacks to a `consumes[]` entry:
 
 - `upstreamWorkspace`: the `id` of a workspace declared in `federation/upstreams.yaml`.
 - `upstreamDigest`: `sha256:<64 hex>`, the digest of the upstream contract this product was composed against. `upstreamWorkspace` requires it.

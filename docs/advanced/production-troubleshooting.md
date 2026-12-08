@@ -279,7 +279,7 @@ The organization comes from `organization_id`, else `FLUID_CC_ORG_ID`; with neit
 |---|---|---|
 | "tofu X.Y.Z is older than the required minimum 1.6.0" | The runner has an older `tofu`, or only `terraform`, on `PATH`. *(since 0.31.0, [forge-cli #899](https://github.com/Agenticstiger/forge-cli/pull/899))* The message names 1.12.0 as the minimum | Upgrade from opentofu.org, or let the CLI provision a pinned, SHA-256-verified build: `fluid apply --ensure-opentofu` |
 | `` `tofu apply` exceeded the 1800s wall-clock limit `` (exit code 124) | A large first apply, or a hung provider call, hit the per-subprocess timeout. *(since 0.27.0, [forge-cli #787](https://github.com/Agenticstiger/forge-cli/pull/787))* `tofu` is interrupted first, so it releases its state lock, and killed only if it is still running 30 seconds later | Raise `FLUID_TOFU_TIMEOUT_SECONDS`; if it recurs on a small change set, look at provider-side throttling |
-| `opentofu_init_failed` | `tofu init` failed: provider credentials, network access or the state backend | Check credentials and network, then retry |
+| `opentofu_init_failed` | `tofu init` failed: provider credentials, network access or the state backend. *(on forge-cli `main`, not yet in a release, [forge-cli #1238](https://github.com/Agenticstiger/forge-cli/pull/1238))* Also the S3 endpoint changed under the same bucket and key (`This state was initialised at ...`) | Check credentials and network, then retry. For the endpoint, see [State on an S3-compatible store](../concepts/state.md#state-on-an-s3-compatible-store) |
 | `opentofu_apply_failed` | *(since 0.27.0, [forge-cli #786](https://github.com/Agenticstiger/forge-cli/pull/786))* `tofu apply` failed. The error names the first diagnostic, its resource address and the provider's detail. Through 0.26.0 it printed the raw tail of `tofu`'s `-json` stream | Fix the cause the error names and re-run `fluid apply`: OpenTofu records state as it goes, so it normally continues. `tofu state list` in the workdir the suggestion names shows what exists. `--debug` logs the raw tail. See [A failed OpenTofu apply](../cli/apply.md#a-failed-opentofu-apply) |
 | `Error acquiring the state lock` | *(since 0.27.0, [forge-cli #787](https://github.com/Agenticstiger/forge-cli/pull/787))* Another run holds the lock on the S3 state, or a run that was killed hard left `<key>.tflock` behind. *(since 0.27.0, forge-cli #786:)* a plan or an apply that fails this way suggests `tofu force-unlock <id>` | Wait for the other run. If none is running, run `tofu force-unlock <ID>` in the contract's workdir (`.fluid/iac/<provider>/<safe-id>/`); the ID is in tofu's error. See [Locking](../concepts/state.md#locking) |
 | A plan, `--dry-run`, `fluid diff` or `fluid verify --state-drift` fails on `<key>.tflock` after an upgrade | *(since 0.27.0, [forge-cli #787](https://github.com/Agenticstiger/forge-cli/pull/787))* `tofu plan` takes the S3 lock too, and the role has no write access to the lock object | Grant `s3:GetObject`, `s3:PutObject` and `s3:DeleteObject` on `<key>.tflock`, or set `FLUID_TOFU_S3_LOCKFILE=0` for that role |
@@ -379,6 +379,32 @@ An explicit `--llm-provider` naming an API-key provider (`fluid forge`, `fluid f
 | `fluid doctor --out-dir runtime/diag` | Diagnostic file location |
 
 On the local provider, error text in the build output, in retry log lines and in `local_apply_log.jsonl` is redacted: the value of every credential-named `{{ env.X }}` the build uses is replaced.
+
+### Passwords in a URL
+
+*(on forge-cli `main`, not yet in a release, [forge-cli #1241](https://github.com/Agenticstiger/forge-cli/pull/1241))* The password in the userinfo of a URL, `scheme://user:password@host`, is masked on every printed line and in every log, whatever it holds. Through 0.45.0 it was masked only when it held none of `@`, `/`, `?` and `#`. The console masked `key=value` pairs and nothing else, and the GCP and AWS loggers masked no URL password at all. So a generated password, or a broker password with an `@`, stayed whole or half in the clear, and a connection string in a rejected contract field printed with its password while a token beside it was masked.
+
+A contract whose `exposes[0].binding.format` holds `postgresql://reader:Zx9/Qw+k7=@db.example.org:5432/library` (a made-up password) is refused by `fluid validate`, and the refusal quotes the value. On 0.45.0 the password was on 1 line of the text report, on 2 lines of `--format json`, on 3 lines of `--format json --diagnostics` and on 1 line of `--format sarif`. On `main` it is on none:
+
+```text
+ 1. exposes[0].binding.format: 'postgresql://reader:***REDACTED***@db.example.org:5432/library' is not one of ['bigquery_table', ...
+```
+
+One scan reads the userinfo the way URL parsers do. With an `@` in the authority, which ends at the first `/`, `?` or `#`, the password runs from the first `:` of the userinfo to the last `@` of the authority. With no `@` in the authority and a `:` that is not a port's, the password may hold a `/`, and runs to the first `@` after it, as SQLAlchemy reads it. What the shared redactor printed for each text, on 0.45.0 and on `main`:
+
+| Text | 0.45.0 | `main` |
+| --- | --- | --- |
+| `postgresql://reader:Zx9/Qw+k7=@db.example.org:5432/library` | unchanged | `postgresql://reader:***REDACTED***@db.example.org:5432/library` |
+| `mysql://admin:p@ss@db.example.org/library` | `mysql://admin:***REDACTED***@ss@db.example.org/library` | `mysql://admin:***REDACTED***@db.example.org/library` |
+| `https://:p@ss@h` | `https://:***REDACTED***@ss@h` | `https://:***REDACTED***@h` |
+| `sqlserver://app:Zx9/Qw+k7=@db` | unchanged | `sqlserver://app:***REDACTED***@db` |
+| `host:8080/q?to=a@b`, `registry:5000/img@sha256:abc`, `example.com/@alice`, `user@host` | unchanged | unchanged |
+
+The last row is text that is not a URL password, left as written. Some passwords no reading can tell from a host, a path or a query are masked only as far as the URL is read: one that holds an `@` and then a `/`, one of digits only or one that starts with a `/` that holds a `/` (read as a port and a path), one that holds a `[` and then a `/`, one that holds a raw `?`, `#` or quote together with a `/`, and one with a quote between its first `@` and a second one. Each is left as it was before this change.
+
+The JSON of `fluid validate` (`--format json`, with or without `--diagnostics`) and its SARIF log are masked string by string, so each still parses. A keyword secret in them reads `***REDACTED***`, the shared marker, where it read `<redacted>`, and a `key=value` value that holds a tab, a line feed or a no-break space ends there once the string is decoded, as one that holds a space always did. A script that looked for `<redacted>` in that output needs the new marker. A printed line costs 30 to 90 microseconds more, by forge-cli's measurement. The local provider's logger keeps the scheme and the user of a `postgresql://` or `mysql://` URL, where it hid them with the password.
+
+The line of the OpenTofu apply banner that lists the credential variables in use reads `auth vars:`, where it read `credentials:` through 0.45.0, because the console read `credentials: <word>` as an assignment and masked the word. The outputs on this page came from `fluid validate` and the shared redactor on forge-cli `main`.
 
 ## Retention sweep
 

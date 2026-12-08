@@ -119,6 +119,8 @@ OpenTofu engine — provider: aws
   credentials: AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY, AWS_REGION
 ```
 
+*(on forge-cli `main`, not yet in a release, [forge-cli #1241](https://github.com/Agenticstiger/forge-cli/pull/1241))* The last line is `auth vars:` instead of `credentials:`, because the console read `credentials: <word>` as an assignment and masked the word. See [Passwords in a URL](../advanced/production-troubleshooting.md#passwords-in-a-url).
+
 Two things differ between the engines, and the rest of this page says which one a statement is about:
 
 - **Modes.** `--mode dry-run` stops after `tofu plan` on the OpenTofu engine. Beyond that the OpenTofu engine does not branch on `--mode`: `amend`, `create-only` and `replace` run the same `tofu apply` of the emitted module. What stays mode-specific is the [data-loss gate](#safety-gates) and the build phase of the `*-and-build` modes.
@@ -494,7 +496,7 @@ Each of the first five carries a stable `kind` tag in the error (`tofu-plan-inva
 | --- | --- |
 | `--allow-data-loss` | Required to run `replace` / `replace-and-build`, and to apply an OpenTofu plan that destroys data-bearing resources. |
 | `--no-verify-plan-binding` | **Emergency escape hatch.** Skip the `bundleDigest` / `planDigest` verification that stage 7 normally enforces on a saved plan. Logged at `WARNING` so audit trails catch it. *(since 0.33.0, [forge-cli #972](https://github.com/Agenticstiger/forge-cli/pull/972), [#985](https://github.com/Agenticstiger/forge-cli/pull/985))* It also skips the packet check and the check of the bundle's [dbt projects](#the-dbt-project). Use only during documented DR procedures. *(since 0.33.0, [forge-cli #999](https://github.com/Agenticstiger/forge-cli/pull/999))* For a saved OpenTofu plan it also skips the comparison of the plan's target and the lock's digest. |
-| `--no-verify-federation` | Skip the federated-`consumes[]` upstream-digest check. Logged at `WARNING`. Unlike plan binding, this check only warns (`apply_consumes_drift`, exit code unchanged), so the flag silences a warning and does not remove a refusal. The digest a downstream product pins comes from [`fluid contract digest`](./contract.md#fluid-contract-digest), which covers only the upstream's root file for a fragment-layout product. `upstreamWorkspace` and `upstreamDigest` exist only in schema 0.7.6; see [preview fields](../reference/preview-fields.md#federated-upstreams). See [Federated upstream check](#federated-upstream-check), [Federated upstreams](../concepts/federation.md) and [Consume one contract from another](../recipes/consumes-contract-to-contract.md). |
+| `--no-verify-federation` | Skip the federated-`consumes[]` upstream-digest check. Logged at `WARNING`. Unlike plan binding, this check only warns (`apply_consumes_drift`, exit code unchanged), so the flag silences a warning and does not remove a refusal. The digest a downstream product pins comes from [`fluid contract digest`](./contract.md#fluid-contract-digest), which covers only the upstream's root file for a fragment-layout product. `upstreamWorkspace` and `upstreamDigest` exist from schema 0.7.6 on; see [fields that need 0.7.6](../reference/preview-fields.md#federated-upstreams). See [Federated upstream check](#federated-upstream-check), [Federated upstreams](../concepts/federation.md) and [Consume one contract from another](../recipes/consumes-contract-to-contract.md). |
 | `--adopt-shared-container` | *(since 0.13.0)* Confirm taking **ownership** of a container this contract previously referenced as a shared pool (`packaging` `shared` → `isolated`). Emits a structured `packaging_adoption_override` audit event; the data-loss gate still applies. See [Packaging modes](#packaging-modes). |
 
 Since `0.13.1`, the structured override events these gates emit — `opentofu_destructive_gate_override` (`--allow-data-loss`) and `packaging_adoption_override` (`--adopt-shared-container`) — log at `WARNING`, so audit pipelines filtering at WARNING-and-above catch them. On `0.13.0` and earlier they logged at `INFO`; event names and payloads are unchanged.
@@ -640,6 +642,8 @@ A spec with a key (or prefix) is used as written. A bucket-only spec gets a defa
 - **From the flag**, a contract with a `packaging` block gets `fluid/<safe-id>/<provider>/terraform.tfstate`, where `<safe-id>` folds `.` and `-` into `_`. A contract without one gets the shared legacy key `fluid/terraform.tfstate`, which is how two contracts pointed at one bucket-only flag share a state. Use the environment variable, or give the flag a key per contract, when that is not what you want.
 - The `<provider>` segment keeps one contract deployed to two clouds through `--env` overlays in two states. With one shared state, each cloud's plan read the other's resources as orphans to destroy.
 
+*(on forge-cli `main`, not yet in a release, [forge-cli #1238](https://github.com/Agenticstiger/forge-cli/pull/1238))* A store that speaks the S3 API but is not AWS (MinIO, Ceph, SeaweedFS) takes `--state-backend s3://...` when `AWS_ENDPOINT_URL_S3` or `AWS_ENDPOINT_URL` names it in your environment: see [State on an S3-compatible store](../concepts/state.md#state-on-an-s3-compatible-store).
+
 ### Moving existing state to the provider key (since 0.17.0)
 
 State that an earlier release wrote at `fluid/<id>/terraform.tfstate` has to follow the key change, or the first apply after upgrading plans every resource as new. `apply` moves it:
@@ -771,7 +775,7 @@ The Command Center's host check refuses private and cloud-metadata addresses unl
 
 [Federated upstreams](../concepts/federation.md) covers the manifest, the pin and the digest cache.
 
-A `consumes[]` entry that names an `upstreamWorkspace` and an `upstreamDigest` pins a product in another mesh. Both keys are part of the preview schema, so the contract declares `fluidVersion: "0.7.6"`; under `0.7.5` they are rejected. Before it runs the native apply, `fluid apply` fetches each upstream's live digest and compares it with the pin.
+A `consumes[]` entry that names an `upstreamWorkspace` and an `upstreamDigest` pins a product in another mesh. Both keys need schema 0.7.6 or later, so the contract declares `fluidVersion: "0.7.6"`; under `0.7.5` they are rejected. Before it runs the native apply, `fluid apply` fetches each upstream's live digest and compares it with the pin.
 
 Since 0.16.0 this check **warns and does not abort**. The apply goes on and exits as it would have. This is real output for an entry whose workspace is not declared in `federation/upstreams.yaml`:
 

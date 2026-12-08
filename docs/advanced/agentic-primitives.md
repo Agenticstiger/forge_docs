@@ -284,7 +284,7 @@ Pre-emit lint against four standards in parallel:
 
 | Standard | Implementation |
 |---|---|
-| `fluid` | Full Fluid schema validator, against the latest stable schema the CLI bundles (0.7.5 in 0.18.1) |
+| `fluid` | Full Fluid schema validator, against the latest stable schema the CLI bundles |
 | `osi` | Full OSI v0.1.1 Pydantic validator |
 | `odcs_translation_readiness` | Checks the contract carries the fields a future ODCS exporter needs |
 | `dcs_translation_readiness` | Same shape, for DCS |

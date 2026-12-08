@@ -97,7 +97,7 @@ If the inference is high-confidence, the question is skipped (or shown as "Detec
 | "What domain is this in?" | Skipped if `--domain` provided or memory has a hit |
 | "What sources do you have?" | Inferred from `data/` directory contents |
 
-Every prompt offers `:auto` as an escape — type `:auto` to accept the inferred default and move on. The interview ends with a **schema-coverage gate**: the runtime checks that every required field of the resolved schema (0.7.5) is filled, prompts only for what's missing.
+Every prompt offers `:auto` as an escape: type `:auto` to accept the inferred default and move on. The interview ends with a **schema-coverage gate**: the runtime checks that every required field of the resolved schema is filled, prompts only for what's missing.
 
 To revert to the legacy bootstrap (1.x interview shape), set `FLUID_INTERVIEW_LEGACY=1`.
 

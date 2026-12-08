@@ -15,7 +15,7 @@
 See [Switch clouds](../cli/tasks/switch-clouds.md) for the three-key change.
 
 ::: warning Which schema version this page uses
-The contract below declares `fluidVersion: "0.7.6"`, the **preview** schema. It is the first schema that has `exposes[].lifecycle.expire`, which is what turns a retention period into a BigQuery partition expiry (Step 3). `0.7.5` is the latest stable schema and rejects that key (`exposes[0].lifecycle: Additional properties are not allowed ('expire' was unexpected)`). `fluid init --quickstart` scaffolds `0.7.5`, so if you start from a scaffold, change the version line by hand. For the stable and preview schemas, see [Getting started](../getting-started/README.md).
+The contract below declares `fluidVersion: "0.7.6"`, the stable schema. It is the first schema that has `exposes[].lifecycle.expire`, which is what turns a retention period into a BigQuery partition expiry (Step 3). `0.7.5` rejects that key (`exposes[0].lifecycle: Additional properties are not allowed ('expire' was unexpected)`). `fluid init --quickstart` scaffolds `0.7.5`, so if you start from a scaffold, change the version line by hand. For the stable and preview schemas, see [Getting started](../getting-started/README.md).
 :::
 
 ---

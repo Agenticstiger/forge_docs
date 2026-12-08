@@ -455,5 +455,5 @@ On forge-cli `main`, `fluid generate dbt-tests` runs the bounded declarations as
 - [RFC: Rules about valid data](https://github.com/Agenticstiger/forge-cli/blob/main/RFC-data-rules.md): the full spec, including the grammar, the SQL renderings and the consumer matrix.
 - [The semantic layer](./semantic-layer.md): relationships, validity windows, and [how a rule reads a versioned table](./semantic-layer.md#versioned-tables-window-conventions-and-as-of-reads).
 - [Quality, SLAs and lineage](./quality-sla-lineage.md): `dq.rules` and `contract.quality[]`, where checks in the warehouse's own SQL belong.
-- [Fields that need a preview schema](../reference/preview-fields.md): which fields need a preview schema. To opt in to these, declare `fluidVersion: "0.7.7"`.
+- [Schema 0.7.7 preview](../reference/contract-0.7.7-preview.md): every field the preview adds. To opt in to these, declare `fluidVersion: "0.7.7"`.
 - [`fluid validate`](../cli/validate.md): the command and its flags.

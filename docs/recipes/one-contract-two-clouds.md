@@ -61,7 +61,7 @@ that is on its cloud.
 
 ```yaml
 # customer-events/contract.fluid.yaml
-fluidVersion: "0.7.6"            # lifecycle.expire, encryption and principals are 0.7.6 (preview)
+fluidVersion: "0.7.6"            # lifecycle.expire, encryption and principals need 0.7.6
 kind: DataProduct
 id: analytics.customer_events_v1
 name: Customer Events

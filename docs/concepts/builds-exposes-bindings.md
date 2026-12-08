@@ -15,7 +15,7 @@ Every contract maps three questions onto three YAML blocks:
 
 You can have many of each. Every `expose` must declare exactly one `binding`.
 
-The examples on this page validate against schema `0.7.5`, the latest stable version. Fields that need `0.7.6` (preview) are in [their own section](#fields-that-need-fluidversion-0-7-6).
+The examples on this page validate against schema `0.7.5`, a stable version. Fields that need `0.7.6` are in [their own section](#fields-that-need-fluidversion-0-7-6).
 
 ## `builds[]` - production logic
 
@@ -110,7 +110,7 @@ After that run `out/by_region.parquet` held the second build's rows (`customer_i
 
 ### Flink jobs: `engine: flink`
 
-*(since 0.21.0, [forge-cli #731](https://github.com/Agenticstiger/forge-cli/pull/731))* A long-running Flink job, typically Flink SQL from Kafka to Kafka on the [Flink Kubernetes Operator](https://nightlies.apache.org/flink/flink-kubernetes-operator-docs-main/) or on AWS Managed Service for Apache Flink, declares `engine: flink` (schema 0.7.6 preview). On 0.7.6 and earlier, forge-cli validates and plans the build but ships no runner for it: the platform that runs the job executes it.
+*(since 0.21.0, [forge-cli #731](https://github.com/Agenticstiger/forge-cli/pull/731))* A long-running Flink job, typically Flink SQL from Kafka to Kafka on the [Flink Kubernetes Operator](https://nightlies.apache.org/flink/flink-kubernetes-operator-docs-main/) or on AWS Managed Service for Apache Flink, declares `engine: flink` (schema 0.7.6). On 0.7.6 and earlier, forge-cli validates and plans the build but ships no runner for it: the platform that runs the job executes it.
 
 *(since 0.27.0, [forge-cli #784](https://github.com/Agenticstiger/forge-cli/pull/784))* A 0.7.7 build with `properties.parameters.flink.management: operator` is the one case where forge-cli does run the job: it deploys the build to a Kubernetes cluster that runs the Flink Kubernetes Operator, and `fluid plan`, `fluid apply`, `fluid diff` and `fluid verify` handle it. [Managed Flink to Iceberg](../advanced/managed-flink-iceberg.md) covers that preview. The rest of this section describes the 0.7.6 and earlier behaviour, and a 0.7.7 build without `management: operator`.
 
@@ -144,7 +144,7 @@ builds:
 
 ### Continuous builds: `trigger.type: continuous`
 
-*(since 0.22.0, [forge-cli #734](https://github.com/Agenticstiger/forge-cli/pull/734))* A build whose job its platform keeps running, such as a Flink job or a `kafka-connect` or `debezium` connector, can say so (schema 0.7.6 preview):
+*(since 0.22.0, [forge-cli #734](https://github.com/Agenticstiger/forge-cli/pull/734))* A build whose job its platform keeps running, such as a Flink job or a `kafka-connect` or `debezium` connector, can say so (schema 0.7.6):
 
 ```yaml
 fluidVersion: "0.7.6"
@@ -562,7 +562,7 @@ With a `schedule` trigger, `fluid generate schedule contract.fluid.yaml --out <d
 
 ## Fields that need `fluidVersion` 0.7.6
 
-Schema `0.7.6` is a preview. It validates only when the file names it, and the same fields fail on `0.7.5` with `Additional properties are not allowed`.
+These fields need schema `0.7.6` or later. The contract has to name it in `fluidVersion`. On `0.7.5` a new key fails with `Additional properties are not allowed`, and a new value of an existing field, such as `engine: flink` or `trigger.type: continuous`, fails as not one of the allowed values.
 
 - **`consumers[]`** (top level) declares the dashboards, notebooks, analyses, ML jobs and applications built on this product: `name` and `type` (`dashboard`, `notebook`, `analysis`, `ml`, `application`) are required, and `label`, `owner`, `url`, `maturity` (`high`, `medium`, `low`), `description` and `exposeIds[]` are optional. It is shaped like a dbt exposure. Nothing reads it: the schema marks it reserved, and it is carried into `plan.json` unchanged.
 
@@ -586,7 +586,7 @@ Schema `0.7.6` is a preview. It validates only when the file names it, and the s
 
 ## Where to look next
 
-- [Contract reference](../reference/README.md) - the field tables for each schema version, and [preview fields](../reference/preview-fields.md)
+- [Contract reference](../reference/README.md) - the field tables for each schema version, and [fields that need 0.7.6](../reference/preview-fields.md)
 - [Semantic layer](./semantic-layer.md) - `exposes[].semantics`: entities, measures, dimensions and metrics
 - [Contract fragments](./fragments.md) - split a contract into a root plus fragment files
 - [Providers vs platforms](./providers-vs-platforms.md) - how `binding.platform` resolves to actual cloud SDKs

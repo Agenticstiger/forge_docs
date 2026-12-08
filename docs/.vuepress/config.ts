@@ -456,6 +456,7 @@ export default defineUserConfig({
             '/reference/contract-0.7.6.md',
             '/reference/contract-0.7.7-preview.md',
             '/reference/preview-fields.md',
+            '/reference/promotion-criteria.md',
             '/advanced/environment-variables.md',
             '/advanced/error-codes.md',
             '/advanced/typed-cli-errors.md',

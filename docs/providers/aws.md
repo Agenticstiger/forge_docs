@@ -18,7 +18,7 @@ Deploy data products to Amazon Web Services (S3, Glue, Athena, Lake Formation) w
 />
 
 ::: warning Which schema version
-Examples on this page use `fluidVersion: "0.7.5"`, the stable schema. The fields marked **0.7.6** (`binding.encryption`, `exposes[].lifecycle.expire`, `lakeFormation.bucketPolicy`, `binding.principals`) exist only in the preview schema, so a contract that uses them declares `fluidVersion: "0.7.6"`. Under `0.7.5`, `fluid validate` rejects each of them with `Additional properties are not allowed`.
+Examples on this page use `fluidVersion: "0.7.5"`, a stable schema. The fields marked **0.7.6** (`binding.encryption`, `exposes[].lifecycle.expire`, `lakeFormation.bucketPolicy`, `binding.principals`) exist only in the 0.7.6 schema and later, so a contract that uses them declares `fluidVersion: "0.7.6"`. Under `0.7.5`, `fluid validate` rejects each of them with `Additional properties are not allowed`.
 
 Orchestration guidance prefers `fluid generate schedule --scheduler airflow` over the older `fluid generate-airflow`.
 :::
@@ -384,7 +384,7 @@ A table that already has a `metadata_location` has its metadata, written by an e
 
 ### Shared vs. isolated containers
 
-::: tip New in `0.13.0` (`0.7.6` preview, opt-in)
+::: tip New in `0.13.0` (`0.7.6`, stable since `0.26.0`)
 By default this product **owns** the S3 bucket and Glue database it creates. A
 [`packaging` block](../cli/generate-iac.md#packaging-modes) can instead declare them `shared` — a
 pre-existing, platform-owned pool that the product writes into but **cannot destroy**. A shared
@@ -752,6 +752,7 @@ For DuckDB builds:
 - `AWS_ENDPOINT_URL_S3` is used first, then `AWS_ENDPOINT_URL`. A value that is not an `http(s)://` URL naming a host, or that carries a user name or password, is ignored with a warning, and the build then reaches AWS itself.
 - The store is addressed path-style unless its host ends in `.amazonaws.com`.
 - `AWS_IGNORE_CONFIGURED_ENDPOINT_URLS=true` turns the override off.
+- *(on forge-cli `main`, not yet in a release, [forge-cli #1238](https://github.com/Agenticstiger/forge-cli/pull/1238))* The same variables name an S3-compatible store for OpenTofu state: see [State on an S3-compatible store](../concepts/state.md#state-on-an-s3-compatible-store).
 - With an override set, a DuckDB `CREATE SECRET` that fails (for example because the `aws` extension cannot load) fails the run with `ObjectStoreEndpointError`. Without that, the build would read and write real AWS while the infrastructure was in the emulator. Make the DuckDB `httpfs` and `aws` extensions loadable, or unset the variable.
 
 ## Governance on AWS
@@ -833,7 +834,7 @@ As of 0.18.1, Forge writes the data cells filter and no grant on it: `grants[]` 
         domain: [web, sales]
   ```
 
-  `lfTagVocabulary` is one of the container kinds of the 0.7.7 preview (see [Preview fields](../reference/preview-fields.md)). The declaration must be explicit: a blanket `packaging.mode: isolated` does not count. Declaring the kind makes the contract a packaging contract, so its other containers follow `mode` (isolated by default). A contract with a Kafka or Confluent expose then also needs `containers.cluster: shared` and a pool.
+  `lfTagVocabulary` is one of the container kinds of the 0.7.7 preview (see [Schema 0.7.7 preview](../reference/contract-0.7.7-preview.md)). The declaration must be explicit: a blanket `packaging.mode: isolated` does not count. Declaring the kind makes the contract a packaging contract, so its other containers follow `mode` (isolated by default). A contract with a Kafka or Confluent expose then also needs `containers.cluster: shared` and a pool.
 
 On `fluid generate iac`, a contract with `admins` fails with this:
 

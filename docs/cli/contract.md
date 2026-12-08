@@ -28,7 +28,7 @@ fluid contract digest contract.fluid.yaml
 sha256:c1e5698c3a6e632e0cd1933209da2c3eac339e55dd098264ae08baf2cb277255
 ```
 
-Pin it in the consuming contract. `upstreamWorkspace` (the id of a federated workspace declared in `federation/upstreams.yaml`) and `upstreamDigest` exist from `fluidVersion: 0.7.6`, a preview version you opt into, and the schema requires `upstreamDigest` whenever `upstreamWorkspace` is set:
+Pin it in the consuming contract. `upstreamWorkspace` (the id of a federated workspace declared in `federation/upstreams.yaml`) and `upstreamDigest` exist from `fluidVersion: 0.7.6`, and the schema requires `upstreamDigest` whenever `upstreamWorkspace` is set:
 
 ```yaml
 fluidVersion: "0.7.6"

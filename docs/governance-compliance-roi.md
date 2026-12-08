@@ -36,7 +36,7 @@ Five declarations carry the governance surface. All are reviewed, versioned and 
 | **Agent access** | `exposes[].policy.agentPolicy` | *Which AI models* may read *this expose*, for which use cases, with what token caps | `fluid mcp output-port serve`, on each tool call |
 | **Sovereignty** | `sovereignty` | *Where* data may live — jurisdiction, allowed/denied regions, cross-border transfer | `fluid validate` and `fluid plan --check-sovereignty`; `fluid generate iac` and `fluid apply` on AWS and GCP |
 
-> **Honesty note — placement matters.** `agentPolicy` lives **per-expose** at `exposes[].policy.agentPolicy`, so each expose carries its own AI-access boundary. A contract that puts `agentPolicy` at the **contract root** fails schema validation. Likewise, there is **no top-level `security:` block** in the current schema (v0.7.5) — the contract root is closed, and a `security:` key fails `fluid validate`. If a draft you inherit has either, it never passed validation.
+> **Honesty note: placement matters.** `agentPolicy` lives **per-expose** at `exposes[].policy.agentPolicy`, so each expose carries its own AI-access boundary. A contract that puts `agentPolicy` at the **contract root** fails schema validation. Likewise, there is **no top-level `security:` block** in the current schema (v0.7.6): the contract root is closed, and a `security:` key fails `fluid validate`. If a draft you inherit has either, it never passed validation.
 
 → Full treatment: [Governance & Policy](/forge_docs/concepts/governance-policy.html) (access, sensitivity, sovereignty, audit) and [Agent Policy](/forge_docs/concepts/agent-policy.html) (the per-expose AI gate + runtime enforcement).
 
@@ -50,7 +50,7 @@ Five declarations carry the governance surface. All are reviewed, versioned and 
 | Obligation | Forge supports these controls | Contract field + command |
 |---|---|---|
 | **GDPR** (residency, minimisation) | Residency refused outside the declared jurisdiction; PII columns must declare masking; masked values land treated | `sovereignty` (`jurisdiction`, regions, `crossBorderTransfer`), checked by `fluid validate` and, on AWS and GCP, `fluid apply`; `sensitivity: pii` + `policy.privacy.masking`, checked by `fluid policy-check` and `fluid verify` |
-| **HIPAA** (PHI access) | PHI columns must declare masking; column restrictions keep named readers off them; encryption at rest with a managed key (0.7.6 preview) | `sensitivity: phi`, `policy.authz.columnRestrictions`, `binding.encryption.kms`; checked by `fluid policy-check` and `fluid verify` |
+| **HIPAA** (PHI access) | PHI columns must declare masking; column restrictions keep named readers off them; encryption at rest with a managed key (0.7.6) | `sensitivity: phi`, `policy.authz.columnRestrictions`, `binding.encryption.kms`; checked by `fluid policy-check` and `fluid verify` |
 | **CCPA / CPRA** | As for GDPR: tagging, masking at landing, access grants | `sensitivity`, `policy.privacy.masking`, `accessPolicy.grants[]` |
 | **Change management** (SOX, SOC 2 evidence) | The reviewed plan is what runs: `fluid apply` refuses a `plan.json` whose digest no longer matches; a plan that destroys data needs `--allow-data-loss`; `fluid verify` reports drift from the contract | `fluid plan` → `fluid apply plan.json`, `fluid verify --strict` |
 | **Agent access logging** | The MCP output port writes a `data_access` record for each allow and deny, with the policy digest that decided it | `exposes[].policy.agentPolicy`; records under `FLUID_AUDIT_ROOT` |
@@ -71,8 +71,8 @@ Five declarations carry the governance surface. All are reviewed, versioned and 
 | **Row filters** | ✅ `aws_lakeformation_data_cells_filter` from `binding.governance.lakeFormation` | ❌ Row-level security not emitted | ❌ Not read from contract fields |
 | **Masking at landing** (`policy.privacy.masking`) | ✅ DuckDB-landed data is treated before it lands (since 0.16.5); `fluid verify` fails cleartext | ✅ Same, including the BigQuery load file; `fluid verify` fails cleartext | ❌ Not read |
 | **Platform dynamic masking** | ❌ Lake Formation controls access; it does not mask values | ❌ No BigQuery data policy emitted | ❌ No masking policy emitted |
-| **Retention** (`lifecycle.expire`, 0.7.6 preview) | ✅ S3 lifecycle rule; verified | ✅ Expiring daily partitions; verified | ❌ Not read |
-| **Encryption at rest** (`binding.encryption.kms`, 0.7.6 preview) | ✅ SSE-KMS with a product key, alias or ARN; verified | ✅ Cloud KMS key ring and key per dataset; verified | ❌ Not read |
+| **Retention** (`lifecycle.expire`, 0.7.6) | ✅ S3 lifecycle rule; verified | ✅ Expiring daily partitions; verified | ❌ Not read |
+| **Encryption at rest** (`binding.encryption.kms`, 0.7.6) | ✅ SSE-KMS with a product key, alias or ARN; verified | ✅ Cloud KMS key ring and key per dataset; verified | ❌ Not read |
 | **Residency** (`sovereignty`) | ✅ `validate`, and the planner refuses an out-of-policy region | ✅ `validate`, and `generate iac`/`apply` refuse an out-of-policy placement, including regions a resource inherits by default | `validate` only |
 
 Read the cells carefully:

@@ -21,7 +21,7 @@ They are listed in the order a data product goes through its life: build it loca
 
 | Tutorial | What you build | What you need | Time |
 | --- | --- | --- | --- |
-| [Google Cloud (BigQuery)](./gcp.md) | A BigQuery product with dataset access, partition expiry and the preview `0.7.6` schema | A GCP project with billing, `gcloud`, OpenTofu | 20 min |
+| [Google Cloud (BigQuery)](./gcp.md) | A BigQuery product with dataset access, partition expiry and the `0.7.6` schema | A GCP project with billing, `gcloud`, OpenTofu | 20 min |
 | [Snowflake quickstart](../getting-started/snowflake.md) | A first Snowflake deployment from the `smoke` example | A Snowflake account, key-pair or OAuth credentials | — |
 | [Snowflake team review](./snowflake.md) | The pull-request flow three engineers use to review a Snowflake contract before it deploys | A Snowflake account, git | 15 min |
 | [One contract, two clouds](../recipes/one-contract-two-clouds.md) | One contract deployed to AWS and to GCP through `--env` overlays, governed the same on both | The `local`, `aws` and `gcp` extras, `jq`; OpenTofu and cloud credentials only for the apply | 15 min locally |

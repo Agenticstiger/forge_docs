@@ -21,7 +21,7 @@ Pick a starter, edit the YAML, copy it. Paste it into a local file and run `flui
 
 ## What the starters do on CLI 0.18.1
 
-Checked with `fluid validate` against CLI 0.18.1. The starters declare `fluidVersion: "0.7.2"`, which the CLI still accepts; the latest stable contract schema is `0.7.5`, which is what `fluid init --quickstart` writes.
+Checked with `fluid validate` against CLI 0.18.1. The starters declare `fluidVersion: "0.7.2"`, which the CLI still accepts; the latest stable contract schema is `0.7.6`, and `fluid init --quickstart` writes `0.7.5`.
 
 | Starter | `fluid validate` |
 |---|---|

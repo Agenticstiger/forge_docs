@@ -194,7 +194,7 @@ still depend on the target:
   with `--env` overlays.
 - [Environments and overlays](../concepts/environments-and-overlays.md) — how
   `--env` finds and merges the overlay.
-- [Preview fields](../reference/preview-fields.md#mapping-principals-per-cloud) —
+- [Fields that need 0.7.6](../reference/preview-fields.md#mapping-principals-per-cloud):
   `binding.principals`, which needs `fluidVersion: "0.7.6"`.
 - [Builds, exposes, bindings](../concepts/builds-exposes-bindings.md) — the
   `binding.platform` and `binding.format` values.

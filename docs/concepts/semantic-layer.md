@@ -149,10 +149,10 @@ models, spelled in camelCase.
 The block, and each entry in its lists, rejects keys it does not declare, so a
 typo fails `fluid validate`.
 
-### Percentile measures need the 0.7.6 preview
+### Percentile measures need schema 0.7.6
 
-`agg: percentile` exists in the stable 0.7.5 schema, but the percentile value
-itself, `aggParams`, is only in the **0.7.6 preview**:
+`agg: percentile` exists in the 0.7.5 schema, but the percentile value
+itself, `aggParams`, needs schema **0.7.6** or later:
 
 ```yaml
 fluidVersion: "0.7.6"
@@ -912,8 +912,8 @@ generated project's parse check (`--dbt-validate`) is the place to find out.
 [`fluid import dbt`](../cli/import.md#importing-a-dbt-project) reads the
 `semantic_models` and `metrics` from a dbt manifest into each matching
 expose's `semantics`. What the contract schema cannot hold (window groupings,
-cumulative and conversion metrics, `agg_params` on a contract older than the
-0.7.6 preview) is listed in the import report rather than written.
+cumulative and conversion metrics, `agg_params` on a contract older than
+0.7.6) is listed in the import report rather than written.
 
 With the 0.7.7 preview, the import also recovers what dbt holds for a type II
 SCD and for joins:

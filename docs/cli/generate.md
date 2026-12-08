@@ -491,6 +491,71 @@ A `profiles.yml` the project supplies (steps 2 and 4) must resolve to a file ins
 
 Through 0.44.0 a profile that linked out of the project was used.
 
+#### The DuckDB database path
+
+*(on forge-cli `main`, not yet in a release, [forge-cli #1237](https://github.com/Agenticstiger/forge-cli/pull/1237))* A `dbt-duckdb` build on the local platform names its database in `execution.runtime.resources.path`. With no path, the profile forge writes (step 3 above) uses `<dbt project>/target/dev.duckdb`, and forge makes that `target/` directory before dbt starts. A dry run makes nothing. A build that runs in a container keeps the relative `target/dev.duckdb`, because its working directory is the mounted project.
+
+Through 0.45.0 the default was `target/dev.duckdb` under the contract's directory, where dbt runs. A dbt project in a folder of its own has its `target/` there. DuckDB creates the file but not the directories above it, so the first query failed. This build has a one-model project in `dbt/` and names no path:
+
+```yaml
+builds:
+  - id: beds_dbt
+    pattern: hybrid-reference
+    engine: dbt-duckdb
+    repository: ./dbt
+    properties:
+      model: beds
+    execution:
+      trigger:
+        type: manual
+      runtime:
+        platform: local
+    outputs: [beds]
+```
+
+```bash
+fluid apply contract.fluid.yaml --mode amend-and-build --build-id beds_dbt --yes
+```
+
+On 0.45.0 the command exits 1, and dbt reports this, with the contract's directory shortened:
+
+```text
+IO Error: Cannot open file "<contract dir>/target/dev.duckdb": No such file or directory
+```
+
+On `main` it exits 0 with `Done. PASS=1 WARN=0 ERROR=0 SKIP=0 NO-OP=0 TOTAL=1`, and writes `<contract dir>/dbt/target/dev.duckdb`.
+
+A path the contract names is a file that DuckDB creates or overwrites, so forge checks it before it makes any directory. It must resolve inside the project, as defined above, with `~` and symlinks followed, or inside a directory listed in `FLUID_DUCKDB_ALLOWED_DIRS`. Set that variable in the shell or the CI environment that runs the build: a project `.env` cannot set it (see [What a project's `.env` may set](../advanced/project-dotenv-trust.md)). What happens to each value:
+
+| `path` | Result |
+| --- | --- |
+| Inside the project, such as `db/garden/beds.duckdb`, read from the contract's directory when relative | Used, and the directories above the file are made. |
+| Inside a directory in `FLUID_DUCKDB_ALLOWED_DIRS` | Used. |
+| `:memory:` | Used. No file is written. A named one, `:memory:name`, passes forge's check, but dbt-duckdb 1.11.1 then stops with `Catalog Error: ":memory:name" is not a catalog or schema`, on 0.45.0 as well. |
+| `md:<name>` | A MotherDuck database. Export `motherduck_token` in the environment that runs the build. |
+| Anywhere else on the machine | Refused, with the field named. |
+| A URL, or a `name:` prefix that DuckDB reads as an extension, such as `s3://...` or `sqlite:x.db` | Refused. |
+| `md:<name>` with options, such as `?motherduck_token=...` | Refused, because the connection string can carry the token. |
+| A path with `{{`, `{%` or `{#` | Refused. dbt renders every profile value as Jinja after forge has checked the path, so `{{ '..' }}` would become `..`. A `{{ env.NAME }}` is filled in by forge first, and still works. |
+| A `{{ env.NAME }}` for a variable named like a credential (`..._PASSWORD`, `..._TOKEN`, `..._KEY` and the other names forge treats as secrets), or a path that holds a credential's value | Refused. dbt prints the path in its errors and logs, and forge records it. |
+| More than 1024 characters | Refused, before the environment is looked at. |
+
+A refusal stops `fluid apply` with exit 1 before dbt starts, in a dry run too, and the log then carries `dbt_profile_refused build_id=beds_dbt code=DbtProfileError`. `fluid validate` does not read the field. The message names the field and the variable, never the value. These two came from the build above, with `path` set to `../outside.duckdb`, and to `"{{ env.GARDEN_DB_PASSWORD }}"` with that variable set:
+
+```text
+❌ build 'beds_dbt' names a DuckDB database outside its project (execution.runtime.resources.path)
+   why: dbt creates that file, so a path the contract names would choose which file on this machine is created or overwritten (a leading ~ and symlinks count).
+   fix: Keep the database file inside the project (leave the path out for target/dev.duckdb under the dbt project), list its directory in FLUID_DUCKDB_ALLOWED_DIRS in the shell or CI environment that runs the build, or export DBT_PROFILES_DIR there to use a profile kept outside it.
+```
+
+```text
+❌ build 'beds_dbt' reads GARDEN_DB_PASSWORD, which looks like a credential (execution.runtime.resources.path)
+   why: The database path is printed in dbt's errors and run logs and recorded in the apply log, and a MotherDuck name is sent to the service, so a credential in it would be disclosed.
+   fix: Name the location with a variable outside the password/secret/token/key family, or leave the path out for target/dev.duckdb under the dbt project; for MotherDuck write md:<database> and export motherduck_token in the environment that runs the build.
+```
+
+A build that kept its file outside the project has three ways on: move the file into the project, list its directory in `FLUID_DUCKDB_ALLOWED_DIRS`, or export `DBT_PROFILES_DIR` to use a profile of your own (step 1 above). These outputs ran on forge-cli `main` with dbt-core 1.11.17 and dbt-duckdb 1.11.1, on a project that was not in a Git repository, so its project was the contract's directory. `md:<name>` was checked only as far as the profile forge writes, which names `md:garden`: no MotherDuck database was reached. That a container run keeps the relative default rests on forge-cli's own tests, since no container was run.
+
 #### Mesh hub
 
 ```bash
@@ -539,7 +604,7 @@ Key options:
 | `--out`, `-o` | Output path for the dbt `schema.yml` (default `./schema.yml`). Drop it into your dbt project's `models/<schema>/` directory. |
 | `--env` | Environment overlay (`dev` / `test` / `prod`). |
 | `--dbt-tests-key {auto,tests,data_tests}` | Which YAML key the tests attach under; same rule as [`generate transformation`](#fluid-generate-transformation). Default `auto`, also `$FLUID_DBT_TESTS_KEY`. |
-| `--macros-dir DIR` | *(since 0.33.0, [forge-cli #991](https://github.com/Agenticstiger/forge-cli/pull/991))* Where the `fluid_rule` macro goes, as `DIR/fluid/fluid_rule.sql`. Default: the first `macro-paths` entry of the nearest `dbt_project.yml` above `--out`, or `macros` when it names none. A relative `DIR` is relative to the current directory. Only a contract that declares rules uses it. See [Declared rules as dbt tests](#declared-rules-as-dbt-tests). |
+| `--macros-dir DIR` | *(since 0.33.0, [forge-cli #991](https://github.com/Agenticstiger/forge-cli/pull/991))* Where the `fluid_rule` macro goes, as `DIR/fluid/fluid_rule.sql`. Default: the first `macro-paths` entry of the nearest `dbt_project.yml` above `--out`, or `macros` when it names none. A relative `DIR` is relative to the current directory. Only a contract that declares rules uses it. See [Declared rules as dbt tests](#declared-rules-as-dbt-tests). *(on forge-cli `main`, not yet in a release, [forge-cli #1240](https://github.com/Agenticstiger/forge-cli/pull/1240))* It is also where `fluid_unique_combination.sql` goes, for a uniqueness rule over several columns: see [A uniqueness rule over several columns](#a-uniqueness-rule-over-several-columns). |
 | `--coverage` | *(since 0.33.0, [forge-cli #997](https://github.com/Agenticstiger/forge-cli/pull/997))* Prints which declared rules each engine can run, and why not where one cannot. See [Which engines run each rule](#which-engines-run-each-rule). |
 | `--coverage-out PATH` | *(since 0.33.0, [forge-cli #997](https://github.com/Agenticstiger/forge-cli/pull/997))* Writes the same report as JSON to `PATH`. Missing parent directories are created. |
 | `--require-rule ID` | *(since 0.33.0, [forge-cli #997](https://github.com/Agenticstiger/forge-cli/pull/997))* Repeatable. Fails, and writes no tests, when a selected adapter cannot run that rule, or nothing tests it (a placeholder declaration with no bound). |
@@ -550,6 +615,62 @@ Key options:
 - **Model-level rules** map to `dbt-utils`: `anomaly_detection` / `drift_detection` rules become `dbt-utils` expressions, and a `freshness` rule becomes `dbt_utils.recency`.
 - The generated `dbt-utils`-based tests require the `dbt-utils` package to be installed in your dbt project.
 - A generated file starts with `# managed-by: fluid`. Re-running the command regenerates a file that has the header, so edits to it are lost. A file without the header is not overwritten: the command fails with `dbt_tests_refusing_overwrite` and tells you to delete the file or pick another `--out`.
+
+#### A uniqueness rule over several columns
+
+*(on forge-cli `main`, not yet in a release, [forge-cli #1240](https://github.com/Agenticstiger/forge-cli/pull/1240))* A `uniqueness` rule whose `selector` lists several columns becomes one model-level test, `fluid_unique_combination`, whose `key_columns` are those columns. The command writes the macro the test calls to `<macro folder>/fluid/fluid_unique_combination.sql`, beside the `schema.yml`, and no `dbt_utils` is needed. For a rule with `selector: "site_id,changed_at"` on an expose `sites`, in a project with a `dbt_project.yml` above `--out`:
+
+```bash
+fluid generate dbt-tests contract.fluid.yaml -o dbtproj/models/schema.yml
+```
+
+The `schema.yml`, without its two header comment lines:
+
+```yaml
+version: 2
+models:
+- name: sites
+  description: ''
+  data_tests:
+  - fluid_unique_combination:
+      key_columns:
+      - site_id
+      - changed_at
+  columns:
+  - name: site_id
+  - name: changed_at
+  - name: name
+```
+
+```sql
+-- managed-by: fluid
+-- Written by fluid from a contract's uniqueness rule over several columns: the combination of
+-- the key columns must be unique. A row with a NULL in any key column is not counted, as
+-- fluid test and SodaCL's duplicate_count leave it out. A row returned is a failure.
+-- The names are written as they are, as dbt's own unique test and dbt_utils write them: a quoted
+-- lower-case name does not find the upper-case column Snowflake folds an unquoted one to.
+{% test fluid_unique_combination(model, key_columns) %}
+select
+  {%- for column in key_columns %} {{ column }},{% endfor %} count(*) as n
+from {{ model }}
+where
+  {%- for column in key_columns %} {{ column }} is not null
+  {%- if not loop.last %} and{% endif %}{% endfor %}
+group by
+  {%- for column in key_columns %} {{ column }}{% if not loop.last %},{% endif %}{% endfor %}
+having count(*) > 1
+{% endtest %}
+```
+
+The macro file starts with `-- managed-by: fluid`, and a run replaces it, or refuses to overwrite a file of that name that lacks the line, as for the `fluid_rule` macro. A row with a NULL in any key column is not counted. On dbt-core 1.11.17 with dbt-duckdb 1.11.1, on a model of four rows with `S1,2026-01-01` twice and `S3` with no date, the test failed with `Got 1 result, configured to fail if != 0`. With the repeated key made unique, and two rows of `S3` with no date, it passed. The macro writes the column names bare, as dbt's own `unique` test does. It was not run on Snowflake. Through 0.45.0 the command wrote a column named `site_id,changed_at` with the `unique` test, which names no column.
+
+With no `dbt_project.yml` above `--out` and no `--macros-dir`, the command stops before it writes anything:
+
+```text
+❌ dbt_tests_no_macro_dir  [ERR_DBT_TESTS_NO_MACRO_DIR]
+  path: dbtout/schema.yml
+  detail: the contract declares a uniqueness rule over several columns, which runs as the fluid_unique_combination dbt test, and no dbt_project.yml was found above dbtout/schema.yml to put its macro in. Pass --macros-dir <your project's macro folder>, or write --out inside the project.
+```
 
 #### Declared rules as dbt tests
 
@@ -664,8 +785,8 @@ The DAG's contents, its worker requirements and the environment it passes to flu
 *(since 0.33.0, [forge-cli #966](https://github.com/Agenticstiger/forge-cli/pull/966))* `generate schedule` also renders the build graph:
 
 - Builds that `builds[].dependencies` link run in one DAG, one `fluid apply --build-id` task per build, each after the builds it names. A dependency's `condition` (`success`, `completion`, `always`) becomes the task's trigger rule (`all_success`, `all_done`, `always`).
-- A build with `trigger.type: dataset` gets a DAG that runs when the datasets in `trigger.datasets` are updated (all of them, or any one with `datasetsOperator: any`). `schedule_and_dataset` runs on its cron and on those updates. A dataset is an Airflow asset URI, or `{productId, exposeId}` of an expose of the contract.
-- Each task declares the exposes its build writes as `outlets`, so another DAG's dataset trigger can start on them.
+- A build with `trigger.type: dataset` gets a DAG that runs when the datasets in `trigger.datasets` are updated (all of them, or any one with `datasetsOperator: any`). `schedule_and_dataset` runs on its cron and on those updates. A dataset is an Airflow asset URI, or `{productId, exposeId}` of an expose of the contract. *(on forge-cli `main`, not yet in a release, [forge-cli #1237](https://github.com/Agenticstiger/forge-cli/pull/1237))* `{productId, exposeId}` can name an expose of another product too.
+- Each task declares the exposes its build writes as `outlets`, so another DAG's dataset trigger can start on them. *(on forge-cli `main`, not yet in a release, [forge-cli #1237](https://github.com/Agenticstiger/forge-cli/pull/1237))* Each expose also has a logical asset, `x-fluid://<productId>/<exposeId>`, with `/<env>` last for DAGs generated with `--env`, that every task writing the expose declares whatever its binding. Generate a producer and its consumers with the same `--env`.
 - A cycle, a dependency on the build itself or on no build, and the other graph errors stop generation with `generate_schedule_invalid_schedule` and exit 2.
 - A contract whose only builds are streams that `fluid apply` keeps running prints `No build needs a DAG` and writes no files. In 0.32.0 and earlier it printed `No scheduler engine specified` when the contract set no engine. *(since 0.34.0, [forge-cli #1018](https://github.com/Agenticstiger/forge-cli/pull/1018))* A stream that declares `execution.retries` is the exception on Airflow: `generate schedule` writes it a keepalive DAG, whose one task runs `fluid apply --mode reconcile --build-id <stream> --yes` every 5 minutes. Prefect, Dagster and `fluid scaffold-composer` write nothing for it. See [Keeping a stream running](../advanced/airflow.md#keeping-a-stream-running).
 - With `--overwrite`, DAG files an earlier run wrote into `-o` for the same product and env that the contract no longer makes are removed.
@@ -721,7 +842,7 @@ Options:
 | `contract` | Contract path. Defaults to `contract.fluid.yaml` when omitted. The path as given becomes the pipeline's `CONTRACT` default, so `contracts/orders/contract.fluid.yaml` generates a pipeline that builds that file. |
 | `--system` | Target CI system: `jenkins`, `github`, `gitlab`, `azure`, `bitbucket`, `circleci`, or `tekton`. Default `gitlab`. Hyphen/underscore variants (`github-actions`, `azure-devops`, `gitlab-ci`, `circle-ci`, …) are also accepted. |
 | `--complexity {basic,standard,advanced,enterprise}` | 0.30.1: pipeline complexity. Default `standard`. `basic` is validate + apply, `standard` adds testing, `advanced` multi-env and approvals, `enterprise` governance and compliance steps. *(since 0.31.0, [forge-cli #942](https://github.com/Agenticstiger/forge-cli/pull/942))* Removed: the flag exits 2 with a pointer to `--add`. |
-| `--add {security,compliance,sbom,import-drift}` | *(since 0.31.0, [forge-cli #942](https://github.com/Agenticstiger/forge-cli/pull/942))* Repeatable. Add a job beside the pipeline: `security` is a daily OSV-Scanner scan plus `fluid policy-check --strict`, `compliance` a weekly policy report and lineage check, `sbom` an SBOM (GitHub Actions: anchore SPDX with an attestation; elsewhere `syft` when the runner has it, advisory). *(since 0.39.0, [forge-cli #1067](https://github.com/Agenticstiger/forge-cli/pull/1067))* `import-drift` runs `fluid import <tool> <source> --check` on every pull or merge request and push to the default branch, and fails when imported contracts have drifted from the code. See [Add-ons](../advanced/operating-in-ci.md#add-ons). |
+| `--add {security,compliance,sbom,import-drift}` | *(since 0.31.0, [forge-cli #942](https://github.com/Agenticstiger/forge-cli/pull/942))* Repeatable. Add a job beside the pipeline: `security` is a daily OSV-Scanner scan plus `fluid policy-check --strict`, `compliance` a weekly policy report and lineage check, `sbom` an SBOM (GitHub Actions: anchore SPDX with an attestation; elsewhere `syft` when the runner has it, advisory). *(since 0.39.0, [forge-cli #1067](https://github.com/Agenticstiger/forge-cli/pull/1067))* `import-drift` runs `fluid import <tool> <source> --check` on every pull or merge request and push to the default branch, and fails when imported contracts have drifted from the code. *(on forge-cli `main`, not yet in a release, [forge-cli #1237](https://github.com/Agenticstiger/forge-cli/pull/1237))* On GitHub Actions the `security` workflow uploads with CodeQL Action v4, so GitHub Enterprise Server needs 3.19 or newer. See [Add-ons](../advanced/operating-in-ci.md#add-ons). |
 | `--import-tool {airflow,pyspark}`, `--import-source DIR` | *(since 0.39.0, [forge-cli #1067](https://github.com/Agenticstiger/forge-cli/pull/1067))* With `--add import-drift`, both required: the importer whose contracts are checked and the directory it reads. |
 | `--import-out PATH`, `--import-split-by {table,job,dag,task,folder,project}`, `--import-conventions FILE`, `--import-dags DIR` | *(since 0.39.0, [forge-cli #1067](https://github.com/Agenticstiger/forge-cli/pull/1067))* With `--add import-drift`: the `--out`, `--split-by`, `--conventions` and `--dags` of the import that wrote the contracts. `--import-dags` is for `pyspark`. |
 | `--default-branch BRANCH` | *(since 0.31.0, [forge-cli #942](https://github.com/Agenticstiger/forge-cli/pull/942))* The branch whose pushes run stages 7 to 11; a pull or merge request against it, or a manual run on another branch, runs stages 1 to 6. Default: the remote's default branch (`origin/HEAD`), else `main`. GitLab CI reads its own `$CI_DEFAULT_BRANCH`. |
@@ -766,6 +887,8 @@ Below is the 0.30.1 measurement. As measured on 0.18.1 by generating each system
 #### The generated Jenkinsfile
 
 *(since 0.31.0, [forge-cli #942](https://github.com/Agenticstiger/forge-cli/pull/942))* Every stage runs `fluid ship "$CONTRACT" --stage N`, and the header of the file says: "A change request (pull request build) stops after stage 6. A branch build applies after a person approves (APPLY_APPROVAL, an input step), one build per environment at a time (lockable-resources)." Stages 7 to 11 sit behind an `Approve apply` stage with an `input` step and a `milestone`, and then run under a `lock` named `fluid-apply-<FLUID_ENV>`. They run on the default branch only (`main`, or `--default-branch`), or in a job that builds no branch. `APPLY_APPROVAL` defaults to `true`: set it to `false` for an unattended job. A change request build has no applied-plan baseline for stage 5, because its own job never applies. The sections below describe the 0.30.1 file.
+
+*(on forge-cli `main`, not yet in a release, [forge-cli #1237](https://github.com/Agenticstiger/forge-cli/pull/1237))* The `Approve apply` stage runs `milestone(ordinal: 1, label: 'approval requested')`, then the `input`, then `milestone(ordinal: 2, label: 'apply approved')`: the order in the pipeline-milestone-step plugin's own example. Each release from 0.31.0 to 0.45.0 writes one milestone, `milestone(label: 'apply approved')`, with no ordinal. In a declarative pipeline the `milestone` step takes an `ordinal`: Jenkins 2.580.3 with pipeline-milestone-step 152.v6e22b_8cfc66c, the versions the stable update center served on 7 December 2026, rejects that line, and its declarative linter reports `Missing required parameter: "ordinal"`. forge-cli's changelog records that the first build of such a pipeline then failed before any stage ran. No Jenkins was run for this page: the linter run is forge-cli's own CI. Generate the Jenkinsfile again and commit the result. The file sets `disableConcurrentBuilds()`, so the builds of a job queue one after another and the milestones order nothing. If you allow the job to run builds at once, a build that reaches the first milestone after a newer build has passed it is aborted, and the build that passes the second milestone aborts every older build still waiting at the approval. The header of the file lists the plugins and names those that `workflow-aggregator` and `git` do not bring: `lockable-resources`, `junit`, and `copyartifact` with `--diff-last-applied`. A bare `jenkins/jenkins` image has no plugins at all, so install each plugin your Jenkins lacks before the first build.
 
 - **Install.** Stage 0 creates `$WORKSPACE/.fluid-venv` and installs `FLUID_PACKAGE_SPEC` into it, because an agent whose system Python is externally managed (PEP 668) refuses a bare `pip install`. The spec defaults to the version that generated the file, so a Jenkinsfile generated by 0.45.0 installs `data-product-forge[local]==0.45.0` and does not move when a new release ships. Override it per build with the `FLUID_PACKAGE_SPEC` parameter, `FLUID_PIP_INDEX_URL` and `FLUID_PIP_EXTRA_INDEX_URL` (TestPyPI), or `FLUID_ALLOW_PRERELEASE`. pip takes the highest version across every index it is given, so do not pair a test or private index with PyPI; see [Operating in CI](../advanced/operating-in-ci.md#install).
 - **Plugins.** `workflow-aggregator` and `git`, plus `copyartifact` with `--diff-last-applied`. *(since 0.31.0, [forge-cli #942](https://github.com/Agenticstiger/forge-cli/pull/942))* Also `lockable-resources` and `junit`. The workspace is removed with the core `deleteDir()` step, so the `ws-cleanup` plugin is not needed.

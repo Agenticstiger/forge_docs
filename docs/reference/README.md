@@ -11,7 +11,8 @@ The fields of the FLUID contract schema, each with its type, whether it is requi
 | --- | --- | --- |
 | [Schema 0.7.6](./contract-0.7.6.md) | The fields of the schema, from `fluidVersion` down to nested keys | Stable |
 | [Schema 0.7.7 preview](./contract-0.7.7-preview.md) | What 0.7.7 adds to 0.7.6, changes in it, and removes from it, field by field | Preview, opt-in |
-| [Fields that need 0.7.6](./preview-fields.md) | The preview fields by the CLI release that introduced them, with validated examples | Preview, opt-in |
+| [Fields that need 0.7.6](./preview-fields.md) | The fields that exist only in 0.7.6, by the CLI release that introduced each, with validated examples | Stable |
+| [Promoting a schema version](./promotion-criteria.md) | The checklist a preview meets before it becomes stable | Policy |
 
 ## Find a field
 
@@ -60,10 +61,10 @@ A contract declares the schema it is written against in `fluidVersion`. The CLI 
 
 - **0.7.6 is stable.** It is the newest stable schema bundled with the CLI, and the default since CLI `0.26.0`. The [0.7.6 page](./contract-0.7.6.md) is the complete reference.
 - **0.7.7 is a preview.** A contract opts in with `fluidVersion: "0.7.7"`. It adds nested column types and, on a managed Flink build, the `stream` and `mapping` blocks; the [preview delta](./contract-0.7.7-preview.md) lists every field that differs from 0.7.6.
-- **0.7.5 and earlier.** A contract that declares 0.7.5 has fields such as `binding.encryption`, `lifecycle.expire` and `consumes[].upstreamWorkspace` rejected by `fluid validate` as unexpected keys: they are 0.7.6 fields. A few changed rows, such as the masking `params` keys, are accepted by 0.7.5 because it left their parent open; [preview-fields](./preview-fields.md) names them.
+- **0.7.5 and earlier.** A contract that declares 0.7.5 has fields such as `binding.encryption`, `lifecycle.expire` and `consumes[].upstreamWorkspace` rejected by `fluid validate` as unexpected keys: they are 0.7.6 fields. A few changed rows, such as the masking `params` keys, are accepted by 0.7.5 because it left their parent open; [Fields that need 0.7.6](./preview-fields.md) names them.
 - **0.7.1 to 0.7.5** are also bundled, and a contract that names one of them validates against it. They are not rendered here.
 
-Which versions are stable and which are preview comes from the CLI itself, so the generated pages follow a promotion in a later release rather than going stale. The 0.7.7 schema is bundled in the CLI package. On 1 Nov 2026 the spec site's schema address for 0.7.7 (`/schema/fluid-schema-0.7.7.json`) returned 404, so read the preview from the package or from this reference.
+Which versions are stable and which are preview comes from the CLI itself, so the generated pages follow a promotion in a later release rather than going stale. A preview becomes stable only when it meets a written checklist: [Promoting a schema version to stable](./promotion-criteria.md). The 0.7.7 schema is bundled in the CLI package. On 1 Nov 2026 the spec site's schema address for 0.7.7 (`/schema/fluid-schema-0.7.7.json`) returned 404, so read the preview from the package or from this reference.
 
 To see the schema file your own CLI uses:
 
@@ -89,10 +90,11 @@ python scripts/gen_contract_reference.py --check    # fail if the committed page
 
 The pinned version is the one in `docs/.vuepress/cli-version.json`, and the script refuses to run against any other. The CLI/docs consistency workflow runs the `--check` form, so a CLI bump that changes a schema fails the check until the pages are regenerated and committed. The script also stops on a schema keyword it does not know how to render, so a release that adds one cannot be documented with that keyword silently missing.
 
-The pages written by hand are this one and [Fields that need 0.7.6](./preview-fields.md). The generator does not touch them.
+The pages written by hand are this one, [Fields that need 0.7.6](./preview-fields.md) and [Promoting a schema version](./promotion-criteria.md). The generator does not touch them.
 
 ## Related
 
+- [Promoting a schema version to stable](./promotion-criteria.md): what a preview must show before it becomes the default.
 - [What is a contract](../concepts/contract.md): the model the fields express.
 - [Builds, exposes and bindings](../concepts/builds-exposes-bindings.md): how the three core blocks fit together.
 - [`fluid validate`](../cli/validate.md): checking a contract against its schema.
