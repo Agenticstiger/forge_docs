@@ -442,7 +442,7 @@ The check runs on the contract file and on a bundle's resolved contract, not in 
 
 ## A repeated build or expose id
 
-*(on forge-cli `main`, not yet in a release, [forge-cli #1240](https://github.com/Agenticstiger/forge-cli/pull/1240))* Two builds that share a `builds[].id`, or two exposes that share an `exposeId` (or an `exposeId` and another expose's `id`), are an error at the default `fluid validate`, also under `--strict`. A build's id names its run state, its result table and its schedule task, and an expose's id names its plan action and its output, so the second entry would replace the first one's. Each later use is reported at its own place, `builds[N].id` or `exposes[N].exposeId`, and names the first entry:
+*(on forge-cli `main`, not yet in a release, [forge-cli #1240](https://github.com/Agenticstiger/forge-cli/pull/1240))* Two builds that share a `builds[].id`, or two exposes that share an `exposeId`, are an error at the default `fluid validate`, also under `--strict`. A build's id names its run state, its result table and its schedule task, and an expose's id names its plan action and its output, so the second entry would replace the first one's. Each later use is reported at its own place, `builds[N].id` or `exposes[N].exposeId`, and names the first entry:
 
 ```text
  1. builds[1].id: the build id 'build_customers' is already used by builds[0]. The id names a build's run state, its result table and its schedule task, so the second build would replace the first one's output. Give each build its own id.

@@ -562,7 +562,7 @@ With a `schedule` trigger, `fluid generate schedule contract.fluid.yaml --out <d
 
 ## Fields that need `fluidVersion` 0.7.6
 
-These fields need schema `0.7.6` or later. The contract has to name it in `fluidVersion`, and the same fields fail on `0.7.5` with `Additional properties are not allowed`.
+These fields need schema `0.7.6` or later. The contract has to name it in `fluidVersion`. On `0.7.5` a new key fails with `Additional properties are not allowed`, and a new value of an existing field, such as `engine: flink` or `trigger.type: continuous`, fails as not one of the allowed values.
 
 - **`consumers[]`** (top level) declares the dashboards, notebooks, analyses, ML jobs and applications built on this product: `name` and `type` (`dashboard`, `notebook`, `analysis`, `ml`, `application`) are required, and `label`, `owner`, `url`, `maturity` (`high`, `medium`, `low`), `description` and `exposeIds[]` are optional. It is shaped like a dbt exposure. Nothing reads it: the schema marks it reserved, and it is carried into `plan.json` unchanged.
 

@@ -355,7 +355,7 @@ Each of these stops `fluid generate schedule` with `generate_schedule_invalid_sc
 - two conditions among one build's dependencies, because Airflow gives a task one trigger rule;
 - a dependency on a build that another engine runs (its `execution.orchestration.engine` names another engine, or `none`);
 - a DAG that its own output would trigger, or two or more DAGs that trigger each other through their outputs;
-- a dataset Airflow would refuse, or a `{productId, exposeId}` that names another product or an expose the contract does not declare. *(on forge-cli `main`, not yet in a release, [forge-cli #1237](https://github.com/Agenticstiger/forge-cli/pull/1237))* Another product's expose is no longer refused. This contract's own `productId` with an `exposeId` it does not declare still is, and so is a product id, expose id or env that is not a valid identifier.
+- a dataset Airflow would refuse, or a `{productId, exposeId}` that names another product or an expose the contract does not declare. *(on forge-cli `main`, not yet in a release, [forge-cli #1237](https://github.com/Agenticstiger/forge-cli/pull/1237))* Another product's expose is no longer refused. This contract's own `productId` with an `exposeId` it does not declare still is, and so is a product id or expose id that is not a valid identifier, or an env with a character the identifier grammar does not allow, such as a space. An env with a `/` is refused earlier, by `--env` itself, as `contract_env_invalid` with exit 1.
 
 Two messages (trimmed):
 

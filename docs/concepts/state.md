@@ -98,7 +98,7 @@ backend locks state itself.
 
 ## State on an S3-compatible store
 
-*(on forge-cli `main`, not yet in a release, [forge-cli #1238](https://github.com/Agenticstiger/forge-cli/pull/1238))* `--state-backend s3://<bucket>[/<key>]` works on an S3-compatible store such as MinIO, Ceph or SeaweedFS when the operator's environment names the store: `AWS_ENDPOINT_URL_S3`, else `AWS_ENDPOINT_URL`. OpenTofu's S3 backend checks the caller against AWS STS, checks the region and the account, and addresses a bucket as `<bucket>.<host>`. The four switches that turn those checks off (`use_path_style`, `skip_credentials_validation`, `skip_region_validation` and `skip_requesting_account_id`) have no environment variable, and forge-cli passed none of them, so through 0.45.0 `tofu init` failed against such a store. With no region set it stopped with:
+*(on forge-cli `main`, not yet in a release, [forge-cli #1238](https://github.com/Agenticstiger/forge-cli/pull/1238))* `--state-backend s3://<bucket>[/<key>]` works on an S3-compatible store such as MinIO, Ceph or SeaweedFS when the operator's environment names the store: `AWS_ENDPOINT_URL_S3`, else `AWS_ENDPOINT_URL`. OpenTofu's S3 backend checks the caller against AWS STS, checks the region and the account, and addresses a bucket as `<bucket>.<host>`. The four switches that turn those checks off (`use_path_style`, `skip_credentials_validation`, `skip_region_validation` and `skip_requesting_account_id`) have no environment variable, and forge-cli passed none of them. So through 0.45.0 `tofu init` failed against a store that serves no STS, against one whose `<bucket>.<host>` address does not resolve, and when no region was set. With no region it stopped with:
 
 ```text
 ❌ opentofu_init_failed  [ERR_OPENTOFU_INIT_FAILED]
@@ -106,7 +106,7 @@ backend locks state itself.
 Error: Missing region value
 ```
 
-Where the store serves no STS, a region does not help: forge-cli's changelog records the credentials check failing with `STS: GetCallerIdentity` and a 403. Now `fluid apply`, `fluid diff` and `fluid verify --state-drift` pass the four switches to `tofu init` as `-backend-config` flags, and a default region (`us-east-1`) when nothing names one. Set `AWS_REGION` for a store that wants another. Every custom endpoint is addressed by path. The endpoint itself stays in the environment, where OpenTofu reads it, and the emitted module and the backend block `fluid apply` writes do not change.
+Where the store serves no STS, a region does not help: forge-cli's changelog records the credentials check failing with `STS: GetCallerIdentity` and a 403. A loopback emulator that serves STS, such as moto reached as `127.0.0.1` with `AWS_ENDPOINT_URL` and a region set, already worked on 0.45.0, and what changes for it is the `s3-endpoint.json` record described below. Now `fluid apply`, `fluid diff` and `fluid verify --state-drift` pass the four switches to `tofu init` as `-backend-config` flags, and a default region (`us-east-1`) when nothing names one. Set `AWS_REGION` for a store that wants another. Every custom endpoint is addressed by path. The endpoint itself stays in the environment, where OpenTofu reads it, and the emitted module and the backend block `fluid apply` writes do not change.
 
 What switches it on, and what does not:
 

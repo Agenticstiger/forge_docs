@@ -11,12 +11,12 @@ The checklist is adapted from the graduation criteria in the [Kubernetes enhance
 
 ## What a promotion changes
 
-A promotion is one change in forge-cli: the version leaves `FluidSchemaManager.PREVIEW_VERSIONS`. The rest follows from it.
+A promotion takes the version out of `FluidSchemaManager.PREVIEW_VERSIONS`, and the same forge-cli pull request opens the next preview. The rest follows from that.
 
 - The newest bundled version that is not a preview becomes the stable one. `fluid version --format json` reports it as `spec_versions.default`, and lists the previews under `spec_versions.preview`.
 - The stable version is the one the CLI falls back to when a contract names none. It is also the one the commands that write contracts declare: the importers, `fluid product-new`, `fluid init --discover` and the `fluid forge --scaffold` templates. A fence test fails on a version typed into such code, so a promotion moves all of them. The template files `fluid init` copies keep the version written in them.
 - A contract that declares its `fluidVersion` is unaffected. It validates against the version it names, before and after. [Contracts do not need a new `fluidVersion`](../upgrading.md#contracts-do-not-need-a-new-fluidversion) says this to users.
-- The next version opens as the new preview, identical to the new stable at open: only `$id`, `title`, `description` and the `fluidVersion` list of allowed values differ. The promoted schema's own title and description stop calling it a preview, and nothing it validates changes.
+- The next version opens as the new preview, identical to the new stable at open: only `$id`, `title`, `description`, the `fluidVersion` list of allowed values and that property's own description differ. The promoted schema's own title and description stop calling it a preview, and nothing it validates changes.
 - The promotion pull request carries upgrade notes: what the CLI now writes differently.
 
 ## The checklist
@@ -84,14 +84,14 @@ cd fluid
 python3 scripts/check-compat.py --from 0.7.5 --to 0.7.6
 ```
 
-It prints one block per pair, for example:
+The second step needs the `jsonschema` package. Without it the script runs the static pass alone and adds a finding of kind `skipped` to the additive count, so install it first. It prints one block per pair, for example:
 
 ```text
 0.7.5->0.7.6: compatible
-  0 breaking, 0 waived, 6 additive
+  0 breaking, 0 waived, 5 additive
 ```
 
-The exit code is 0 when every pair is compatible or waived, 1 when a release breaks the promise, and 2 on a usage error. `--format json` lists every finding. A narrowing that the maintainers decide to ship is recorded in `scripts/compat-waivers.txt` with the evidence for it. Read every waiver recorded for the pair again at promotion: a preview may carry one, and a stable version does not narrow.
+The exit code is 0 when every pair is compatible or waived, 1 when a release breaks the promise or a schema file is missing, and 2 on a usage error. `--format json` lists every finding. A narrowing that the maintainers decide to ship is recorded in `scripts/compat-waivers.txt` with the evidence for it. Read every waiver recorded for the pair again at promotion: a preview may carry one, and a stable version should not. The waivers for 0.7.1 to 0.7.4 record the narrowings that did ship.
 
 ### 4. Fixtures
 
@@ -113,7 +113,7 @@ The contract reference pages are generated from the release that carries the pro
 4. Sweep the prose. No gate reads sentences such as "0.7.6 is a preview" or "0.7.5 is the latest stable". Search for both the old stable and the new version number next to those words, and read every hit:
 
 ```bash
-grep -rn -i -E "0\.7\.[67][^|.]{0,60}(stable|preview|opt-in|default)" docs --include=*.md
+grep -rn -i -E "0\.7\.[67][^|.]{0,60}(stable|preview|opt-in|default)" docs --include='*.md'
 ```
 
 ### 6. Command Center

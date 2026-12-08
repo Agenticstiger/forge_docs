@@ -86,7 +86,7 @@ System: Darwin arm64
 | Field | Meaning |
 | --- | --- |
 | `supported` | The schema versions bundled with this CLI, preview versions included. |
-| `latest` | The newest **stable** schema. A contract that declares no `fluidVersion` is validated against it first. |
+| `latest` | The newest **stable** schema. A contract that declares no `fluidVersion` is tried against it first, and still fails validation, because `fluidVersion` is required. |
 | `default` | The stable version a tool should author against. It is computed as the same value as `latest`. |
 | `preview` | Schema versions that validate only when a contract declares them, such as `fluidVersion: "0.7.7"`. They are never picked automatically. |
 
