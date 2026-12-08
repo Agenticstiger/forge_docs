@@ -1416,7 +1416,7 @@ To read the tests before an apply, run `fluid generate iac`: each file is a `dat
 
 | Rule `type` | The test |
 | --- | --- |
-| `uniqueness` | dbt's `unique` on the selected column. A `selector` that lists several columns is refused: it could mean each column or their combination, and `fluid test` reads one column too. |
+| `uniqueness` | dbt's `unique` on the selected column. Through 0.45.0 a `selector` that lists several columns is refused: it could mean each column or their combination. *(on forge-cli `main`, not yet in a release, [forge-cli #1240](https://github.com/Agenticstiger/forge-cli/pull/1240))* It is one composite key: a singular test that returns each combination of the columns that appears more than once, among the rows with no NULL in any key column (below). |
 | `completeness` | dbt's `not_null` on each selected column. A `selector` of `a,b,c` makes three tests. |
 | `valid_values` | The values the rule allows, read as `fluid test` reads them (below). |
 | `accuracy` | Every non-null value of each selected column meets `<operator> <threshold>`, with `>=` when the rule has no `operator`. The `threshold` is the bound, not a share. |
@@ -1426,6 +1426,32 @@ To read the tests before an apply, run `fluid generate iac`: each file is a `dat
 | `drift_detection` | Refused: it is judged against the table's history. |
 
 A `threshold` other than `1.0` with `>=` or `==` turns `uniqueness`, `completeness` and `valid_values` into share tests (see [Severity and thresholds](#severity-and-thresholds)).
+
+#### A uniqueness rule over several columns
+
+*(on forge-cli `main`, not yet in a release, [forge-cli #1240](https://github.com/Agenticstiger/forge-cli/pull/1240))* A `selector` such as `book_id,loaned_at` is one key, checked as a combination: a row with a NULL in any key column leaves both counts, as in `fluid test`. A column named twice, an empty column name and a column the schema does not declare are refused (`databricks-job-dq-rule` for a dbt job, `databricks-lakeflow-rule-unexpressible` for a pipeline), with `List each column of the key once.`, `Write each column once, comma-separated, with none missing: 'site_id,changed_at'.` or `Name columns of exposes[].contract.schema, or declare the column there.` as the fix. For a dbt job, `fluid generate iac` writes this test file for a rule `loan_key_unique` at severity `error`:
+
+```sql
+-- Contract rule loan_key_unique (uniqueness): written by fluid apply from the contract. Change the contract, not this file.
+{{ config(severity="error", enabled=true, tags=["fluid_dq"], meta={'fluid_rule_id': "loan_key_unique", 'fluid_expose_id': "loans"}) }}
+select `book_id`, `loaned_at`, count(*) as n
+from {{ ref("loans") }}
+where `book_id` is not null and `loaned_at` is not null
+group by `book_id`, `loaned_at`
+having count(*) > 1
+```
+
+With a share `threshold` such as `0.9`, the test measures the distinct combinations over the rows with a full key, as `fluid test` does. For a Lakeflow pipeline, the source file holds a check view over the same key:
+
+```sql
+CREATE OR REFRESH PRIVATE MATERIALIZED VIEW `loans__loan_key_unique` (
+  CONSTRAINT `loan_key_unique` EXPECT (_fluid_rows = 1)
+)
+AS SELECT `book_id`, `loaned_at`, count(*) AS _fluid_rows FROM `loans`
+ WHERE `book_id` IS NOT NULL AND `loaned_at` IS NOT NULL GROUP BY `book_id`, `loaned_at`;
+```
+
+Both came from `fluid generate iac` on forge-cli `main`, for a `loans` table with a `book_id` and a `loaned_at` column. They were not run in a workspace.
 
 #### Severity and thresholds
 
@@ -1505,7 +1531,8 @@ Validation Errors:
 | is `valid_values`, lists no values, and its column declares no `enum`, `regex` or `range` validationRule and no `labels.references` | Declare the allowed values on the column. |
 | is `valid_values` on a column whose `range` is not one or more bounds (`>=`, `>`, `<=` or `<` and a number, joined by `and`) or `between A and B`, or is one no value meets (`between 100 and 0`) | Write the range in one of those forms, lower bound first. |
 | selects no column (only `schema` takes `*`), or a column that `contract.schema` does not declare | Name a column of the expose's schema, or several, comma-separated. |
-| is `uniqueness` and selects several columns | Write one uniqueness rule per column. |
+| *(through 0.45.0)* is `uniqueness` and selects several columns | Write one uniqueness rule per column. |
+| *(on forge-cli `main`, not yet in a release, [forge-cli #1240](https://github.com/Agenticstiger/forge-cli/pull/1240))* is `uniqueness` and lists a column twice, leaves a column name empty (`a,`), or lists a column the expose's schema does not declare | List each column of the key once, comma-separated, and only columns of the schema. |
 | is `freshness` and selects several columns, or one that is not a date or timestamp | Select the one `DATE` or `TIMESTAMP` column the age is measured on. |
 | is `freshness` with a `window` that is not a fixed ISO 8601 duration (`P1M`) | Set `window` to a duration such as `PT15M`, `PT2H` or `P1D`. |
 | is `freshness` or `schema` and has a `threshold` | Remove it. A freshness rule's limit is its `window`. |
@@ -1817,7 +1844,7 @@ A rule that one row decides is an expectation on the table, `CONSTRAINT <rule id
 | `completeness` | The table | Each selected column is not null. |
 | `valid_values` | The table | Each non-null value meets every declaration the rule reads: it is in the `enum`, matches the `regex` (Spark's `RLIKE`) and is within the `range`. Values the rule lists itself replace the column's declarations, as for the dbt tests (see [What a `valid_values` rule allows](#what-a-valid-values-rule-allows)). |
 | `accuracy` | The table | Each non-null value meets `<operator> <threshold>`. |
-| `uniqueness` | A check view | Each non-null value of the column appears once. |
+| `uniqueness` | A check view | Each non-null value of the column appears once. *(on forge-cli `main`, not yet in a release, [forge-cli #1240](https://github.com/Agenticstiger/forge-cli/pull/1240))* A `selector` that lists several columns is one key: each combination of them, among the rows with no NULL in any of them, appears once (below). Through 0.45.0 such a selector was refused as `databricks-lakeflow-rule-unexpressible`. |
 | `freshness` | A check view | The newest value is no older than `window`, or younger than it with `operator: "<"`. A table with no row fails. |
 | `valid_values` on a column with `labels.references` | A check view | Each non-null value exists in the referenced product's column (see [References to another product](#references-to-another-product)). When the column also declares an `enum`, `regex` or `range`, those run on the table under the same rule id, and the view is `<table>__<rule id>__reference`. |
 | `schema` | The column list | The table has the contract's columns and types (above). It adds no expectation. |

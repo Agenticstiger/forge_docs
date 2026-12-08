@@ -717,6 +717,7 @@ Each of the other checks has one code, whatever its message says:
 | `ERR_CONTRACT_DATABRICKS_BINDING` | A Databricks binding |
 | `ERR_CONTRACT_DBT_COLUMN_TYPE` | *(since 0.45.0, [forge-cli #1187](https://github.com/Agenticstiger/forge-cli/pull/1187))* A column of a dbt build whose type the build's adapter has no native type for ([Column types in a dbt project](./generate.md#column-types-in-a-dbt-project)) |
 | `ERR_CONTRACT_DBT_RUNTIME_PLATFORM` | *(since 0.45.0, [forge-cli #1187](https://github.com/Agenticstiger/forge-cli/pull/1187))* A dbt build that writes a Databricks table and sets no `execution.runtime.platform` ([dbt builds as jobs](../providers/databricks.md#dbt-builds-as-jobs)) |
+| `ERR_CONTRACT_DQ_RULE_NOT_EXECUTED` | *(on forge-cli `main`, not yet in a release, [forge-cli #1240](https://github.com/Agenticstiger/forge-cli/pull/1240))* A data quality rule that `fluid test` reports as not executed whatever the data holds: a uniqueness rule that lists a column twice, leaves a name empty or names a column the expose does not declare, or a freshness rule that lists several columns ([Uniqueness over several columns](./test.md#uniqueness-over-several-columns)). A warning |
 | `ERR_CONTRACT_VECTOR_BINDING` | A pgvector binding |
 | `ERR_CONTRACT_STREAMING_TYPES` | A nested column type (`fields`, `element`, `key`, `value`) |
 | `ERR_CONTRACT_MANAGED_FLINK` | A managed Flink build ([Managed Flink to Iceberg](../advanced/managed-flink-iceberg.md)) |
@@ -736,7 +737,7 @@ Each of the other checks has one code, whatever its message says:
 
 That makes 45 codes a finding can carry, each with a fix and an example.
 
-*(since 0.45.0, [forge-cli #1187](https://github.com/Agenticstiger/forge-cli/pull/1187))* The two dbt checks in the table above add `ERR_CONTRACT_DBT_COLUMN_TYPE` and `ERR_CONTRACT_DBT_RUNTIME_PLATFORM` to those. *(on forge-cli `main`, not yet in a release, [forge-cli #1240](https://github.com/Agenticstiger/forge-cli/pull/1240))* `ERR_CONTRACT_DUPLICATE_BUILD_ID` and `ERR_CONTRACT_DUPLICATE_EXPOSE_ID` add two more.
+*(since 0.45.0, [forge-cli #1187](https://github.com/Agenticstiger/forge-cli/pull/1187))* The two dbt checks in the table above add `ERR_CONTRACT_DBT_COLUMN_TYPE` and `ERR_CONTRACT_DBT_RUNTIME_PLATFORM` to those. *(on forge-cli `main`, not yet in a release, [forge-cli #1240](https://github.com/Agenticstiger/forge-cli/pull/1240))* `ERR_CONTRACT_DUPLICATE_BUILD_ID` and `ERR_CONTRACT_DUPLICATE_EXPOSE_ID` add two more, and `ERR_CONTRACT_DQ_RULE_NOT_EXECUTED` a third.
 
 ## Validating a bundle (`.tgz`)
 

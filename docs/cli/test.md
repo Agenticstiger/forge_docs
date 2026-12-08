@@ -79,7 +79,7 @@ The native engine evaluates each expose's `contract.dq.rules[]` against the data
 | Rule `type` | What it computes |
 | --- | --- |
 | `completeness` | Share of non-null values in the `selector` column, compared with `threshold` using `operator`. |
-| `uniqueness` | Share of distinct values in the column. |
+| `uniqueness` | Share of distinct values in the column. *(on forge-cli `main`, not yet in a release, [forge-cli #1240](https://github.com/Agenticstiger/forge-cli/pull/1240))* A `selector` that lists several columns is one composite key: see [Uniqueness over several columns](#uniqueness-over-several-columns). |
 | `accuracy` | Compares the column's values with `threshold` using `operator`. |
 | `valid_values` (alias `validity`) | Every non-null value must be allowed. The schema has no field for the list, so the rule's `description` holds it, as `status valid values: paid, refunded.`; a list there wins. Without one, every declaration the column makes must hold: its `enum`, `regex` and `range` validationRules, and its `labels.references` (resolved on Databricks, *(on forge-cli `main`, not yet in a release, [forge-cli #1240](https://github.com/Agenticstiger/forge-cli/pull/1240))* and on the local provider, see [Reference rules on the local provider](#reference-rules-on-the-local-provider); elsewhere the rule fails and says nothing was checked). A rule that finds no list and no column declaration fails at its severity and says nothing was checked. See [what a `valid_values` rule allows](../providers/databricks.md#what-a-valid-values-rule-allows). |
 | `freshness` | Age of the newest timestamp in the `selector` column, compared with `window`. |
@@ -137,6 +137,43 @@ Rule 'loan_book_exists' checks 'book_id' against library.books_v1.book_id, but T
 ```
 
 The last one is the upstream file sitting outside every granted directory. List its directory in `FLUID_DUCKDB_ALLOWED_DIRS` in the shell or CI environment that runs the check, and the rule runs. Run `fluid test` after the upstream product has been built, since the check reads the file the upstream wrote. These outputs came from forge-cli `main`, on two products `library.books_v1` and `library.loans_v1`, with long paths shortened to `/work`.
+
+### Uniqueness over several columns
+
+*(on forge-cli `main`, not yet in a release, [forge-cli #1240](https://github.com/Agenticstiger/forge-cli/pull/1240))* A `uniqueness` rule whose `selector` lists several columns checks their combination. A row with a NULL in any key column leaves both counts, as Soda and datacontract-cli leave it out, so the share is the distinct combinations over the rows whose key columns all hold a value. Through 0.45.0 `fluid test` reported such a rule as not executed (`Rule 'site_change_unique' is a uniqueness rule over 2 columns; a uniqueness rule takes one column, so nothing was checked. Write one rule per column.`), and the other surfaces refused it or wrote a column named `site_id,changed_at`.
+
+```yaml
+rules:
+  - id: site_change_unique
+    type: uniqueness
+    selector: "site_id,changed_at"
+    severity: error
+```
+
+For the rows `S1,2026-01-01`, `S1,2026-01-01`, `S2,2026-01-02` and `S3` with no `changed_at`, the last row is left out and two of the three combinations are distinct, so the rule fails the default threshold of 1.0:
+
+```text
+site_change_unique: uniqueness for 'site_id, changed_at' (the combination) is 66.67%
+```
+
+A column named twice, an empty column name (`site_id,`) and a column the expose's schema does not declare are refused. `fluid test` reports the rule as not executed, at its own severity, with the fix, and [`fluid validate`](./validate.md#finding-codes-and-issues) warns before any data is read (`ERR_CONTRACT_DQ_RULE_NOT_EXECUTED`). The messages of `fluid validate`:
+
+```text
+ 1. exposes[0].contract.dq.rules[0]: rule 'site_change_unique' lists column 'site_id' twice in its key, so fluid test reports it as not executed and nothing is checked. List each column of the key once.
+ 1. exposes[0].contract.dq.rules[0]: rule 'site_change_unique' lists 'missing_col' in its key, which the expose's schema does not declare, so fluid test reports it as not executed and nothing is checked. Name columns of exposes[].contract.schema, or declare the column there.
+ 1. exposes[0].contract.dq.rules[0]: rule 'site_change_unique' has an empty column name in its key, so fluid test reports it as not executed and nothing is checked. Write each column once, comma-separated, with none missing: 'site_id,changed_at'.
+```
+
+The same warning covers a `freshness` rule that lists several columns: `rule 'site_fresh' is a freshness rule over 2 columns, and takes one, so fluid test reports it as not executed and nothing is checked. Write one freshness rule per column.` The other surfaces read the key the same way, with a NULL in any key column left out:
+
+| Surface | The composite rule |
+| --- | --- |
+| `fluid test --engine soda` | SodaCL `duplicate_count(site_id, changed_at) = 0`, under `checks for sites:`. The SodaCL came from the exporter, and no Soda install ran it. |
+| [`fluid odcs export`](./odcs.md#quality-rules-in-the-export) | One object-level `duplicateValues` check that names the columns. |
+| [`fluid generate dbt-tests`](./generate.md#a-uniqueness-rule-over-several-columns) | The `fluid_unique_combination` test, with a macro forge writes next to the schema. |
+| [A Databricks dbt job and a Lakeflow pipeline](../providers/databricks.md#what-each-rule-runs) | A singular test, or a check view, over the same key. |
+
+The outputs above came from forge-cli `main`, on a local product `garden.sites_v1` with a CSV file of those four rows.
 
 ## Soda quality engine
 

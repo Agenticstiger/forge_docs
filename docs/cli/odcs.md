@@ -108,6 +108,7 @@ The `fluidExtras` custom property carries a binding verbatim, at 3.1.0 too, `loc
 | `completeness`, threshold 1.0 | `nullValues` with `mustBe: 0` |
 | `completeness`, a partial share, as in `>= 0.95` | The null share, as a percentage: `nullValues` with `mustBeLessOrEqualTo: 5` and `unit: percent` |
 | `uniqueness`, threshold 1.0 | `duplicateValues` with `mustBe: 0` |
+| `uniqueness` over several columns, threshold 1.0 | *(on forge-cli `main`, not yet in a release, [forge-cli #1240](https://github.com/Agenticstiger/forge-cli/pull/1240))* One object-level `duplicateValues` with `arguments.properties` naming the columns, and `mustBe: 0` |
 | `uniqueness`, a partial share | Not exported, with a warning: no ODCS metric equals a share of distinct values over the non-null ones |
 | `valid_values`, any threshold | `invalidValues` with `mustBe: 0`, as `fluid test` checks it |
 | `freshness` | A `text` rule, as before |
@@ -117,8 +118,8 @@ A threshold with no `operator` reads as `>=`, as `fluid test` reads it. A thresh
 *(since 0.31.0, [forge-cli #921](https://github.com/Agenticstiger/forge-cli/pull/921))* **A rule lands on the columns it checks.** Up to 0.30.1 a completeness rule on `"a, b"`, or with no selector, was exported as an object-level `nullValues` check that named no column. Now:
 
 - `completeness` and `valid_values` give one check for each listed column, matched in any case;
-- `uniqueness` gives one check, for one column;
-- a rule that selects no column, or a column the schema does not declare, or (for `uniqueness`) several columns, is **not exported**. The export logs a warning that names the rule and the reason, and the rule is still carried verbatim under `customProperties.fluidExtras`.
+- `uniqueness` gives one check, for one column. *(on forge-cli `main`, not yet in a release, [forge-cli #1240](https://github.com/Agenticstiger/forge-cli/pull/1240))* A `uniqueness` rule over several columns gives one check on the expose's schema object, which names the columns;
+- a rule that selects no column, or a column the schema does not declare, or (for `uniqueness`, through 0.45.0) several columns, is **not exported**. The export logs a warning that names the rule and the reason, and the rule is still carried verbatim under `customProperties.fluidExtras`.
 - A document that was exported before and imported again no longer doubles the rule.
 
 Seen on 0.31.0, for a contract with `completeness` rules on `order_id` (threshold 1.0), on `email` (`>= 0.95`, severity `warn`) and on the selector `"order_id, email"`, a `uniqueness` rule at `>= 0.99`, and a rule on a column the schema lacks. The `email` property gets:
@@ -139,6 +140,24 @@ and the two rules the export cannot express are named:
 ```text
 dq rule 'id_unique' (type 'uniqueness') on expose 'orders' has no ODCS v3.1.0 quality form: its threshold >= 0.99 is a partial uniqueness share (distinct over non-null values), which no ODCS duplicateValues count or percent equals; only full uniqueness (threshold 1.0 with >= or ==) is expressible. It is NOT exported as ODCS quality; it rides along verbatim under customProperties.fluidExtras so nothing is lost. ...
 dq rule 'ghost' (type 'completeness') on expose 'orders' has no ODCS v3.1.0 quality form: it selects 'nosuchcol', which the expose's schema does not declare. It is NOT exported as ODCS quality; it rides along verbatim under customProperties.fluidExtras so nothing is lost. ...
+```
+
+*(on forge-cli `main`, not yet in a release, [forge-cli #1240](https://github.com/Agenticstiger/forge-cli/pull/1240))* A composite rule, `selector: "site_id,changed_at"` at threshold 1.0, is exported as one check on the object, beside the properties:
+
+```yaml
+quality:
+- id: site_change_unique
+  description: The combination of site_id, changed_at must be unique; rows with
+    a NULL key column are not counted
+  dimension: uniqueness
+  severity: error
+  type: library
+  metric: duplicateValues
+  arguments:
+    properties:
+    - site_id
+    - changed_at
+  mustBe: 0
 ```
 
 A consumer that read the old export, such as a data quality engine or a catalog that seeds assertions from `quality`, sees thresholds that mean the opposite of what it saw. Re-export and re-publish.

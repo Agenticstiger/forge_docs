@@ -177,7 +177,7 @@ The 0.7.5 schema lists these `type` values. These are executed natively:
 | `type` | What it checks | Notes |
 |--------|----------------|-------|
 | `completeness` | The fraction of rows where `selector` is not null, compared with `threshold` using `operator` | Without `threshold`, the fraction must be 1.0 |
-| `uniqueness` | Distinct non-null values of `selector` divided by non-null values, compared the same way | Nulls are not counted |
+| `uniqueness` | Distinct non-null values of `selector` divided by non-null values, compared the same way | Nulls are not counted. *(on forge-cli `main`, not yet in a release, [forge-cli #1240](https://github.com/Agenticstiger/forge-cli/pull/1240))* A `selector` such as `site_id,changed_at` checks the combination of the columns: see [Uniqueness over several columns](../cli/test.md#uniqueness-over-several-columns) |
 | `accuracy` | Every non-null value of `selector` satisfies `operator threshold` | `>=` and `>` check the minimum, `<=` and `<` the maximum, `==` and `!=` count violating rows |
 | `valid_values` | No non-null value of `selector` falls outside an allowed list | The schema has no key for the list: write it in `description` as `<column> valid values: a, b, c.`. A `valid_values` rule with no list fails instead of passing |
 | `freshness` | Age of the newest `selector` value is no more than `window` | `window` is an ISO 8601 duration (`PT1H`, `P2D`) or shorthand (`6h`, `2d`). An unparseable window fails the rule |

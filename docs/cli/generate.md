@@ -604,7 +604,7 @@ Key options:
 | `--out`, `-o` | Output path for the dbt `schema.yml` (default `./schema.yml`). Drop it into your dbt project's `models/<schema>/` directory. |
 | `--env` | Environment overlay (`dev` / `test` / `prod`). |
 | `--dbt-tests-key {auto,tests,data_tests}` | Which YAML key the tests attach under; same rule as [`generate transformation`](#fluid-generate-transformation). Default `auto`, also `$FLUID_DBT_TESTS_KEY`. |
-| `--macros-dir DIR` | *(since 0.33.0, [forge-cli #991](https://github.com/Agenticstiger/forge-cli/pull/991))* Where the `fluid_rule` macro goes, as `DIR/fluid/fluid_rule.sql`. Default: the first `macro-paths` entry of the nearest `dbt_project.yml` above `--out`, or `macros` when it names none. A relative `DIR` is relative to the current directory. Only a contract that declares rules uses it. See [Declared rules as dbt tests](#declared-rules-as-dbt-tests). |
+| `--macros-dir DIR` | *(since 0.33.0, [forge-cli #991](https://github.com/Agenticstiger/forge-cli/pull/991))* Where the `fluid_rule` macro goes, as `DIR/fluid/fluid_rule.sql`. Default: the first `macro-paths` entry of the nearest `dbt_project.yml` above `--out`, or `macros` when it names none. A relative `DIR` is relative to the current directory. Only a contract that declares rules uses it. See [Declared rules as dbt tests](#declared-rules-as-dbt-tests). *(on forge-cli `main`, not yet in a release, [forge-cli #1240](https://github.com/Agenticstiger/forge-cli/pull/1240))* It is also where `fluid_unique_combination.sql` goes, for a uniqueness rule over several columns: see [A uniqueness rule over several columns](#a-uniqueness-rule-over-several-columns). |
 | `--coverage` | *(since 0.33.0, [forge-cli #997](https://github.com/Agenticstiger/forge-cli/pull/997))* Prints which declared rules each engine can run, and why not where one cannot. See [Which engines run each rule](#which-engines-run-each-rule). |
 | `--coverage-out PATH` | *(since 0.33.0, [forge-cli #997](https://github.com/Agenticstiger/forge-cli/pull/997))* Writes the same report as JSON to `PATH`. Missing parent directories are created. |
 | `--require-rule ID` | *(since 0.33.0, [forge-cli #997](https://github.com/Agenticstiger/forge-cli/pull/997))* Repeatable. Fails, and writes no tests, when a selected adapter cannot run that rule, or nothing tests it (a placeholder declaration with no bound). |
@@ -615,6 +615,62 @@ Key options:
 - **Model-level rules** map to `dbt-utils`: `anomaly_detection` / `drift_detection` rules become `dbt-utils` expressions, and a `freshness` rule becomes `dbt_utils.recency`.
 - The generated `dbt-utils`-based tests require the `dbt-utils` package to be installed in your dbt project.
 - A generated file starts with `# managed-by: fluid`. Re-running the command regenerates a file that has the header, so edits to it are lost. A file without the header is not overwritten: the command fails with `dbt_tests_refusing_overwrite` and tells you to delete the file or pick another `--out`.
+
+#### A uniqueness rule over several columns
+
+*(on forge-cli `main`, not yet in a release, [forge-cli #1240](https://github.com/Agenticstiger/forge-cli/pull/1240))* A `uniqueness` rule whose `selector` lists several columns becomes one model-level test, `fluid_unique_combination`, whose `key_columns` are those columns. The command writes the macro the test calls to `<macro folder>/fluid/fluid_unique_combination.sql`, beside the `schema.yml`, and no `dbt_utils` is needed. For a rule with `selector: "site_id,changed_at"` on an expose `sites`, in a project with a `dbt_project.yml` above `--out`:
+
+```bash
+fluid generate dbt-tests contract.fluid.yaml -o dbtproj/models/schema.yml
+```
+
+The `schema.yml`, without its two header comment lines:
+
+```yaml
+version: 2
+models:
+- name: sites
+  description: ''
+  data_tests:
+  - fluid_unique_combination:
+      key_columns:
+      - site_id
+      - changed_at
+  columns:
+  - name: site_id
+  - name: changed_at
+  - name: name
+```
+
+```sql
+-- managed-by: fluid
+-- Written by fluid from a contract's uniqueness rule over several columns: the combination of
+-- the key columns must be unique. A row with a NULL in any key column is not counted, as
+-- fluid test and SodaCL's duplicate_count leave it out. A row returned is a failure.
+-- The names are written as they are, as dbt's own unique test and dbt_utils write them: a quoted
+-- lower-case name does not find the upper-case column Snowflake folds an unquoted one to.
+{% test fluid_unique_combination(model, key_columns) %}
+select
+  {%- for column in key_columns %} {{ column }},{% endfor %} count(*) as n
+from {{ model }}
+where
+  {%- for column in key_columns %} {{ column }} is not null
+  {%- if not loop.last %} and{% endif %}{% endfor %}
+group by
+  {%- for column in key_columns %} {{ column }}{% if not loop.last %},{% endif %}{% endfor %}
+having count(*) > 1
+{% endtest %}
+```
+
+The macro file starts with `-- managed-by: fluid`, and a run replaces it, or refuses to overwrite a file of that name that lacks the line, as for the `fluid_rule` macro. A row with a NULL in any key column is not counted. On dbt-core 1.11.17 with dbt-duckdb 1.11.1, on a model of four rows with `S1,2026-01-01` twice and `S3` with no date, the test failed with `Got 1 result, configured to fail if != 0`. With the repeated key made unique, and two rows of `S3` with no date, it passed. The macro writes the column names bare, as dbt's own `unique` test does. It was not run on Snowflake. Through 0.45.0 the command wrote a column named `site_id,changed_at` with the `unique` test, which names no column.
+
+With no `dbt_project.yml` above `--out` and no `--macros-dir`, the command stops before it writes anything:
+
+```text
+❌ dbt_tests_no_macro_dir  [ERR_DBT_TESTS_NO_MACRO_DIR]
+  path: dbtout/schema.yml
+  detail: the contract declares a uniqueness rule over several columns, which runs as the fluid_unique_combination dbt test, and no dbt_project.yml was found above dbtout/schema.yml to put its macro in. Pass --macros-dir <your project's macro folder>, or write --out inside the project.
+```
 
 #### Declared rules as dbt tests
 
