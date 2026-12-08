@@ -119,6 +119,8 @@ OpenTofu engine — provider: aws
   credentials: AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY, AWS_REGION
 ```
 
+*(on forge-cli `main`, not yet in a release, [forge-cli #1241](https://github.com/Agenticstiger/forge-cli/pull/1241))* The last line is `auth vars:` instead of `credentials:`, because the console read `credentials: <word>` as an assignment and masked the word. See [Passwords in a URL](../advanced/production-troubleshooting.md#passwords-in-a-url).
+
 Two things differ between the engines, and the rest of this page says which one a statement is about:
 
 - **Modes.** `--mode dry-run` stops after `tofu plan` on the OpenTofu engine. Beyond that the OpenTofu engine does not branch on `--mode`: `amend`, `create-only` and `replace` run the same `tofu apply` of the emitted module. What stays mode-specific is the [data-loss gate](#safety-gates) and the build phase of the `*-and-build` modes.

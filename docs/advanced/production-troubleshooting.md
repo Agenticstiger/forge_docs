@@ -380,6 +380,32 @@ An explicit `--llm-provider` naming an API-key provider (`fluid forge`, `fluid f
 
 On the local provider, error text in the build output, in retry log lines and in `local_apply_log.jsonl` is redacted: the value of every credential-named `{{ env.X }}` the build uses is replaced.
 
+### Passwords in a URL
+
+*(on forge-cli `main`, not yet in a release, [forge-cli #1241](https://github.com/Agenticstiger/forge-cli/pull/1241))* The password in the userinfo of a URL, `scheme://user:password@host`, is masked on every printed line and in every log, whatever it holds. Through 0.45.0 it was masked only when it held none of `@`, `/`, `?` and `#`. The console masked `key=value` pairs and nothing else, and the GCP and AWS loggers masked no URL password at all. So a generated password, or a broker password with an `@`, stayed whole or half in the clear, and a connection string in a rejected contract field printed with its password while a token beside it was masked.
+
+A contract whose `exposes[0].binding.format` holds `postgresql://reader:Zx9/Qw+k7=@db.example.org:5432/library` (a made-up password) is refused by `fluid validate`, and the refusal quotes the value. On 0.45.0 a part of the password was on 1 line of the text report, on 2 lines of `--format json`, on 3 lines of `--format json --diagnostics` and on 1 line of `--format sarif`. On `main` it is on none:
+
+```text
+ 1. exposes[0].binding.format: 'postgresql://reader:***REDACTED***@db.example.org:5432/library' is not one of ['bigquery_table', ...
+```
+
+One scan reads the userinfo the way URL parsers do. With an `@` in the authority, which ends at the first `/`, `?` or `#`, the password runs from the first `:` of the userinfo to the last `@` of the authority. With no `@` in the authority and a `:` that is not a port's, the password may hold a `/`, and runs to the first `@` after it, as SQLAlchemy reads it. What the shared redactor printed for each text, on 0.45.0 and on `main`:
+
+| Text | 0.45.0 | `main` |
+| --- | --- | --- |
+| `postgresql://reader:Zx9/Qw+k7=@db.example.org:5432/library` | unchanged | `postgresql://reader:***REDACTED***@db.example.org:5432/library` |
+| `mysql://admin:p@ss@db.example.org/library` | `mysql://admin:***REDACTED***@ss@db.example.org/library` | `mysql://admin:***REDACTED***@db.example.org/library` |
+| `https://:p@ss@h` | `https://:***REDACTED***@ss@h` | `https://:***REDACTED***@h` |
+| `sqlserver://app:Zx9/Qw+k7=@db` | unchanged | `sqlserver://app:***REDACTED***@db` |
+| `host:8080/q?to=a@b`, `registry:5000/img@sha256:abc`, `example.com/@alice`, `user@host` | unchanged | unchanged |
+
+The last row is text that is not a URL password, left as written. Some passwords no reading can tell from a host, a path or a query are masked only as far as the URL is read: one that holds an `@` and then a `/`, one of digits only or one that starts with a `/` that holds a `/` (read as a port and a path), one that holds a `[` and then a `/`, one that holds a raw `?`, `#` or quote together with a `/`, and one with a quote before a second `@`. Each is left as it was before this change.
+
+The JSON of `fluid validate` (`--format json`, with or without `--diagnostics`) and its SARIF log are masked string by string, so each still parses. A keyword secret in them reads `***REDACTED***`, the shared marker, where it read `<redacted>`, and a `key=value` value that holds a tab, a line feed or a no-break space ends there once the string is decoded, as one that holds a space always did. A script that looked for `<redacted>` in that output needs the new marker. A printed line costs 30 to 90 microseconds more, by forge-cli's measurement. The local provider's logger keeps the scheme and the user of a `postgresql://` or `mysql://` URL, where it hid them with the password.
+
+The line of the OpenTofu apply banner that lists the credential variables in use reads `auth vars:`, where it read `credentials:` through 0.45.0, because the console read `credentials: <word>` as an assignment and masked the word. The outputs on this page came from `fluid validate` and the shared redactor on forge-cli `main`.
+
 ## Retention sweep
 
 Run state accumulates under the state root; sweep it on a schedule:

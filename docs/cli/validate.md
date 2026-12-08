@@ -606,7 +606,7 @@ A minor version only adds fields. `fluid_build.diagnostics.DiagnosticReport.from
 fluid validate contract.fluid.yaml --format sarif > validate.sarif
 ```
 
-`--format sarif` writes a SARIF 2.1.0 log, the format GitHub code scanning and other review tools read. It has one rule for each finding code, locations relative to the directory you run validate in (`%SRCROOT%`; run it from the repository root for code scanning), the related place as a related location, and a fingerprint (`partialFingerprints`) that does not move when the finding's line does. A contract that cannot be loaded still gets a log, with that failure in it (`ERR_CONTRACT_LOAD_FAILED`).
+`--format sarif` writes a SARIF 2.1.0 log, the format GitHub code scanning and other review tools read. *(on forge-cli `main`, not yet in a release, [forge-cli #1241](https://github.com/Agenticstiger/forge-cli/pull/1241))* Its strings, like those of `--format json`, are masked one by one, so a password in a URL a message quotes is masked and the log still parses: see [Passwords in a URL](../advanced/production-troubleshooting.md#passwords-in-a-url). It has one rule for each finding code, locations relative to the directory you run validate in (`%SRCROOT%`; run it from the repository root for code scanning), the related place as a related location, and a fingerprint (`partialFingerprints`) that does not move when the finding's line does. A contract that cannot be loaded still gets a log, with that failure in it (`ERR_CONTRACT_LOAD_FAILED`).
 
 ```text
 {"ruleId": "ERR_CONTRACT_SCHEMA_NO_VARIANT", "level": "error",
