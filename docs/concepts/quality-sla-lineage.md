@@ -47,11 +47,13 @@ Each rule needs `id`, `type` and `severity` to validate, and a `selector` to run
 |---|---|
 | `completeness` | Share of non-null values in `selector`, against `threshold` and `operator` |
 | `uniqueness` | Share of distinct values in `selector`, against `threshold` and `operator` |
-| `accuracy` | Values of `selector` against `threshold` and `operator` |
+| `accuracy` | Values of `selector` against `threshold` and `operator`. *(on forge-cli `main`, not yet in a release, [forge-cli #1244](https://github.com/Agenticstiger/forge-cli/pull/1244))* The columns must be numbers |
 | `valid_values` | Values of `selector` are in an allowed list, written in the description as `"<column> valid values: A, B, C."` (the schema has no list field) |
 | `freshness` | The newest value of the `selector` timestamp is no older than `window` |
-| `anomaly_detection` | Row count (`selector: "*"`) against `threshold` and `operator` |
+| `anomaly_detection` | Row count (`selector: "*"`) against `threshold` and `operator`. *(on forge-cli `main`, not yet in a release, [forge-cli #1244](https://github.com/Agenticstiger/forge-cli/pull/1244))* A list of columns is not executed |
 | `schema`, `drift_detection` | Not implemented. The schema accepts them, and `fluid test` reports each as a failed rule at its declared severity, saying the gate is not enforced |
+
+*(on forge-cli `main`, not yet in a release, [forge-cli #1244](https://github.com/Agenticstiger/forge-cli/pull/1244))* A rule that cannot be read as the check it names, such as an `accuracy` bound over a text column, is reported as not executed at its own severity, and `fluid validate` adds a note or a warning by that severity when the contract alone shows it: see [Rules that are not executed](../cli/test.md#rules-that-are-not-executed).
 
 `fluid apply` does not evaluate `dq.rules`, so a failing rule does not stop a deploy; `fluid test` is the gate. A step-by-step example, including the exit codes, is in [Add a quality rule](../recipes/add-a-quality-rule.md).
 
