@@ -1,6 +1,6 @@
 ---
 title: OpenTofu state
-description: Where fluid apply keeps OpenTofu state for a cloud contract, how a remote key is chosen, the per-provider key and its one-time migration, and which commands read the state.
+description: Where fluid apply keeps OpenTofu state for a cloud contract, how a remote key is chosen, the per-provider and per-environment keys and their one-time moves, and which commands read the state.
 ---
 
 # OpenTofu state
@@ -37,7 +37,8 @@ With no backend configured, state is a file in the contract's OpenTofu workdir:
 `fluid apply` in, not the contract's directory. The directory is per
 provider and per folded id. Ids that differ only in `.`, `-` or `_` fold to the
 same directory and so share one local state; give such products different
-`--workspace-dir` values.
+`--workspace-dir` values. A run for an environment uses a directory of its own
+below this one: see [One state per environment](#one-state-per-environment).
 
 Local state suits a laptop. A CI job usually starts from a clean checkout, and a
 wiped local state makes the next apply plan every resource as new. Use a remote
@@ -95,6 +96,117 @@ not locked: run the applies of one state key one at a time. From 0.27.0,
 `tofu init` is asked to lock it; see [Locking](#locking). OpenTofu's own `gcs`
 backend locks state itself.
 :::
+
+## One state per environment
+
+*(on forge-cli `main`, not yet in a release, [forge-cli #1248](https://github.com/Agenticstiger/forge-cli/pull/1248))* A run that names an environment keeps that environment's state apart. Through 0.46.0 `--env dev` and `--env prod` of one contract shared one state, so the second environment was planned against the first one's resources. On 0.46.0, after an `--env prod` apply with a bucket-only `FLUID_STATE_BACKEND`, a `dev` plan destroys what `prod` made:
+
+```text
+$ fluid plan contract.fluid.yaml --tofu --env dev
+...
+  state:       remote: s3://acme-tfstate/fluid/library.loans/aws/terraform.tfstate (from FLUID_STATE_BACKEND)
+  tofu plan: +3 ~0 -3
+  ⚠️  this plan destroys or changes existing data: `fluid apply` will refuse it unless given --allow-data-loss
+```
+
+The environment is `--env`, else the one the bundle was built for, else the one the `plan.json` being applied was made for. It adds one segment to the local working directory and to every per-contract default key. For a contract with id `library.loans`, on AWS unless the row says GCP:
+
+| State | Without an environment | With `--env prod` |
+|---|---|---|
+| Local | `.fluid/iac/aws/library_loans/` | `.fluid/iac/aws/library_loans/prod/` |
+| `FLUID_STATE_BACKEND=s3://acme-tfstate` | `fluid/library.loans/aws/terraform.tfstate` | `fluid/library.loans/aws/prod/terraform.tfstate` |
+| `FLUID_STATE_BACKEND=gcs://acme-tfstate`, GCP | prefix `fluid/library.loans/gcp` | prefix `fluid/library.loans/gcp/prod` |
+| `--state-backend s3://acme-tfstate`, contract with a `packaging` block | `fluid/library_loans/aws/terraform.tfstate` | `fluid/library_loans/aws/prod/terraform.tfstate` |
+| `--state-backend s3://acme-tfstate/<key>` | `<key>` | `<key>`, unchanged |
+| `--state-backend s3://acme-tfstate`, contract without `packaging` | `fluid/terraform.tfstate` | `fluid/terraform.tfstate`, unchanged |
+
+A run without an environment keeps its paths and keys. A key you write, and the shared `fluid/terraform.tfstate`, never take the environment, so two environments that resolve to one of them still share a state. Give each of them its own key, or use `FLUID_STATE_BACKEND`.
+
+An environment name that keys state may hold only letters, digits, `.`, `_` and `-`, at most 64 characters, starting with a letter or digit, which is the grammar `fluid publish --env` already enforces. It may not be `default`, `tfplan`, `main.tf.json`, `fluid-drift.tfplan` or `s3-endpoint.json`, or start with `terraform.`. The overlay loader accepts more, so a name such as `prod+eu` loads and is refused here:
+
+```text
+❌ apply_state_env_invalid  [ERR_APPLY_STATE_ENV_INVALID]
+  error: --env: environment 'prod+eu' cannot name a state location: state is kept per environment, so use letters, digits, '.', '_' and '-' (at most 64 characters, starting with a letter or digit); the name may not be 'default', 'tfplan', 'main.tf.json', 'fluid-drift.tfplan' or 's3-endpoint.json', or start with 'terraform.'. Nothing was initialised.
+
+💡 Suggestions:
+  • Rename the environment, in its overlay file and in --env.
+```
+
+A bundle that cannot be read for its environment is refused (`apply_state_env_unreadable`) rather than run as if it had none.
+
+## State kept without an environment
+
+*(on forge-cli `main`, not yet in a release, [forge-cli #1248](https://github.com/Agenticstiger/forge-cli/pull/1248))* State written before environments had locations of their own does not say which environment wrote it. So when a run with an environment finds nothing at its own location and this provider's resources at an old one, it stops and changes nothing, a `--dry-run` included. The old locations are the key without the environment, the key from before the provider joined it, and the contract's own `terraform.tfstate` in the local working directory. This is the first `--env prod` apply after the upgrade, on state that 0.46.0 wrote:
+
+```text
+❌ state_env_owner_unknown  [ERR_STATE_ENV_OWNER_UNKNOWN]
+  error: s3://acme-tfstate/fluid/library.loans/aws/terraform.tfstate holds 4 resource(s) of the aws provider, and s3://acme-tfstate/fluid/library.loans/aws/prod/terraform.tfstate, the state of --env prod, holds none. State kept before each environment had its own location does not say which environment it belongs to, so nothing was moved and nothing was planned: a plan against the empty location would create every resource again.
+  state: remote: s3://acme-tfstate/fluid/library.loans/aws/prod/terraform.tfstate
+  env: prod
+  old: s3://acme-tfstate/fluid/library.loans/aws/terraform.tfstate
+
+💡 Suggestions:
+  • Answer once, from a terminal, and never put --state-owner-env in a pipeline: there it answers for whichever environment runs first after the upgrade. This command deploys nothing.
+  • If it is prod's, run: fluid plan <contract> --tofu --env prod --state-owner-env prod (copies it to remote: s3://acme-tfstate/fluid/library.loans/aws/prod/terraform.tfstate; the old one stays where it is).
+  • If it belongs to another environment, run: fluid plan <contract> --tofu --env prod --state-owner-env <that environment> (leaves it untouched and starts prod empty).
+  • If it belongs to runs without --env, run: fluid plan <contract> --tofu --env prod --state-owner-env default (leaves it untouched and starts prod empty).
+  • If this state was already copied to another environment, answer with that environment's name.
+```
+
+Answer once, from a terminal. `fluid plan --tofu` deploys nothing:
+
+```bash
+fluid plan contract.fluid.yaml --tofu --env prod --state-owner-env prod
+```
+
+| The answer | What happens |
+|---|---|
+| The run's own environment | The old state is copied to this environment's location with `tofu init -force-copy`. The old object stays, and the run prints the command that removes it. |
+| Another environment's name | The old state is left untouched and unread, and this environment starts empty. |
+| `default` | The same, for state that belongs to the runs without `--env`. |
+
+The copy prints a `state move:` line:
+
+```text
+  state move:  moved 4 resource(s) from s3://acme-tfstate/fluid/library.loans/aws/terraform.tfstate to s3://acme-tfstate/fluid/library.loans/aws/prod/terraform.tfstate with `tofu init -migrate-state`; the old object is left in place. Once you have checked the new state, and nothing applies this contract without --env, remove the old one yourself (the second command clears a stale lock object): aws s3 rm s3://acme-tfstate/fluid/library.loans/aws/terraform.tfstate; aws s3 rm s3://acme-tfstate/fluid/library.loans/aws/terraform.tfstate.tflock
+```
+
+An answer that leaves the old state is kept at the environment's own location, as a state that holds only an output (`fluid_state_owner`), so the question is asked once. This is `dev`, answered with `prod`, and the same line on the next run without the option:
+
+```text
+  state move:  left the state kept without an environment untouched (--state-owner-env prod: not dev's); dev starts empty
+  state move:  left the state kept without an environment untouched (--state-owner-env prod, answered earlier: not dev's); dev starts empty
+```
+
+`--state-owner-env` is not listed in `--help`. Never put it in a pipeline or a script: there it answers for whichever environment runs first after the upgrade. A dry run takes the answer for its own plan and writes nothing. The option is refused without an environment (`apply_state_owner_without_env`), when it differs from `--env` only in case (`apply_state_env_invalid`), and on `fluid apply` of a saved plan (`apply_state_owner_with_saved_plan`): answer when you make the plan with `fluid plan --tofu`, then apply it without the option. When no state needed an answer, the run says that the option was not needed.
+
+### A second environment
+
+What forge can tell about a later environment depends on where the state is.
+
+- **Local state.** A local copy keeps the state's lineage, so forge sees that another environment holds a copy. A run with no answer then starts empty and says so (paths shortened here):
+
+  ```text
+    state move:  local: .fluid/iac/aws/library_loans/terraform.tfstate was already copied to prod (local: .fluid/iac/aws/library_loans/prod/terraform.tfstate); dev starts empty
+  ```
+
+  An answer that claims the same state for a second environment is refused with `state_env_owner_taken`.
+
+- **Remote state.** OpenTofu gives a remote copy a new lineage, so each later environment is asked once. When another environment holds every object of the old state with the same ids, the question ends with that:
+
+  ```text
+  ... The state of prod (s3://acme-tfstate/fluid/library.loans/aws/prod/terraform.tfstate) holds the same 3 object(s) as it.
+  ```
+
+  This is evidence, not proof: many ids are names, so another account or workspace with the same names looks the same. forge takes the answer you give.
+
+### Before you upgrade
+
+- Upgrade every runner that applies the contract before the first apply with an environment. A run on an older version keeps using the old location.
+- A saved plan made for an environment before the upgrade is refused with `apply_plan_digest_tofu_plan_target`. Make it again with `fluid plan --tofu`.
+- State that a `TF_WORKSPACE` keeps (`terraform.tfstate.d/`) is not moved. A run with the variable that would start an environment empty over it stops with `state_env_workspace_unmoved`, which names the file.
+- With [`FLUID_STATE_ENCRYPTION`](../cli/apply.md#state-and-plan-encryption), the copy and the kept answer use the run's own encryption. If the old state is still plaintext, the run stops with `opentofu_state_not_encrypted`. `fluid plan` has no `--migrate-state-encryption`, so give the answer on one `fluid apply` that carries both options. That run also applies.
+- On a GCS backend, forge-cli's changelog records that OpenTofu writes an empty state under a prefix just by reading it, so looking for copies leaves empty states under the other environments' prefixes.
 
 ## State on an S3-compatible store
 
@@ -224,7 +336,8 @@ configuration changed" error: fluid never repoints state silently.
 every later run then fails with `Error acquiring the state lock` and a lock ID.
 Make sure no other run is active, then run `tofu force-unlock <ID>` in the
 contract's OpenTofu working directory (`.fluid/iac/<provider>/<safe-id>/`, under
-`--workspace-dir`). A failed apply, and a plan that fails on a held lock, print
+`--workspace-dir`, or its `<env>/` subdirectory for an
+[environment's state](#one-state-per-environment)). A failed apply, and a plan that fails on a held lock, print
 this hint ([forge-cli #786](https://github.com/Agenticstiger/forge-cli/pull/786),
 since 0.27.0).
 
@@ -244,10 +357,13 @@ s3://<your-state-bucket>/fluid/analytics.customer_events_v1/aws/terraform.tfstat
 gcs://<your-state-bucket>/fluid/analytics.customer_events_v1/gcp
 ```
 
-The environment is **not** part of the key. Two environments of one cloud (a
-`gcp` and a `gcp-staging` overlay) resolve to the same state when they share a
-bucket-only `FLUID_STATE_BACKEND`, or the same working directory with local
-state. Give each such environment its own bucket, or name an explicit key.
+Through 0.46.0 the environment is **not** part of the key. Two environments of
+one cloud (a `gcp` and a `gcp-staging` overlay) resolve to the same state when
+they share a bucket-only `FLUID_STATE_BACKEND`, or the same working directory
+with local state. Give each such environment its own bucket, or name an explicit
+key.
+
+*(on forge-cli `main`, not yet in a release, [forge-cli #1248](https://github.com/Agenticstiger/forge-cli/pull/1248))* The environment follows the provider in every per-contract key, so each environment has its own state. See [One state per environment](#one-state-per-environment).
 
 ### The one-time move from the old key
 
@@ -318,6 +434,19 @@ that the apply used.
 ```bash
 fluid diff contract.fluid.yaml --env gcp --exit-on-drift
 fluid verify contract.fluid.yaml --env gcp --state-drift --strict
+```
+
+*(on forge-cli `main`, not yet in a release, [forge-cli #1248](https://github.com/Agenticstiger/forge-cli/pull/1248))* With an environment they read that environment's state. While [the question about state kept without an environment](#state-kept-without-an-environment) is unanswered, both report a failed check that names the command to run. `fluid diff` exits 2 with `--exit-on-drift`, and `fluid verify --state-drift` exits 1:
+
+```text
+State drift check: FAILED (remote: s3://acme-tfstate/fluid/library.loans/aws/test/terraform.tfstate)
+      --env test holds no state, and state kept without an environment at s3://acme-tfstate/fluid/library.loans/aws/terraform.tfstate does not say which environment it belongs to. prod holds the same objects. Answer once with `fluid plan <contract> --tofu --env test --state-owner-env <environment or default>`, then run this again.
+```
+
+When there is no local state for the run, the note names the environments whose state the directory does hold:
+
+```text
+State drift check: not run (no apply state for this contract at .fluid/iac/aws/library_loans: run from the directory `fluid apply` ran in (or pass --workspace-dir), or name the remote state with --state-backend / FLUID_STATE_BACKEND. This directory holds state for the environment(s) dev: pass --env). Drift comes from the live checks alone.
 ```
 
 ## See also

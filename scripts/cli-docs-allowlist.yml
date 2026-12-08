@@ -112,6 +112,11 @@ flag_oracle_ok:
   # command with the minimum also carries --actor-kind. Drop this entry when the pin
   # moves to the release that ships the change.
   - docs/cli/runs.md::--actor-kind
+  # Surface on forge-cli main that no release has shipped yet (forge-cli #1248): the
+  # one-time answer for state kept without an environment. The option is hidden from
+  # --help, and the pinned parser does not know it. Drop this entry when the pin
+  # moves to the release that ships the change.
+  - docs/concepts/state.md::--state-owner-env
 
 # Files the version sweep must not scan, as paths relative to the repo root
 # (glob syntax allowed). RELEASE_NOTES_*.md is excluded unconditionally and

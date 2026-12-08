@@ -493,6 +493,8 @@ Critical drift fails the run under `--strict` unless `--warn-only` is set; soft 
 State drift check: not run (no apply state for this contract at .fluid/iac/gcp/gold_events_v1: run from the directory `fluid apply` ran in (or pass --workspace-dir), or name the remote state with --state-backend / FLUID_STATE_BACKEND). Drift comes from the live checks alone.
 ```
 
+*(on forge-cli `main`, not yet in a release, [forge-cli #1248](https://github.com/Agenticstiger/forge-cli/pull/1248))* With `--env` the pass reads [that environment's state](../concepts/state.md#one-state-per-environment). While [state kept without an environment](../concepts/state.md#state-kept-without-an-environment) has no owner, it reports `FAILED` with the command that answers the question, and `verify` exits 1.
+
 ## dbt test results (transformation checks)
 
 When the product's build ran via dbt (`fluid apply --mode amend-and-build`), the runner parses `target/run_results.json` into run records, and `fluid verify` adds transformation-side checks next to the acquisition probes: **`dbt_tests_passed`** and **`no_error_severity_failures`**. Both are critical, so a failing contract-derived dbt test gates the exit code under `--strict`. See [`fluid runs status`](./runs.md) for the run-record view of the same data.

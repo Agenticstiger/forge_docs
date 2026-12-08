@@ -187,6 +187,8 @@ See [OpenTofu state](../concepts/state.md) for the key and the one-time move fro
 
 `fluid apply` keeps OpenTofu state locally unless you name a backend. `--state-backend gcs://<bucket>/<prefix>` (or `FLUID_STATE_BACKEND`) puts it in Cloud Storage. With no key named, the default key includes the provider, `fluid/<id>/gcp/terraform.tfstate`, so a contract applied to AWS and GCP through overlays keeps two states. An earlier per-contract default is migrated with `tofu init -migrate-state`; a state at that key that belongs to another provider is left in place and logged.
 
+*(on forge-cli `main`, not yet in a release, [forge-cli #1248](https://github.com/Agenticstiger/forge-cli/pull/1248))* With `--env` the state is [that environment's own](../concepts/state.md#one-state-per-environment): a per-contract prefix becomes `fluid/<id>/gcp/<env>`, and local state moves into `.fluid/iac/gcp/<id>/<env>/`. State written before is [asked about once](../concepts/state.md#state-kept-without-an-environment).
+
 ---
 
 ## What `fluid apply` creates

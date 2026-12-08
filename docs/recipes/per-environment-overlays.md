@@ -221,7 +221,9 @@ Replace `<your-domain>` with the domain of your own groups before `--env gcp` va
 
 ## Environments on one cloud share a state key
 
-The default OpenTofu state key is per contract and **provider**
+*(on forge-cli `main`, not yet in a release, [forge-cli #1248](https://github.com/Agenticstiger/forge-cli/pull/1248))* This section describes releases through 0.46.0. From this change each environment keeps [its own state](../concepts/state.md#one-state-per-environment) under `--env`, with no extra bucket. If you applied with `--env` before, the first run for an environment asks once [which environment owns the old state](../concepts/state.md#state-kept-without-an-environment).
+
+Through 0.46.0 the default OpenTofu state key is per contract and **provider**
 (`fluid/<id>/gcp/...`), not per environment. If `dev`, `staging` and `prod`
 all apply to GCP with the same bucket-only `FLUID_STATE_BACKEND`, or from the
 same working directory with local state, they share one state, and each
