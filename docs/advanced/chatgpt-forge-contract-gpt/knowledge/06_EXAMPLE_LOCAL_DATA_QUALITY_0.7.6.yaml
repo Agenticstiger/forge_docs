@@ -1,4 +1,4 @@
-fluidVersion: "0.7.5"
+fluidVersion: "0.7.6"
 kind: "DataProduct"
 id: "example.validated_sales_v1"
 name: "Validated Sales Data"
@@ -8,7 +8,6 @@ metadata:
   layer: "Bronze"
   owner:
     team: "data-quality-team"
-    email: "data-quality@example.com"
 builds:
   - id: "clean_sales"
     pattern: "embedded-logic"

@@ -4,7 +4,7 @@ Use this checklist when reviewing or self-checking a draft. Report each item as 
 
 ## 1. Schema And Version
 
-- `fluidVersion` is `0.7.5` unless the user explicitly requested another version
+- `fluidVersion` is `0.7.6` unless the user explicitly requested another version
 - Top-level `kind`, `id`, `name`, `metadata`, and `exposes` are present
 - Each tabular expose includes `binding` and `contract.schema`
 - `contract.schema` is an array of columns, not an ad hoc object
@@ -28,6 +28,7 @@ Use this checklist when reviewing or self-checking a draft. Report each item as 
 - `sovereignty` appears only when jurisdiction or region constraints were provided
 - When `sovereignty` is present, every `aws`, `gcp` and `azure` binding names `location.region`, and each region is allowed by the policy
 - No placeholder principals (`.example`, `.test`, `.invalid`, `.localhost`) appear on a `gcp` binding
+- `metadata.owner.email` appears only when the user gave a real address: a placeholder one, such as an `example.com` address, fails `fluid validate --strict`
 
 ## 4. Missing Assumptions
 

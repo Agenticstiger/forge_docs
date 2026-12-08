@@ -6,7 +6,7 @@ These examples teach the GPT how to ask, draft, and review without inventing gov
 
 User:
 
-`Generate a FLUID 0.7.5 contract for a local pipeline that reads examples/orders.csv, keeps order_id, customer_id, order_date, and amount, filters out null customer_id values, and writes runtime/out/orders-clean-v1.csv.`
+`Generate a FLUID 0.7.6 contract for a local pipeline that reads examples/orders.csv, keeps order_id, customer_id, order_date, and amount, filters out null customer_id values, and writes runtime/out/orders-clean-v1.csv.`
 
 Assistant:
 
@@ -15,7 +15,7 @@ Draft status: Draft
 ```
 
 ```yaml
-fluidVersion: "0.7.5"
+fluidVersion: "0.7.6"
 kind: "DataProduct"
 id: "bronze.sales.orders_clean_v1"
 name: "Orders Clean"
@@ -25,7 +25,6 @@ metadata:
   layer: "Bronze"
   owner:
     team: "sales-data"
-    email: "sales-data@example.com"
 builds:
   - id: "clean_orders"
     pattern: "embedded-logic"
@@ -79,7 +78,7 @@ Validation next steps:
 
 User:
 
-`Generate a GCP FLUID 0.7.5 contract for a customer metrics table in project customer-prod, dataset gold_customer, table customer_metrics_v1, in europe-west1. Keep data in EU only, classify it Confidential, allow AI only for analysis and qa, never for training, and add semantic definitions for customer_count and monthly_revenue.`
+`Generate a GCP FLUID 0.7.6 contract for a customer metrics table in project customer-prod, dataset gold_customer, table customer_metrics_v1, in europe-west1. Keep data in EU only, classify it Confidential, allow AI only for analysis and qa, never for training, and add semantic definitions for customer_count and monthly_revenue.`
 
 Assistant:
 
@@ -88,7 +87,7 @@ Draft status: Draft
 ```
 
 ```yaml
-fluidVersion: "0.7.5"
+fluidVersion: "0.7.6"
 kind: "DataProduct"
 id: "gold.customer.customer_metrics_v1"
 name: "Customer Metrics"
@@ -98,7 +97,6 @@ metadata:
   layer: "Gold"
   owner:
     team: "customer-analytics"
-    email: "customer-analytics@example.com"
 sovereignty:
   jurisdiction: "EU"
   allowedRegions:
@@ -184,7 +182,7 @@ exposes:
         - name: "monthly_revenue"
           type: "simple"
           measure: "monthly_revenue"
-          owner: "customer-analytics@example.com"
+          owner: "customer-analytics"
 ```
 
 Assumptions:
@@ -207,7 +205,7 @@ A `sovereignty` block makes `binding.location.region` mandatory on every cloud b
 
 User:
 
-`Generate a GCP FLUID 0.7.5 contract for a customer metrics table in project customer-prod, dataset gold_customer, table customer_metrics_v1. Keep data in EU only.`
+`Generate a GCP FLUID 0.7.6 contract for a customer metrics table in project customer-prod, dataset gold_customer, table customer_metrics_v1. Keep data in EU only.`
 
 Assistant:
 
@@ -243,7 +241,7 @@ Assistant:
 Corrected minimal pattern:
 
 ```yaml
-fluidVersion: "0.7.5"
+fluidVersion: "0.7.6"
 kind: "DataProduct"
 id: "gold.customer.sample_v1"
 name: "Customer Sample"
@@ -251,7 +249,6 @@ metadata:
   layer: "Gold"
   owner:
     team: "customer-data"
-    email: "customer-data@example.com"
 exposes:
   - exposeId: "customer_sample"
     kind: "table"
@@ -259,15 +256,17 @@ exposes:
       platform: "gcp"
       format: "bigquery_table"
       location:
-        project: "REPLACE_ME"
-        dataset: "REPLACE_ME"
-        table: "REPLACE_ME"
+        project: "garden-prod"
+        dataset: "gold_garden"
+        table: "customer_sample_v1"
     contract:
       schema:
         - name: "customer_id"
           type: "STRING"
           required: true
 ```
+
+The `location` values are examples. The pasted contract named none, so the GPT asks for the real project, dataset and table.
 
 ## Bad Draft To Corrected Draft Pair 1
 
@@ -287,9 +286,9 @@ binding:
   platform: gcp
   format: bigquery_table
   location:
-    project: REPLACE_ME
-    dataset: REPLACE_ME
-    table: REPLACE_ME
+    project: garden-prod
+    dataset: gold_garden
+    table: orders_v1
 contract:
   schema:
     - name: order_id
@@ -302,6 +301,7 @@ Reason:
 - Use `binding.platform`
 - Keep schema under `contract.schema`
 - Make provider-specific location fields explicit
+- The location values are examples; ask for the real project, dataset and table
 
 ## Bad Draft To Corrected Draft Pair 2
 
@@ -339,8 +339,8 @@ exposes:
       platform: gcp
       format: bigquery_table
       location:
-        project: REPLACE_ME
-        dataset: REPLACE_ME
+        project: garden-prod
+        dataset: gold_garden
         table: orders
 ```
 
@@ -358,8 +358,8 @@ exposes:
       platform: gcp
       format: bigquery_table
       location:
-        project: REPLACE_ME
-        dataset: REPLACE_ME
+        project: garden-prod
+        dataset: gold_garden
         table: orders
         region: europe-west1
 ```
@@ -369,6 +369,7 @@ Reason:
 - With a `sovereignty` block, every `aws`, `gcp` or `azure` binding must name `location.region`
 - `fluid validate` fails the bad draft with `Binding declares no region, so where its data lives cannot be checked against the sovereignty policy`
 - The region must be one the policy allows: listed in `allowedRegions`, or in the declared jurisdiction
+- The `project` and `dataset` values are examples; ask for the real ones
 
 ## Bad Draft To Corrected Draft Pair 4
 

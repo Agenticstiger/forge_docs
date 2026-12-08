@@ -672,6 +672,51 @@ With no `dbt_project.yml` above `--out` and no `--macros-dir`, the command stops
   detail: the contract declares a uniqueness rule over several columns, which runs as the fluid_unique_combination dbt test, and no dbt_project.yml was found above dbtout/schema.yml to put its macro in. Pass --macros-dir <your project's macro folder>, or write --out inside the project.
 ```
 
+#### An accuracy rule over several columns
+
+*(on forge-cli `main`, not yet in a release, [forge-cli #1244](https://github.com/Agenticstiger/forge-cli/pull/1244))* An `accuracy` rule whose `selector` lists several columns becomes one test on each column. Through 0.46.0 the command wrote one test on a column named after the whole list, which names no column of the model. For a rule with `selector: "run_hours,weight_kg"`, `operator: ">="` and `threshold: 0`, on an expose `readings`, 0.46.0 wrote this entry among the model's columns:
+
+```yaml
+  columns:
+  - name: run_hours,weight_kg
+    data_tests:
+    - dbt_utils.expression_is_true:
+        expression: '>= 0'
+```
+
+and now each column the rule lists gets its own test:
+
+```yaml
+  columns:
+  - name: run_hours
+    data_tests:
+    - dbt_utils.expression_is_true:
+        expression: '>= 0'
+  - name: weight_kg
+    data_tests:
+    - dbt_utils.expression_is_true:
+        expression: '>= 0'
+```
+
+A name an `accuracy` list holds passes the same identifier rule a uniqueness key does, or the whole rule gets the failing test below. A rule that cannot run as a bound gets a test on the model that fails, so it never reads green: `fluid_accuracy_columns_<rule id>` for an `accuracy` rule over a column the schema declares as text, date, time, timestamp, boolean or binary, or with an empty element in its list, and `fluid_anomaly_detection_columns_<rule id>` for an `anomaly_detection` rule over several columns, or over one column of those types ([Rules that are not executed](./test.md#rules-that-are-not-executed)). For an `accuracy` rule `class_weight_bound` over `class,weight_kg`, where `class` is text, and an `anomaly_detection` rule `readings_monotonic` over several columns:
+
+```yaml
+  data_tests:
+  - fluid_accuracy_columns_class_weight_bound
+  - fluid_anomaly_detection_columns_readings_monotonic
+```
+
+The command writes no macro for these two. `dbt parse` accepts them, and `dbt test` stops each one on purpose, as it does for a test that calls a macro nobody wrote:
+
+```text
+Compilation Error in test fluid_accuracy_columns_class_weight_bound_readings_ (models/schema.yml)
+  'test_fluid_accuracy_columns_class_weight_bound' is undefined. This can happen when calling a macro that does not exist. Check for typos and/or install package dependencies with "dbt deps".
+```
+
+On dbt-core 1.11.17 with dbt-duckdb 1.11.1 and dbt-utils 1.4.2, on a model of four rows, `dbt test` passed the tests on `run_hours` and `weight_kg`, and ended in an error for each of the two tests on the model. With `weight_kg` below zero in one row, the test on `weight_kg` failed with `Got 1 result, configured to fail if != 0` and the test on `run_hours` passed, so each split test checks its own column. `dbt parse` on the same project exited `0`, so a gate that only parses the project passes the two tests. It was not run on another adapter.
+
+*(on forge-cli `main`, not yet in a release, [forge-cli #1247](https://github.com/Agenticstiger/forge-cli/pull/1247))* Some `fluid_*` tests on a model have no macro: each stands for a rule dbt cannot test, so it fails when it runs. The two above are such tests, and so is the older `fluid_uniqueness_key`. Each now ends in its rule's id, `fluid_<kind>_<rule id>`, with the id cleaned to letters, digits and `_`, and numbered `_2`, `_3` when two ids give one name, so no two of them share a name. Through 0.46.0 two older ones of one kind, two `fluid_uniqueness_key` for example, did share one: `dbt parse` stopped with `dbt found two data_tests with the name ...`, and no test in the project ran. Tests that have a macro, such as `fluid_unique_combination` and `fluid_rule`, keep their names, and so do tests on a column.
+
 #### Declared rules as dbt tests
 
 *(since 0.33.0, [forge-cli #991](https://github.com/Agenticstiger/forge-cli/pull/991))*

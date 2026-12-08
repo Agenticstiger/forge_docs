@@ -80,10 +80,10 @@ The native engine evaluates each expose's `contract.dq.rules[]` against the data
 | --- | --- |
 | `completeness` | Share of non-null values in the `selector` column, compared with `threshold` using `operator`. |
 | `uniqueness` | Share of distinct values in the column. *(since 0.46.0, [forge-cli #1240](https://github.com/Agenticstiger/forge-cli/pull/1240))* A `selector` that lists several columns is one composite key: see [Uniqueness over several columns](#uniqueness-over-several-columns). |
-| `accuracy` | Compares the column's values with `threshold` using `operator`. |
+| `accuracy` | Compares the column's values with `threshold` using `operator`. *(on forge-cli `main`, not yet in a release, [forge-cli #1244](https://github.com/Agenticstiger/forge-cli/pull/1244))* It is a numeric bound: a column that is not a number makes the rule not executed, see [Rules that are not executed](#rules-that-are-not-executed). |
 | `valid_values` (alias `validity`) | Every non-null value must be allowed. The schema has no field for the list, so the rule's `description` holds it, as `status valid values: paid, refunded.`; a list there wins. Without one, every declaration the column makes must hold: its `enum`, `regex` and `range` validationRules, and its `labels.references` (resolved on Databricks, *(since 0.46.0, [forge-cli #1240](https://github.com/Agenticstiger/forge-cli/pull/1240))* and on the local provider, see [Reference rules on the local provider](#reference-rules-on-the-local-provider); elsewhere the rule fails and says nothing was checked). A rule that finds no list and no column declaration fails at its severity and says nothing was checked. See [what a `valid_values` rule allows](../providers/databricks.md#what-a-valid-values-rule-allows). |
 | `freshness` | Age of the newest timestamp in the `selector` column, compared with `window`. |
-| `anomaly_detection` | Row-count check: `selector: '*'` means `COUNT(*)`, compared with `threshold`. |
+| `anomaly_detection` | Row-count check: `selector: '*'` means `COUNT(*)`, compared with `threshold`. One numeric column gives the bound `accuracy` computes. *(on forge-cli `main`, not yet in a release, [forge-cli #1244](https://github.com/Agenticstiger/forge-cli/pull/1244))* A `selector` that lists several columns is not executed: see [Rules that are not executed](#rules-that-are-not-executed). |
 
 `schema` and `drift_detection` are valid in the contract and are not implemented. The engine reports them as failures at the rule's own severity, with the message `this gate is NOT being enforced`, so a gate nobody runs cannot read as green. `--engine soda` does not map them either.
 
@@ -175,6 +175,71 @@ The same warning covers a `freshness` rule that lists several columns: `rule 'si
 
 The outputs above came from forge-cli `main`, on a local product `garden.sites_v1` with a CSV file of those four rows.
 
+### Rules that are not executed
+
+*(on forge-cli `main`, not yet in a release, [forge-cli #1244](https://github.com/Agenticstiger/forge-cli/pull/1244))* A rule that cannot be read as the check it names is reported as not executed, at its own severity. Through 0.46.0 such a rule was compared anyway: an `anomaly_detection` rule over several columns and an `accuracy` rule over a column that is not a number were read as a bound on each column's smallest value (the largest for `<` and `<=`, a count of violating rows for `==` and `!=`), so it failed, or passed, on a comparison that never made sense. A rule such as this one failed on a table whose `run_hours` only ever rises:
+
+```yaml
+- id: readings_monotonic
+  type: anomaly_detection
+  selector: machine_id,reading_ts,run_hours
+  threshold: 1.0
+  operator: ">="
+  severity: warn
+  description: run_hours must not fall between consecutive readings of the same machine_id.
+```
+
+Through 0.46.0, `fluid test --output json` gave the rule `"expected": ">= 1.0"` and `"actual": null`. Its message ended with values of the data, the smallest text and the smallest timestamp compared with 1.0:
+
+```text
+min value is outside the bound for 'machine_id' (M-001), 'reading_ts' (2026-06-01 00:00:00)
+```
+
+Now the issue reads:
+
+```json
+{
+  "severity": "warn",
+  "category": "quality",
+  "message": "Rule 'readings_monotonic' (anomaly_detection over 'machine_id,reading_ts,run_hours') is an anomaly_detection rule over a column list, and a column list has no meaning for it: a sequence check per key needs an order column the contract cannot declare, so nothing was checked. Use selector '*' for a row count or one numeric column for a bound, and check a sequence in your own engine.",
+  "path": "exposes[0].contract.dq.rules.readings_monotonic",
+  "expected": "a bound over numeric columns",
+  "actual": "not executed",
+  "suggestion": null
+}
+```
+
+It is neither a pass nor a failure on the data. The rule's `passed` is false, `actual` is `not executed`, and the issue carries the rule's own severity, so a rule nobody enforces never reads green: a `warn` rule leaves the exit code at `0`, and an `error` or `critical` rule exits `1`, as it did when it failed. The message names columns and types, never values of the data. The `summary` of the JSON counts the rule under `checks_failed`.
+
+What is not executed:
+
+- an `anomaly_detection` rule whose `selector` lists several columns (`a,` too), even when every column is a number: a check per key needs an order column, and the contract cannot declare one. `'*'` (the row count) and one numeric column (a bound) are the forms that run;
+- an `accuracy` rule whose list has an empty element (`n_int,`);
+- an `accuracy` rule whose list holds a part that is not a plain column name (letters, digits and underscores, starting with a letter or an underscore), such as `weight kg`;
+- an `accuracy` rule, or an `anomaly_detection` rule over one column, over a column the schema declares as text, date, time, timestamp, boolean or binary. This is decided from the contract, before any data is read;
+- the same two rules, with `>=`, `>`, `<=` or `<`, over a column whose smallest or largest value is not a number when the rule runs: text, a date, a timestamp or a boolean, in a column the schema does not declare or declares as another type. Numeric-looking text is not a number here, since its smallest value is the alphabetical one (`'10'` sorts before `'9'`);
+- an `==` or `!=` bound over a column the schema does not declare, when the warehouse refuses the comparison. When the warehouse accepts it, the rule runs: on DuckDB, `!= 5` over an undeclared boolean column passed.
+
+One column that is not a number makes the whole rule not executed, so a verdict over the numeric columns never hides the others. A rule over numeric columns or over `*` reads as before, and so does a column with no values: it still fails with `No data to check accuracy for 'empty'`. A check of a sequence, such as a value that never falls between consecutive readings of one key, needs an order column and a group that no rule field can state: run it in your own engine.
+
+Some rules that passed through 0.46.0 are now not executed, so an `error` or `critical` one now exits `1`: an `accuracy` rule, or a one-column `anomaly_detection` rule, over numeric-looking text or a boolean column, which passed when the one value compared (the smallest or largest, in text order for text) converted to a number that met the bound; and an `anomaly_detection` rule over several numeric columns, which passed when each column met the bound.
+
+`fluid validate` reports the same rule before any data is read, when the contract alone shows it, by the rule's severity: a warning for `error` and `critical`, a note for `warn` and `info` ([Validation notes](./validate.md#validation-notes)). With `class` declared as a string, an `error` rule and a `warn` rule over it give:
+
+```text
+✅ Valid FLUID contract (schema v0.7.6)
+⚠️  1 warning(s)
+Validation completed in 0.018s
+Validation Warnings:
+====================
+ 1. exposes[0].contract.dq.rules[1]: rule 'class_is_numeric' bounds 'class' (text), which is not numeric (a bound compares numbers), so fluid test reports it as not executed and nothing is checked. Select numeric columns only.
+Validation Notes:
+=================
+ 1. exposes[0].contract.dq.rules[0]: rule 'class_weight_covered' bounds 'class' (text), which is not numeric (a bound compares numbers), so fluid test reports it as not executed and nothing is checked. Select numeric columns only.
+```
+
+`fluid validate --strict` exits `1` on the warning and `0` on the note. A column the schema does not declare is seen only when the rule runs, so only `fluid test` reports it. *(on forge-cli `main`, not yet in a release, [forge-cli #1247](https://github.com/Agenticstiger/forge-cli/pull/1247))* `fluid validate` on a bundle, and so stage 2 of [`fluid ship`](./ship.md#what-stage-2-stops-on), reports the same findings. The outputs above came from forge-cli `main`, on a local product of machine readings with a CSV file of four rows.
+
 ## Soda quality engine
 
 `--engine soda` runs the contract's quality rules through [Soda](https://www.soda.io/) instead of the built-in checker:
@@ -189,6 +254,14 @@ fluid test contract.fluid.yaml --engine soda --datasource warehouse --output jun
 - `--datasource` names the Soda data source and is required in this mode. Without it the command exits with `--datasource is required when --engine soda is set`.
 - `--output junit` writes JUnit XML that drops straight into a CI test report. A failing rule becomes a `<failure>` with `type="DataQualityFailure[warn]"` (or the rule's own severity), and the `expected` and `actual` values in its body.
 - Soda's `stderr` is secret-redacted before it is printed or embedded in a JUnit failure body.
+- A rule with no SodaCL equivalent is listed and not checked, and the command exits `1`. *(on forge-cli `main`, not yet in a release, [forge-cli #1244](https://github.com/Agenticstiger/forge-cli/pull/1244))* More rules have none: an `anomaly_detection` rule over several columns, which 0.46.0 lowered to `min(<column>) >= <threshold>` for each column, text and timestamp columns included, and an `accuracy` rule, or an `anomaly_detection` rule over one column, over a column the schema declares as text, date, time, timestamp, boolean or binary. An `accuracy` list over numeric columns is still lowered, one check per column. With every rule unmapped, no scan runs:
+
+```text
+❌ 1 declared data-quality rule(s) have no SodaCL equivalent and were NOT checked:
+❌    - readings.readings_monotonic (type=anomaly_detection): the rule is an anomaly_detection rule over a column list, and a column list has no meaning for it: a sequence check per key needs an order column the contract cannot declare. Use selector '*' for a row count or one numeric column for a bound, and check a sequence in your own engine
+```
+
+A last line says that no Soda scan ran and nothing was checked. The output came from forge-cli `main`, with a stand-in for the `soda` binary that checks nothing.
 
 ## Results table and dashboard on Databricks
 

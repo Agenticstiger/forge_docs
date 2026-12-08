@@ -137,7 +137,7 @@ For supply-chain signing, `fluid bundle ... --sign` signs the bundle with Sigsto
 
 ### Stage 2: validate
 
-[`fluid validate`](../cli/validate.md) checks the bundle against the contract schema for its `fluidVersion` and runs the contract rules.
+[`fluid validate`](../cli/validate.md) checks the bundle against the contract schema for its `fluidVersion` and runs the contract rules. *(on forge-cli `main`, not yet in a release, [forge-cli #1247](https://github.com/Agenticstiger/forge-cli/pull/1247))* It also makes [the other checks of the contract file](../cli/validate.md#validating-a-bundle-tgz), so this stage refuses what `fluid validate` refuses on the file.
 
 ```bash
 fluid validate runtime/bundle.tgz --env dev --report runtime/validate-report.json --strict

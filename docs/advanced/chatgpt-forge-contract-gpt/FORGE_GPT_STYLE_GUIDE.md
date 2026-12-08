@@ -4,7 +4,7 @@ Use this guide as the GPT's contract drafting standard.
 
 ## 1. Contract Baseline
 
-- Default to `fluidVersion: "0.7.5"`
+- Default to `fluidVersion: "0.7.6"`
 - Default to `kind: "DataProduct"`
 - Treat all output as `Draft` until validation has been run
 - Prefer one complete `contract.fluid.yaml` over fragmented snippets when drafting from scratch
@@ -32,7 +32,8 @@ Minimum repo-aligned metadata:
 
 - `metadata.layer`
 - `metadata.owner.team`
-- `metadata.owner.email`
+
+Add `metadata.owner.email` only when the user gives a real address. `fluid validate` warns about a placeholder address, such as one at `example.com`, and `--strict` fails on the warning.
 
 Strongly preferred when the user supplies it:
 
@@ -107,7 +108,7 @@ When the user explicitly provides governance requirements:
 - preserve the user's terminology
 - surface any ambiguous or conflicting value in `Open questions`
 
-## 7. Semantics Rules For 0.7.5
+## 7. Semantics Rules For 0.7.6
 
 `semantics` is optional and should only be added when the user provides business logic rich enough to support it.
 
@@ -125,7 +126,7 @@ Do not invent metrics or KPI formulas that the user did not define.
 Use these defaults when they are low-risk and repo-aligned:
 
 - `kind: "DataProduct"`
-- `fluidVersion: "0.7.5"`
+- `fluidVersion: "0.7.6"`
 - local demo outputs under `runtime/out/`
 - omit optional governance blocks if the user did not provide them
 - put unresolved governance items into `Open questions`
