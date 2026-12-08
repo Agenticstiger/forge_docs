@@ -25,7 +25,7 @@ The reel above walks `runs status`, `runs logs --component dlq`, `runs diff`, a 
 fluid runs status <product-id> [--build BUILD] [--last N] [--state-root PATH] [--json]
 fluid runs status <product-id> --release-dir DIR [--release-dir DIR ...] [--on YYYY-MM-DD] [--env NAME] [--json]
 fluid runs verify-release SRC [--json]
-fluid runs deploy SRC --env NAME [--require-receipt ENV [--require-locked] [--require-locked-days N] [--require-signed ...]] [--dry-run] [--sign [--sign-key REF]] [--json]
+fluid runs deploy SRC --env NAME [--require-receipt ENV [--require-locked] [--require-locked-days N] [--require-signed ...]] [--actor-kind KIND --actor-id ID [--actor-sponsor ID] [--actor-model NAME]] [--dry-run] [--sign [--sign-key REF]] [--json]
 fluid runs logs   <product-id> [--component C] [--run-id ID] [--grep TEXT] [--limit N] [--state-root PATH] [--json]
 fluid runs diff   <product-id> --build BUILD --run-a ID --run-b ID [--state-root PATH] [--json]
 ```
@@ -227,7 +227,8 @@ The receipt holds:
 - each object verified, with its sha256 and S3 VersionId;
 - the report's sha256 and counts, and the contract digest it checked;
 - the CI run, with any credentials cut out of its URLs;
-- the targets.
+- the targets;
+- *(on forge-cli `main`, not yet in a release, [forge-cli #1245](https://github.com/Agenticstiger/forge-cli/pull/1245))* who acted, when the run names an actor ([Who acted](#who-acted)).
 
 Its fields follow SLSA's [verification summary attestation](https://slsa.dev/spec/v1.1/verification_summary): `verifier`, `time_verified`, `resource_uri` and the result. A signed verify receipt's Statement names the contract it was checked against as `policy.digest`, the exact version of the policy applied.
 
@@ -241,9 +242,78 @@ The result is `PASSED` when the report's verdict passes, the report checked the 
 | `--check-targets` | Reads each S3 target version back and records the checksums S3 holds for it (its sha256 when it has one), its ETag and its size. A version that is not there fails the receipt. One that cannot be read writes nothing, with exit `2`. |
 | `--sign` | Also stores an in-toto Statement of the SLSA verification-summary type over the release's `release.json`, signed with cosign (keyless) into one bundle beside it (`<stem>.intoto.jsonl.sigstore.json`). It is signed before anything is written. Needs cosign 2.0 or later; sign and verify with the same major version, since 2.x and 3.x write different bundle formats. |
 | `--sign-key REF` | With `--sign`: a cosign key, either a path or a KMS URI. |
+| `--actor-kind KIND`, `--actor-id ID` | *(on forge-cli `main`, not yet in a release, [forge-cli #1245](https://github.com/Agenticstiger/forge-cli/pull/1245))* Who acted: `person`, `service` or `agent`, and a handle. They go together. Read from `FLUID_ACTOR_KIND` and `FLUID_ACTOR_ID` when no option is given. See [Who acted](#who-acted). |
+| `--actor-sponsor ID`, `--actor-model NAME` | *(on forge-cli `main`, not yet in a release, [forge-cli #1245](https://github.com/Agenticstiger/forge-cli/pull/1245))* Who the actor acted for, and, for an agent only, its model. Read from `FLUID_ACTOR_SPONSOR` and `FLUID_ACTOR_MODEL`. |
 | `--json` | Prints the receipt and the files written. |
 
 Exit `0` `PASSED`, `1` `FAILED` or refused (nothing written), `2` cannot decide or a usage error (nothing written).
+
+#### Who acted
+
+*(on forge-cli `main`, not yet in a release, [forge-cli #1245](https://github.com/Agenticstiger/forge-cli/pull/1245))* A receipt can say who acted: an optional `actor` on `fluid-receipt/1`, written by `record` and by [`runs deploy`](#fluid-runs-deploy). It is a claim by whoever wrote the receipt. What it says never decides whether a receipt passes; the one exception is `--require-signed`, which fails when the signed Statement and the receipt name different actors.
+
+```bash
+fluid runs receipt record s3://library-releases/loans/gold.library.loans_v1/2ac2...f60f/nonprod/ \
+  --report verify.json --actor-kind agent --actor-id loan-desk-assistant \
+  --actor-sponsor desk-17 --actor-model assistant-2
+```
+
+| Part | Option | Variable | Holds |
+| --- | --- | --- | --- |
+| `kind` | `--actor-kind` | `FLUID_ACTOR_KIND` | `person`, `service` or `agent` |
+| `id` | `--actor-id` | `FLUID_ACTOR_ID` | A handle for the actor |
+| `sponsor` | `--actor-sponsor` | `FLUID_ACTOR_SPONSOR` | Who the actor acted for. Optional |
+| `model` | `--actor-model` | `FLUID_ACTOR_MODEL` | The model of an agent. Optional, and only with `--actor-kind agent` |
+
+**Give a handle.** An id such as `desk-17` or `release-pipeline`, never an email address or a full name, and the same for `sponsor`. Everyone who can read the bucket can read a receipt, a receipt is written once, it can sit under Object Lock, and receipts can sit in shared or public stores, so a personal detail in one cannot be taken back.
+
+**What is accepted.** `kind` and `id` go together. Each value is 1 to 128 printable characters, with no space at either end and no `user:password@host` shape. An id such as `serviceAccount:name@domain` is read as one: drop the prefix. `model` is for an agent. Anything else exits `2` with the fix named, and nothing is written:
+
+```text
+an actor needs a kind and an id together: give --actor-kind and --actor-id
+--actor-model is for an agent: give --actor-kind agent, or drop the model
+--actor-id looks like user:password@host (a colon before an @): give a handle, not a credential, and drop a prefix such as serviceAccount:
+--actor-id has 129 characters (at most 128)
+```
+
+**Options or variables, never both.** When any `--actor-*` option is given, the variables are ignored as a whole, so a stale `FLUID_ACTOR_SPONSOR` cannot attach to another actor. An empty variable counts as unset, and an empty option is refused. The variables are for the operator: a project `.env` cannot set `FLUID_ACTOR_*`. Nothing is taken from CI variables such as `GITHUB_ACTOR`, which carries no kind. To record it, give it a kind too, as in `--actor-kind person --actor-id "$GITHUB_ACTOR"`.
+
+**Where it shows.** `receipt check` prints the actor, and `--json` carries it as `actor`, with `null` for a receipt that names none:
+
+```text
+  actor    person desk-17
+  actor    agent loan-desk-assistant for desk-17 (assistant-2)
+```
+
+`fluid runs status` ends the line of a receipt, and of a deploy, with `by <kind> <id>`, followed by `for <sponsor>` and `(<model>)` when the receipt names them:
+
+```text
+  receipt  nonprod PASSED 2026-12-08T17:05:47.047904Z (this release) by person desk-17
+```
+
+A deploy receipt carries the actor `runs deploy` was given.
+
+**What the check does with a foreign receipt's actor.** A receipt is someone else's file. Its actor is read through the same cleaning as any text read from a receipt: control characters become `?`, each value is cut at 128 characters, and a key other than the four is dropped. An actor that is not an object, or names a kind other than the three, is left out, with a line under `ignored`. Neither changes the exit code or the reason. With the actor of a receipt on disk set to `{"kind": "wizard", "id": "x"}`, `ignored` held `20261208T170547.047904Z-f35393b76ee82001.json: its actor names a kind that is not person, service or agent (left out)`, and with the id `desk` followed by an escape sequence the check printed `desk?[31m17`.
+
+**What a signature proves.** With `--sign`, the receipt's in-toto Statement repeats the actor under the extension `https://fluid-build.io/receipt/v1`:
+
+```json
+{
+  "actor": {
+    "id": "loan-desk-assistant",
+    "kind": "agent",
+    "model": "assistant-2",
+    "sponsor": "desk-17"
+  },
+  "check": "verify",
+  "code_digest": "sha256:eed4...a1dd",
+  "environment": "nonprod",
+  "identity_digest": "sha256:f353...0c68",
+  "receipt_sha256": "abb1...4fd6"
+}
+```
+
+The receipt's own hash already binds the actor, so a signature proves who signed the Statement and the receipt, not who acted: the actor is what the writer of the receipt typed, and anyone who can write `receipts/<env>/` can write any actor. `--require-signed` fails when the Statement and the receipt disagree about the actor, which means a signer contradicting its own receipt. A receipt and a Statement that both name none still pass, as every receipt before this one does.
 
 ### `fluid runs receipt check`
 
@@ -267,7 +337,7 @@ The check never reads a release's `gates` or `provenance`.
 
 It reports whether each object of both releases and of the receipt carries an Object Lock in force, read at the version it checked. `--require-locked` fails the check when one does not. A receipt whose lock has run out gates nothing, so the retention must cover the time from the earlier environment's check to the later deploy; the way on is a fresh check of the earlier environment. Never shorten the bucket's default retention while releases are gated on its receipts: a newer receipt would then lose its lock before an older one, and `s3:DeleteObjectVersion` alone could remove it and let the older receipt decide. Lengthening it is safe. Never move or expire receipts (a lifecycle rule included): in a versioned bucket that leaves a delete marker, and the check then fails for that code for good.
 
-**How long the lock must last.** *(on forge-cli `main`, not yet in a release, [forge-cli #1245](https://github.com/Agenticstiger/forge-cli/pull/1245))* `--require-locked-days N` fails the check unless every object of both releases and of the receipt is locked for at least N more days, N being whole days from 1 to 36500. It implies `--require-locked`. Each object's own retain-until is judged against one UTC clock read when the check runs, with no slack, so a lock set to exactly N days at write time passes only until the first check. A bucket's default retention is not trusted, because an explicit upload can override it. Through 0.46.0 `--require-locked` was the only gate: on a bucket whose default retention was one day it passed with `locked 28 of 28 object(s)`. On a bucket whose default is 30 days, `--require-locked-days 7` passes and says when the earliest lock ends:
+**How long the lock must last.** *(on forge-cli `main`, not yet in a release, [forge-cli #1245](https://github.com/Agenticstiger/forge-cli/pull/1245))* `--require-locked-days N` fails the check unless every object of both releases and of the receipt is locked for at least N more days, N being whole days from 1 to 36500. It implies `--require-locked`. Each object's own retain-until is judged against one UTC clock read when the check runs, with no slack, so a lock of exactly N days, set when the object was written, already fails a check run after the write. A bucket's default retention is not trusted, because an explicit upload can override it. Through 0.46.0 `--require-locked` was the only gate: on a bucket whose default retention was one day it passed with `locked 28 of 28 object(s)`. On a bucket whose default is 30 days, `--require-locked-days 7` passes and says when the earliest lock ends:
 
 ```text
 s3://library-releases/loans/gold.library.loans_v1/eed4...a1dd/prod/: passes (nonprod receipt)
@@ -303,7 +373,7 @@ fluid runs receipt check: error: argument --require-locked-days: '36501' is more
 A receipt is only as trusted as whoever can write `receipts/<env>/`. Keep that prefix writable by the verifier's own identity only, never by a role that runs build code. Or sign receipts with `--sign` and pass `--require-signed` to `check` with the signer: `--verify-key REF`, or `--certificate-identity` and `--certificate-oidc-issuer` for keyless. A signature cannot show that a newer receipt was never there, so `--require-signed` implies `--require-locked` over the receipt, its report and its Statement, needs a bucket with Object Lock and a default retention, and decides nothing (exit `2`) for a release on disk. No writer of `receipts/<env>/` may hold `s3:DeleteObjectVersion`, `s3:BypassGovernanceRetention` or `s3:PutObjectRetention` there: with any of them a newer receipt could be removed while the older one is still locked. The signer must be one the build code cannot reach. Keyless, the certificate identity is the workflow, and any step in a job that can mint its OIDC token can sign as it, so record receipts in a separate job, or use a key only the verifier can use. The Statement beside the newest receipt must then verify with `cosign verify-blob` for exactly that signer. It must also name the receipt's own sha256, environment, code and identity digests, `PASSED`, and the `release.json` of the release it vouches for.
 :::
 
-Exit `0` passes, `1` does not, `2` cannot decide (a read failed, cosign is missing, or the release has no code digest). With `--json` it prints `status`, `reason`, `code_digest`, `receipt`, `receipt_release`, `locks` (each with `uri`, `version_id`, `lock`) and `ignored`. *(on forge-cli `main`, not yet in a release, [forge-cli #1245](https://github.com/Agenticstiger/forge-cli/pull/1245))* It also prints `require_locked_days` (`null` without the option), `earliest_lock_end` (UTC, `null` when no lock holds) and, in each lock, `mode` and `locked_until`. A lock that has ended keeps `lock` empty, so plain `--require-locked` still fails it, and shows its end in `locked_until`. With `--require-locked-days 7`, the document of the run above is, with its `locks` cut to the first of 28:
+Exit `0` passes, `1` does not, `2` cannot decide (a read failed, cosign is missing, or the release has no code digest). With `--json` it prints `status`, `reason`, `code_digest`, `receipt`, `receipt_release`, `locks` (each with `uri`, `version_id`, `lock`) and `ignored`. *(on forge-cli `main`, not yet in a release, [forge-cli #1245](https://github.com/Agenticstiger/forge-cli/pull/1245))* It also prints `require_locked_days` (`null` without the option), `earliest_lock_end` (UTC, `null` when no lock holds), `actor` (`null` without one) and, in each lock, `mode` and `locked_until`. A lock that has ended keeps `lock` empty, so plain `--require-locked` still fails it, and shows its end in `locked_until`. With `--require-locked-days 7`, the document of the run above is, with its `locks` cut to the first of 28:
 
 ```json
 {
@@ -348,7 +418,7 @@ Only a verify receipt gates. A receipt states `check`, `verify` (what `record` w
 
 `--require-locked` reads each lock with HeadObject, which returns the lock only to a caller that holds `s3:GetObjectRetention`. Without that permission every object reads as unlocked, and the check says so.
 
-`fluid runs status --release-dir` lists, under each release, the newest verify receipt of each environment for its code, picked as the check picks it, and the newest deploy receipt, from `deploys/<env>/`, as `deployed`.
+`fluid runs status --release-dir` lists, under each release, the newest verify receipt of each environment for its code, picked as the check picks it, and the newest deploy receipt, from `deploys/<env>/`, as `deployed`. *(on forge-cli `main`, not yet in a release, [forge-cli #1245](https://github.com/Agenticstiger/forge-cli/pull/1245))* A receipt that names an actor ends its line with `by <kind> <id>` (then `for <sponsor>` and `(<model>)` when named), and `--json` carries `actor` in the entry.
 
 ## `fluid runs deploy`
 
@@ -379,6 +449,30 @@ Then it goes through the targets, every file but an Airflow DAG first and the DA
 
 A release directory is put with PutObject under the same conditions, its bytes checked against the release first.
 
+*(on forge-cli `main`, not yet in a release, [forge-cli #1245](https://github.com/Agenticstiger/forge-cli/pull/1245))* With the minimum and an actor, a deploy copies, and records who ran it in its deploy receipt:
+
+```bash
+fluid runs deploy s3://library-releases/loans/gold.library.loans_v1/9f04...1ffd/prod/ --env prod \
+  --require-receipt nonprod --require-locked-days 7 \
+  --actor-kind service --actor-id release-pipeline
+```
+
+```text
+s3://library-releases/loans/gold.library.loans_v1/9f04...1ffd/prod/: deployed (prod)
+  - 1 copied, 0 unchanged
+  account  123456789012
+  copied      s3://library-dags/dags/loans_daily.py#4efe08b2-bb04-428a-ad51-5c1932f14747
+  receipt  s3://library-releases/loans/gold.library.loans_v1/9f04...1ffd/deploys/prod/20261208T170601.335059Z-83a50aab2e35c205.json
+```
+
+The deploy receipt holds `{"id": "release-pipeline", "kind": "service"}`. A deploy whose receipt check finds an object locked for under N days, in either release or in the receipt, is refused before it copies anything, with the message `receipt check` gives:
+
+```text
+s3://library-releases/loans/gold.library.loans_v1/9f04...1ffd/prod/: NOT DEPLOYED (prod)
+  - --require-receipt nonprod: --require-locked-days 31: 30 object(s) are locked for under 31 days (the earliest lock ends 2027-01-07T17:05:53Z, s3://library-releases/loans/gold.library.loans_v1/9f04...1ffd/nonprod/release.json). A receipt whose lock ran out gates nothing: raise the bucket default for new objects (aws s3api put-object-lock-configuration), extend each existing version (aws s3api put-object-retention), or record a fresh nonprod receipt
+  account  123456789012
+```
+
 | Outcome | What happens |
 | --- | --- |
 | A target was written meanwhile (`412`) | The deploy stops, so the DAGs after it are not copied. Run it again to copy over what is there now. |
@@ -402,6 +496,7 @@ A deploy that fails in the middle leaves the targets before the failure copied a
 | `--require-receipt ENV` | First pass `fluid runs receipt check SRC --env ENV`. |
 | `--require-locked`, `--require-signed` | With `--require-receipt`: as on `receipt check`, with `--verify-key`, or `--certificate-identity` and `--certificate-oidc-issuer`. |
 | `--require-locked-days N` | *(on forge-cli `main`, not yet in a release, [forge-cli #1245](https://github.com/Agenticstiger/forge-cli/pull/1245))* With `--require-receipt`: as on `receipt check`. It implies `--require-locked`. Without `--require-receipt` it exits `2`: `--require-locked, --require-locked-days and --require-signed apply to --require-receipt ENV`. |
+| `--actor-kind`, `--actor-id`, `--actor-sponsor`, `--actor-model` | *(on forge-cli `main`, not yet in a release, [forge-cli #1245](https://github.com/Agenticstiger/forge-cli/pull/1245))* Who runs the deploy, written into the deploy receipt: see [Who acted](#who-acted). The variables `FLUID_ACTOR_*` are read as for `record`. |
 | `--dry-run` | Checks everything and prints what it would copy and leave; writes nothing, no receipt either. |
 | `--sign`, `--sign-key REF` | Sign the deploy receipt, as `receipt record --sign` does. Checked before any copy, so a missing cosign changes nothing. |
 | `--json` | Prints `status` (`deployed`, `dry-run`, `failed` or `undecided`), `reason`, `account`, each target and the receipt. |
