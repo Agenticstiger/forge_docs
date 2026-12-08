@@ -52,12 +52,12 @@ fluid bundle contract.fluid.yaml --env prod --format tgz --out runtime/bundle.tg
 
 | Option | Description |
 | --- | --- |
-| `--sign` | Sigstore cosign sign the emitted tgz. Default is keyless OIDC (GitHub / GitLab / CircleCI / GCP WIF are detected by cosign). Writes `<bundle>.sig` and, in keyless mode, `<bundle>.pem` next to the tgz. Needs `cosign` on `PATH`. |
+| `--sign` | Sigstore cosign sign the emitted tgz. Default is keyless OIDC (GitHub / GitLab / CircleCI / GCP WIF are detected by cosign). Writes one Sigstore bundle, `<bundle>.sigstore.json`, next to the tgz. Needs `cosign` on `PATH`. What signing records publicly is in [Signing and attestation](#signing-and-attestation). |
 | `--sign-key PATH_OR_KMS_URI` | Use keyed cosign signing instead of keyless. Accepts a key file path or a KMS URI (`awskms://`, `gcpkms://`, `azurekms://`, `hashivault://`, `k8s://`, `pkcs11://`, `file://`). Needs `COSIGN_PASSWORD` for an encrypted local key. Ignored without `--sign`. For Bitbucket Pipelines, air-gapped and regulated environments without OIDC. |
 | `--attest` | Write an in-toto v1 Statement with a SLSA Provenance v1 predicate next to the bundle as `<bundle>.intoto.jsonl`. Records the git commit SHA, CI run URL, bundle digest and builder identity. *(since 0.33.0, [forge-cli #985](https://github.com/Agenticstiger/forge-cli/pull/985))* The statement's subject is the sha256 of the bundle file; see [Signing and attestation](#signing-and-attestation). Works offline with a localhost builder and a random run id; full SLSA Level 2 needs a trusted build service. |
 
 With `--format yaml` or `json`, `--sign` and `--attest` are ignored without a
-warning: the command exits `0` and writes no `.sig` or `.intoto.jsonl`. CI
+warning: the command exits `0` and writes no `.sigstore.json` or `.intoto.jsonl`. CI
 that expects a signature must use `--format tgz`.
 
 ## Default output location
@@ -568,6 +568,8 @@ $ fluid bundle contract.fluid.yaml --format tgz --out b.tgz --sign --sign-key k.
 
 Sign and verify with the same cosign major version: 2.x writes its own bundle format, 3.x the Sigstore one.
 
+**What signing publishes.** Forge runs `cosign sign-blob` with cosign's default settings, so cosign records the signature in the public Sigstore transparency log (`rekor.sigstore.dev`), and cosign 3 also takes a timestamp from Sigstore's timestamp authority. The log entry holds the SHA-256 of the `.tgz`, the signature and the public key; the `.tgz` itself is not sent. A keyless signature's entry holds the signing certificate in place of a bare public key, and that certificate names the signer's identity, such as a workflow or an email address. The log is public and append-only, so anyone can see when a bundle was signed and with which key, and an entry cannot be removed.
+
 With a SLSA provenance attestation (no cosign needed):
 
 ```console
@@ -642,7 +644,7 @@ same checkout bundled to two `--out` depths gave two archives with one digest.
 | `❌ $ref resolution error: ... escapes the ref root` | A ref leaves the contract's directory tree. | See [The ref root](../concepts/contract-refs.md#the-ref-root). |
 | `ERR_PATH_TRAVERSAL_DETECTED` | CONTRACT or `--out` contains `..`. | Pass a path without `..`, for example an absolute path. |
 | `ERR_FORBIDDEN_PATH_ACCESS` | CONTRACT or `--out` is under a protected system directory such as `/etc`. | Write under the project directory. |
-| No `.sig` after `--sign` | The format was `yaml` or `json`. | Use `--format tgz`. |
+| No `<bundle>.sigstore.json` after `--sign` | The format was `yaml` or `json`. | Use `--format tgz`. |
 | `❌ Bundle tgz build failed: build '<id>': ... symbolic link`, `... hidden or __pycache__ directory`, `... outside the project` and the other refusals in [The dbt project of a dbt build](#the-dbt-project-of-a-dbt-build) *(on `main`, [forge-cli #972](https://github.com/Agenticstiger/forge-cli/pull/972))* | The dbt project of a build holds something the bundle cannot bind as one tree. | Fix what the message names: it gives the file or key and what to do. |
 | `no dbt_project.yml at ...` in a bundle build *(on `main`, [forge-cli #972](https://github.com/Agenticstiger/forge-cli/pull/972))* | The build's `repository` names no dbt project, or one outside the contract's workspace. | Check the project out beside the contract, or point `repository` at it. |
 | `apply_plan_digest_bundle_mismatch` naming dbt files *(on `main`, [forge-cli #972](https://github.com/Agenticstiger/forge-cli/pull/972))* | A dbt file in the checkout differs from the bundle's copy, or the bundle packs no project for a dbt build (it was made before `main`). | Run `fluid bundle` and `fluid plan` again, or restore the files. See [`fluid apply`](./apply.md#plan-binding). |
