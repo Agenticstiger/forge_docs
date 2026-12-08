@@ -374,7 +374,7 @@ Three limits:
 
 ##### Spark and Databricks: a value holding `${`
 
-*(since 0.44.0, [forge-cli #1164](https://github.com/Agenticstiger/forge-cli/pull/1164))* Spark replaces forms such as `${var}`, `${env:X}`, `${system:x}` and `${spark:x}` anywhere in a statement, string literals included, before it parses the statement. This is `spark.sql.variable.substitute`, on by default. So a contract value holding `${` was not read as its text: `${env:PATH}` came back as the driver's `PATH`. On Spark and Databricks, forge now writes such a value across two adjacent literals, so the text holds no `${`:
+*(since 0.44.0, [forge-cli #1164](https://github.com/Agenticstiger/forge-cli/pull/1164))* Spark replaces forms such as `${var}`, `${env:X}`, `${system:x}` and `${spark:x}` anywhere in a statement, string literals included, before it parses the statement. This is `spark.sql.variable.substitute`, on by default. So a contract value holding `${` was not read as its text: `${env:PATH}` came back as the driver's `PATH`. A Databricks SQL warehouse is different: in a live run (8 December 2026) it returned a literal `'${spark.sql.ansi.enabled}'` as written. Classic and all-purpose clusters were not tested. On Spark and Databricks, forge now writes such a value across two adjacent literals, so the text holds no `${`:
 
 ```text
 spark       ${env:PATH}     '$' '{env:PATH}'

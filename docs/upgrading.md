@@ -2112,7 +2112,7 @@ The fixes of this release each carry an upgrade note in forge-cli's changelog. T
 #### If you write code against `fluid_build`
 
 1. **Find each call of `get_contract_version`.** Where the call wants the schema, call `get_fluid_version`. Where it wants the contract's version, keep it and handle `None`.
-2. **Pass `dialect` to each `judge_rules` call.** It is a required keyword and names the engine the connection speaks (one of `fluid_sql.DIALECTS`). For a contract you did not write, judged on Databricks, set `spark.sql.variable.substitute=false` first.
+2. **Pass `dialect` to each `judge_rules` call.** It is a required keyword and names the engine the connection speaks (one of `fluid_sql.DIALECTS`). For a contract you did not write, judged on a Databricks cluster, set `spark.sql.variable.substitute=false` first. A SQL warehouse refuses that setting and did not substitute in a live run: see the `judge_rules` entry in this release's known issues, below.
 
 #### If you use data rules
 
@@ -2153,7 +2153,7 @@ The fixes of this release each carry an upgrade note in forge-cli's changelog. T
 - **A private release counts a foreign key per key only where a history follows it.** The per-key counts of a key into a table published whole belong to the profile without `--privacy-unit`; a plain per-key count in a private release needs a change to which public tables it writes.
 - **The complements of a grouped statistic follow the complement rule, not an interval audit of the whole table.** A reader who holds a declared range and the published bins can still narrow the sum of the groups withheld together. The tests audit each of their worlds with the profile's integer-program audit.
 - **`params.secretEnv` of a `scale`, `shift` or `permute` rule may name any upper-case environment variable.** Review a contract you did not write before you build it with credentials in the environment, and prefer the default `FLUID_DISTORTION_SECRET` or a `distortion.` keyring entry.
-- **`judge_rules(..., dialect="databricks")` writes column names that Spark can substitute into.** Contract column names are written as backticked identifiers, which Spark variable substitution (`${...}`) still reads. Judge an untrusted contract on Databricks with `spark.sql.variable.substitute=false`.
+- **`judge_rules(..., dialect="databricks")` writes column names that Spark can substitute into.** Contract column names are written as backticked identifiers, which Spark variable substitution (`${...}`) still reads. Judge an untrusted contract on a Databricks cluster with `spark.sql.variable.substitute=false`. A live run on 8 December 2026 corrected this for SQL warehouses, on a serverless warehouse with forge-cli 0.46.0. `SELECT '${spark.sql.ansi.enabled}'` returned the text as written, a contract column `x_${spark.sql.ansi.enabled}` was looked up under that name and failed with `UNRESOLVED_COLUMN` although the table had `x_true`, and `SET spark.sql.variable.substitute=false` was refused (`CONFIG_NOT_AVAILABLE`). So a warehouse does not substitute and has nothing to switch off. Classic and all-purpose clusters, where Spark's substitution is on by default, were not tested.
 - **`fluid validate --show-schema` prints a readable view, not JSON, even with `--format json`.** Its lines now mask schema keys named like credentials (`password`, `token`).
 
 ### What changed
