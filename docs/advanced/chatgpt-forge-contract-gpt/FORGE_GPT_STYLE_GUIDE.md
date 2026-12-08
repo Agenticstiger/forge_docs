@@ -32,7 +32,8 @@ Minimum repo-aligned metadata:
 
 - `metadata.layer`
 - `metadata.owner.team`
-- `metadata.owner.email`
+
+Add `metadata.owner.email` only when the user gives a real address. `fluid validate` warns about a placeholder address, such as one at `example.com`, and `--strict` fails on the warning.
 
 Strongly preferred when the user supplies it:
 

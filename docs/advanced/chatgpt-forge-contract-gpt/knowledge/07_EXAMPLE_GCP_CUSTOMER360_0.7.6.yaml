@@ -8,7 +8,6 @@ metadata:
   layer: "Gold"
   owner:
     team: "customer-platform"
-    email: "cust-platform@example.com"
   businessContext:
     domain: "Customer Experience"
     subdomain: "Customer Intelligence"
@@ -141,4 +140,4 @@ exposes:
           description: "Average customer ARPU over the last 30 days."
           type: "simple"
           measure: "arpu_30d"
-          owner: "cust-platform@example.com"
+          owner: "customer-platform"
