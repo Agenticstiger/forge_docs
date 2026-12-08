@@ -69,7 +69,7 @@ Each option takes the flag, then the variable the generated pipelines export, th
 | `--deploy-targets <file>` | `RELEASE_DEPLOY_TARGETS` | | *(since 0.42.0, [forge-cli #1125](https://github.com/Agenticstiger/forge-cli/pull/1125))* Seals where [`fluid runs deploy`](./runs.md#fluid-runs-deploy) copies each external file. Needs `--artifacts`, and the variable is read only by a run that seals a release. See [Deploy targets](#deploy-targets). |
 | `--release-archive <path>` | | | *(since 0.42.0, [forge-cli #1123](https://github.com/Agenticstiger/forge-cli/pull/1123))* Also writes the sealed release as one `.tgz` at the path, after the seal and before any `--release-to` upload, and prints its SHA-256. Needs `--release-dir`. See [Release archive](#release-archive). |
 | `--release-to <s3-uri>` | | | *(since 0.42.0, [forge-cli #1116](https://github.com/Agenticstiger/forge-cli/pull/1116))* Then publishes the sealed release, write-once, under `s3://bucket/prefix/`. Needs `--release-dir` and the `aws` extra. See [Publishing to S3](#publishing-to-s3). |
-| `--release-to-require <check>` | | | *(since 0.42.0, [forge-cli #1116](https://github.com/Agenticstiger/forge-cli/pull/1116))* Refuses a `--release-to` bucket without `versioning`, or without Object Lock and a default retention (`object-lock`); repeatable or comma-separated. See [Publishing to S3](#publishing-to-s3). |
+| `--release-to-require <check>` | | | *(since 0.42.0, [forge-cli #1116](https://github.com/Agenticstiger/forge-cli/pull/1116))* Refuses a `--release-to` bucket without `versioning`, or without Object Lock and a default retention (`object-lock`); repeatable or comma-separated. *(on forge-cli `main`, not yet in a release, [forge-cli #1245](https://github.com/Agenticstiger/forge-cli/pull/1245))* `object-lock:N` also refuses a lock that would end sooner than N whole days. See [Publishing to S3](#publishing-to-s3) and [How long the lock must hold](#how-long-the-lock-must-hold). |
 | `--journal-dir <dir>` | | | *(since 0.33.0, [forge-cli #1003](https://github.com/Agenticstiger/forge-cli/pull/1003))* Keeps a stage journal in `dir`, and refuses a rerun whose earlier outcome is unknown. A `--release-dir` run keeps one in `.fluid/ship-journal` without it. See [The stage journal](#the-stage-journal). |
 | `--acknowledge-inspected <stage>` | | | *(since 0.33.0, [forge-cli #1003](https://github.com/Agenticstiger/forge-cli/pull/1003))* Reruns a stage whose unknown outcome you inspected, and records it. Name or number; repeatable or comma-separated. |
 | `--publish` | | | Runs stage 10. |
@@ -324,6 +324,44 @@ A failed publish leaves the sealed directory as it is, and ship exits `1` (`3` a
 - the bucket must have Object Lock enabled **and** a default retention rule, with a mode and a period in days or years. An enabled lock with no rule locks nothing, so that is refused, and the message names what is missing;
 - every object, once written or found already there, must read back with a lock mode (`GOVERNANCE` or `COMPLIANCE`) and a retain-until date still to come. *(since 0.42.0, [forge-cli #1122](https://github.com/Agenticstiger/forge-cli/pull/1122))* When an object already there is no longer locked, the run is refused before `release.json` is written. The message gives the count, the last date a lock ran out, and two ways on: extend each version's retention (`aws s3api put-object-retention`), or publish under a new code digest from a new commit. Without `object-lock` required, such a re-run stands as before. When another run published this identity, every key its `release.json` lists is checked;
 - `GOVERNANCE` retention can still be bypassed by anyone with `s3:BypassGovernanceRetention`. `COMPLIANCE` retention cannot be shortened or removed by anyone, the root user included, until it runs out, and neither can the bucket be deleted. Ship prints which one the objects carry, and the report's `remote.retention` records it.
+
+#### How long the lock must hold
+
+*(on forge-cli `main`, not yet in a release, [forge-cli #1245](https://github.com/Agenticstiger/forge-cli/pull/1245))* `--release-to-require object-lock:N` asks for a minimum: the lock of every object must last N whole days, from 1 to 36500. Plain `object-lock` accepts any lock in force, a one-day retention included, and it still does: through 0.46.0 a bucket whose default retention was one day published a release under `object-lock`, and `receipt check --require-locked` then passed it. Each object's own retain-until is judged, because a bucket's default retention guarantees nothing: an explicit upload can override it.
+
+- **Before anything is written**, the bucket's default retention must be at least N days. A default in years counts 365 days a year, so `object-lock:366` refuses a default of one year.
+- **Each object just written** must reach its `LastModified` plus N days, less 60 seconds of slack: a store may floor the date to the second, and some compute it before the key exists.
+- **An object already there** must hold N days from now, with no slack.
+- A lock that ends too soon fails the publish, as a lock that ran out does, and so does a lock that cannot be read back: ship exits `1`, or `3` after an apply.
+
+With `object-lock:7`, a bucket whose default retention is one day is refused, and nothing is written:
+
+```text
+fluid ship: release not published to s3://library-scratch/loans/: --release-to-require object-lock:7: the bucket library-scratch has a default retention of GOVERNANCE, 1 days, under 7 days, so new objects would be unlocked sooner. Raise the default (aws s3api put-object-lock-configuration), or ask for fewer days; nothing was written
+```
+
+On a bucket whose default is 30 days the same command publishes:
+
+```text
+Release published to s3://library-releases/loans/gold.library.loans_v1/eed4...a1dd/prod/ (13 object(s) written, 0 already there)
+Each object carries Object Lock retention: GOVERNANCE, 30 days (s3:BypassGovernanceRetention can still delete it)
+```
+
+When an object already there holds less than N days, the publish is refused before `release.json` is written, and the message names the ways on. Here the whole release was already there, so nothing was written:
+
+```text
+fluid ship: release not published to s3://library-releases/loans/: --release-to-require object-lock:7: 1 object(s) under s3://library-releases/loans/gold.library.loans_v1/eed4...a1dd/prod/ are locked for under 7 days (the earliest lock ends 2026-12-11T17:06:06Z). Extend each version's retention (aws s3api put-object-retention), raise the bucket default for new objects (aws s3api put-object-lock-configuration), or publish under a new code digest, from a new commit; nothing was written
+```
+
+Refused before stage 1 (exit `2`): a number that is not whole days (`30d`, `2y`, `7.5`), `0`, a number above 36500, two different numbers, and `object-lock` beside `object-lock:N`. Each message names the fix:
+
+```text
+fluid ship: --release-to-require: object-lock:30d: '30d' is not a number of whole days: give whole days, 1 to 36500 (a year is 365)
+fluid ship: --release-to-require: object-lock:7 and object-lock:30 disagree: give one number of days
+fluid ship: --release-to-require: object-lock and object-lock:7 together: give object-lock:7 alone
+```
+
+The same minimum on a receipt is [`--require-locked-days`](./runs.md#fluid-runs-receipt-check). The outputs came from forge-cli `main`, against a moto S3 server with Object Lock. It was not run against S3 itself or against MinIO.
 
 `--release-to-require versioning` keeps every earlier version of an object that is overwritten. [`fluid runs verify-release`](./runs.md#fluid-runs-verify-release) tells whether a published release is still intact.
 

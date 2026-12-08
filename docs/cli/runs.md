@@ -25,7 +25,7 @@ The reel above walks `runs status`, `runs logs --component dlq`, `runs diff`, a 
 fluid runs status <product-id> [--build BUILD] [--last N] [--state-root PATH] [--json]
 fluid runs status <product-id> --release-dir DIR [--release-dir DIR ...] [--on YYYY-MM-DD] [--env NAME] [--json]
 fluid runs verify-release SRC [--json]
-fluid runs deploy SRC --env NAME [--require-receipt ENV [--require-locked] [--require-signed ...]] [--dry-run] [--sign [--sign-key REF]] [--json]
+fluid runs deploy SRC --env NAME [--require-receipt ENV [--require-locked] [--require-locked-days N] [--require-signed ...]] [--dry-run] [--sign [--sign-key REF]] [--json]
 fluid runs logs   <product-id> [--component C] [--run-id ID] [--grep TEXT] [--limit N] [--state-root PATH] [--json]
 fluid runs diff   <product-id> --build BUILD --run-a ID --run-b ID [--state-root PATH] [--json]
 ```
@@ -267,11 +267,82 @@ The check never reads a release's `gates` or `provenance`.
 
 It reports whether each object of both releases and of the receipt carries an Object Lock in force, read at the version it checked. `--require-locked` fails the check when one does not. A receipt whose lock has run out gates nothing, so the retention must cover the time from the earlier environment's check to the later deploy; the way on is a fresh check of the earlier environment. Never shorten the bucket's default retention while releases are gated on its receipts: a newer receipt would then lose its lock before an older one, and `s3:DeleteObjectVersion` alone could remove it and let the older receipt decide. Lengthening it is safe. Never move or expire receipts (a lifecycle rule included): in a versioned bucket that leaves a delete marker, and the check then fails for that code for good.
 
+**How long the lock must last.** *(on forge-cli `main`, not yet in a release, [forge-cli #1245](https://github.com/Agenticstiger/forge-cli/pull/1245))* `--require-locked-days N` fails the check unless every object of both releases and of the receipt is locked for at least N more days, N being whole days from 1 to 36500. It implies `--require-locked`. Each object's own retain-until is judged against one UTC clock read when the check runs, with no slack, so a lock set to exactly N days at write time passes only until the first check. A bucket's default retention is not trusted, because an explicit upload can override it. Through 0.46.0 `--require-locked` was the only gate: on a bucket whose default retention was one day it passed with `locked 28 of 28 object(s)`. On a bucket whose default is 30 days, `--require-locked-days 7` passes and says when the earliest lock ends:
+
+```text
+s3://library-releases/loans/gold.library.loans_v1/eed4...a1dd/prod/: passes (nonprod receipt)
+  - the newest nonprod receipt for this code passed
+  code     sha256:eed4...a1dd
+  receipt  s3://library-releases/loans/gold.library.loans_v1/eed4...a1dd/receipts/nonprod/20261208T170506.022144Z-f35393b76ee82001.json
+  of       sha256:f353...0c68
+  locked   28 of 28 object(s)
+  locks end 2027-01-07T17:05:01Z at the earliest
+```
+
+and `--require-locked-days 31` does not:
+
+```text
+s3://library-releases/loans/gold.library.loans_v1/eed4...a1dd/prod/: DOES NOT PASS (nonprod receipt)
+  - --require-locked-days 31: 28 object(s) are locked for under 31 days (the earliest lock ends 2027-01-07T17:05:01Z, s3://library-releases/loans/gold.library.loans_v1/eed4...a1dd/prod/release.json). A receipt whose lock ran out gates nothing: raise the bucket default for new objects (aws s3api put-object-lock-configuration), extend each existing version (aws s3api put-object-retention), or record a fresh nonprod receipt
+  code     sha256:eed4...a1dd
+  receipt  s3://library-releases/loans/gold.library.loans_v1/eed4...a1dd/receipts/nonprod/20261208T170506.022144Z-f35393b76ee82001.json
+  of       sha256:f353...0c68
+  locked   28 of 28 object(s)
+  locks end 2027-01-07T17:05:01Z at the earliest
+```
+
+A lock that ends too soon exits `1`, as a lock that ran out does. A lock that cannot be read stays exit `2`. A number that is not whole days exits `2` with the fix named:
+
+```text
+fluid runs receipt check: error: argument --require-locked-days: '0' is under 1 day: give at least 1 day
+fluid runs receipt check: error: argument --require-locked-days: '7.5' is not a number of whole days: give whole days, 1 to 36500 (a year is 365)
+fluid runs receipt check: error: argument --require-locked-days: '36501' is more than 36500 days (100 years): give at most 36500
+```
+
 ::: warning Who may write receipts
 A receipt is only as trusted as whoever can write `receipts/<env>/`. Keep that prefix writable by the verifier's own identity only, never by a role that runs build code. Or sign receipts with `--sign` and pass `--require-signed` to `check` with the signer: `--verify-key REF`, or `--certificate-identity` and `--certificate-oidc-issuer` for keyless. A signature cannot show that a newer receipt was never there, so `--require-signed` implies `--require-locked` over the receipt, its report and its Statement, needs a bucket with Object Lock and a default retention, and decides nothing (exit `2`) for a release on disk. No writer of `receipts/<env>/` may hold `s3:DeleteObjectVersion`, `s3:BypassGovernanceRetention` or `s3:PutObjectRetention` there: with any of them a newer receipt could be removed while the older one is still locked. The signer must be one the build code cannot reach. Keyless, the certificate identity is the workflow, and any step in a job that can mint its OIDC token can sign as it, so record receipts in a separate job, or use a key only the verifier can use. The Statement beside the newest receipt must then verify with `cosign verify-blob` for exactly that signer. It must also name the receipt's own sha256, environment, code and identity digests, `PASSED`, and the `release.json` of the release it vouches for.
 :::
 
-Exit `0` passes, `1` does not, `2` cannot decide (a read failed, cosign is missing, or the release has no code digest). With `--json` it prints `status`, `reason`, `code_digest`, `receipt`, `receipt_release`, `locks` (each with `uri`, `version_id`, `lock`) and `ignored`.
+Exit `0` passes, `1` does not, `2` cannot decide (a read failed, cosign is missing, or the release has no code digest). With `--json` it prints `status`, `reason`, `code_digest`, `receipt`, `receipt_release`, `locks` (each with `uri`, `version_id`, `lock`) and `ignored`. *(on forge-cli `main`, not yet in a release, [forge-cli #1245](https://github.com/Agenticstiger/forge-cli/pull/1245))* It also prints `require_locked_days` (`null` without the option), `earliest_lock_end` (UTC, `null` when no lock holds) and, in each lock, `mode` and `locked_until`. A lock that has ended keeps `lock` empty, so plain `--require-locked` still fails it, and shows its end in `locked_until`. With `--require-locked-days 7`, the document of the run above is, with its `locks` cut to the first of 28:
+
+```json
+{
+  "actor": null,
+  "code_digest": "sha256:eed4...a1dd",
+  "earliest_lock_end": "2027-01-07T17:05:01Z",
+  "environment": "nonprod",
+  "exit_code": 0,
+  "ignored": [],
+  "locks": [
+    {
+      "lock": "GOVERNANCE until 2027-01-07T17:05:01Z",
+      "locked_until": "2027-01-07T17:05:01Z",
+      "mode": "GOVERNANCE",
+      "uri": "s3://library-releases/loans/gold.library.loans_v1/eed4...a1dd/prod/release.json",
+      "version_id": "14d2c98c-22b8-476d-bccd-998c9d8ce795"
+    }
+  ],
+  "reason": "the newest nonprod receipt for this code passed",
+  "receipt": "s3://library-releases/loans/gold.library.loans_v1/eed4...a1dd/receipts/nonprod/20261208T170506.022144Z-f35393b76ee82001.json",
+  "receipt_release": "sha256:f353...0c68",
+  "require_locked_days": 7,
+  "source": "s3://library-releases/loans/gold.library.loans_v1/eed4...a1dd/prod/",
+  "status": "passed"
+}
+```
+
+An entry for a lock that ended reads:
+
+```json
+{
+  "lock": null,
+  "locked_until": "2026-12-06T17:06:04Z",
+  "mode": "GOVERNANCE",
+  "uri": "s3://library-releases/loans/gold.library.loans_v1/eed4...a1dd/prod/release.json",
+  "version_id": "14d2c98c-22b8-476d-bccd-998c9d8ce795"
+}
+```
+
 
 Only a verify receipt gates. A receipt states `check`, `verify` (what `record` writes) or `deploy` (what [`runs deploy`](#fluid-runs-deploy) writes); a receipt without it is a verify receipt. Deploy receipts go to a folder of their own, `<code hex>/deploys/<env>/` (`deploys/<env>/` beside a release directory), so a deployer never writes where the check reads. The check reads `receipts/<env>/` only, and a newest entry there that records anything but a verify fails it, as any other file that is not a verify receipt does.
 
@@ -330,6 +401,7 @@ A deploy that fails in the middle leaves the targets before the failure copied a
 | `--env NAME` | The environment the release was sealed for. Required. |
 | `--require-receipt ENV` | First pass `fluid runs receipt check SRC --env ENV`. |
 | `--require-locked`, `--require-signed` | With `--require-receipt`: as on `receipt check`, with `--verify-key`, or `--certificate-identity` and `--certificate-oidc-issuer`. |
+| `--require-locked-days N` | *(on forge-cli `main`, not yet in a release, [forge-cli #1245](https://github.com/Agenticstiger/forge-cli/pull/1245))* With `--require-receipt`: as on `receipt check`. It implies `--require-locked`. Without `--require-receipt` it exits `2`: `--require-locked, --require-locked-days and --require-signed apply to --require-receipt ENV`. |
 | `--dry-run` | Checks everything and prints what it would copy and leave; writes nothing, no receipt either. |
 | `--sign`, `--sign-key REF` | Sign the deploy receipt, as `receipt record --sign` does. Checked before any copy, so a missing cosign changes nothing. |
 | `--json` | Prints `status` (`deployed`, `dry-run`, `failed` or `undecided`), `reason`, `account`, each target and the receipt. |
@@ -349,7 +421,7 @@ Every S3 call `runs deploy` makes, and the permission it needs. Grant these and 
 | `<code hex>/deploys/<env>/*` | `s3:PutObject`, `s3:GetObject` | The deploy receipt and its log, written once and read back |
 | `<code hex>/receipts/` | Nothing to write | `receipts/` stays the verifier's (the [receipt writer rule](#fluid-runs-receipt-check)) |
 | With `--require-receipt ENV` | `s3:GetObject`, `s3:GetObjectVersion` on `<code hex>/receipts/ENV/*` and on `ENV`'s release objects | What [`receipt check`](#fluid-runs-receipt-check) reads |
-| With `--require-locked` | `s3:GetObjectRetention` on those objects | Without it, S3 leaves the lock out of every read |
+| With `--require-locked` or `--require-locked-days` | `s3:GetObjectRetention` on those objects | Without it, S3 leaves the lock out of every read |
 | With `--require-signed` | `s3:GetBucketObjectLockConfiguration` on the release bucket | The bucket's default retention |
 | KMS | `kms:Decrypt` on the release bucket's key, `kms:GenerateDataKey` on each target's | Encrypted buckets only |
 
