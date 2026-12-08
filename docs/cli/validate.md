@@ -440,6 +440,36 @@ Without `--strict` it exits `0`; with it, `1`. `--format json` lists it under `w
 
 The check runs on the contract file and on a bundle's resolved contract, not in [workspace mode](#validating-without-a-contract-path).
 
+## A repeated build or expose id
+
+*(on forge-cli `main`, not yet in a release, [forge-cli #1240](https://github.com/Agenticstiger/forge-cli/pull/1240))* Two builds that share a `builds[].id`, or two exposes that share an `exposeId` (or an `exposeId` and another expose's `id`), are an error at the default `fluid validate`, also under `--strict`. A build's id names its run state, its result table and its schedule task, and an expose's id names its plan action and its output, so the second entry would replace the first one's. Each later use is reported at its own place, `builds[N].id` or `exposes[N].exposeId`, and names the first entry:
+
+```text
+ 1. builds[1].id: the build id 'build_customers' is already used by builds[0]. The id names a build's run state, its result table and its schedule task, so the second build would replace the first one's output. Give each build its own id.
+```
+
+```text
+ 1. exposes[1].exposeId: the expose id 'customers' is already used by exposes[0]. The id names an expose's plan action and its output, so the second expose would replace the first one's. Give each expose its own id.
+```
+
+The check is the whole-contract step that `fluid validate`, `fluid plan` and `fluid apply` all run, so each stops with the same message and exit 1 (on a local product, `fluid plan` as `ERR_LOCAL_PLAN_VALIDATION_FAILED` and `fluid apply` as `ERR_APPLY_CONTRACT_INVALID`). `--format json` gives the findings the codes `ERR_CONTRACT_DUPLICATE_BUILD_ID` and `ERR_CONTRACT_DUPLICATE_EXPOSE_ID`. Through 0.45.0 `fluid validate` passed such a contract, also under `--strict`. `fluid plan` then stopped with `planner_failed` and `error: 'schedule_build_customers'` (`'provision_customers'` for two exposes), which never named the id, and `fluid apply` on the local provider deployed it.
+
+A contract older than 0.7.6 merges an overlay's lists by position. A patch that names another entry's id then renames that entry, which can leave two builds with one id. That contract now fails validate, beside the `overlay_patch_retargeted` warning, when it is validated with `--env`:
+
+```text
+Validation Errors:
+==================
+ 1. builds[1].id: the build id 'transform' is already used by builds[0]. The id names a build's run state, its result table and its schedule task, so the second build would replace the first one's output. Give each build its own id.
+
+Validation Warnings:
+====================
+ 1. overlay_patch_retargeted: in example.local_analytics_v1, the overlay's builds[0] names id transform but patches the base's builds[0], id ingest, because lists merge by position. Put the overlay's entries in the base's order, or set fluidVersion 0.7.6 or later to merge builds by id.
+```
+
+Set `fluidVersion: 0.7.6` or later, which merges builds by id, or write the overlay's entries in the base's order. Either passes validate again.
+
+[`fluid diff --baseline`](./diff.md#contract-version-diff) accepts a baseline that repeats an id, so that the change that removes the repeat can be diffed against the contract that has it. The contract it compares must not repeat one: that stops with `ERR_DIFF_CONTRACT_INVALID`. The messages came from forge-cli `main`, on a local product with `build_customers` written twice, on one with the expose `customers` written twice, and on a 0.7.5 product with the overlay above.
+
 ## A value that ends in a line break
 
 *(since 0.27.0, [forge-cli #799](https://github.com/Agenticstiger/forge-cli/pull/799))* A YAML `|` block scalar keeps its final line break, so `id: |` followed by `bronze.orders` is the string `bronze.orders` plus a newline. JSON Schema reads `$` in a `pattern` as the end of the value, but the Python library that runs it also let `$` match just before a final newline, so `fluid validate` used to accept such a value under every bundled schema version, 0.7.1 to 0.7.7. It now refuses it at its path, and adds a hint when the line break is the only problem:
@@ -676,6 +706,7 @@ Each of the other checks has one code, whatever its message says:
 | `ERR_CONTRACT_COMPOSITION_VIOLATION` | A `consumes[]` upstream of a product type this product does not accept |
 | `ERR_CONTRACT_PRODUCT_TYPE_INCONSISTENT` | `metadata.productType` and `metadata.layer`: values that disagree, or a value that is neither |
 | `ERR_CONTRACT_DUPLICATE_ID` | Two exposes with one `contract.id` |
+| `ERR_CONTRACT_DUPLICATE_BUILD_ID`, `ERR_CONTRACT_DUPLICATE_EXPOSE_ID` | *(on forge-cli `main`, not yet in a release, [forge-cli #1240](https://github.com/Agenticstiger/forge-cli/pull/1240))* Two builds with one `builds[].id`, or two exposes with one `exposeId` ([A repeated build or expose id](#a-repeated-build-or-expose-id)) |
 | `ERR_CONTRACT_SOVEREIGNTY` | `sovereignty` against the regions the bindings resolve to |
 | `ERR_CONTRACT_AGENT_POLICY` | `exposes[].policy.agentPolicy` |
 | `ERR_CONTRACT_GOVERNANCE` | [Governance binding checks](#governance-binding-checks-since-0-17-0) |
@@ -705,7 +736,7 @@ Each of the other checks has one code, whatever its message says:
 
 That makes 45 codes a finding can carry, each with a fix and an example.
 
-*(since 0.45.0, [forge-cli #1187](https://github.com/Agenticstiger/forge-cli/pull/1187))* The two dbt checks in the table above add `ERR_CONTRACT_DBT_COLUMN_TYPE` and `ERR_CONTRACT_DBT_RUNTIME_PLATFORM` to those.
+*(since 0.45.0, [forge-cli #1187](https://github.com/Agenticstiger/forge-cli/pull/1187))* The two dbt checks in the table above add `ERR_CONTRACT_DBT_COLUMN_TYPE` and `ERR_CONTRACT_DBT_RUNTIME_PLATFORM` to those. *(on forge-cli `main`, not yet in a release, [forge-cli #1240](https://github.com/Agenticstiger/forge-cli/pull/1240))* `ERR_CONTRACT_DUPLICATE_BUILD_ID` and `ERR_CONTRACT_DUPLICATE_EXPOSE_ID` add two more.
 
 ## Validating a bundle (`.tgz`)
 
