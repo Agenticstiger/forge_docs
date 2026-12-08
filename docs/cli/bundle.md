@@ -132,7 +132,10 @@ Nothing else is changed. Value aliases (such as `binding.format: kafka`), a
 legacy singular `build:` key and `{{ env.* }}` placeholders stay as authored;
 `fluid validate` and `fluid plan` normalise and resolve those when they load
 the contract. `fluid generate artifacts <contract> --env <env>` builds from
-this same document.
+this same document. *(on forge-cli `main`, not yet in a release, [forge-cli #1247](https://github.com/Agenticstiger/forge-cli/pull/1247))*
+The aliases and a legacy `build:` are read the same way when the file is a
+bundle. Through 0.46.0, `fluid validate` refused an aliased value in a bundle,
+and `fluid plan` and `fluid apply` saw no build in a bundle's legacy `build:`.
 
 On a contract with no refs and no `--env`, the output has the same content as the input (comments and formatting are not kept) and
 the command says so on stderr:
@@ -192,6 +195,13 @@ may only use same-document refs; see
 plan was made cannot run unreviewed. In 0.32.0 and earlier the bundle holds no
 dbt file, and a model edited between `fluid plan` and `fluid apply` runs as it
 stands in the checkout.
+
+*(on forge-cli `main`, not yet in a release, [forge-cli #1247](https://github.com/Agenticstiger/forge-cli/pull/1247))*
+A dbt build written as a legacy `build:` is packed too, and `fluid bundle` fails
+for it where it fails for a `builds:` entry, for example when there is no
+`dbt_project.yml`. Through 0.46.0 its project was not packed, so run
+`fluid bundle` and `fluid plan` again: a plan made before runs nothing, and a
+plan made now from such an older bundle is refused at apply.
 
 The example below is a contract with one dbt build (`repository: ./dbt`) and
 the project beside it: `dbt_project.yml`, `models/orders.sql` and a

@@ -238,7 +238,7 @@ Validation Notes:
  1. exposes[0].contract.dq.rules[0]: rule 'class_weight_covered' bounds 'class' (text), which is not numeric (a bound compares numbers), so fluid test reports it as not executed and nothing is checked. Select numeric columns only.
 ```
 
-`fluid validate --strict` exits `1` on the warning and `0` on the note. A column the schema does not declare is seen only when the rule runs, so only `fluid test` reports it. The outputs above came from forge-cli `main`, on a local product of machine readings with a CSV file of four rows.
+`fluid validate --strict` exits `1` on the warning and `0` on the note. A column the schema does not declare is seen only when the rule runs, so only `fluid test` reports it. *(on forge-cli `main`, not yet in a release, [forge-cli #1247](https://github.com/Agenticstiger/forge-cli/pull/1247))* `fluid validate` on a bundle, and so stage 2 of [`fluid ship`](./ship.md#what-stage-2-stops-on), reports the same findings. The outputs above came from forge-cli `main`, on a local product of machine readings with a CSV file of four rows.
 
 ## Soda quality engine
 

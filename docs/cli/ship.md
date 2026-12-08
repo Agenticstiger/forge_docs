@@ -48,6 +48,25 @@ fluid ship --stage 6-9 --skip-stage policy-apply --yes
 
 Stage names and numbers both work, and a range can use names (`--stage plan-verify`). `--publish` and `--schedule-sync` add their stage under `--stage` too. A stage whose input is missing is refused before any stage runs: `--stage apply` without `runtime/plan.json` exits 2 and names stage 6. After `--until`, ship prints the `--stage` value that goes on from there. After a failure it says to run the same command again, or to go on from the failed stage with the same bundle, for example `--stage 5-10` when `--publish` is set, so plan and apply run again before publish.
 
+### What stage 2 stops on
+
+*(on forge-cli `main`, not yet in a release, [forge-cli #1247](https://github.com/Agenticstiger/forge-cli/pull/1247))* Stage 2 validates the bundle, and now refuses what [`fluid validate`](./validate.md#validating-a-bundle-tgz) refuses on the contract file, before any artifact is generated or anything is applied. Through 0.46.0 it passed, for example, a quality rule of severity `error` that is not executed, a repeated build id, and a managed Flink build running SQL that no operator listed. It runs `--strict` unless `--no-strict` or `VALIDATE_STRICT=false` says otherwise, so a warning stops the run. For a rule of severity `error` whose key names a column the schema does not declare:
+
+```text
+$ fluid ship contract.fluid.yaml --env dev --stage 1-2
+...
+$ fluid validate runtime/bundle.tgz --env dev --report runtime/validate-report.json --strict
+❌ Bundle fail: /path/to/proj/runtime/bundle.tgz
+   digest: sha256:b0e5f3d42e003c3741ab541eae0b62f57039a089a78c3b35cbb052609d0ba55e
+   issues: 1 total (0 error, 1 warning, 0 info)
+   [warning] contract: contract.resolved.yaml: exposes[0].contract.dq.rules[0]: rule 'plot-key' lists 'missing_col' in its key, which the expose's schema does not declare, so fluid test reports it as not executed and nothing is checked. Name columns of exposes[].contract.schema, or declare the column there.
+❌ Validation failed: warnings treated as errors (--strict)
+ERROR: stage 2 validate failed (exit 1)
+Ship aborted at stage 2 validate (exit 1). After the fix, run the same command again; to go on from that stage with this bundle, use --stage 2.
+```
+
+An error stops the run with or without `--strict`. A managed Flink build that runs its own SQL is a warning while [`FLUID_FLINK_CONTRACT_SQL_ALLOWLIST`](../advanced/managed-flink-iceberg.md#a-build-s-own-sql) does not approve that SQL: set the variable for the validate stage as well as for apply, or run without `--strict`.
+
 ### Options
 
 Each option takes the flag, then the variable the generated pipelines export, then the default.
