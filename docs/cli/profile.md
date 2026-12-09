@@ -64,7 +64,7 @@ A `--request` may go beside `--allow-non-dp-release`. Every command on this page
 ```bash
 fluid profile CONTRACT --source SOURCE [--expose ID]... [--table NAME] [--out FILE] [--fractional-bits N] [--bundle DIR]
                [--request FILE [--row-floor N] [--strict]] [--timings] [--env ENV] [--allow-non-dp-release]
-               [--tier TIER[,TIER]... [--review-out FILE]]
+               [--tier TIER[,TIER]... [--review-out FILE]] [--consumer NAME]
                [--privacy-unit EXPOSE --rho R --release-record PATH [--release-table EXPOSE] [--unit-key COL[,COL]]
                 [--follow PARENT.COL[,COL]=CHILD.COL[,COL]:MAX]... [--max-rows-per-unit N] [--max-rows-per-cell K]
                 [--clique-method aim|mst] [--class-weights CLASS=N[,CLASS=N]... | --ignore-request-weights] [--rederive]]
@@ -90,7 +90,8 @@ fluid profile CONTRACT --source SOURCE [--expose ID]... [--table NAME] [--out FI
 | `--ignore-request-weights` | *(since 0.45.0)* Set the request's weights aside, so the release splits `--rho` as it did before weights. A new release only; it conflicts with `--class-weights`. |
 | `--allow-non-dp-release` | *(since 0.44.0, [forge-cli #1163](https://github.com/Agenticstiger/forge-cli/pull/1163))* Write the output-checked profile, which holds no differential privacy guarantee. Without it, and without `--privacy-unit`, the call is refused. Not with the private release's flags. See [Profiles are releases under differential privacy by default](#profiles-are-releases-under-differential-privacy-by-default). |
 | `--tier` | *(on forge-cli `main`, not yet in a release, [forge-cli #1250](https://github.com/Agenticstiger/forge-cli/pull/1250))* `full`, `coarse` or `distorted`, or two joined by a comma (`coarse,distorted`): write the `confidentiality` block of profile format 1-7-0 and, for the last two, hold the sensitive columns to coarser figures or release records the masking rules moved. Refused beside `--rho` and `--privacy-unit`. See [Release tiers](#release-tiers-tier). |
-| `--review-out` | *(on forge-cli `main`, not yet in a release, [forge-cli #1250](https://github.com/Agenticstiger/forge-cli/pull/1250))* Where a distorted profile writes its inside-only review file. The name must end with `.inside-review.json`. Default: `<profile name>.inside-review.json` beside the profile. See [The review file](#the-review-file). |
+| `--review-out` | *(on forge-cli `main`, not yet in a release, [forge-cli #1250](https://github.com/Agenticstiger/forge-cli/pull/1250))* Where a profile released at a tier writes its inside-only review file. The name must end with `.inside-review.json`. Default: `<profile name>.inside-review.json` beside the profile. *(on forge-cli `main`, not yet in a release, [forge-cli #1255](https://github.com/Agenticstiger/forge-cli/pull/1255))* A coarse or a distorted profile always writes it, and a full profile only when `--review-out` is given. With no tier at all it is refused. See [The review file](#the-review-file). |
+| `--consumer` | *(on forge-cli `main`, not yet in a release, [forge-cli #1255](https://github.com/Agenticstiger/forge-cli/pull/1255))* The name of one consumer in the contract's `consumers`: refuse, before any record is read, a release that is above that consumer's clearance, and print the consumer the profile is served to. One consumer per run. The name is the operator's statement of who is served. See [Serving a consumer](#serving-a-consumer-consumer). |
 | `--env` | An environment overlay to apply to the contract first. |
 
 Install the extra, which adds DuckDB and flux-stats:
@@ -770,6 +771,95 @@ exposes[cards]: Rounded extremes: valid_from min to year; valid_to min to year.
 
 In the library profile of [Reference tables published whole](#reference-tables-published-whole), the earliest `valid_from` is 2019-01-02 and only 7 records start in January 2019, so no month holds 10 and the `min` is the first day of the year, which 166 records start in. In the document that is `"status": "F"` and `"value": "1546300800000"`, the milliseconds since the epoch of 2019-01-01T00:00:00Z. The `max` of the same column stays withheld (`"status": "A"`), since the year of its largest value holds 1 record. Through 0.41.0 both ends were withheld.
 
+### A table with a contributor key
+
+*(on forge-cli `main`, not yet in a release, [forge-cli #1255](https://github.com/Agenticstiger/forge-cli/pull/1255))* An expose that lists `policy.privacy.contributorKey` (one or more columns that say whose records they are: a member who borrows many times, a club that pays dues many times) is profiled by contributor. Every magnitude check of that table reads one total per contributor instead of one value per record: the `sum`, the ungrouped `mean/1` and each grouped mean (dominance, the p-ratio and the minimum cell, which then counts contributors).
+
+```yaml
+policy:
+  privacy:
+    contributorKey: [member_id]
+```
+
+- **The names.** A statistic checked this way names the rule `<rule>-by-contributor` in its `disclosure` field, and `disclosureRules` carries it with the same fields. On the 400 loans, with the key, `disclosureRules` holds `acro-default` and `acro-default-by-contributor`, and the `sum` of `fee` and both `mean/1` statistics carry `"disclosure": "acro-default-by-contributor"`. `count`, `min`, `max`, `distinctCount`, `nullCount` and `quantiles` stay `acro-default`. Without a key only `acro-default` is named.
+- **A key only adds strictness.** Every check on the records runs first, as without a key, so records that offset one another inside a contributor never relax it. The checks on the contributors' totals run after. A group withheld without a key stays withheld with one, and a keyed and an unkeyed profile of the same records never differ by a published figure.
+- **A negative total withholds the statistic** (`C`) and is named under `Not measured`, for a statistic the profile would otherwise release:
+
+```text
+Not measured: loans.fee mean/1: a contributor's total is negative.
+Not measured: loans.fee sum: a contributor's total is negative.
+```
+
+- **An undeclared key is refused before any record is read.** `fluid validate` does not check this; `fluid profile` does:
+
+```text
+❌ profile_contributor_key_refused  [ERR_PROFILE_CONTRIBUTOR_KEY_REFUSED]
+  detail: exposes[loans].policy.privacy.contributorKey names patron_id, which the expose does not declare
+  read: nothing: no record was read
+```
+
+- **A key column read only for the key is never published,** even a column the privacy block withholds. A key column the profile reads anyway is profiled as it would be without a key. A key value that is a list or a map is refused by name, as in any column, and a NaN key part counts as a null one.
+- **`activeDays` of a keyed parent table is checked by contributor.** When the parent table of a relationship declares a key, the days each contributor is active are summed first, and the dominance checks and the minimum cell read those totals. The statistic names `<rule>-by-contributor`, and a minimum cell checked this way says that fewer than N contributors (not records) contribute.
+- **A distorted profile refuses a `scale` or `shift` rule on a declared key column,** by name and before any record is read, since it would regroup the contributors after the distortion. A `permute` rule on it is accepted:
+
+```text
+❌ profile_distorted_key_moved  [ERR_PROFILE_DISTORTED_KEY_MOVED]
+  detail: column 'member_id' of 'loans' is the table's contributor key and a scale rule moves it, which would regroup the contributors after the distortion: permute is the one rule a key may carry
+  read: nothing: no record was read
+```
+
+A table without a key writes the bytes it wrote before.
+
+### Sums of a sensitive column: `sensitiveSums: perturb`
+
+*(on forge-cli `main`, not yet in a release, [forge-cli #1255](https://github.com/Agenticstiger/forge-cli/pull/1255))* Where one or two contributors make up a sum, the output checks withhold it. `policy.privacy.sensitiveSums: perturb` is the owner's opt in to release such a sum of a sensitive number column with keyed noise instead. It is a disclosure control, not a private release, and it exists in forge only: the FLUX engine has no code for it.
+
+```yaml
+policy:
+  privacy:
+    contributorKey: [member_id]
+    sensitiveSums: perturb
+    perturbation:
+      groupBy: [branch]
+      basePercent: 20
+      secretEnv: FLUID_DISTORTION_LIBRARY
+```
+
+The `perturbation` block is optional, and its members are `groupBy`, `basePercent`, and `secretEnv` or `secretKeyring`. A `perturbation` block without `sensitiveSums: perturb` is refused.
+
+- **What it needs.** A `contributorKey`, a secret of at least the usual length (32 bytes), and a sensitive column whose type states a scale: `decimal(p,s)`. A `double`, or a `decimal` with no scale, is refused.
+- **Where the secret comes from.** The same places as a distortion's, with a narrower name: `perturbation.secretEnv` must be a `FLUID_DISTORTION_` variable (`FLUID_DISTORTION_` and then upper case letters, digits and `_`, 1 to 100 characters), and `perturbation.secretKeyring` a `distortion.` entry, so a contract cannot make a run read an operator's other credentials. A name outside them is refused by field, without repeating it. A secret that is unset, empty, too short or not valid UTF-8 text gets one refusal text, and nothing is read:
+
+```text
+❌ profile_perturbation_secret_missing  [ERR_PROFILE_PERTURBATION_SECRET_MISSING]
+  detail: the distortion secret in environment variable FLUID_DISTORTION_LIBRARY is unset, empty or shorter than the 32 bytes required. Set it where the run reads it (python -c "import secrets; print(secrets.token_urlsafe(32))" makes one); it never goes in the contract.
+  read: nothing: no record was read
+```
+
+- **What it releases.** The sum and the mean of the column by the declared groups. The total of a grouping is the exact sum of its released cells and carries no noise of its own. The profile is written at the distorted tier in the block (`confidentiality.tier` lists `distorted`), and each perturbed statistic is marked `perturbed`.
+- **The bounds.** A cell that is not dominated moves by at most `basePercent` of its largest contributor: 10 by default, never lower. A dominated cell moves by a draw sized from the output rule (the ACRO default, p-ratio 0.10), keyed on the secret, the group, the largest contributor and that contributor's total, so it can move by more than `basePercent`. Every released cell is audited before it is written.
+- **When a grouping falls back whole.** Every sum of the column is withheld when a cell is too small or holds at most two values, when a contributor holds a negative amount, or when a released cell does not clear the audit:
+
+```text
+Not measured: loans.fee cell perturbation: the cell is too small or holds at most two values, so every sum of the column is withheld.
+```
+
+- **Repeated releases are not free.** The same data and secret give the same figures. A change in a contributor other than the largest keeps the cell's draw. The largest contributor of a dominated cell is the natural attacker, since it knows its own change, so the draw is keyed on its total: a change of that total draws afresh, and two releases cannot be differenced into the cell's total. Two draws of one cell still narrow the interval the largest contributor's total is bounded to, which is the known limit of noise infusion. Use one output rule and one secret for a source.
+- **Two exposes over one source must agree.** A run refuses two exposes over one source that treat a sensitive column differently, or that disagree on the grouping, key, secret, base share or scale. Two spellings of one dataset that are not linked (for example `s3://b/dues/` and `s3://b/dues/*.csv`), and spellings that differ only in case when the file is absent at validate time, are read as two sources: keep one spelling for a source.
+- **A run also refuses** a sensitive column that a `scale`, `shift` or `permute` rule also moves, a sensitive number above the most or the precision, and an output rule that leaves the noise no room.
+- **`fluid validate` reports what a run would refuse** from the contract alone. For a contract with no `contributorKey`: `exposes[loans].policy.privacy.sensitiveSums is perturb and the expose declares no contributorKey: declare the primary key columns as contributorKey, so that each record is its own unit`. Each of these findings carries its own `fix`.
+- **Without the opt in the bytes do not change.** The review file holds each statistic's distance from the measured figure, stays with the owner and is never published.
+
+An example on 400 invented library loans, where the branch `orchard` is dominated by one member and `yew` by two. Without the opt in, the mean of `fee` by `branch` withholds `orchard` (status `O`), `yew` (`T`) and, by secondary suppression, the other twelve (`D`). With it, all 14 groups are released (`F`). The released sum of a group beside the measured one, which only the owner knows:
+
+| Group | Without the opt in | Released sum | Measured sum |
+|---|---|---|---|
+| `orchard` | withheld (`O`) | 1755.26 | 2609.50 |
+| `yew` | withheld (`T`) | 1173.52 | 1051.00 |
+| `meadow` | withheld (`D`) | 497.95 | 496.00 |
+
+The released cells, each read at the column's 2-decimal scale, add to 9236.28, which is the released `metrics.sum`. The measured total is 9977.50. Here `orchard` moved by 34.8 percent of its largest contributor's total with a `basePercent` of 20, because it is a dominated cell.
+
 ## Release tiers: `--tier`
 
 *(on forge-cli `main`, not yet in a release, [forge-cli #1250](https://github.com/Agenticstiger/forge-cli/pull/1250))* `--tier` adds a `confidentiality` block to the profile and writes it as profile format 1-7-0. The block says how sensitive the source is, which statistics involve a sensitive column and, for the `coarse` and `distorted` tiers, what the profile did to them. The tiers are `full`, `coarse` and `distorted`, and `coarse,distorted` names two. Without `--tier` the profile holds no block and keeps its format and its bytes (its `_producer` line names the forge-cli version that wrote it), and the sensitivity a contract declares changes nothing in it. The examples use 400 invented library loans in `data/loans.csv`, with `member_id`, `branch`, `fee` and `borrowed_on` marked `sensitivity: confidential` in the contract.
@@ -889,26 +979,101 @@ Two dates that the rules moved apart (one shifted and one not, or two shift fami
 
 #### The review file
 
-A distorted profile also writes an inside-only review file beside it, `<profile name>.inside-review.json` or the name that `--review-out` gives, which must end with `.inside-review.json`. It is readable by its owner alone (`-rw-------`), created atomically and never through a link. It holds `"insideOnly": true`, the profile's digest and, for each statistic of a scaled column, how far it lies from the measured one, rounded to six places. It is never part of the profile, and a bundle, a sealed release archive and a release's copied files refuse a file whose name contains `.inside-review.json` (a pending or temporary copy of a review included, whatever its case) or that holds `"insideOnly": true`, read in any regular file of up to 8 MiB whose content is a JSON object, whatever its name or extension.
+*(on forge-cli `main`, not yet in a release, [forge-cli #1255](https://github.com/Agenticstiger/forge-cli/pull/1255))* Every release tier writes an inside-only review file. A coarse or a distorted profile (and a profile request that makes the release either) writes `<profile name>.inside-review.json` beside it, or the name that `--review-out` gives, which must end with `.inside-review.json`. A full profile writes one only when `--review-out` is given. The file is readable by its owner alone (`-rw-------`), created atomically and never through a link. It holds `"insideOnly": true`, the profile's digest and, for each statistic of a sensitive column that the profile releases, the relative distance between the released figure and the exact one measured on the same records. The figure is not rounded for the comparison, and nothing is merged or folded in it. The distance is the same on every tier: counts rounded to the base or to a share of their group, bins merged, levels folded into `other`, and values distorted. A full profile's count rounded to the base shows its distance too, and the count of a distorted profile is measured against the exact count, as on every other tier. A statistic the profile withholds is not listed. The layout is the one a distorted profile wrote before, so one reader serves every tier. Each distance is written as a string of six decimal places.
 
-The review file is written to a temporary file beside its path, as the profile is, and only then are the two renamed into place, one right after the other. A failure before the first rename, an interrupt included, removes both temporary files, leaves a previous profile and review as they were, and says that nothing was written. A failure or an interrupt between the two renames leaves the new profile beside the previous review, or none, and the message says so, naming the file that was written and the one that was not. The review path is checked again just before the write, so a path that has come to name the profile's own file in between is refused.
+The file is never part of the profile, and a bundle, a sealed release archive and a release's copied files refuse a file whose name contains `.inside-review.json` (a pending or temporary copy of a review included, whatever its case) or that holds `"insideOnly": true`, read in any regular file of up to 8 MiB whose content is a JSON object, whatever its name or extension. `fluid init` and the scaffolds ignore `*.inside-review.json` in the `.gitignore` they write.
+
+With the 400 invented library loans, `--tier coarse` writes the review beside the profile, and `--tier full` writes none unless `--review-out` names one:
+
+```text
+Inside-only review: coarse.inside-review.json. It holds how far the released figures lie from the measured ones, for you alone: never share or ship it.
+```
+
+The review file is written to a temporary file beside its path, as the profile is, and only then are the two renamed into place, one right after the other. The review is written before the profile is put in place. A review that cannot be written is refused as a file that could not be written, with nothing written, and a review target in a folder that cannot be written is refused before any record is read. A failure before the first rename, an interrupt included, removes both temporary files, leaves a previous profile and review as they were, and says that nothing was written. A failure or an interrupt between the two renames leaves the new profile beside the previous review, or none, and the message says so, naming the file that was written and the one that was not. The review path is checked again just before the write, so a path that has come to name the profile's own file in between is refused.
+
+With no tier at all, `--review-out` is refused before any record is read, as `profile_review_needs_tier` (it replaces `profile_review_needs_distorted`):
+
+```text
+❌ profile_review_needs_tier  [ERR_PROFILE_REVIEW_NEEDS_TIER]
+  detail: --review-out is where a profile released at a tier writes its inside-only review file, and the profile has no tier: no --tier is given and a request names none
+  read: nothing: no record was read
+  next: give --tier (full, coarse, distorted or coarse,distorted), name a tier in the request, or leave --review-out out
+```
 
 These are refused by name before any record is read, and nothing is written:
 
 | Code | When |
 | --- | --- |
 | `profile_review_name` | `--review-out` does not end with `.inside-review.json` |
-| `profile_review_needs_distorted` | `--review-out` on a profile that is not distorted |
+| `profile_review_needs_tier` | `--review-out` on a profile that has no tier: no `--tier` and a request that names none |
 | `profile_review_is_the_profile` | the review file and the profile are one file |
-| `profile_distorted_secret_missing` | the distortion secret (by default in `FLUID_DISTORTION_SECRET`) is unset, empty or shorter than 32 bytes; the value is never printed |
+| `profile_distorted_secret_missing` | the distortion secret (by default in `FLUID_DISTORTION_SECRET`) is unset, empty, shorter than 32 bytes or not valid UTF-8 text. It gets one refusal text, so it does not tell the reader of a contract which of these it is; the value is never printed |
 | `profile_distorted_member_not_sensitive` | a column of a family of distorted columns is not sensitive: mark it `confidential` or `restricted`, or its table so |
 | `profile_distorted_no_rule` | the contract declares no `scale`, `shift` or `permute` masking rule |
+
+*(on forge-cli `main`, not yet in a release, [forge-cli #1255](https://github.com/Agenticstiger/forge-cli/pull/1255))* A distorted profile makes every check the contract alone decides (a rule on the contributor key, a family, a rule the plan cannot apply) before it reads a secret, so those refusals read the same whether the secret is unset, empty, short or usable.
 
 A family label that is not an id, an expose that a summary reads with no `--source`, a shift of a timestamp with a time zone, a profile whose every distorted column the privacy block withholds, and a bundle beside the tier are refused the same way. A scale that takes a figure past its column's declared precision, or a shift past the date range, is refused after the records are read, naming the table and the column, with nothing written and no value quoted.
 
 ### A tier in a request
 
 A profile request of format 1-5-0 can ask for a tier, limits and transforms, and the profile answers it. A profile request that names `tier: coarse` makes the release coarse, and one that names `transforms` makes it distorted: the profile states each transform the profile request names and every other rule of the contract as well, never fewer. `--tier` and the profile request are read together and the profile is released at the stricter of the two, so a `--tier` weaker than the profile request, `--tier full` beside a coarse profile request for example, is refused before any record is read. A profile request that names the `tier` key at all, even as `full`, writes the confidentiality block, and one that names none of `tier`, `coarsening` and `transforms` writes none and keeps its bytes. The limits are the stricter of the profiler's (5 bins, 10 levels, a share step of 0.05) and the `coarsening` of the profile request: a limit it leaves out is the profiler's, and a looser one is ignored. Each transform must be covered by a masking rule of the contract of the same kind on that column, and not withheld by the privacy block, or the profile is refused before reading, naming the table and the column. A private release refuses a profile request that names a tier, limits or transforms.
+
+### Serving a consumer: `--consumer`
+
+*(on forge-cli `main`, not yet in a release, [forge-cli #1255](https://github.com/Agenticstiger/forge-cli/pull/1255))* A contract of schema 0.7.7 (preview) can state, for each entry of `consumers[]`, an `audience` (`internal` or `external`) and a `clearance` (`public`, `internal`, `confidential` or `restricted`):
+
+```yaml
+fluidVersion: 0.7.7
+consumers:
+  - name: patron_portal
+    type: application
+    audience: external
+    clearance: internal
+    exposeIds: [loans]
+  - name: branch_desk
+    type: application
+    audience: internal
+    clearance: confidential
+```
+
+`fluid profile --consumer NAME` checks, before any record is read and before anything is written, that what the profile serves is not above that consumer's clearance. The check is made at the stricter of `--tier` and the profile request's tier, which is full when neither names one. A consumer that states neither field is served as before, and without the flag the bytes are what they were. `--consumer` is the operator's statement of who is served: the clearance check reads only the contract, and nothing binds the name to who runs the command.
+
+- **At full, or at a distorted tier that leaves a sensitive column unmoved,** what is served is the higher of the table's classification and the highest level of a column it serves. A consumer cleared `internal` is refused a table of `confidential` columns, and one cleared `public` is refused a restricted column of a public table.
+- **A tier serves a table one level below that higher level** only when the higher level is `confidential` or `restricted`: a restricted column of a public or internal table is served as confidential, and a confidential one as internal. A coarse tier does so for every table. A distorted tier alone does so only when it moves every sensitive column of the table, each named by a `scale`, `shift` or `permute` masking rule or derived as a stated transform of moved columns, recomputed in every row, since the distortion measures every other column from the real records. A derived column under a `when` counts as moved only when an arm with no `when` recomputes every row.
+- **An external consumer** is served no sensitive column at full fidelity (a column of sensitivity `confidential` or `restricted`, or any column of a confidential or restricted table), and no tier of a restricted expose or of a table that holds a restricted column. For an internal table whose sensitive columns no distortion rule moves, those unmoved sensitive columns keep the distorted tier from serving an external consumer. A consumer that lists `exposeIds` is served those tables only.
+- **A column that states no sensitivity** but is derived from a sensitive column of another table (a `derive` expression or a summary, through any chain) counts at that column's level, and the refusal names it. Give the column a level (`none`, `internal`, `confidential` or `restricted`) and that level is read as stated.
+
+```bash
+fluid profile contract.loans.fluid.yaml --expose loans --source data/loans.csv --allow-non-dp-release --consumer patron_portal --tier coarse --out loans.json
+```
+
+A refusal names the consumer, the expose, the classification and the tiers that would be served. No tier is picked for the caller. An external consumer cleared `internal`, asked at the full tier for an expose whose `fee` column is confidential:
+
+```text
+❌ profile_consumer_above_clearance  [ERR_PROFILE_CONSUMER_ABOVE_CLEARANCE]
+  detail: exposes[loans] is served as confidential and consumer 'patron_portal' is cleared internal, and the profile is asked at tier full
+  read: nothing: no record was read
+  next: give --tier coarse or --tier coarse,distorted
+```
+
+An external consumer cleared `confidential` is still refused a sensitive column at full fidelity (`profile_consumer_external_sensitive_full`). A distorted tier alone, with a sensitive column unmoved, is refused with the expose, the consumer and the unmoved column names, and the same `next` line. A name the contract does not list is refused as `profile_consumer_unknown`, and two entries of one name as `profile_consumer_ambiguous`.
+
+An entry is read as the schema states it. These are refused before anything is read, naming the consumer and the field, as `profile_consumer_declaration_invalid`: a key the schema does not know (a misspelt `clearence` used to leave the consumer unchecked), an `audience` or `clearance` that is present and null, a value not spelled as the schema spells it (`Public` and `External` are refused, not folded to lower case), and a `consumers` block that is not a list:
+
+```text
+❌ profile_consumer_declaration_invalid  [ERR_PROFILE_CONSUMER_DECLARATION_INVALID]
+  detail: consumer 'branch_desk' holds a field the schema does not know (clearence): a misspelt audience or clearance would leave the consumer unchecked
+  read: nothing: no record was read
+```
+
+When the check passes, the report names the consumer, its audience and the tier the written profile holds (`distorted` when a full release perturbed a sum, whatever tier was asked):
+
+```text
+Served to the consumer patron_portal (external, cleared internal) at tier coarse.
+```
+
+Clearance, `sensitiveSums` and a consumer's audience exist in forge only: the FLUX engine has no code for them. [`fluid mcp output-port serve --consumer`](./mcp.md) makes the same check for an MCP client.
 
 ### Older flux-stats
 

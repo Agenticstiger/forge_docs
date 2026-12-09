@@ -254,6 +254,7 @@ fluid mcp output-port serve ./contract.fluid.yaml \
 | `--deny-models MODEL[,MODEL...]` | contract | Override `agentPolicy.deniedModels`. Evaluated before the allowlist so denial wins. |
 | `--allow-use-cases USE_CASE[,...]` | contract | Override `agentPolicy.allowedUseCases`. The caller's `useCase` (declared at `initialize`) must be in this list. |
 | `--deny-use-cases USE_CASE[,...]` | contract | Override `agentPolicy.deniedUseCases`. Evaluated before the allowlist so denial wins. |
+| `--consumer NAME` | none | *(on forge-cli `main`, not yet in a release, [forge-cli #1255](https://github.com/Agenticstiger/forge-cli/pull/1255))* The name of a consumer in the contract's `consumers`: refuse to start when the expose is above that consumer's clearance. See [Serving a consumer](#serving-a-consumer-consumer). |
 
 *(since 0.31.0, [forge-cli #887](https://github.com/Agenticstiger/forge-cli/pull/887))* A name in `--allow-tools` or `--deny-tools` that is not an output-port tool stops the server at startup, with exit 2, before either transport binds. In 0.30.1 the name was accepted: a mistyped deny list denied nothing and left the tool callable. Matching is exact and case-sensitive, and an empty value still means all tools. The message, on stderr, names the unknown names and lists the tools:
 
@@ -265,6 +266,34 @@ fluid mcp output-port serve: --deny-tools names no such tool: sampel.
 Correct the spelling, or drop the name.
 
 *(since 0.31.0, [forge-cli #879](https://github.com/Agenticstiger/forge-cli/pull/879))* `--transport http` serves MCP Streamable HTTP at `http://<host>:<port>/mcp`. Up to 0.30.1 it served HTTP+SSE, and clients connected at `/sse`. A `--host` other than loopback now needs auth, and `--port` takes `1` to `65535`. See [The HTTP transport](#the-http-transport).
+
+### Serving a consumer: `--consumer`
+
+*(on forge-cli `main`, not yet in a release, [forge-cli #1255](https://github.com/Agenticstiger/forge-cli/pull/1255))* `fluid mcp output-port serve --consumer NAME` names the consumer the operator serves. When the contract states that consumer's `audience` or `clearance` (a 0.7.7 preview field of `consumers[]`, see [Serving a consumer](./profile.md#serving-a-consumer-consumer)), the server refuses to start if the expose is above it. Rows an MCP client reads are full fidelity, so the expose is checked at the full tier, before the transport starts. A refusal exits `1` and serves nothing.
+
+```bash
+fluid mcp output-port serve ./contract.fluid.yaml --expose-id loans --consumer patron_portal
+```
+
+```text
+fluid mcp output-port serve: consumer_above_clearance: exposes[loans] is served as confidential and consumer 'patron_portal' is cleared internal, and an MCP client reads rows at full fidelity. Nothing is served.
+```
+
+- A start without the flag, and for a consumer the contract states neither field for, starts as before.
+- A name the contract does not list is refused. So are a `consumers` block that is malformed and an entry that is not stated as the schema states it (`consumer_declaration_invalid`, naming the consumer and the field), for example a misspelt `clearence` or a `clearance` of `Public`.
+- An external consumer is refused an expose with a sensitive column, since a client reads it at full fidelity (`consumer_external_sensitive_full`).
+- The flag is the operator's assertion of who is served. It is not bound to the principal of the HTTP transport's token or to any identity: a client that authenticates as another principal is read at the clearance of the consumer the operator named.
+
+The `--help` text of the flag:
+
+```text
+--consumer NAME       Name of a consumer in the contract's consumers. When the contract states that consumer's audience or clearance, the server refuses to start if the expose is above it (its
+                      classification, or the level of its most sensitive column): rows an MCP client reads are full fidelity. A consumer that states neither is served as without the flag; a name
+                      the contract does not list, a consumers block that is malformed, and an entry that is not stated as the schema states it are refused. The flag is the operator's assertion of
+                      who is served: it is not bound to the principal of the HTTP transport's token, so a client that authenticates as another principal is read at this consumer's clearance.
+```
+
+*(on forge-cli `main`, not yet in a release, [forge-cli #1255](https://github.com/Agenticstiger/forge-cli/pull/1255))* The refusals of the server (a row filter, a tool, a jurisdiction, a certificate, and the HTTP start-up refusal) are masked as the console masks a printed line: a URL password or a credential in what a refusal prints is replaced, and a plain identifier prints exactly as the contract writes it. For an expose `members` the row-filter refusal names `exposes[members].policy.authz.rowFilters[0]`. For an expose whose id is `postgresql://reader:Zx9Qw7k7Lm2=@db.example.org/library` it names `exposes[postgresql://reader:***REDACTED***@db.example.org/library].policy.authz.rowFilters[0]`. The consumer-clearance refusal already did.
 
 ### Data outside the contract directory
 

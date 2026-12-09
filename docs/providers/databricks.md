@@ -592,6 +592,8 @@ Refused rather than dropped, since a table applied without them would be readabl
 | `databricks-governance-unmapped`: `policy.privacy.rowLevelPolicy`, `binding.governance` | Not mapped. ABAC policies are not; enforce access with grants and with `columnRestrictions` and `rowFilters`. |
 | `databricks-governance-unmapped`: `policy.privacy.masking` on an expose that a DuckDB acquisition does not alone write | Landing-time masking is applied only by the acquisition runner, so an expose written by a dbt build or by no build would hold the unmasked values. Write it with a DuckDB acquisition build (see [Landing a DuckDB acquisition](#landing-a-duckdb-acquisition)), or remove the masking and use `columnRestrictions`. |
 
+*(on forge-cli `main`, not yet in a release, [forge-cli #1255](https://github.com/Agenticstiger/forge-cli/pull/1255))* `fluid validate` and `fluid plan` give a note, not a refusal, for a masked expose on AWS, GCP and Snowflake. Databricks keeps refusing the declaration, as the `databricks-governance-unmapped` row above says.
+
 `fluid verify` reads the bindings back into a `row_filter_masks` dimension (see [`fluid verify`](#fluid-verify)).
 
 ::: warning Not proven live

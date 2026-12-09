@@ -402,6 +402,20 @@ What the check does and skips:
 
 A pull-request job that runs `fluid plan` on each changed contract now shows a refused contract as a failed plan. The refusal check adds nothing to `plan.json`.
 
+### Declared masking
+
+*(on forge-cli `main`, not yet in a release, [forge-cli #1255](https://github.com/Agenticstiger/forge-cli/pull/1255))* An expose that declares `policy.privacy.masking` on AWS, GCP or Snowflake draws a note that `fluid plan` prints on a line that starts `Note: `, before the plan block. It is the note [`fluid validate`](./validate.md#masking-that-nothing-applies) gives: the build that writes the expose, or whatever lands its rows when no build writes it, must treat the columns, and `fluid verify` checks the landed values. The plan is written unchanged and the run exits `0`. Databricks keeps refusing the declaration.
+
+On the local provider a `mask`, `hash`, `tokenize` or `encrypt` rule, or any other strategy that leaves a value shape to check, draws a note too, saying what `fluid apply` will check: see [Masked columns the local apply writes](../providers/local.md#masked-columns-the-local-apply-writes). A `scale`, `shift`, `permute` or `k_anonymity` rule on a local expose is refused, with exit `1` and no `plan.json`:
+
+```text
+❌ local_masking_unapplied  [ERR_LOCAL_MASKING_UNAPPLIED]
+  error: expose 'members': the local apply cannot check policy.privacy.masking (email (scale)). The local provider writes the expose as its data holds it, ... cannot show it was applied.
+  hint: Land the expose with an acquisition build on DuckDB, which masks at landing (fluid apply --mode amend-and-build), or remove the rule.
+```
+
+A contract of `fluidVersion` 0.7.6 or older that sets a consumer's `audience` or `clearance` is refused as well, with the advice to declare 0.7.7: see [Consumer checks](./validate.md#consumer-checks-0-7-7).
+
 ## Examples
 
 ### Basic plan

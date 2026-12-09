@@ -73,6 +73,50 @@ Validation Notes:
 - `--format json` lists the notes under `notes`, after `warnings`. A run with no note has no `notes` key.
 - *(on forge-cli `main`, not yet in a release, [forge-cli #1244](https://github.com/Agenticstiger/forge-cli/pull/1244))* A data quality rule that `fluid validate` can tell from the contract will not be executed (`ERR_CONTRACT_DQ_RULE_NOT_EXECUTED`) is a note when its severity is `warn` or `info`, and a warning when it is `error` or `critical`, so `--strict` fails only for a rule that was meant to block. Through 0.46.0 every such finding was a warning whatever the severity, so `--strict` failed on a `warn` rule too (checked on 0.46.0 with a `warn` uniqueness rule that lists a column twice). A tool that reads only the `warnings` of `--format json` reads `notes` as well. The `issues` entry of either carries `ERR_CONTRACT_DQ_RULE_NOT_EXECUTED`, with `severity` `warning` or `note`. See [Rules that are not executed](./test.md#rules-that-are-not-executed).
 
+### Masking that nothing applies
+
+*(on forge-cli `main`, not yet in a release, [forge-cli #1255](https://github.com/Agenticstiger/forge-cli/pull/1255))* An expose that declares `policy.privacy.masking` on a platform that does not apply it draws a note, not a warning. A note does not fail `--strict` and does not stop `fluid ship`: the run exits `0`. In `--format json` the finding is in `issues` with `severity` `note`, the `pointer` `/exposes/0` (the index of the expose) and a `fix` of its own.
+
+**AWS, GCP and Snowflake.** The note names the platform, the columns, and who must treat them: the build that writes the expose, or, when no build in the contract writes it, whatever lands its rows. `fluid verify` checks the landed values. On AWS and GCP only an acquisition build on DuckDB applies the rule, at landing; Snowflake has no such build, so its note does not mention one. Databricks keeps refusing the declaration. The examples name an expose `members` and a column `phone`; each note names the contract's own ids.
+
+| Platform | Who writes the expose | Note | Fix |
+| --- | --- | --- | --- |
+| `aws` | A build | exposes[members]: aws does not apply the declared policy.privacy.masking (phone). The build that writes this expose must treat these columns; fluid verify checks the landed values. An acquisition build on DuckDB applies it at landing. | Treat these columns in the build that writes this expose, or land it with an acquisition build on DuckDB where the platform has one; fluid verify checks the landed values. |
+| `aws` | No build | exposes[members]: aws does not apply the declared policy.privacy.masking (phone). No build in this contract writes this expose: whatever lands its rows must treat these columns; fluid verify checks the landed values. An acquisition build on DuckDB applies it at landing. | Treat these columns in whatever lands its rows, or land it with an acquisition build on DuckDB where the platform has one; fluid verify checks the landed values. |
+| `gcp` | A build | exposes[members]: gcp does not apply the declared policy.privacy.masking (phone). The build that writes this expose must treat these columns; fluid verify checks the landed values. An acquisition build on DuckDB applies it at landing. | Treat these columns in the build that writes this expose, or land it with an acquisition build on DuckDB where the platform has one; fluid verify checks the landed values. |
+| `gcp` | No build | exposes[members]: gcp does not apply the declared policy.privacy.masking (phone). No build in this contract writes this expose: whatever lands its rows must treat these columns; fluid verify checks the landed values. An acquisition build on DuckDB applies it at landing. | Treat these columns in whatever lands its rows, or land it with an acquisition build on DuckDB where the platform has one; fluid verify checks the landed values. |
+| `snowflake` | A build | exposes[members]: snowflake does not apply the declared policy.privacy.masking (phone). The build that writes this expose must treat these columns; fluid verify checks the landed values. | Treat these columns in the build that writes this expose; fluid verify checks the landed values. |
+| `snowflake` | No build | exposes[members]: snowflake does not apply the declared policy.privacy.masking (phone). No build in this contract writes this expose: whatever lands its rows must treat these columns; fluid verify checks the landed values. | Treat these columns in whatever lands its rows; fluid verify checks the landed values. |
+
+The text output lists the note under `Validation Notes:`, and `fluid plan` prints it on a line that starts `Note: ` and writes the plan unchanged. The JSON issue of a Snowflake expose that no build writes:
+
+```json
+{"severity": "note", "code": "ERR_CONTRACT_GOVERNANCE", "pointer": "/exposes/0",
+ "message": "exposes[members]: snowflake does not apply ... fluid verify checks the landed values.",
+ "fix": "Treat these columns in whatever lands its rows; fluid verify checks the landed values."}
+```
+
+**The local provider.** The default `fluid apply` on a local expose checks each masked column against the shape its strategy produces: see [Masked columns the local apply writes](../providers/local.md#masked-columns-the-local-apply-writes). Beside a `mask`, `hash`, `tokenize` or `encrypt` rule, and any other strategy that leaves a shape to check, `fluid validate` prints a note, and `fluid plan` prints it after `Note: `. The text output, for an expose `members` with a `mask` rule on `email`:
+
+```text
+✅ Valid FLUID contract (schema v0.7.7)
+Validation Notes:
+ 1. exposes[0].policy.privacy.masking: expose 'members' declares masking on email (mask). The local apply checks the values of email it writes against the shape of mask ('*' in place of every character but the last 4), which shows its shape and not how it was made, and refuses before any masked file is put in place when a value does not have it. Treat the column in the build's SQL, or land the expose with an acquisition build on DuckDB, which masks at landing (fluid apply --mode amend-and-build).
+```
+
+The note's fix, in the JSON `issues[].fix` and the SARIF `properties.fix`, is its last sentence: `Treat the column in the build's SQL, or land the expose with an acquisition build on DuckDB, which masks at landing (fluid apply --mode amend-and-build).` It is a note, so `--strict` exits `0`.
+
+A `scale`, `shift`, `permute` or `k_anonymity` rule on a local expose is an error, because it leaves no value shape for the apply to check. `fluid plan` and `fluid apply` refuse it the same way:
+
+```text
+❌ Invalid FLUID contract (1 error(s)) (schema v0.7.7)
+ 1. exposes[0].policy.privacy.masking: expose 'members': the local apply cannot check policy.privacy.masking (email (scale)). The local provider writes the expose as its data holds it, and the apply checks each masked column against the shape its strategy produces. A scale, shift, permute or k_anonymity rule leaves no value shape, so the default local apply does not apply that masking and cannot show it was applied. Land the expose with an acquisition build on DuckDB, which masks at landing (fluid apply --mode amend-and-build), or remove the rule.
+```
+
+The `fix` of that error in `--format json` is `Land the expose with an acquisition build on DuckDB, which masks at landing (fluid apply --mode amend-and-build), or remove the rule.`
+
+**Each finding has its own `fix`.** *(on forge-cli `main`, not yet in a release, [forge-cli #1255](https://github.com/Agenticstiger/forge-cli/pull/1255))* With `--format json`, the local masking findings, the checks of `scale`, `shift` and `permute` rules and the perturbation refusals each give the `fix` that fits the finding. Each carried the privacy block's advice about `maxRho` and the columns the block lists before; the privacy block's own check keeps that advice.
+
 ## Exit codes
 
 | Code | Meaning |
@@ -361,6 +405,33 @@ $ fluid validate contract.fluid.yaml --schema-version banana
    [ERR_INVALID_SCHEMA_VERSION]
    💡 Use a supported version (current line: 0.7.x) in fluidVersion or --schema-version
    💡 Run 'fluid validate --list-versions' to see the supported versions
+```
+
+### Where the schema comes from
+
+*(on forge-cli `main`, not yet in a release, [forge-cli #1255](https://github.com/Agenticstiger/forge-cli/pull/1255))* A schema version that forge bundles is always validated against the bundled copy. The lookup order is the bundled schemas, then `~/.fluid/schema_cache`, then a fetch; the cache and the network serve only the versions forge does not bundle. A copy of a bundled version that an older install, another tool or a test left in the cache is not used: `fluid validate --show-schema` prints the bundled schema, and `fluid plan` accepts what the bundled schema allows. Such a copy used to be served for a day instead of the bundled one.
+
+## Consumer checks (0.7.7)
+
+*(on forge-cli `main`, not yet in a release, [forge-cli #1255](https://github.com/Agenticstiger/forge-cli/pull/1255))* For a contract of schema 0.7.7 (preview), `fluid validate` reads `consumers[]` with the `audience` (`internal` or `external`) and `clearance` (`public`, `internal`, `confidential` or `restricted`) a consumer states. The runtime checks behind them are in [Serving a consumer: `--consumer`](./profile.md#serving-a-consumer-consumer).
+
+Errors, which fail the run:
+
+- An `exposeIds` entry that names no expose of the contract. The finding names the consumer and the id, with the pointer of the entry, and its `fix` is `name an exposeId the contract declares`.
+- An external consumer that names a restricted expose, which no tier of the table can serve it: `consumers[partner_portal]: the consumer is external and names exposes[members], which is restricted: no tier of it leaves the organisation; take it out of exposeIds, or make the consumer internal`.
+- Two consumers with one name: `consumers[front_desk]: more than one consumer is named 'front_desk': which entry a run means cannot be told, so it is refused; give each consumer its own name`.
+- An external consumer that names an expose with an unlabelled derived or summary column that inherits a restricted level from another table. The runtime refuses it, so validation does too.
+
+Warnings, which `--strict` turns into a failure:
+
+- An expose with a `scale`, `shift` or `permute` rule that holds a sensitive column no rule moves in every row. The warning names the expose and the unmoved columns. For an expose that is neither confidential nor restricted it says that those unmoved sensitive columns keep the distorted tier from serving an external consumer. For a confidential or restricted expose it gives the unmoved columns and its own reason. It is drawn with or without a `consumers` block, for any 0.7.7 contract that offers a distorted tier.
+- A warning for each external consumer the expose is in scope of (its `exposeIds` is absent or lists the expose): a distorted tier is refused for that consumer, and the warning says whether the coarse tier serves it.
+- A column whose stated sensitivity sits below the level of a sensitive column it derives from, when a consumer states an audience or a clearance. The warning names the column, its label and that level. A column that states a label that names no level draws the same warning.
+
+A contract of `fluidVersion` 0.7.6 or older that sets `audience` or `clearance` is refused by `fluid validate` and `fluid plan`, with the advice to declare 0.7.7:
+
+```text
+consumers[0]: 'audience' (who a consumer is, relative to the data's owner) and 'clearance' (the classification a consumer is cleared to read) are fields of the 0.7.7 preview schema: set the contract's fluidVersion to 0.7.7 to use it
 ```
 
 ## Quiet output

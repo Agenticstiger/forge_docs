@@ -160,7 +160,7 @@ The build is refused, rather than landing cleartext, when a secret is unset or t
 
 Two other paths behave differently:
 
-- An embedded-SQL build on DuckDB whose landed expose declares masking fails before landing with `MaskingNotAppliedError` ("the embedded-SQL landing path does not apply yet"). Land the expose through an engine that applies masking, or write the masking into `properties.sql` and declare the columns as they then land.
+- An embedded-SQL build on DuckDB whose landed expose declares masking fails before landing with `MaskingNotAppliedError` ("the embedded-SQL landing path does not apply yet"). Land the expose through an engine that applies masking, or write the masking into `properties.sql` and declare the columns as they then land. *(on forge-cli `main`, not yet in a release, [forge-cli #1255](https://github.com/Agenticstiger/forge-cli/pull/1255))* On the local provider, the default `fluid apply` writes the expose as its data holds it and checks the shape of each masked column, refusing a value that lacks it (`local_masking_unapplied`): see [Masked columns the local apply writes](../providers/local.md#masked-columns-the-local-apply-writes).
 - No warehouse masking object is emitted from this field on any cloud: no BigQuery data policy, no Snowflake masking policy, nothing on Lake Formation (which controls access and does not mask values).
 
 *(since 0.46.0, schema 0.7.7 preview)* Three more strategies, `scale`, `shift` and `permute`, keep a column's type and need no string column. They have their own secret, `FLUID_DISTORTION_SECRET`, and are described in [Masking that keeps a column's type](./masking-distortions.md); `fluid mask` applies every masking rule to records you already hold.

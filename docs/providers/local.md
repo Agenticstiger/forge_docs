@@ -417,6 +417,81 @@ Through 0.45.0, a local binding with `format: iceberg` passed `fluid validate` a
 
 ---
 
+## Masked columns the local apply writes
+
+*(on forge-cli `main`, not yet in a release, [forge-cli #1255](https://github.com/Agenticstiger/forge-cli/pull/1255))* The local provider writes an expose as its data holds it: a SQL build's output (`pattern: embedded-logic` with `engine: sql` or `duckdb`, or a multi-stage build) as the SQL returns it, and an input table copied to an expose that has its name as the table has it. A `policy.privacy.masking` rule on such an expose is met only when the data already has the shape the strategy produces. The default `fluid apply` does not apply the masking itself. It checks the shape of each masked column, and cannot tell how a value was made.
+
+For each expose with masking, the default `fluid apply`:
+
+- writes the file, at the path the plan writes it, to the sibling file DuckDB's own overwrite uses;
+- checks every masked column against the shape its strategy produces: `hash` and `tokenize` hexadecimal, `encrypt` the `aesgcm:v1:` form, `mask` the starred form (the shape `fluid verify` checks);
+- puts the masked files in place only when every non-null value of every one of them has its shape. Otherwise it puts none of them in place, writes no preview, leaves every target as it was, and refuses with `local_masking_unapplied`, naming the expose, the column, the strategy and a count, never a value;
+- takes a preview from the checked file;
+- writes only the columns the expose's schema declares (see the second refusal below).
+
+`LocalProvider.apply`, called with a contract as the plan or with planned actions, checks the same files.
+
+A treated column passes. With a `mask` rule on `email`, this SQL in the build:
+
+```sql
+SELECT member_id, repeat('*', length(email) - 4) || right(email, 4) AS email FROM members_raw
+```
+
+writes a file whose emails the check accepts, and the apply exits `0`:
+
+```text
+member_id,email
+1,*************.org
+2,**********.org
+3,**********.org
+```
+
+For a `hash` rule, `sha256(CAST(email AS VARCHAR)) AS email` passes and the plain column is refused with `3 of 3 non-null value(s) of column email (hash) do not have its shape`. The check reads only that each value has the shape of a hash (64 lowercase hexadecimal characters); for the form the strategy documents, see [Masking](../concepts/governance-policy.md).
+
+### Three refusals
+
+A masked column whose written values do not have the shape (exit `1`, nothing put in place):
+
+```text
+╭─── ✗ expose 'members': 3 of 3 non-null value(s) of column email (mask) do not have its shape ────╮
+│ why  The default local apply does not apply policy.privacy.masking to what it writes: it checks  │
+│ each masked column against the shape its strategy produces (email: '*' in place of every         │
+│ character but the last 4) before any masked file is put in place, and puts none of them in place │
+│ when a value does not have it.                                                                   │
+│ fix  Treat the column in the build's SQL so that its values have that shape, or land the expose  │
+│ with an acquisition build on DuckDB, which masks at landing (fluid apply --mode                  │
+│ amend-and-build).                                                                                │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+CLI typed user error
+```
+
+The text output prints the first line as the title of the panel and does not print the code `local_masking_unapplied`. No value of a record is printed. Replaying the plan with `fluid apply plan.json --yes` gives the same refusal. A target that an earlier run left stays as it was, byte for byte. The refused apply may leave an empty `runtime/out/` folder; no file is in it.
+
+An expose with masking that writes a column its schema does not declare (`SELECT ..., *`, or `email AS contact`), since the apply checks each masked column by its name and a column the schema does not declare could hold the values the rule is meant to treat:
+
+```text
+╭─ ✗ local_masking_unapplied ─╮
+│ expose 'members' writes column(s) contact its schema does not declare; an expose with masking writes only its declared columns.
+│ why  The default local apply checks each masked column by its name, so a column the schema does not declare could hold the values the rule is meant to treat. It puts no masked file in place when one is written.
+│ fix  Select only the declared columns in the build's SQL, or declare the column.
+```
+
+A `scale`, `shift`, `permute` or `k_anonymity` rule leaves no value shape to check, so `fluid validate` (an error), `fluid plan` and `fluid apply` refuse it on such an expose, with no output file written:
+
+```text
+❌ local_masking_unapplied  [ERR_LOCAL_MASKING_UNAPPLIED]
+  error: expose 'members': the local apply cannot check policy.privacy.masking (email (scale)). The local provider writes the expose as its data holds it, ... cannot show it was applied.
+  hint: Land the expose with an acquisition build on DuckDB, which masks at landing (fluid apply --mode amend-and-build), or remove the rule.
+```
+
+Any other strategy is a note in `fluid validate` (which `--strict` does not count) and `fluid plan`, saying what the apply will check: see [Masking that nothing applies](../cli/validate.md#masking-that-nothing-applies).
+
+### What does not change
+
+An acquisition build on DuckDB, which masks at landing, `--mode amend-and-build` and exposes on another platform behave as before. A SQL landing path that refuses masking (`MaskingNotAppliedError`) keeps its code, and its fix now names an acquisition build on DuckDB, the default `fluid apply`, which checks the masked columns of what it writes, or removing the rule.
+
+---
+
 ## What a run leaves behind
 
 ```text
@@ -462,6 +537,8 @@ duckdb -c "SELECT * FROM 'runtime/out/customers.parquet' LIMIT 10"
 
 For a local output, `fluid verify` checks column names, the row count, and the shape of masked columns. Data types, constraints and location are not checked. A missing or unreadable file is an error and fails the run.
 
+*(on forge-cli `main`, not yet in a release, [forge-cli #1255](https://github.com/Agenticstiger/forge-cli/pull/1255))* The shape of a masked column is the one the default `fluid apply` checks before it puts the file in place, so a file the apply wrote passes this check. It is a shape: `fluid verify` cannot tell how a value was made. See [Masked columns the local apply writes](#masked-columns-the-local-apply-writes).
+
 *(on forge-cli `main`, not yet in a release, [forge-cli #1251](https://github.com/Agenticstiger/forge-cli/pull/1251))* For an expose published to an Iceberg REST catalogue it reads the Parquet file that was published, not the table, and fails when the last publish failed or sent another file: see [`fluid verify` and `fluid test`](#fluid-verify-and-fluid-test).
 
 *(on forge-cli `main`, not yet in a release, [forge-cli #1254](https://github.com/Agenticstiger/forge-cli/pull/1254))* An output the contract declares is read only where the local provider may write it: the contract's directory (unless that is a home or temp directory or `/`), its workspace with the roots `FLUID_UPSTREAM_CONTRACTS` names, and `FLUID_DUCKDB_ALLOWED_DIRS`. A path that is not inside those folders is an error, and it reads the same whether the file exists or not:
@@ -473,7 +550,9 @@ For a local output, `fluid verify` checks column names, the row count, and the s
 For an output on an object store (an `s3://` path), the line about what is not checked says so: `Data types, constraints: not checked (column names, row count and masked-value shapes of the object read through the store only)`. For a local file it still reads `Data types, constraints, location: not checked for local files (column names, row count and masked-value shapes only)`.
 
 ::: warning Masking on a local embedded-SQL build
-As of 0.18.1, an embedded-SQL build that lands a local file does not apply `policy.privacy.masking` and does not refuse it either: the column lands in cleartext and `fluid apply` exits 0. `fluid verify` reports the column as CRITICAL (`masked column(s) did not land treated`), and only `fluid verify --strict` exits 1. Masking is applied by the DuckDB acquisition runner; see [source-aligned acquisition](../advanced/source-aligned-acquisition.md).
+*(on forge-cli `main`, not yet in a release, [forge-cli #1255](https://github.com/Agenticstiger/forge-cli/pull/1255))* The default `fluid apply` does not apply `policy.privacy.masking` to what an embedded-SQL build writes. It checks the shape of each masked column and refuses, before any masked file is put in place, when a value does not have the shape of its strategy: see [Masked columns the local apply writes](#masked-columns-the-local-apply-writes). `fluid verify` checks the shape of the file that landed and reports a column that does not have it as CRITICAL (`masked column(s) did not land treated`), and only `fluid verify --strict` exits 1. An acquisition build on DuckDB applies the masking at landing; see [source-aligned acquisition](../advanced/source-aligned-acquisition.md).
+
+As of 0.18.1 and until that change is in a release, an embedded-SQL build that lands a local file neither applies nor refuses the rule, and `fluid apply` exits 0.
 :::
 
 ---

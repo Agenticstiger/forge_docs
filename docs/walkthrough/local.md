@@ -532,18 +532,20 @@ Give each embedded-SQL build its own product, as in Step 9, until your build wri
 
 ### Masking is refused, or ignored
 
-`policy.privacy.masking` on an expose that an embedded-SQL build lands is refused on the `amend-and-build` path, because the query result would otherwise land in cleartext:
+`policy.privacy.masking` on an expose that an embedded-SQL build lands is refused on the `amend-and-build` path, because the build writes the query result as the SQL returns it:
 
 ```text
 ────────────────────────────────────────────────────────────
 🔷 Build 'build_genre_preferences' (embedded-SQL / local DuckDB)
    ❌ expose 'genre_preferences' declares policy.privacy.masking, which the embedded-SQL landing path does not apply yet
-      why: This build writes the query result as the SQL returns it, so customer_name would land in cleartext.
-      fix: Land this expose through an engine that enforces its masking, or write the masking into properties.sql and declare the columns as they then land.
+      why: This build writes the query result as the SQL returns it, so it cannot apply the rule on customer_name.
+      fix: Land the expose with an acquisition build on DuckDB, which masks at landing, use the default fluid apply, which checks the masked columns of what it writes, or remove the masking rule.
 embedded_sql_io_refused build_id=build_genre_preferences code=MaskingNotAppliedError
 ```
 
-Without a `*-and-build` mode, the same contract applies and writes the column in cleartext, with no warning:
+*(on forge-cli `main`, not yet in a release, [forge-cli #1255](https://github.com/Agenticstiger/forge-cli/pull/1255))* The `why` and the `fix` above are the text on `main`. Through 0.46.0 they read differently.
+
+Through 0.46.0, without a `*-and-build` mode, the same contract applies and writes the column as the SQL returns it, with no warning:
 
 ```text
 customer_id,customer_name,genre,total_views,total_minutes,avg_completion,avg_rating
@@ -551,7 +553,9 @@ CUST001,Alice Wonderland,Drama,1,58,95.0,4.0
 CUST001,Alice Wonderland,Mystery,1,139,100.0,5.0
 ```
 
-The local provider's simple path never reads `policy.privacy.masking`. To treat a column, write the treatment into `properties.sql` and declare the column as it lands. Masking at landing, with `strategy`, `saltEnv`, `keyEnv`, `keepFirst` and `keepLast`, is applied only by the DuckDB acquisition runner; see [Source-aligned: Postgres to DuckDB](./source-aligned-postgres-duckdb.md).
+*(on forge-cli `main`, not yet in a release, [forge-cli #1255](https://github.com/Agenticstiger/forge-cli/pull/1255))* The default `fluid apply` now checks the shape of each masked column it writes and refuses, with `local_masking_unapplied` and nothing put in place, a value that lacks it: see [Masked columns the local apply writes](../providers/local.md#masked-columns-the-local-apply-writes). It does not apply the masking itself.
+
+Through 0.46.0 the local provider's simple path never reads `policy.privacy.masking`. To treat a column, write the treatment into `properties.sql` and declare the column as it lands. Masking at landing, with `strategy`, `saltEnv`, `keyEnv`, `keepFirst` and `keepLast`, is applied only by the DuckDB acquisition runner; see [Source-aligned: Postgres to DuckDB](./source-aligned-postgres-duckdb.md).
 
 ### The default mode takes a simpler path
 

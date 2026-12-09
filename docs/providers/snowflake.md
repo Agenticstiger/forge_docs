@@ -575,6 +575,8 @@ These fields validate on a Snowflake expose and produce nothing on Snowflake as 
 
 Neither the Snowflake OpenTofu module nor the Snowflake provider reads them, so no masking policy, row access policy or grant comes from them. Do not rely on them to protect a Snowflake column. On GCP, `columnRestrictions` becomes [policy tags](./gcp.md#column-restrictions-policy-tags); masking at landing is applied by the DuckDB acquisition runner when it writes a local file, an S3 object or a BigQuery load file.
 
+*(on forge-cli `main`, not yet in a release, [forge-cli #1255](https://github.com/Agenticstiger/forge-cli/pull/1255))* `fluid validate` notes, and `fluid plan` prints, a Snowflake expose that declares `policy.privacy.masking`, since nothing applies it. When a build writes the expose, the note says: `exposes[members]: snowflake does not apply the declared policy.privacy.masking (phone). The build that writes this expose must treat these columns; fluid verify checks the landed values.` When no build in the contract writes it, it says that whatever lands the rows must treat the columns. Snowflake has no acquisition build that applies it at landing, so the note names none. It is a note, so `--strict` and `fluid ship` still pass. Both variants and their fixes are in [Validation notes](../cli/validate.md#masking-that-nothing-applies).
+
 ### Snowflake-Native Security
 
 What 0.18.1 does with each governance field on a Snowflake binding:

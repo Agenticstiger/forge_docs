@@ -1036,6 +1036,8 @@ The build is refused, before any rows move, for `k_anonymity` (a property of a w
 
 `fluid verify` fails (CRITICAL) a masked column whose landed values lack the strategy's shape, so a table that declares masking but holds cleartext in that column, loaded by a `python` build or by hand, fails the check. See [Verify on AWS](#verify-on-aws). For the strategies in full, see [masking at landing](../advanced/source-aligned-acquisition.md#masking-at-landing) and [tag PII](../recipes/tag-pii.md). What the platform enforces across clouds is on [Governance](../advanced/governance.md#what-the-platform-enforces).
 
+*(on forge-cli `main`, not yet in a release, [forge-cli #1255](https://github.com/Agenticstiger/forge-cli/pull/1255))* `fluid validate` notes, and `fluid plan` prints, an AWS expose that declares `policy.privacy.masking` which nothing applies. When a build writes the expose, the note says: `exposes[members]: aws does not apply the declared policy.privacy.masking (phone). The build that writes this expose must treat these columns; fluid verify checks the landed values. An acquisition build on DuckDB applies it at landing.` When no build in the contract writes it, it says that whatever lands the rows must treat the columns. It is a note, so `--strict` and `fluid ship` still pass. Both variants and their fixes are in [Validation notes](../cli/validate.md#masking-that-nothing-applies).
+
 ### Encryption at rest and retention
 
 *0.7.6.* Both fields need `fluidVersion: "0.7.6"` and apply to a bucket this product owns.
