@@ -117,6 +117,11 @@ flag_oracle_ok:
   # --help, and the pinned parser does not know it. Drop this entry when the pin
   # moves to the release that ships the change.
   - docs/concepts/state.md::--state-owner-env
+  # Surface on forge-cli main that no release has shipped yet (forge-cli #1250): the release
+  # tiers of fluid profile (--tier, and --review-out beside it). The pinned parser does not
+  # know them, and every documented command with --review-out also carries --tier. Drop
+  # this entry when the pin moves to the release that ships the change.
+  - docs/cli/profile.md::--tier
 
 # Files the version sweep must not scan, as paths relative to the repo root
 # (glob syntax allowed). RELEASE_NOTES_*.md is excluded unconditionally and

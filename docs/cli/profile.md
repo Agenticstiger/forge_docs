@@ -6,7 +6,7 @@ Profile one expose's records where they live, and write a profile document of ou
 
 FLUX's statistic registry, `flux-stats`, reads every value and forms every statistic. The fidelity check uses the same registry, so a profile and a check of the same records hold the same numbers.
 
-The `[profile]` extra installs DuckDB and `flux-stats` from PyPI: `flux-stats>=0.6.2,<0.7` through 0.34.0 and, *(since 0.35.0, [forge-cli #1021](https://github.com/Agenticstiger/forge-cli/pull/1021))*, `flux-stats[yaml]>=0.7.0,<0.8` through 0.37.0 and, *(since 0.38.0, [forge-cli #1040](https://github.com/Agenticstiger/forge-cli/pull/1040))*, `flux-stats[yaml]>=0.9,<1` through 0.39.0 and, *(since 0.40.0, [forge-cli #1074](https://github.com/Agenticstiger/forge-cli/pull/1074))*, `flux-stats[yaml]>=0.11,<1` through 0.42.0 and, *(since 0.43.0)*, `flux-stats[yaml]>=0.13,<1` through 0.44.0 and, *(since 0.45.0)*, `flux-stats[yaml]>=0.15,<1`: from 0.9 flux-stats is versioned by its own formats and API, so a minor release no longer renames what the profiler imports. 0.9.0 is the first release that holds the profile request reader, a boolean read as a category and profile format 1-2-0. 0.11.0 is the first that holds rank correlations, the follows reach of a release under differential privacy and profile format 1-4-0. 0.13.0 is the first that holds profile format 1-5-0 and profile request format 1-3-0: a noisy history, `nullCount/2` and a noisy query rate with its unit. 0.15.0 is the first that holds profile format 1-6-0 (a history's structural pairs and the cover a private release states) and profile request format 1-4-0, whose `weights` split a private release's budget, and it writes a contract's decimals as numbers in its digest. Installing the extra replaces a flux-stats below its lower bound. Without flux-stats, `fluid profile` stops before it reads anything and says what to install:
+The `[profile]` extra installs DuckDB and `flux-stats` from PyPI: `flux-stats>=0.6.2,<0.7` through 0.34.0 and, *(since 0.35.0, [forge-cli #1021](https://github.com/Agenticstiger/forge-cli/pull/1021))*, `flux-stats[yaml]>=0.7.0,<0.8` through 0.37.0 and, *(since 0.38.0, [forge-cli #1040](https://github.com/Agenticstiger/forge-cli/pull/1040))*, `flux-stats[yaml]>=0.9,<1` through 0.39.0 and, *(since 0.40.0, [forge-cli #1074](https://github.com/Agenticstiger/forge-cli/pull/1074))*, `flux-stats[yaml]>=0.11,<1` through 0.42.0 and, *(since 0.43.0)*, `flux-stats[yaml]>=0.13,<1` through 0.44.0 and, *(since 0.45.0)*, `flux-stats[yaml]>=0.15,<1`: from 0.9 flux-stats is versioned by its own formats and API, so a minor release no longer renames what the profiler imports. 0.9.0 is the first release that holds the profile request reader, a boolean read as a category and profile format 1-2-0. 0.11.0 is the first that holds rank correlations, the follows reach of a release under differential privacy and profile format 1-4-0. 0.13.0 is the first that holds profile format 1-5-0 and profile request format 1-3-0: a noisy history, `nullCount/2` and a noisy query rate with its unit. 0.15.0 is the first that holds profile format 1-6-0 (a history's structural pairs and the cover a private release states) and profile request format 1-4-0, whose `weights` split a private release's budget, and it writes a contract's decimals as numbers in its digest. *(on forge-cli `main`, not yet in a release, [forge-cli #1250](https://github.com/Agenticstiger/forge-cli/pull/1250))* The extra then asks for `flux-stats[yaml]>=0.16,<1`: 0.16.0 is the first that holds profile format 1-7-0 and profile request format 1-5-0, which the [release tiers](#release-tiers-tier) write and read. Installing the extra replaces a flux-stats below its lower bound. Without flux-stats, `fluid profile` stops before it reads anything and says what to install:
 
 ```text
 ❌ profile_statistics_unavailable  [ERR_PROFILE_STATISTICS_UNAVAILABLE]
@@ -14,6 +14,8 @@ The `[profile]` extra installs DuckDB and `flux-stats` from PyPI: `flux-stats>=0
   read: nothing: no record was read
   next: pip install 'data-product-forge[profile]'
 ```
+
+*(on forge-cli `main`, not yet in a release, [forge-cli #1250](https://github.com/Agenticstiger/forge-cli/pull/1250))* On `main` this message names `flux-stats[yaml]>=0.16,<1`.
 
 If a `flux-stats` distribution is installed but cannot be imported, the detail names its version instead. PyPI's `flux-stats` 0.0.1 is a placeholder that holds no code, and the extra's range replaces it.
 
@@ -62,6 +64,7 @@ A `--request` may go beside `--allow-non-dp-release`. Every command on this page
 ```bash
 fluid profile CONTRACT --source SOURCE [--expose ID]... [--table NAME] [--out FILE] [--fractional-bits N] [--bundle DIR]
                [--request FILE [--row-floor N] [--strict]] [--timings] [--env ENV] [--allow-non-dp-release]
+               [--tier TIER[,TIER]... [--review-out FILE]]
                [--privacy-unit EXPOSE --rho R --release-record PATH [--release-table EXPOSE] [--unit-key COL[,COL]]
                 [--follow PARENT.COL[,COL]=CHILD.COL[,COL]:MAX]... [--max-rows-per-unit N] [--max-rows-per-cell K]
                 [--clique-method aim|mst] [--class-weights CLASS=N[,CLASS=N]... | --ignore-request-weights] [--rederive]]
@@ -86,6 +89,8 @@ fluid profile CONTRACT --source SOURCE [--expose ID]... [--table NAME] [--out FI
 | `--class-weights` | *(since 0.45.0)* With `--privacy-unit` and a `--request`, split `--rho` among the classes of statistics by these weights, `CLASS=N[,CLASS=N]...`, instead of the request's: every class the request asks, once, each a whole number from 1 to 1,000,000. It also sets the weights for a request that has none. A new release only. See [Splitting the budget by class weights](#splitting-the-budget-by-class-weights). |
 | `--ignore-request-weights` | *(since 0.45.0)* Set the request's weights aside, so the release splits `--rho` as it did before weights. A new release only; it conflicts with `--class-weights`. |
 | `--allow-non-dp-release` | *(since 0.44.0, [forge-cli #1163](https://github.com/Agenticstiger/forge-cli/pull/1163))* Write the output-checked profile, which holds no differential privacy guarantee. Without it, and without `--privacy-unit`, the call is refused. Not with the private release's flags. See [Profiles are releases under differential privacy by default](#profiles-are-releases-under-differential-privacy-by-default). |
+| `--tier` | *(on forge-cli `main`, not yet in a release, [forge-cli #1250](https://github.com/Agenticstiger/forge-cli/pull/1250))* `full`, `coarse` or `distorted`, or two joined by a comma (`coarse,distorted`): write the `confidentiality` block of profile format 1-7-0 and, for the last two, hold the sensitive columns to coarser figures or release records the masking rules moved. Refused beside `--rho` and `--privacy-unit`. See [Release tiers](#release-tiers-tier). |
+| `--review-out` | *(on forge-cli `main`, not yet in a release, [forge-cli #1250](https://github.com/Agenticstiger/forge-cli/pull/1250))* Where a distorted profile writes its inside-only review file. The name must end with `.inside-review.json`. Default: `<profile name>.inside-review.json` beside the profile. See [The review file](#the-review-file). |
 | `--env` | An environment overlay to apply to the contract first. |
 
 Install the extra, which adds DuckDB and flux-stats:
@@ -765,6 +770,159 @@ exposes[cards]: Rounded extremes: valid_from min to year; valid_to min to year.
 
 In the library profile of [Reference tables published whole](#reference-tables-published-whole), the earliest `valid_from` is 2019-01-02 and only 7 records start in January 2019, so no month holds 10 and the `min` is the first day of the year, which 166 records start in. In the document that is `"status": "F"` and `"value": "1546300800000"`, the milliseconds since the epoch of 2019-01-01T00:00:00Z. The `max` of the same column stays withheld (`"status": "A"`), since the year of its largest value holds 1 record. Through 0.41.0 both ends were withheld.
 
+## Release tiers: `--tier`
+
+*(on forge-cli `main`, not yet in a release, [forge-cli #1250](https://github.com/Agenticstiger/forge-cli/pull/1250))* `--tier` adds a `confidentiality` block to the profile and writes it as profile format 1-7-0. The block says how sensitive the source is, which statistics involve a sensitive column and, for the `coarse` and `distorted` tiers, what the profile did to them. The tiers are `full`, `coarse` and `distorted`, and `coarse,distorted` names two. Without `--tier` the profile holds no block and keeps its format and its bytes (its `_producer` line names the forge-cli version that wrote it), and the sensitivity a contract declares changes nothing in it. The examples use 400 invented library loans in `data/loans.csv`, with `member_id`, `branch`, `fee` and `borrowed_on` marked `sensitivity: confidential` in the contract.
+
+`--tier` belongs to the output-checked profile. Beside `--rho` or `--privacy-unit` it is refused before any record is read:
+
+```text
+❌ profile_tier_with_release  [ERR_PROFILE_TIER_WITH_RELEASE]
+  detail: --tier states what the output-checked profile's owner did before the release, and the private release's flags ask for a release under differential privacy, which does not write the confidentiality block yet
+  read: nothing: no record was read
+  next: leave out --tier, or the private release's flags
+```
+
+### The confidentiality block
+
+```bash
+fluid profile contract.loans.fluid.yaml --expose loans --source data/loans.csv --allow-non-dp-release --tier full --out loans.json
+```
+
+The block holds the contract's `classification` (the highest of its tables', from `policy.classification` or `metadata.classification`, else `internal`), each column's declared sensitivity under `tables`, the `tier`, and `sensitiveStatistics`: every statistic and column metric anywhere in the document that involves a sensitive column, as an RFC 6901 pointer sorted by pointer, with the columns it involves (its own, the other column of a pair, and the column it groups by). A column is sensitive when its own sensitivity, or its table's classification, is `confidential` or `restricted`. The `tables` of the profile are the same with and without the tier. A consumer query is listed under the sensitive columns it reads, filters on or groups by, a fact under the sensitive columns its rule reads, a calendar entry under its column, a date pair under its start, its end and the column its statistics group by, and a history under its entity, start, end and tracked columns, and under no other. A query whose reads are not known is listed with every sensitive column the profile holds, and a fact whose columns are not known with every sensitive column of its table that the profile holds.
+
+```text
+{
+ "classification": "confidential",
+ "sensitiveStatistics": [
+  {"at": "/tables/loans/calendar/0/dayOfWeek", "columns": [{"column": "borrowed_on", "table": "loans"}]},
+  {"at": "/tables/loans/calendar/0/month", "columns": [{"column": "borrowed_on", "table": "loans"}]},
+  {"at": "/tables/loans/columns/borrowed_on/metrics/count", "columns": [{"column": "borrowed_on", "table": "loans"}]},
+  ... 40 more
+ ],
+ "tables": {"loans": {"columns": {"borrowed_on": "confidential", "branch": "confidential", "fee": "confidential", "member_id": "confidential"}}},
+ "tier": ["full"]
+}
+```
+
+The table is classified `confidential` here, so the list has 43 entries, 11 of them `loan_id`'s although `loan_id` states no sensitivity of its own. With the classification `internal` and the same four columns, the list has 32 entries and none is `loan_id`'s. A contract with no sensitive column and no classification gets `{"classification": "internal", "tier": ["full"]}` and no list.
+
+### Coarse
+
+```bash
+fluid profile contract.loans.fluid.yaml --expose loans --source data/loans.csv --allow-non-dp-release --tier coarse --out loans.json
+```
+
+`--tier coarse` holds the sensitive columns to coarser figures than the output checks give. The limits are at most 5 bins, 10 levels and `other`, and histogram cells (a bin's or a level's count) in multiples of `max(roundingBase, ceil(0.05 * k))`, where `k` is the group's published count. The block states them in `coarsening`, as `{"maxBins": 5, "maxLevels": 10, "shareStep": "0.05"}`. They are applied before the output checks, so the checks run on the released cells. With the 400 loans:
+
+- `branch` has 14 levels. The 10 most frequent stay (ties by code point) and the rest fold into `other`. Each count is a multiple of 20, since `k` is 400: 20 for each kept level and 120 for `other`. A declared level named `other` is refused before any record is read.
+- The histogram of `fee` has 5 bins where it had 10, with counts `80, 80, 80, 80, 60`.
+- `member_id` and `borrowed_on` lose their `distinctCount` and `quantiles`. A coarse profile forms no `quantile/1`, `quantiles` or `distinctCount` of a sensitive column, and no statistic over two sensitive columns.
+
+The step also applies to the three counts of a `quantile/2` of a sensitive column (`k`, `binBelow` and `binThrough`), which are differences of such cells. A `quantile/2` group whose coarser counts no longer place the order statistic in its bin is withheld. Every other count stays at the rounding base: a group's own `k` and `sampleSize`, and the counts of a mean's or a support's groups. A rank correlation states its group's `k` exactly. A sensitive foreign key into a table of more keys than the level limit lists the most frequent keys and `other`, as a category's levels are. What the contract's `privacy` block withholds stays withheld, and a sensitive column that block withholds keeps the block's reason.
+
+What a coarse profile does not form is named under `Not measured`, with a reason, and [`--strict`](#asks-the-profile-does-not-form-strict) refuses such an ask before any record is read. These are not formed for a sensitive column: its calendar; a date pair that names it; the dates and exposure of a relationship over it; the monthly means over it when it is a date column; a fact that reads it; the history of a table that holds it; a consumer query that reads, filters on or groups by it; and a statistic grouped by it (a two-way statistic of `cliqueColumns`, a relationship's `groupBy` or `linked` column, and a grouping the contract's dimensions give). With the 400 loans and no request, one line is added:
+
+```text
+Not measured: calendar of loans.borrowed_on: a sensitive column of a coarse profile, whose calendar it does not release.
+```
+
+A request that asks for quantiles, a number of distinct values and a calendar of sensitive columns gets four such lines, and `--strict` refuses it:
+
+```text
+❌ profile_request_not_formed  [ERR_PROFILE_REQUEST_NOT_FORMED]
+  detail: --strict: the request asks for 4 items fluid profile does not form
+  a coarse profile states no unbinned figure of a sensitive column: no quantiles, no number of distinct values and no quantile without bins: quantiles of loans.fee; distinctCount of loans.fee; distinctCount of loans.member_id
+  a sensitive column of a coarse profile, whose calendar it does not release: calendar of loans.borrowed_on
+  read: nothing: no record was read
+  next: leave --strict out to profile what fluid profile forms, with each of these named under Not measured, or write the request without them
+```
+
+A column the contract derives from a sensitive one, and that states no sensitivity of its own, is refused before any record is read, because a coarse profile cannot tell whether it is sensitive. A FLUID SQL `derive` expression or summary counts as a derivation; a `check` equality does not. Any sensitivity FLUID knows is accepted as the label, `confidential` or `restricted` to hold the column to the coarse limits, or a level that is not sensitive to say that it is not:
+
+```text
+❌ profile_coarse_derived_not_sensitive  [ERR_PROFILE_COARSE_DERIVED_NOT_SENSITIVE]
+  detail: loans.total is derived from a sensitive column and states no sensitivity, so a coarse profile cannot tell whether it is sensitive
+  read: nothing: no record was read
+  next: label it in the contract ...
+```
+
+A coarse profile with `--bundle` is refused before reading, and so is one with a sensitive column when the contract's model cannot be built. A finished document that breaks a limit, or that holds a consumer query or a fact over a sensitive column, is refused rather than written.
+
+### Distorted
+
+`--tier distorted` releases a profile of records that the contract's `scale`, `shift` and `permute` masking rules have moved. The records are read as for any profile, moved in memory by the keyed distortion, and measured. The secret is read as `fluid mask` reads it: from `FLUID_DISTORTION_SECRET`, from the variable that a rule's `params.secretEnv` names, or from a keyring entry named `distortion.<name>`. It must be at least 32 bytes, and it is never written. The contract needs `exposes[].policy.privacy.masking` rules of those strategies: see [`fluid mask`](./mask.md). These strategies protect against casual reading, not against analysis of structured data: see [Masking that keeps a column's type](../concepts/masking-distortions.md). In the examples below the contract declares `scale` on `fee`, `shift` on `borrowed_on` and `permute` on `branch`, and a `total` column that it derives from `fee` and a `months` column.
+
+```bash
+export FLUID_DISTORTION_SECRET="$(python -c 'import secrets; print(secrets.token_urlsafe(32))')"
+fluid profile contract.loans.fluid.yaml --expose loans --source data/loans.csv --allow-non-dp-release --tier distorted --out loans_distorted.json
+```
+
+```text
+Inside-only review: loans_distorted.inside-review.json. It holds how far the released figures lie from the measured ones, for you alone: never share or ship it.
+```
+
+The block lists `distorted` in its `tier` and the `transforms`, sorted, each with its `table`, `column`, `kind` and `family`. A column that the contract derives from a scaled one is listed as a `scale` of the same family:
+
+```text
+{"column": "borrowed_on", "family": "loans.borrowed_on", "kind": "shift", "table": "loans"}
+{"column": "branch", "family": "loans.branch", "kind": "permute", "table": "loans"}
+{"column": "fee", "family": "loans.fee", "kind": "scale", "table": "loans"}
+{"column": "total", "family": "loans.fee", "kind": "scale", "table": "loans"}
+```
+
+Each entry of `sensitiveStatistics` for a scaled column carries a `distortion` band: `under2`, `2to5` or `5andOver`, in percent. It is the largest relative distance of the statistic's quantities (a sum, a mean, a minimum, a maximum, quantiles, a witness, a bin edge) from the same statistics measured on the unmoved records, computed exactly. Counts and histogram cells are not among those quantities, so a distance of `0.000000` beside moved cells does not mean that nothing moved. Every statistic of one scaled column carries the same band, the column's largest, so a figure that rounded back to its measured value does not show it. A band reads `5andOver` on a sum of the derived `total` here, and `under2` on `fee`, whose sum, minimum, maximum and quantiles the output checks withheld in this data:
+
+```text
+{"at": "/tables/loans/columns/total/metrics/sum", "columns": [{"column": "total", "table": "loans"}], "distortion": "5andOver"}
+```
+
+A column that is recomputed only where a `when` holds is moved in some rows only, and its sums beside a scaled column would let the factor be estimated. The profile leaves it out and names it, and a column derived from it is refused:
+
+```text
+Not profiled: column 'total': it is moved in some rows only (where its condition holds), and its sums beside a moved column would reveal the factor.
+```
+
+[`fluid mask`](./mask.md) lists such a column as `derived_when` in `masking.json`.
+
+Two dates that the rules moved apart (one shifted and one not, or two shift families) are not paired in a relationship's dates or exposure, and are named among what the profile does not measure. `--tier coarse,distorted` writes both `coarsening` and `transforms`.
+
+#### The review file
+
+A distorted profile also writes an inside-only review file beside it, `<profile name>.inside-review.json` or the name that `--review-out` gives, which must end with `.inside-review.json`. It is readable by its owner alone (`-rw-------`), created atomically and never through a link. It holds `"insideOnly": true`, the profile's digest and, for each statistic of a scaled column, how far it lies from the measured one, rounded to six places. It is never part of the profile, and a bundle, a sealed release archive and a release's copied files refuse a file whose name contains `.inside-review.json` (a pending or temporary copy of a review included, whatever its case) or that holds `"insideOnly": true`, read in any regular file of up to 8 MiB whose content is a JSON object, whatever its name or extension.
+
+The review file is written to a temporary file beside its path, as the profile is, and only then are the two renamed into place, one right after the other. A failure before the first rename, an interrupt included, removes both temporary files, leaves a previous profile and review as they were, and says that nothing was written. A failure or an interrupt between the two renames leaves the new profile beside the previous review, or none, and the message says so, naming the file that was written and the one that was not. The review path is checked again just before the write, so a path that has come to name the profile's own file in between is refused.
+
+These are refused by name before any record is read, and nothing is written:
+
+| Code | When |
+| --- | --- |
+| `profile_review_name` | `--review-out` does not end with `.inside-review.json` |
+| `profile_review_needs_distorted` | `--review-out` on a profile that is not distorted |
+| `profile_review_is_the_profile` | the review file and the profile are one file |
+| `profile_distorted_secret_missing` | the distortion secret (by default in `FLUID_DISTORTION_SECRET`) is unset, empty or shorter than 32 bytes; the value is never printed |
+| `profile_distorted_member_not_sensitive` | a column of a family of distorted columns is not sensitive: mark it `confidential` or `restricted`, or its table so |
+| `profile_distorted_no_rule` | the contract declares no `scale`, `shift` or `permute` masking rule |
+
+A family label that is not an id, an expose that a summary reads with no `--source`, a shift of a timestamp with a time zone, a profile whose every distorted column the privacy block withholds, and a bundle beside the tier are refused the same way. A scale that takes a figure past its column's declared precision, or a shift past the date range, is refused after the records are read, naming the table and the column, with nothing written and no value quoted.
+
+### A tier in a request
+
+A profile request of format 1-5-0 can ask for a tier, limits and transforms, and the profile answers it. A profile request that names `tier: coarse` makes the release coarse, and one that names `transforms` makes it distorted: the profile states each transform the profile request names and every other rule of the contract as well, never fewer. `--tier` and the profile request are read together and the profile is released at the stricter of the two, so a `--tier` weaker than the profile request, `--tier full` beside a coarse profile request for example, is refused before any record is read. A profile request that names the `tier` key at all, even as `full`, writes the confidentiality block, and one that names none of `tier`, `coarsening` and `transforms` writes none and keeps its bytes. The limits are the stricter of the profiler's (5 bins, 10 levels, a share step of 0.05) and the `coarsening` of the profile request: a limit it leaves out is the profiler's, and a looser one is ignored. Each transform must be covered by a masking rule of the contract of the same kind on that column, and not withheld by the privacy block, or the profile is refused before reading, naming the table and the column. A private release refuses a profile request that names a tier, limits or transforms.
+
+### Older flux-stats
+
+The tiers need flux-stats 0.16 or later, which holds format 1-7-0 and request format 1-5-0. With 0.15.0 installed, a profile with no tier is written as before, and each tier is refused after the records are read, with nothing written, and a message that does not name the upgrade:
+
+```text
+❌ profile_document_refused  [ERR_PROFILE_DOCUMENT_REFUSED]
+  detail: FLX-5036: profile document refused -- profile: unknown key 'confidentiality'
+  written: nothing
+  next: report it with your forge-cli and flux-stats versions
+```
+
+A request of format 1-5-0 is refused before any record is read, as `profile_request_refused` (FLX-5038). Upgrade both packages together with `pip install --upgrade 'data-product-forge[profile]'`.
+
 ## Children per parent
 
 *(since 0.37.0)* When one call profiles both exposes of a `semantics.relationships` entry, without `--bundle`, the document's `relationships[]` entry holds how many child rows each parent has. Each parent row counts once, in one of these bins: 0, 1, 2, 3 to 4, 5 to 9, 10 to 19, and 20 or more. Keys are matched as the registry reads them, and a null key matches none.
@@ -1254,7 +1412,7 @@ Pin it in the FLUX Simulation:
 
 *(since 0.33.0, [forge-cli #965](https://github.com/Agenticstiger/forge-cli/pull/965))* The second line of this output reads `Withheld, by the check (CL_CONF_STATUS code): A (small count) 3.`
 
-The document is FLUX's profile format `1-0-0`, or `1-1-0` when it holds a `quantile/2` (see [Default statistics without `--bundle`](#default-statistics-without-bundle)), in canonical JSON (RFC 8785), so the file's own sha256 is the digest. The same forge-cli release, given the same records, writes the same bytes, whichever of the four kinds of source they come from. The document names the release in `_producer`, so another release writes another digest. *(since 0.41.0, [forge-cli #1106](https://github.com/Agenticstiger/forge-cli/pull/1106))* A document that holds one of the time and structure members (a calendar, date pairs, a relationship's dates, structural classes, exposure, periods or a statistic counted per entity) is format `1-3-0` (see [Time and structure statistics](#time-and-structure-statistics)). A default profile of a table with a date or timestamp column holds a calendar. A profile that also holds the 0.40.0 rank-correlation or follow members is `1-4-0`. *(since 0.43.0)* A private release that holds a null count, a noisy history or a noisy query is `1-5-0`. *(since 0.42.0, [forge-cli #1121](https://github.com/Agenticstiger/forge-cli/pull/1121))* A profile that holds `references` is `1-3-0`: see [Reference tables published whole](#reference-tables-published-whole). Pin the digest in the Simulation: copy the line the command printed into the `com.agentics.flux/1` namespace of the Simulation's `extensions`, indented to sit beside `emits`:
+The document is FLUX's profile format `1-0-0`, or `1-1-0` when it holds a `quantile/2` (see [Default statistics without `--bundle`](#default-statistics-without-bundle)), in canonical JSON (RFC 8785), so the file's own sha256 is the digest. *(on forge-cli `main`, not yet in a release, [forge-cli #1250](https://github.com/Agenticstiger/forge-cli/pull/1250))* A profile written with `--tier` is format `1-7-0`: see [Release tiers](#release-tiers-tier). The same forge-cli release, given the same records, writes the same bytes, whichever of the four kinds of source they come from. The document names the release in `_producer`, so another release writes another digest. *(since 0.41.0, [forge-cli #1106](https://github.com/Agenticstiger/forge-cli/pull/1106))* A document that holds one of the time and structure members (a calendar, date pairs, a relationship's dates, structural classes, exposure, periods or a statistic counted per entity) is format `1-3-0` (see [Time and structure statistics](#time-and-structure-statistics)). A default profile of a table with a date or timestamp column holds a calendar. A profile that also holds the 0.40.0 rank-correlation or follow members is `1-4-0`. *(since 0.43.0)* A private release that holds a null count, a noisy history or a noisy query is `1-5-0`. *(since 0.42.0, [forge-cli #1121](https://github.com/Agenticstiger/forge-cli/pull/1121))* A profile that holds `references` is `1-3-0`: see [Reference tables published whole](#reference-tables-published-whole). Pin the digest in the Simulation: copy the line the command printed into the `com.agentics.flux/1` namespace of the Simulation's `extensions`, indented to sit beside `emits`:
 
 ```yaml
 extensions:
@@ -1268,6 +1426,14 @@ extensions:
 Nothing is written, and no directory is made, until the profile is formed. The document is written readable by you alone, and never through a symbolic link: a link at the target is refused, and so is an `--out` that names the source file. The default name is `<exposeId>.profile.json` only when the exposeId holds nothing but letters, digits, `_`, `.` and `-`. Otherwise name the file with `--out`.
 
 Each refusal names a stable code, for example `profile_expose_not_found`, `profile_source_unreadable`, `profile_value_refused` or `profile_out_is_a_link`, and nothing is written. A refusal names a column, a row or line number and the kind of value at fault, never the value itself.
+
+*(on forge-cli `main`, not yet in a release, [forge-cli #1250](https://github.com/Agenticstiger/forge-cli/pull/1250))* An output directory that is not writable is refused as `profile_write_failed`, for every profile run, and the message says that nothing was written. Through 0.46.0 the same case read `directory_not_writable`:
+
+```text
+❌ profile_write_failed  [ERR_PROFILE_WRITE_FAILED]
+  detail: locked/p.json could not be written: its directory is not writable
+  written: nothing
+```
 
 ## Next: FLUX
 
