@@ -132,7 +132,7 @@ Nothing else is changed. Value aliases (such as `binding.format: kafka`), a
 legacy singular `build:` key and `{{ env.* }}` placeholders stay as authored;
 `fluid validate` and `fluid plan` normalise and resolve those when they load
 the contract. `fluid generate artifacts <contract> --env <env>` builds from
-this same document. *(on forge-cli `main`, not yet in a release, [forge-cli #1247](https://github.com/Agenticstiger/forge-cli/pull/1247))*
+this same document. *(since 0.47.0, [forge-cli #1247](https://github.com/Agenticstiger/forge-cli/pull/1247))*
 The aliases and a legacy `build:` are read the same way when the file is a
 bundle. Through 0.46.0, `fluid validate` refused an aliased value in a bundle,
 and `fluid plan` and `fluid apply` saw no build in a bundle's legacy `build:`.
@@ -196,7 +196,7 @@ plan was made cannot run unreviewed. In 0.32.0 and earlier the bundle holds no
 dbt file, and a model edited between `fluid plan` and `fluid apply` runs as it
 stands in the checkout.
 
-*(on forge-cli `main`, not yet in a release, [forge-cli #1247](https://github.com/Agenticstiger/forge-cli/pull/1247))*
+*(since 0.47.0, [forge-cli #1247](https://github.com/Agenticstiger/forge-cli/pull/1247))*
 A dbt build written as a legacy `build:` is packed too, and `fluid bundle` fails
 for it where it fails for a `builds:` entry, for example when there is no
 `dbt_project.yml`. Through 0.46.0 its project was not packed, so run
@@ -655,11 +655,11 @@ same checkout bundled to two `--out` depths gave two archives with one digest.
 | `ERR_PATH_TRAVERSAL_DETECTED` | CONTRACT or `--out` contains `..`. | Pass a path without `..`, for example an absolute path. |
 | `ERR_FORBIDDEN_PATH_ACCESS` | CONTRACT or `--out` is under a protected system directory such as `/etc`. | Write under the project directory. |
 | No `<bundle>.sigstore.json` after `--sign` | The format was `yaml` or `json`. | Use `--format tgz`. |
-| `❌ Bundle tgz build failed: build '<id>': ... symbolic link`, `... hidden or __pycache__ directory`, `... outside the project` and the other refusals in [The dbt project of a dbt build](#the-dbt-project-of-a-dbt-build) *(on `main`, [forge-cli #972](https://github.com/Agenticstiger/forge-cli/pull/972))* | The dbt project of a build holds something the bundle cannot bind as one tree. | Fix what the message names: it gives the file or key and what to do. |
-| `no dbt_project.yml at ...` in a bundle build *(on `main`, [forge-cli #972](https://github.com/Agenticstiger/forge-cli/pull/972))* | The build's `repository` names no dbt project, or one outside the contract's workspace. | Check the project out beside the contract, or point `repository` at it. |
-| `apply_plan_digest_bundle_mismatch` naming dbt files *(on `main`, [forge-cli #972](https://github.com/Agenticstiger/forge-cli/pull/972))* | A dbt file in the checkout differs from the bundle's copy, or the bundle packs no project for a dbt build (it was made before `main`). | Run `fluid bundle` and `fluid plan` again, or restore the files. See [`fluid apply`](./apply.md#plan-binding). |
-| `apply_plan_digest_packet_mismatch` or `apply_plan_digest_packet_missing` *(on `main`, [forge-cli #985](https://github.com/Agenticstiger/forge-cli/pull/985))* | The bundle file has other bytes than the plan was made from, or the plan records none (an older `fluid plan` made it). | Run `fluid plan` on the bundle you apply. See [`fluid apply`](./apply.md#plan-binding). |
-| `source_contract_unresolved` in plan or apply, or a dbt bundle refused as recording no source contract *(on `main`, [forge-cli #985](https://github.com/Agenticstiger/forge-cli/pull/985))* | The bundle was copied without its `.provenance.json`, the file names another packet, or the bundle and its file moved to a place where the recorded relative path no longer reaches the contract. | Copy `<bundle>.provenance.json` with the bundle, keep the relative path to the contract, or bundle again where you apply. See [The provenance file](#the-provenance-file). |
+| `❌ Bundle tgz build failed: build '<id>': ... symbolic link`, `... hidden or __pycache__ directory`, `... outside the project` and the other refusals in [The dbt project of a dbt build](#the-dbt-project-of-a-dbt-build) *(since 0.33.0, [forge-cli #972](https://github.com/Agenticstiger/forge-cli/pull/972))* | The dbt project of a build holds something the bundle cannot bind as one tree. | Fix what the message names: it gives the file or key and what to do. |
+| `no dbt_project.yml at ...` in a bundle build *(since 0.33.0, [forge-cli #972](https://github.com/Agenticstiger/forge-cli/pull/972))* | The build's `repository` names no dbt project, or one outside the contract's workspace. | Check the project out beside the contract, or point `repository` at it. |
+| `apply_plan_digest_bundle_mismatch` naming dbt files *(since 0.33.0, [forge-cli #972](https://github.com/Agenticstiger/forge-cli/pull/972))* | A dbt file in the checkout differs from the bundle's copy, or the bundle packs no project for a dbt build (it was made before `main`). | Run `fluid bundle` and `fluid plan` again, or restore the files. See [`fluid apply`](./apply.md#plan-binding). |
+| `apply_plan_digest_packet_mismatch` or `apply_plan_digest_packet_missing` *(since 0.33.0, [forge-cli #985](https://github.com/Agenticstiger/forge-cli/pull/985))* | The bundle file has other bytes than the plan was made from, or the plan records none (an older `fluid plan` made it). | Run `fluid plan` on the bundle you apply. See [`fluid apply`](./apply.md#plan-binding). |
+| `source_contract_unresolved` in plan or apply, or a dbt bundle refused as recording no source contract *(since 0.33.0, [forge-cli #985](https://github.com/Agenticstiger/forge-cli/pull/985))* | The bundle was copied without its `.provenance.json`, the file names another packet, or the bundle and its file moved to a place where the recorded relative path no longer reaches the contract. | Copy `<bundle>.provenance.json` with the bundle, keep the relative path to the contract, or bundle again where you apply. See [The provenance file](#the-provenance-file). |
 
 ## See also
 

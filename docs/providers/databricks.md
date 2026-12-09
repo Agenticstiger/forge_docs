@@ -592,7 +592,7 @@ Refused rather than dropped, since a table applied without them would be readabl
 | `databricks-governance-unmapped`: `policy.privacy.rowLevelPolicy`, `binding.governance` | Not mapped. ABAC policies are not; enforce access with grants and with `columnRestrictions` and `rowFilters`. |
 | `databricks-governance-unmapped`: `policy.privacy.masking` on an expose that a DuckDB acquisition does not alone write | Landing-time masking is applied only by the acquisition runner, so an expose written by a dbt build or by no build would hold the unmasked values. Write it with a DuckDB acquisition build (see [Landing a DuckDB acquisition](#landing-a-duckdb-acquisition)), or remove the masking and use `columnRestrictions`. |
 
-*(on forge-cli `main`, not yet in a release, [forge-cli #1255](https://github.com/Agenticstiger/forge-cli/pull/1255))* `fluid validate` and `fluid plan` give a note, not a refusal, for a masked expose on AWS, GCP and Snowflake. Databricks keeps refusing the declaration, as the `databricks-governance-unmapped` row above says.
+*(since 0.47.0, [forge-cli #1255](https://github.com/Agenticstiger/forge-cli/pull/1255))* `fluid validate` and `fluid plan` give a note, not a refusal, for a masked expose on AWS, GCP and Snowflake. Databricks keeps refusing the declaration, as the `databricks-governance-unmapped` row above says.
 
 `fluid verify` reads the bindings back into a `row_filter_masks` dimension (see [`fluid verify`](#fluid-verify)).
 
@@ -1078,7 +1078,7 @@ A Lakeflow pipeline's table is left out of the space, and a product whose tables
 
 *(since 0.46.0, [forge-cli #1238](https://github.com/Agenticstiger/forge-cli/pull/1238))* One module builds every name forge-cli gives a Databricks object, and each name carries what the object serves. A product deployed twice into one workspace, such as a team's own schema, a blue and green copy, or a test schema beside a dev one, now gets two of each object. Through 0.45.0 the owner alert, the dbt job and the Lakeflow pipeline were named after the product alone, and every deployment of a product uploaded its dbt project and pipeline source into one folder. The second apply then failed on the alert's name, `fluid verify` reported two jobs of one name, and the second upload overwrote the first one's models.
 
-| Object | Name through 0.45.0 | Name on `main` |
+| Object | Name through 0.45.0 | Name since 0.46.0 |
 | --- | --- | --- |
 | Owner alert | `fluid <product id>: <exposeId> data quality` | `fluid <catalog>.<schema>.<table> data quality` |
 | dbt job | `fluid <product> <build>` | `fluid <product> <build> (<catalog>.<schema>)` |
@@ -1468,7 +1468,7 @@ To read the tests before an apply, run `fluid generate iac`: each file is a `dat
 | `uniqueness` | dbt's `unique` on the selected column. Through 0.45.0 a `selector` that lists several columns is refused: it could mean each column or their combination. *(since 0.46.0, [forge-cli #1240](https://github.com/Agenticstiger/forge-cli/pull/1240))* It is one composite key: a singular test that returns each combination of the columns that appears more than once, among the rows with no NULL in any key column (below). |
 | `completeness` | dbt's `not_null` on each selected column. A `selector` of `a,b,c` makes three tests. |
 | `valid_values` | The values the rule allows, read as `fluid test` reads them (below). |
-| `accuracy` | Every non-null value of each selected column meets `<operator> <threshold>`, with `>=` when the rule has no `operator`. The `threshold` is the bound, not a share. *(on forge-cli `main`, not yet in a release, [forge-cli #1244](https://github.com/Agenticstiger/forge-cli/pull/1244))* A column the schema declares as text, date, time, timestamp, boolean or binary is refused, at any severity: see [What the rules refuse](#what-the-rules-refuse). |
+| `accuracy` | Every non-null value of each selected column meets `<operator> <threshold>`, with `>=` when the rule has no `operator`. The `threshold` is the bound, not a share. *(since 0.47.0, [forge-cli #1244](https://github.com/Agenticstiger/forge-cli/pull/1244))* A column the schema declares as text, date, time, timestamp, boolean or binary is refused, at any severity: see [What the rules refuse](#what-the-rules-refuse). |
 | `freshness` | The newest value of the one selected date or timestamp column is no older than `window`, an ISO 8601 duration with a fixed length (`PT15M`, `PT2H`, `P1D`; not months or years). `operator: "<"` asks for younger than the window, and the default `<=` allows exactly its age. A table with no row fails. |
 | `schema` | Every contract column, or each selected one, exists in the table dbt built, with its declared type as Databricks reports it (`bigint`, `string`, `decimal(18,2)`). Columns the contract does not declare are left alone. |
 | `anomaly_detection` | No test. Databricks data quality monitoring runs it (below). |
@@ -1587,13 +1587,13 @@ Validation Errors:
 | is `freshness` or `schema` and has a `threshold` | Remove it. A freshness rule's limit is its `window`. |
 | has a `threshold` that is not a number, or, unless the rule is `accuracy`, is outside 0 to 1 (`99`) | Write the share as a fraction: `0.99`. |
 | is `accuracy` with no numeric `threshold` | Set `threshold` to the bound and `operator` to the comparison. |
-| *(on forge-cli `main`, not yet in a release, [forge-cli #1244](https://github.com/Agenticstiger/forge-cli/pull/1244))* is `accuracy` over a column the schema declares as text, date, time, timestamp, boolean or binary, whatever the rule's severity | Select numeric columns only. |
+| *(since 0.47.0, [forge-cli #1244](https://github.com/Agenticstiger/forge-cli/pull/1244))* is `accuracy` over a column the schema declares as text, date, time, timestamp, boolean or binary, whatever the rule's severity | Select numeric columns only. |
 | has an `operator` outside `>=`, `>`, `<=`, `<`, `==` and `!=` (the schema refuses it first), or is a `freshness` rule with an `operator` other than `<=` or `<` | Use one of the six; a freshness rule takes `<=` or `<`. |
 | has a `severity` other than `critical`, `error`, `warn` or `info` | Set one of the four. |
 | has `labels.references` that is not `<product id>.<column>`, that names its own product, or that names a product `consumes[]` lists by several exposes | Write the `<product id>.<column>` of another product, and list that product in `consumes[]` once. |
 | has an `id`, or allowed values, holding a control character or an unpaired surrogate | Write it in plain text. |
 
-*(on forge-cli `main`, not yet in a release, [forge-cli #1244](https://github.com/Agenticstiger/forge-cli/pull/1244))* An `accuracy` rule over a column the schema declares as text, date, time, timestamp, boolean or binary is refused at every severity, because these checks refuse every rule they cannot lower, and `fluid validate` reports it as an error, beside the finding that `fluid test` reports it as not executed (a note for `warn` and `info`, a warning for `error` and `critical`; see [Rules that are not executed](../cli/test.md#rules-that-are-not-executed)). For a `warn` rule on `book_id`, a string column, `fluid generate iac` and `fluid apply` stop with:
+*(since 0.47.0, [forge-cli #1244](https://github.com/Agenticstiger/forge-cli/pull/1244))* An `accuracy` rule over a column the schema declares as text, date, time, timestamp, boolean or binary is refused at every severity, because these checks refuse every rule they cannot lower, and `fluid validate` reports it as an error, beside the finding that `fluid test` reports it as not executed (a note for `warn` and `info`, a warning for `error` and `critical`; see [Rules that are not executed](../cli/test.md#rules-that-are-not-executed)). For a `warn` rule on `book_id`, a string column, `fluid generate iac` and `fluid apply` stop with:
 
 ```text
 ❌ unsupported_binding  [ERR_UNSUPPORTED_BINDING]
@@ -1904,7 +1904,7 @@ A rule that one row decides is an expectation on the table, `CONSTRAINT <rule id
 | --- | --- | --- |
 | `completeness` | The table | Each selected column is not null. |
 | `valid_values` | The table | Each non-null value meets every declaration the rule reads: it is in the `enum`, matches the `regex` (Spark's `RLIKE`) and is within the `range`. Values the rule lists itself replace the column's declarations, as for the dbt tests (see [What a `valid_values` rule allows](#what-a-valid-values-rule-allows)). |
-| `accuracy` | The table | Each non-null value meets `<operator> <threshold>`. *(on forge-cli `main`, not yet in a release, [forge-cli #1244](https://github.com/Agenticstiger/forge-cli/pull/1244))* A column the schema declares as text, date, time, timestamp, boolean or binary is refused. |
+| `accuracy` | The table | Each non-null value meets `<operator> <threshold>`. *(since 0.47.0, [forge-cli #1244](https://github.com/Agenticstiger/forge-cli/pull/1244))* A column the schema declares as text, date, time, timestamp, boolean or binary is refused. |
 | `uniqueness` | A check view | Each non-null value of the column appears once. *(since 0.46.0, [forge-cli #1240](https://github.com/Agenticstiger/forge-cli/pull/1240))* A `selector` that lists several columns is one key: each combination of them, among the rows with no NULL in any of them, appears once (below). Through 0.45.0 such a selector was refused as `databricks-lakeflow-rule-unexpressible`. |
 | `freshness` | A check view | The newest value is no older than `window`, or younger than it with `operator: "<"`. A table with no row fails. |
 | `valid_values` on a column with `labels.references` | A check view | Each non-null value exists in the referenced product's column (see [References to another product](#references-to-another-product)). When the column also declares an `enum`, `regex` or `range`, those run on the table under the same rule id, and the view is `<table>__<rule id>__reference`. |
@@ -2086,7 +2086,7 @@ The refusals of the build and its rules (those of the table are [above](#next-to
 | `databricks-lakeflow-setting-unsupported` | The build sets anything else (see [Opting in](#opting-in)). |
 | `databricks-lakeflow-platform` | `execution.runtime.platform` is not `databricks`. |
 | `databricks-lakeflow-outputs` | The build does not write exactly one expose bound to a Databricks table. |
-| `databricks-lakeflow-rule-unexpressible` | A rule no expectation can express: `anomaly_detection` (whatever the monitoring says), *(on forge-cli `main`, not yet in a release, [forge-cli #1244](https://github.com/Agenticstiger/forge-cli/pull/1244))* an `accuracy` rule over a column the schema declares as text, date, time, timestamp, boolean or binary, `drift_detection`, or a rule the rule reader refuses, such as a `valid_values` rule with no allowed values. The dbt tests read rules with the same reader, so the rule checks in [What the rules refuse](#what-the-rules-refuse) apply here too, as this refusal. |
+| `databricks-lakeflow-rule-unexpressible` | A rule no expectation can express: `anomaly_detection` (whatever the monitoring says), *(since 0.47.0, [forge-cli #1244](https://github.com/Agenticstiger/forge-cli/pull/1244))* an `accuracy` rule over a column the schema declares as text, date, time, timestamp, boolean or binary, `drift_detection`, or a rule the rule reader refuses, such as a `valid_values` rule with no allowed values. The dbt tests read rules with the same reader, so the rule checks in [What the rules refuse](#what-the-rules-refuse) apply here too, as this refusal. |
 | `databricks-lakeflow-rule-id` | A rule id that is not a plain identifier, two rules of one expose with the same id regardless of case, or a check view name over 255 characters. |
 | `databricks-lakeflow-rule-threshold` | An `error` or `critical` rule with a share. |
 | `databricks-lakeflow-reference-unresolved` | A `labels.references` product that the workspace does not resolve to one Databricks table with that column. |

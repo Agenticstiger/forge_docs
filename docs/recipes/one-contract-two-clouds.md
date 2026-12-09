@@ -316,7 +316,7 @@ resources as orphans. If you applied this contract to one cloud before 0.17.0, t
 apply moves its state to the per-provider key and leaves the old object in
 place; see [OpenTofu state](../concepts/state.md).
 
-*(on forge-cli `main`, not yet in a release, [forge-cli #1248](https://github.com/Agenticstiger/forge-cli/pull/1248))* The environment follows the provider in the key, so these two runs use `fluid/<id>/aws/aws/terraform.tfstate` and `fluid/<id>/gcp/gcp`. If you already applied with `--env`, the first run for each environment asks once [which environment owns the old state](../concepts/state.md#state-kept-without-an-environment).
+*(since 0.47.0, [forge-cli #1248](https://github.com/Agenticstiger/forge-cli/pull/1248))* The environment follows the provider in the key, so these two runs use `fluid/<id>/aws/aws/terraform.tfstate` and `fluid/<id>/gcp/gcp`. If you already applied with `--env`, the first run for each environment asks once [which environment owns the old state](../concepts/state.md#state-kept-without-an-environment).
 
 ## 8. Verify each cloud
 
@@ -345,7 +345,7 @@ as a Lake Formation administrator.
   second cloud.
 - **Through 0.46.0 the environment is not part of the state key.** A second GCP
   environment (say `gcp-staging`) with the same `FLUID_STATE_BACKEND` would share
-  the `gcp` state. Give it its own bucket. *(on forge-cli `main`, not yet in a release, [forge-cli #1248](https://github.com/Agenticstiger/forge-cli/pull/1248))*
+  the `gcp` state. Give it its own bucket. *(since 0.47.0, [forge-cli #1248](https://github.com/Agenticstiger/forge-cli/pull/1248))*
   Each environment has [its own state](../concepts/state.md#one-state-per-environment).
 - **Do not put `$ref` in an overlay.** As of 0.18.1 such an overlay is silently
   ignored by validate and plan. See

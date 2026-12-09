@@ -39,14 +39,14 @@ The `local` extra installs DuckDB (`duckdb>=1.5.0`) and pandas. The bare package
       duckdb not installed. Install it with: pip install duckdb
 ```
 
-*(on forge-cli `main`, not yet in a release, [forge-cli #1254](https://github.com/Agenticstiger/forge-cli/pull/1254))* The DuckDB range is `duckdb>=1.5.0,<2`, and the last line ends `pip install 'duckdb>=1.5,<2'`.
+*(since 0.47.0, [forge-cli #1254](https://github.com/Agenticstiger/forge-cli/pull/1254))* The DuckDB range is `duckdb>=1.5.0,<2`, and the last line ends `pip install 'duckdb>=1.5,<2'`.
 
 `fluid version` on the installed CLI:
 
 ```text
 ╭───────────────────────────────────── 📦 Version Information ─────────────────────────────────────╮
 │ FLUID CLI                                                                                        │
-│ Version: 0.46.0                                                                                  │
+│ Version: 0.47.0                                                                                  │
 │ API: v1                                                                                          │
 │                                                                                                  │
 │ Supported Specifications:                                                                        │
@@ -543,7 +543,7 @@ Give each embedded-SQL build its own product, as in Step 9, until your build wri
 embedded_sql_io_refused build_id=build_genre_preferences code=MaskingNotAppliedError
 ```
 
-*(on forge-cli `main`, not yet in a release, [forge-cli #1255](https://github.com/Agenticstiger/forge-cli/pull/1255))* The `why` and the `fix` above are the text on `main`. Through 0.46.0 they read differently.
+*(since 0.47.0, [forge-cli #1255](https://github.com/Agenticstiger/forge-cli/pull/1255))* The `why` and the `fix` above are the text of 0.47.0. Through 0.46.0 they read differently.
 
 Through 0.46.0, without a `*-and-build` mode, the same contract applies and writes the column as the SQL returns it, with no warning:
 
@@ -553,7 +553,7 @@ CUST001,Alice Wonderland,Drama,1,58,95.0,4.0
 CUST001,Alice Wonderland,Mystery,1,139,100.0,5.0
 ```
 
-*(on forge-cli `main`, not yet in a release, [forge-cli #1255](https://github.com/Agenticstiger/forge-cli/pull/1255))* The default `fluid apply` now checks the shape of each masked column it writes and refuses, with `local_masking_unapplied` and nothing put in place, a value that lacks it: see [Masked columns the local apply writes](../providers/local.md#masked-columns-the-local-apply-writes). It does not apply the masking itself.
+*(since 0.47.0, [forge-cli #1255](https://github.com/Agenticstiger/forge-cli/pull/1255))* The default `fluid apply` now checks the shape of each masked column it writes and refuses, with `local_masking_unapplied` and nothing put in place, a value that lacks it: see [Masked columns the local apply writes](../providers/local.md#masked-columns-the-local-apply-writes). It does not apply the masking itself.
 
 Through 0.46.0 the local provider's simple path never reads `policy.privacy.masking`. To treat a column, write the treatment into `properties.sql` and declare the column as it lands. Masking at landing, with `strategy`, `saltEnv`, `keyEnv`, `keepFirst` and `keepLast`, is applied only by the DuckDB acquisition runner; see [Source-aligned: Postgres to DuckDB](./source-aligned-postgres-duckdb.md).
 

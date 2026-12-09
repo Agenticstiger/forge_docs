@@ -43,12 +43,12 @@ The contract schema accepts these types. The native engine of `fluid test` runs 
 | `uniqueness` | Share of distinct values in a column. *(since 0.46.0, [forge-cli #1240](https://github.com/Agenticstiger/forge-cli/pull/1240))* Or in a combination of columns, such as `site_id,changed_at` | Primary keys, business keys |
 | `freshness` | Age of the newest timestamp in the `selector` column, against `window` | SLA-bound products |
 | `valid_values` | Every value is in an allowed list written in the rule's `description` | ISO codes, status enums |
-| `accuracy` | Column values compared with `threshold` using `operator`. *(on forge-cli `main`, not yet in a release, [forge-cli #1244](https://github.com/Agenticstiger/forge-cli/pull/1244))* The columns must be numbers | Amounts that must not be negative |
+| `accuracy` | Column values compared with `threshold` using `operator`. *(since 0.47.0, [forge-cli #1244](https://github.com/Agenticstiger/forge-cli/pull/1244))* The columns must be numbers | Amounts that must not be negative |
 | `schema` | Accepted by the schema, **not implemented**: reported as failing | Not enforced by any engine |
-| `anomaly_detection` | Row count: `selector: '*'` means `COUNT(*)`, compared with `threshold`. *(on forge-cli `main`, not yet in a release, [forge-cli #1244](https://github.com/Agenticstiger/forge-cli/pull/1244))* A list of columns is not executed | Empty or truncated loads |
+| `anomaly_detection` | Row count: `selector: '*'` means `COUNT(*)`, compared with `threshold`. *(since 0.47.0, [forge-cli #1244](https://github.com/Agenticstiger/forge-cli/pull/1244))* A list of columns is not executed | Empty or truncated loads |
 | `drift_detection` | Accepted by the schema, **not implemented**: reported as failing | Not enforced by any engine |
 
-A reasonable starting set is completeness on key fields, uniqueness on the primary key, and freshness on the SLA window. *(on forge-cli `main`, not yet in a release, [forge-cli #1244](https://github.com/Agenticstiger/forge-cli/pull/1244))* A rule that cannot run as written, such as a bound over a text column or an `anomaly_detection` rule over a column list, is reported as not executed and not as a failure on the data: see [Rules that are not executed](../test.md#rules-that-are-not-executed). For column-set changes, use [`fluid contract-tests`](../contract-tests.md), which compares each expose's schema with a saved baseline.
+A reasonable starting set is completeness on key fields, uniqueness on the primary key, and freshness on the SLA window. *(since 0.47.0, [forge-cli #1244](https://github.com/Agenticstiger/forge-cli/pull/1244))* A rule that cannot run as written, such as a bound over a text column or an `anomaly_detection` rule over a column list, is reported as not executed and not as a failure on the data: see [Rules that are not executed](../test.md#rules-that-are-not-executed). For column-set changes, use [`fluid contract-tests`](../contract-tests.md), which compares each expose's schema with a saved baseline.
 
 ## Step 2 — add a completeness rule
 
