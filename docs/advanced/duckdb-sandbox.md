@@ -177,6 +177,8 @@ symlink inside the contract's directory that points at `/` grants nothing. A
 relative declared path is resolved where DuckDB opens it, the working
 directory, and is confined the same way.
 
+*(on forge-cli `main`, not yet in a release, [forge-cli #1254](https://github.com/Agenticstiger/forge-cli/pull/1254))* A declared path is checked with `..` collapsed in its text and as the file system resolves it. A path with `..` after a wildcard is refused from the declared text alone, because what the wildcard matches decides where the `..` leads. A text that cannot be read as a path (an unknown `~user`, a NUL character, a name too long for the file system) is refused with the same sandbox error. The other commands that read or write a declared location check it the same way: [`fluid verify`](../cli/verify.md) and the source and destination of the local `copy` action. A reference rule or a `consumes[]` input that names a directory outside the allowed directories is refused with one message, whether or not the path exists, and the message names the path as the contract declares it, not the path it resolves to.
+
 What a declaration grants, once allowed:
 
 | Declared | Granted |
@@ -337,18 +339,19 @@ guide gives.
         DuckDB 1.4.4 is too old to sandbox contract SQL
   ```
 
-  Upgrade with `pip install 'duckdb>=1.5.0'`, or reinstall
+  Upgrade with `pip install 'duckdb>=1.5,<2'`, or reinstall
   `data-product-forge[local]`.
+
+  *(on forge-cli `main`, not yet in a release, [forge-cli #1254](https://github.com/Agenticstiger/forge-cli/pull/1254))* The newest DuckDB forge supports is 1.5.x: the `local` and `profile` extras and the verify image ask for `duckdb>=1.5.0,<2`. DuckDB 2.x is not supported yet. With it installed, a build fails with `DuckDB 2.x is not supported yet: install duckdb>=1.5,<2`, and `pip install 'duckdb>=1.5,<2'` moves the install back. A package that needs DuckDB 2.x cannot share an environment with forge: see [Installing next to the FLUX engine](../getting-started/README.md#installing-next-to-the-flux-engine).
 - **A remote prefix bounds the bucket, not the path.** DuckDB 1.5 does not
   resolve `..` inside a URL, so a declared `s3://bucket/landing/` also lets the
   SQL reach other keys in that bucket with the same credentials.
 - **A loaded database scanner widens what SQL on its connection reaches.** With
   DuckDB 1.5, a loaded `postgres` extension's `postgres_scan` connects to any
   host the process can reach, and the `sqlite` scanner opens any SQLite file it
-  can read, whatever the allowlist says. DuckDB 2.0 has no `postgres_scan` and
-  refuses a SQLite file outside the allowlist, as it refuses any other read. On
-  both, an `ATTACH` of a Postgres or MySQL database after the lock is refused, so
-  `postgres_query` and `mysql_query` reach only what the engine attached first.
+  can read, whatever the allowlist says. An `ATTACH` of a Postgres or MySQL
+  database after the lock is refused, so `postgres_query` and `mysql_query`
+  reach only what the engine attached first.
   The engine loads these extensions only for an acquisition build's declared
   source, discovery, and the copilot's sample-rows tool, whose SQL the engine
   builds from validated identifiers. Contract SQL never runs on such a
@@ -369,9 +372,9 @@ guide gives.
   confidentiality — and the engine's own SQL never reaches it. What is exposed is
   a surface that runs SQL somebody else wrote, such as the MCP output port's
   `query_sql` under `policy.allow_free_form_sql`, whose SELECT-only gate a table
-  function passes. DuckDB 2.0 refuses it cleanly. So run on DuckDB 2.x wherever
-  you expose free-form SQL, and otherwise leave `policy.allow_free_form_sql` off;
-  no connection setting can take back what the lock does not hold.
+  function passes. So leave `policy.allow_free_form_sql` off wherever an aborted
+  process matters; no connection setting can take back what the lock does not
+  hold.
 - **Persistent DuckDB secrets are off.** Secrets saved in
   `~/.duckdb/stored_secrets` are no longer loaded; object-store builds use the
   credential-chain secret the engine creates.

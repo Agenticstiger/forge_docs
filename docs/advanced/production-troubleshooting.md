@@ -421,6 +421,20 @@ The JSON of `fluid validate` (`--format json`, with or without `--diagnostics`) 
 
 The line of the OpenTofu apply banner that lists the credential variables in use reads `auth vars:`, where it read `credentials:` through 0.45.0, because the console read `credentials: <word>` as an assignment and masked the word. The outputs on this page came from `fluid validate` and the shared redactor on forge-cli `main`.
 
+#### Reports and files
+
+*(on forge-cli `main`, not yet in a release, [forge-cli #1254](https://github.com/Agenticstiger/forge-cli/pull/1254))* `fluid test` and `fluid contract-validation` mask the password of a URL in a rejected contract field, as `fluid validate` does: in their table, in `--output json` and `--output junit`, in a report file (`--output-file`) and in `fluid verify --out`. With the contract above, the table of `fluid test` reads:
+
+```text
+│ 1    │ ❌     │ Schema syntax          │ exposes[0].binding.format: 'postgresql://reader:***REDACTED***@db.example.org:5432/library' is not one of ['bigquery_table', 'snowflake_table', ...
+```
+
+`fluid test` and `fluid contract-validation` each mask their report once, before any output format reads it, so a format added later does not skip the mask. The report files and the other outputs of `fluid test` and `fluid contract-validation` (`--publish`, `--results-table` and the Soda engine's output) mask the same way, and so do the other records that quote a contract: the validation history (`runtime/validation-history.jsonl`), the `fluid diff` drift report, `fluid validate-artifacts --report`, the policy check report, the Data Mesh dry-run preview, the `fluid docs` catalog and the warnings a provider logs. A file that is the contract itself (a bundle, an export, generated code) keeps it as written.
+
+A key that is a URL is masked in a JSON pointer too, where its `/` is written `~1`: in `fluid validate --format json` and `--format sarif`, in `fluid doctor --contract` and in the bundle validation report that `fluid ship` writes (`runtime/validate-report.json`). `fluid mcp output-port` masks a URL password or a credential in the platform, table reference and expose id that `list`, `doctor` and `serve` print, and records the expose id the same way in its audit events; a plain identifier is kept as the contract writes it. A `$ref` refusal names its pointer with the keys masked, `fluid status` masks the product id and name, and `fluid odcs validate --report` writes its report masked. `fluid verify` names an output path as the contract declares it. A YAML parse error quotes the line with a credential masked, or only the line and column, when the document holds one. `fluid docs` masks only the password of a URL in the catalog and keeps descriptions as written.
+
+These reports mask as the console does, including its `key: value` rule: a message such as `Field token: type mismatch` shows `***REDACTED***` after the colon. An id, a version or a rule id that is a plain identifier stays as written in every field of a report, so a reader can still join on it, and a credential shape in an id or a name field is still masked.
+
 ## Retention sweep
 
 Run state accumulates under the state root; sweep it on a schedule:

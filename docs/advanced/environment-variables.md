@@ -60,7 +60,7 @@ Since `0.20.0`, a project's `.env`, `.env.<environment>` and `.env.local` may ho
 | Variable | Effect |
 |---|---|
 | `FLUID_REF_ROOT` | Widens the directory tree a `$ref` may resolve under (CLI 0.18.0). Ignored, with a `ref_root_env_ignored` warning, for a contract that lies outside it. See [Composing a contract with `$ref`](../concepts/contract-refs.md). |
-| `FLUID_DUCKDB_ALLOWED_DIRS` | Directories, separated by `os.pathsep`, where a contract may also declare inputs and outputs for the local DuckDB engine (CLI 0.18.0). Set by the operator, never by the contract. See the [DuckDB sandbox](./duckdb-sandbox.md). *(since 0.46.0, [forge-cli #1237](https://github.com/Agenticstiger/forge-cli/pull/1237))* The database path of a `dbt-duckdb` build may also name a file in one of them: see [The DuckDB database path](../cli/generate.md#the-duckdb-database-path). |
+| `FLUID_DUCKDB_ALLOWED_DIRS` | Directories, separated by `os.pathsep`, where a contract may also declare inputs and outputs for the local DuckDB engine (CLI 0.18.0). Set by the operator, never by the contract. See the [DuckDB sandbox](./duckdb-sandbox.md). *(since 0.46.0, [forge-cli #1237](https://github.com/Agenticstiger/forge-cli/pull/1237))* The database path of a `dbt-duckdb` build may also name a file in one of them: see [The DuckDB database path](../cli/generate.md#the-duckdb-database-path). *(on forge-cli `main`, not yet in a release, [forge-cli #1254](https://github.com/Agenticstiger/forge-cli/pull/1254))* `fluid verify` reads a declared local output in one of them too: see [`fluid verify`](../cli/verify.md). |
 | `FLUID_LOCAL_DUCKDB_PATH` | Database file for the legacy `fluid_build.contract_tests` module. Default `:memory:`. |
 
 ## Apply, state and OpenTofu

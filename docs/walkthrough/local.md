@@ -32,12 +32,14 @@ pip install "data-product-forge[local]"
 fluid version
 ```
 
-The `local` extra installs DuckDB (`duckdb>=1.5.0`) and pandas. The bare package does not, and a local build then fails:
+The `local` extra installs DuckDB (`duckdb>=1.5.0`) and pandas. The bare package does not install DuckDB, and a local build then fails:
 
 ```text
    ❌ Failed: 1 action(s) failed
       duckdb not installed. Install it with: pip install duckdb
 ```
+
+*(on forge-cli `main`, not yet in a release, [forge-cli #1254](https://github.com/Agenticstiger/forge-cli/pull/1254))* The DuckDB range is `duckdb>=1.5.0,<2`, and the last line ends `pip install 'duckdb>=1.5,<2'`.
 
 `fluid version` on the installed CLI:
 

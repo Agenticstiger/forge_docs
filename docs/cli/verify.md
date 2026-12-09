@@ -56,6 +56,8 @@ masked-value shapes only)
 
 Without `--strict` the same run reports the drift and exits `0`. Remove the extra column, or declare it in the contract, and the run exits `0` with `Match: 1`.
 
+*(on forge-cli `main`, not yet in a release, [forge-cli #1254](https://github.com/Agenticstiger/forge-cli/pull/1254))* An output a local contract declares is read only where the local provider may write it: the contract's directory (unless that is a home or temp directory or `/`), its workspace with the roots `FLUID_UPSTREAM_CONTRACTS` names, and `FLUID_DUCKDB_ALLOWED_DIRS`. A declared path outside them is an error, and it reads the same whether the file exists or not. For an output on an object store the line about what is not checked reads `Data types, constraints: not checked (column names, row count and masked-value shapes of the object read through the store only)`, and for a local Iceberg expose the `Target:` line names the table. See [What `fluid verify` checks on a local file](../providers/local.md#what-fluid-verify-checks-on-a-local-file).
+
 ## Key options
 
 | Option | Description |

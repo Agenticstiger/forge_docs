@@ -20,6 +20,8 @@ pip install "data-product-forge[local]"
 
 The `local` extra brings DuckDB (`duckdb>=1.5.0`) and pandas. Without it, a build fails with `duckdb not installed. Install it with: pip install duckdb`.
 
+*(on forge-cli `main`, not yet in a release, [forge-cli #1254](https://github.com/Agenticstiger/forge-cli/pull/1254))* The extra asks for `duckdb>=1.5.0,<2`, and for `pytz`, which DuckDB 1.5 uses to return a timezone-aware value (`now()`, a `TIMESTAMPTZ` column) and which pandas 3 no longer installs. The message for a missing DuckDB reads `Install it with: pip install 'duckdb>=1.5,<2'`. DuckDB 2.x is not supported yet: with it installed, a build stops with `DuckDB 2.x is not supported yet: install duckdb>=1.5,<2`. See [Installing next to the FLUX engine](../getting-started/README.md#installing-next-to-the-flux-engine).
+
 ### A minimal contract
 
 Put the contract and its data in one directory:
@@ -157,6 +159,8 @@ binding:
 ```
 
 A relative contract path that climbs out of the working directory (`fluid apply ../other/contract.fluid.yaml`) is refused with `ERR_PATH_TRAVERSAL_DETECTED`.
+
+*(on forge-cli `main`, not yet in a release, [forge-cli #1254](https://github.com/Agenticstiger/forge-cli/pull/1254))* A path the contract declares, an input, an output or a landing, must resolve inside the allowed directories both with `..` collapsed in its text and as the file system resolves it. A path with `..` after a wildcard is refused from the declared text alone, and a text that cannot be read as a path (an unknown `~user`, a NUL character, a name too long for the file system) is refused with the same sandbox error. The local `copy` action checks its source and its destination the same way, before it makes anything. See [Declared locations stay inside the allowed directories](../advanced/duckdb-sandbox.md#declared-locations-stay-inside-the-allowed-directories).
 
 ---
 
@@ -307,10 +311,10 @@ A run record under `.fluid/runs/<product id>/<build id>/runs/` names the snapsho
 A refusal names the expose and says what is wrong and what to change. Each of these stops `fluid validate` (exit 1), and `fluid plan` and `fluid apply` stop with `ERR_LOCAL_ICEBERG_UNSUPPORTED`, before any connection is opened. This is the error of `fluid validate` for a binding with no `location.uri`:
 
 ```text
- 1. exposes[0].binding.format: the local provider cannot write format iceberg (expose 'loans'). The binding (platform local, format iceberg, catalog rest, table iceberg.loans) asks for an Iceberg table, which lives in a catalog. The local provider writes a plain file at location.path (parquet, or CSV for any other format), so apply would report success while no table exists. The local writer cannot publish it: The binding has no location.uri. Set binding.location.uri to the catalogue's base URL. Or set binding.format: parquet to write a file, or land the table with a Spark build whose properties.parameters.spark.runtime is local, which writes it through the catalog.
+ 1. exposes[0].binding.format: the local provider cannot write format iceberg (expose 'loans'). The binding (platform local, format iceberg, catalog rest, table iceberg.loans) asks for an Iceberg table, which lives in a catalog. The local Iceberg publish writes it there only from a complete binding, and this one is not. Here the local Iceberg publish lacks what it needs: The binding has no location.uri. Set binding.location.uri to the catalogue's base URL. Or set binding.format: parquet to write a file, or land the table with a Spark build whose properties.parameters.spark.runtime is local, which writes it through the catalog.
 ```
 
-Every refusal has that opening and that ending. The part after `The local writer cannot publish it:` is the reason and the fix:
+Every refusal has that opening and that ending. The part after `Here the local Iceberg publish lacks what it needs:` is the reason and the fix:
 
 | What is wrong | Reason, and fix where one is printed |
 | --- | --- |
@@ -320,7 +324,7 @@ Every refusal has that opening and that ending. The part after `The local writer
 | The expose declares no columns | `The expose declares no contract.schema columns, and the table's schema comes from them alone.` |
 | A column type has no safe Iceberg type | `Column 'fee' has type 'geometry', which has no safe Iceberg type here.` |
 | The table would be partitioned (`location.partitionBy` or `icebergConfig.partitionSpec`) | `binding.location.partitionBy asks for a partitioned table, and the local writer writes unpartitioned tables only.` |
-| The expose declares `policy.privacy.masking` | `The expose declares policy.privacy.masking, which the local writer does not apply, so member_id would be published in cleartext.` Write the masking into the build's SQL instead. |
+| The expose declares `policy.privacy.masking` | `An expose with a masking policy is refused by the Iceberg publish. This expose declares policy.privacy.masking on member_id.` Fix: `Write the masking into the build's SQL and declare the columns as they then land.` |
 | `location.path` is a URI | `binding.location.path is a URI, and the local writer publishes a file this machine writes.` |
 | Two exposes name one table | `Exposes 'loans', 'loans_copy' name the same table, and each publish replaces its rows, so only the last one's would be left.` |
 | A setting names a variable that looks like a credential | `binding.location.uri names CATALOG_TOKEN, which looks like a credential. The value would be sent to the catalogue and printed, and the local writer sends no credentials.` |
@@ -336,7 +340,7 @@ These stop `fluid apply` before anything is written. Most come from the catalogu
 | --- | --- |
 | The catalogue cannot be reached | `the catalogue at http://127.0.0.1:8999 cannot be reached: ConnectionError` Fix: `Check binding.location.uri and that the catalogue is running, then check the table and run apply again.` |
 | The catalogue answers with a redirect | `the catalogue at http://127.0.0.1:8286 cannot be reached: it answered with a redirect, which is not followed` |
-| The catalogue asks for credentials (HTTP 401 or 403) | `this catalogue needs credentials, and the local writer sends none yet` |
+| The catalogue asks for credentials (HTTP 401 or 403) | `this catalogue needs credentials, and the local writer sends none yet` Fix: `The local writer sends no catalogue credentials. Point binding.location.uri at a catalogue that accepts requests without credentials from this machine, or land the table with a Spark build whose properties.parameters.spark.runtime is local.` |
 | The table's storage is not S3 | `The table location is not s3, s3a or s3n, and the local writer writes S3 storage only.` Fix: `Use a warehouse on S3 or an S3-compatible store.` |
 | The storage endpoint is not AWS or on this machine, and the catalogue sent no storage keys | `The catalogue names storage endpoint host 'storage.example.com' and sent no storage keys. This machine's AWS keys go to AWS or to a loopback endpoint only.` Fix: `Have the warehouse send vended credentials (enable STS on its storage).` |
 | The table exists with another schema | `The table iceberg.loans does not match contract.schema: fee is double in the table and decimal(10, 2) in the contract.` Fix: `The local writer does not change a table's schema: change contract.schema to match, or publish to a new table.` |
@@ -349,7 +353,7 @@ These stop `fluid apply` while it publishes. The Parquet file has landed. The fi
 | --- | --- |
 | The data and `contract.schema` name different columns | `The data in <file> does not match contract.schema: missing ['fee'], not declared []. Make the build's columns and contract.schema agree, name for name.` |
 | A conversion would change a value | `Column 'loan_id' cannot be converted from int64 to boolean without losing data. Cast 'loan_id' in the build's SQL, or declare the type it holds.` An integer read as a timestamp or a boolean, bytes read as text and a double beyond a float's range are refused the same way, and the message names the column. |
-| The catalogue does not say whether the commit landed | `the catalogue at http://127.0.0.1:8283 did not say whether the commit landed Read the table before running apply again.` The table may or may not have changed: read it before you apply again. |
+| The catalogue does not say whether the commit landed | `the catalogue at http://127.0.0.1:8283 did not say whether the commit landed. Read the table before running apply again.` The table may or may not have changed: read it before you apply again. |
 
 A publish that fails is recorded as failed in the run record, and `fluid apply` exits 1.
 
@@ -397,7 +401,7 @@ Each fails when the file says nothing about the table:
 | The last publish failed | `the last publish of iceberg.loans failed, so the file is not the table. Run fluid apply, then verify again.` |
 | The file's content changed after the last publish (touching it does not count) | `the file was written again after the last publish of iceberg.loans. Run fluid apply, then verify again.` |
 
-`fluid test` reports the last two as a failed `Resource exists` check, with the same reason.
+`fluid test` reports the last two as a failed `Resource exists` check, with the same reason. On its `Target:` line `fluid verify` names the table, `iceberg.loans` after a failed publish, and `no table` for a binding that names none; that expose is skipped, with the refusal text above.
 
 ### What it does not do
 
@@ -459,6 +463,14 @@ duckdb -c "SELECT * FROM 'runtime/out/customers.parquet' LIMIT 10"
 For a local output, `fluid verify` checks column names, the row count, and the shape of masked columns. Data types, constraints and location are not checked. A missing or unreadable file is an error and fails the run.
 
 *(on forge-cli `main`, not yet in a release, [forge-cli #1251](https://github.com/Agenticstiger/forge-cli/pull/1251))* For an expose published to an Iceberg REST catalogue it reads the Parquet file that was published, not the table, and fails when the last publish failed or sent another file: see [`fluid verify` and `fluid test`](#fluid-verify-and-fluid-test).
+
+*(on forge-cli `main`, not yet in a release, [forge-cli #1254](https://github.com/Agenticstiger/forge-cli/pull/1254))* An output the contract declares is read only where the local provider may write it: the contract's directory (unless that is a home or temp directory or `/`), its workspace with the roots `FLUID_UPSTREAM_CONTRACTS` names, and `FLUID_DUCKDB_ALLOWED_DIRS`. A path that is not inside those folders is an error, and it reads the same whether the file exists or not:
+
+```text
+   ❌ Error: The contract declares '/work/exports/loans.parquet', which resolves outside the directories it may read and write (/work/library-loans). The operator can allow a directory with FLUID_DUCKDB_ALLOWED_DIRS.
+```
+
+For an output on an object store (an `s3://` path), the line about what is not checked says so: `Data types, constraints: not checked (column names, row count and masked-value shapes of the object read through the store only)`. For a local file it still reads `Data types, constraints, location: not checked for local files (column names, row count and masked-value shapes only)`.
 
 ::: warning Masking on a local embedded-SQL build
 As of 0.18.1, an embedded-SQL build that lands a local file does not apply `policy.privacy.masking` and does not refuse it either: the column lands in cleartext and `fluid apply` exits 0. `fluid verify` reports the column as CRITICAL (`masked column(s) did not land treated`), and only `fluid verify --strict` exits 1. Masking is applied by the DuckDB acquisition runner; see [source-aligned acquisition](../advanced/source-aligned-acquisition.md).

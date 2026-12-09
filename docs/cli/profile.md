@@ -1277,4 +1277,6 @@ The engine checks a run against the profile it pins, from flux-sim-engine 0.6.0.
 
 *(since 0.32.0, [forge-cli #959](https://github.com/Agenticstiger/forge-cli/pull/959))* With [`--bundle`](#answering-a-fidelity-block-bundle), the profile answers every property of the block but a correlation, so flux-sim-engine 0.6.2 scores each of them against it, and a property whose groups the checks withheld scores as censored.
 
+*(on forge-cli `main`, not yet in a release, [forge-cli #1254](https://github.com/Agenticstiger/forge-cli/pull/1254))* The `[profile]` extra asks for `duckdb>=1.5.0,<2` and `pytz`, and DuckDB 2.x is not supported yet. The engine's `sql` and `calibrate` extras need DuckDB 2.x, so the two cannot share one environment: install each CLI in its own environment, with `uv tool install` or `pipx`. The profile is a JSON file, and that file is the handoff from `fluid profile` to `fluxsim`. See [Installing next to the FLUX engine](../getting-started/README.md#installing-next-to-the-flux-engine).
+
 The rest of the FLUX documentation is at [agenticstiger.github.io/flux](https://agenticstiger.github.io/flux/).
