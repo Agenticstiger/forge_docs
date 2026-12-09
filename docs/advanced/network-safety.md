@@ -33,6 +33,8 @@ These surfaces use that client: the ODPS contract resolver, the Kafka Connect an
 
 *(since 0.31.0, [forge-cli #913](https://github.com/Agenticstiger/forge-cli/pull/913))* A schema registry the contract names is one of these hosts. A Confluent registry's host goes through `FLUID_ACQUISITION_DEPLOYMENT_HOST_ALLOWLIST` (link-local never, a public host only when listed), and a credential sent to it needs `NAME@host` in `FLUID_ACQUISITION_SECRET_REF_ALLOWLIST`: `SCHEMA_REGISTRY_API_SECRET@<host>` for a produced subject. The plan-time read judges the address each request is pinned to. See [Schema registry](./schema-registry.md#operator-settings).
 
+*(on forge-cli `main`, not yet in a release, [forge-cli #1251](https://github.com/Agenticstiger/forge-cli/pull/1251))* The catalogue that a local Iceberg expose publishes to follows the same host rules: a host name other than `localhost`, and a public address, go through `FLUID_ACQUISITION_DEPLOYMENT_HOST_ALLOWLIST`, a link-local or metadata address never passes, and a `{{ env.NAME }}` that would go with the publish needs `NAME@host` in `FLUID_ACQUISITION_SECRET_REF_ALLOWLIST`. The publish follows no redirect and ignores proxy variables. See [Where the catalogue may be](../providers/local.md#where-the-catalogue-may-be).
+
 ## Allowlists for outbound integrations
 
 A few integrations need to call hosts that the private-address filter would refuse, such as an internal webhook receiver or a self-hosted registry. Use the matching allowlist variable:

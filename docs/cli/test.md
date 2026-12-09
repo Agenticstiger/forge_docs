@@ -399,3 +399,4 @@ Without `DATABRICKS_HOST` set, the write fails after the report:
 
 - Use `test` when you want live-resource checks and `dq.rules` evaluated.
 - Use [`fluid verify`](./verify.md) when you only need contract-to-deployed-state verification. Against the local provider, `verify` checks that the declared columns exist and, for an acquisition build, that the run landed rows; it did not evaluate `dq.rules` in a measured run where `fluid test` failed one at `error`.
+- *(on forge-cli `main`, not yet in a release, [forge-cli #1251](https://github.com/Agenticstiger/forge-cli/pull/1251))* For an Iceberg expose that the local provider published, `fluid test` reads the landed Parquet file, not the table, and fails the `Resource exists` check when the last publish failed or the file was written again after it. See [`fluid verify` and `fluid test`](../providers/local.md#fluid-verify-and-fluid-test).

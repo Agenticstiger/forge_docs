@@ -198,6 +198,15 @@ fluid runs diff <product_id> --build <b> --run-a <baseline> --run-b <comparison>
 
 `--run-id` applies to the `dlq` component only, and `dlq` returns nothing without it. `--grep` is a case-sensitive literal substring, not a regular expression. `runs diff` compares counts and states of two runs; it does not compare columns or schemas, so it cannot show that a column was added. All three verbs accept `--json`; see [`fluid runs`](../cli/runs.md).
 
+### A local Iceberg publish is refused
+
+*(on forge-cli `main`, not yet in a release, [forge-cli #1251](https://github.com/Agenticstiger/forge-cli/pull/1251))* **Symptom:** `fluid validate`, `fluid plan` or `fluid apply` stops on an expose bound to `platform: local` with `format: iceberg`, or `fluid apply` prints `expose 'loans': Iceberg table iceberg.loans cannot be published; nothing was written`.
+
+Read the sentence after `The local writer cannot publish it:`, or the `why` and `fix` lines: each names one thing to change. [What is refused](../providers/local.md#what-is-refused) lists every message. Two need a note here:
+
+- `the catalogue at <uri> did not say whether the commit landed`: the table may or may not have changed. Read the table, then run `fluid apply` again. Each apply replaces the table's rows with the landed file, so running it again leaves the same rows.
+- `this catalogue needs credentials, and the local writer sends none yet`: the local writer sends no credential to a catalogue. Use a catalogue that accepts the publish without a login, or write the table with a Spark build on `runtime: local`.
+
 ### Cursor rewind and replay-pending markers
 
 **Symptom:** a file appears at `.fluid/<product_id>/runtime/replay-pending.json`.

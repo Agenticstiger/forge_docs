@@ -45,6 +45,7 @@ The `local` extra installs DuckDB (`duckdb>=1.5.0`), pandas and numpy, which the
 | `local` | Builds on your machine (DuckDB) | `duckdb`, `pandas`, `numpy` |
 | `gcp` | BigQuery | Google Cloud client libraries, `dbt-bigquery` |
 | `aws` | S3, Glue, Athena | `boto3` |
+| `iceberg` | *(on forge-cli `main`, not yet in a release, [forge-cli #1251](https://github.com/Agenticstiger/forge-cli/pull/1251))* Publishing a local Iceberg expose to an Iceberg REST catalogue | `pyiceberg`, `pyarrow`, `requests` |
 | `snowflake` | Snowflake | `snowflake-connector-python`, `dbt-snowflake` |
 | `litellm` (alias `ai`) | *(from 0.27.0)* The AI backend for `fluid forge` with an API-key provider, `fluid forge data-model` with an API-key provider (`--llm-provider openai|anthropic|gemini|ollama`), `fluid ai setup` and the copilot | `litellm` |
 | `mcp` | *(from 0.27.0)* The MCP server SDK for `fluid mcp serve`, MCP output ports, `fluid scaffold-ide` and `mcp-sampling` (which runs inside `fluid mcp serve`). *(since 0.31.0, [forge-cli #881](https://github.com/Agenticstiger/forge-cli/pull/881))* `--llm-provider mcp-sampling` is removed. | `mcp` |

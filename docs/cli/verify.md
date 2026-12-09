@@ -95,7 +95,7 @@ Flink <build>: <status>; snapshot <snapshot id>; checkpoint <checkpoint id>; row
 
 | Binding | Verifier |
 | --- | --- |
-| `format: csv`, `parquet`, `pq` or `local`, or no format, with no cloud binding | [Local file](#local-files) |
+| `format: csv`, `parquet`, `pq` or `local`, or no format, with no cloud binding. *(on forge-cli `main`, not yet in a release, [forge-cli #1251](https://github.com/Agenticstiger/forge-cli/pull/1251))* Also `platform: local` with `format: iceberg` | [Local file](#local-files) |
 | `format: bigquery_table`, or a `gcp` binding that provisions a BigQuery table or view | [BigQuery](#bigquery) |
 | `platform: aws`, `format: parquet` (or no format), or `format: iceberg` cataloged in Glue *(since 0.37.0)*, with `location.database`, `table` and `bucket` | [S3 and Glue](#s3-and-glue-athena) |
 | `format: snowflake_table` or `snowflake_view` | [Snowflake](#snowflake) |
@@ -194,6 +194,7 @@ A local CSV or Parquet output has two checked dimensions: `schema_structure` and
 - Any structure mismatch is CRITICAL, extra columns included. The file is the product, so a column the contract does not declare is a broken output. That includes the one-column placeholder that an `amend` apply lands: `--strict` fails on it.
 - `{{ env.NAME }}` in a local path resolves as the build writer resolves it. A variable that is not set resolves to the empty string, on both sides.
 - Verify reads the output file under the DuckDB sandbox's read rules. See the [DuckDB sandbox](../advanced/duckdb-sandbox.md).
+- *(on forge-cli `main`, not yet in a release, [forge-cli #1251](https://github.com/Agenticstiger/forge-cli/pull/1251))* **An Iceberg expose the local provider published** reads as the Parquet file that was published, not the table, and verify says so. It fails when no publish is recorded beside the contract, when the last publish failed, and when the file was written again after it. See [`fluid verify` and `fluid test`](../providers/local.md#fluid-verify-and-fluid-test).
 
 ### BigQuery
 
