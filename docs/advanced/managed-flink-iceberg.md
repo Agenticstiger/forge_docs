@@ -255,6 +255,51 @@ The refusal prints the pinned entry for the SQL it found. All three forms are ac
 
 *(on forge-cli `main`, not yet in a release, [forge-cli #1247](https://github.com/Agenticstiger/forge-cli/pull/1247))* `fluid validate` on a bundle gives this warning too, so stage 2 of [`fluid ship`](../cli/ship.md#what-stage-2-stops-on), which runs `--strict` by default, now stops on a build that `fluid apply` would refuse. Set the variable for the validate stage as well as for apply.
 
+## Mixed contracts
+
+<!-- DRAFT(wave1209): finalise against the merged code before the PR opens -->
+*(on forge-cli `main`, not yet in a release, [forge-cli #PR1](https://github.com/Agenticstiger/forge-cli/pull/PR1))* A contract may hold managed Flink builds next to builds that run on another engine, such as a dbt or Python batch build.
+- `fluid generate flink` compiles the managed builds only.
+- `fluid plan`, `fluid apply`, `fluid verify` and `fluid diff` run the managed builds on the streaming path and every other build on its own engine, in the same run.
+- The safety checks stay: one writer per expose, unique deployment identities, and no other build or provider may write or create a managed output.
+
+Through 0.47.0 a batch build beside a managed build was refused by `fluid generate flink` and by every later stage.
+
+## Event time and widening
+
+<!-- DRAFT(wave1209): finalise against the merged code before the PR opens -->
+*(on forge-cli `main`, not yet in a release, [forge-cli #PR1](https://github.com/Agenticstiger/forge-cli/pull/PR1))* Event time may be a timestamp of any precision up to microseconds. When the column holds more than milliseconds, the source declares a millisecond rowtime column for the watermark and the table keeps the full value. Widening a stream type into a wider output type also works inside arrays and maps.
+
+A `timestamp_ltz` stream column still cannot fill a `timestamp` output. Flink converts it through the session time zone, so the stored value would depend on where the job runs. Declare the stream column as `timestamp`, or the output as `timestamp_ltz`.
+
+## Column rules and the dead letter
+
+<!-- DRAFT(wave1209): finalise against the merged code before the PR opens -->
+*(on forge-cli `main`, not yet in a release, [forge-cli #PR1](https://github.com/Agenticstiger/forge-cli/pull/PR1))* Column rules that can be checked one row at a time compile into the job: required columns, value lists, ranges, comparisons and patterns that read the same in every engine. Passing rows go to the table. Failing rows go to the topic named in `properties.stream.deadLetter`, with the rule id and the source offset.
+
+| Rule the job cannot check | Severity `warn` or `info` | Severity `error` or `critical`, or none declared |
+|---|---|---|
+| Result | Listed as not enforced | Refused, with the reason |
+
+A rule with no declared severity counts as `error`. An `error` or `critical` rule is also refused when the build declares no dead letter topic.
+
+Masking, row filters and column restrictions (`policy`) on a Flink output are still refused, because the job applies none of them.
+
+## Access policies
+
+<!-- DRAFT(wave1209): finalise against the merged code before the PR opens -->
+*(on forge-cli `main`, not yet in a release, [forge-cli #PR1](https://github.com/Agenticstiger/forge-cli/pull/PR1))* An access policy blocks a managed Flink build only when a grant covers a Flink output whose catalog has no grant interface, such as a plain Iceberg REST catalog. The message names the principal and the expose. A grant scoped to other exposes passes.
+
+## The session target
+
+<!-- DRAFT(wave1209): finalise against the merged code before the PR opens -->
+*(on forge-cli `main`, not yet in a release, [forge-cli #PR2](https://github.com/Agenticstiger/forge-cli/pull/PR2))* `properties.parameters.flink.management: session` targets a Flink session cluster through its SQL Gateway, where `operator` targets the Kubernetes operator.
+- `fluid generate flink` writes the same statements as for the operator: one file per statement and one script for `sql-client.sh -f`.
+- `fluid apply` opens a gateway session, submits the statements, waits until the job runs and records the job id.
+- A changed plan stops the old job with a savepoint, records the savepoint and starts the new job from it.
+- A second job with the same name is refused.
+- The gateway host must be listed in `FLUID_FLINK_GATEWAY_ALLOWLIST`. An unset list allows nothing. Catalog and storage secrets stay in the cluster's environment.
+
 ## Operator settings
 
 A contract names everything about where its job lands: the kube context and namespace, the image, the service account and the Secrets mounted into it. The applier's kubeconfig would grant whatever those name. So `fluid apply` (`--dry-run` included), `fluid diff` and `fluid verify` refuse a deployment until the operator lists its targets. An unset list allows nothing:
@@ -285,6 +330,7 @@ export FLUID_ACQUISITION_DEPLOYMENT_HOST_ALLOWLIST=catalog.example.com,svc.clust
   - `fluid verify` sends the token from your machine, where a loopback host (`localhost`, `127.0.0.0/8`, `::1`) is your own machine and needs neither entry. `db.localhost` is not loopback.
   - `fluid apply` sends the token from the pod, where `localhost` is the pod itself or a sidecar injected into it, so there a loopback host needs its `NAME@host` entry too.
 - **Catalog text:** no other catalog property may start with `env:` or contain `${` or a control character, because Iceberg would resolve it from the job's environment. Only `catalogAuth` references a variable.
+- **Session gateways:** *(on forge-cli `main`, not yet in a release, [forge-cli #PR1](https://github.com/Agenticstiger/forge-cli/pull/PR1))* `fluid apply` (a dry run included) refuses a session build whose `gateway` host is not listed in `FLUID_FLINK_GATEWAY_ALLOWLIST`, an entry being a hostname or `host:port`. <!-- DRAFT(wave1209): finalise against the merged code before the PR opens -->
 - **Which command checks what:**
   - `fluid apply` (a dry run included), `fluid diff` and `fluid verify` check the deployment targets.
   - `fluid apply` also checks the catalog, the token endpoint, the `s3.endpoint`, the Kafka brokers in `source.bootstrapServers`, the `source.schemaRegistryUrl` and the contract's own SQL, and pairs the `catalogAuth` variable with each host that receives it, loopback included.
@@ -374,9 +420,9 @@ Not implemented:
 - **Formats:** protobuf; a raw value payload.
 - **Mapping:** keeping records whose array is empty; exploding a map, or more than one array in a build; filtering events by type.
 - **Kafka and the registry:** registry version pinning and compatibility checks; Kafka SASL/TLS settings.
-- **Outputs and storage:** nested policy and quality enforcement; more than one output per build; non-S3 storage; catalogs that name the warehouse instead of giving its URI.
+- **Outputs and storage:** nested policy and quality enforcement, and masking on an output; more than one output per build; non-S3 storage; catalogs that name the warehouse instead of giving its URI.
 
-Root governance and access policies, and output or nested quality and policy rules, are refused rather than advertised as enforced.
+Masking, row filters and column restrictions, root governance, and a column rule the job cannot check at severity `error` or `critical`, are refused rather than advertised as enforced. <!-- DRAFT(wave1209): was 'access policies and output quality rules are refused'; see Column rules and Access policies above -->
 
 ## See also
 

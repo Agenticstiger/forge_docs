@@ -846,6 +846,14 @@ This is the promoted path for orchestration generation.
 
 `generate schedule` must run from the project directory when the contract has scheduled builds: a contract path outside the current directory stops with `generate_schedule_contract_outside_project` and exit 2. It resolves the settings a DAG needs the way the provider does, and never writes a placeholder: see [`fluid generate-airflow`](./generate-airflow.md#what-it-writes).
 
+
+<!-- DRAFT(wave1209): finalise against the merged code before the PR opens -->
+*(on forge-cli `main`, not yet in a release, [forge-cli #PR2](https://github.com/Agenticstiger/forge-cli/pull/PR2))* `--task-kind container` or `--task-kind kubernetes`, with `--task-image <name>@sha256:<digest>`, makes each task run `fluid apply` in that image through DockerOperator or KubernetesPodOperator, where the default BashOperator needs `fluid` and the checkout on the worker.
+- Only the declared variable names are passed into the task.
+- An image named by a tag alone is refused.
+- The settings are given when the DAG is generated, like `--env`, because the image and the cluster differ per environment. A contract field would put a deployment detail into the product's definition.
+- The task runs the checkout baked into the image. Applying a sealed release without a checkout is not possible today.
+
 ### `fluid generate ci`
 
 Generate CI/CD pipeline configuration for Jenkins, GitHub Actions, GitLab CI, Azure DevOps, Bitbucket, CircleCI or Tekton.

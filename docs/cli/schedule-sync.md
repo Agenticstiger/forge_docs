@@ -81,6 +81,12 @@ Airflow keys run history on the `dag_id`, so a DAG that moves to an environment-
 | `--timeout SECONDS` | Per-subprocess timeout. Default 600, hard cap 3600. |
 | `--report PATH` | Write a JSON result summary. See [The report](#the-report). |
 
+### Destinations
+
+- **A missing destination folder is created.** <!-- DRAFT(wave1209): finalise against the merged code before the PR opens --> *(on forge-cli `main`, not yet in a release, [forge-cli #PR2](https://github.com/Agenticstiger/forge-cli/pull/PR2))* A local destination folder that does not exist is created before the copy. Over ssh, when the copy fails because the destination folder is missing, `schedule-sync` retries once with `--mkpath` if the local rsync supports it, and otherwise prints how to create the folder. It never passes `--mkpath` first, because an older rsync on the receiving host rejects it.
+- **A failed copy prints the tool's own error.** *(on forge-cli `main`, not yet in a release, [forge-cli #PR2](https://github.com/Agenticstiger/forge-cli/pull/PR2))* The exit code and the last lines of the tool's error output are printed with secrets masked, and the report holds the same masked text.
+- **A password in the destination is refused.** *(on forge-cli `main`, not yet in a release, [forge-cli #PR2](https://github.com/Agenticstiger/forge-cli/pull/PR2))* `ssh://user:password@host` and an scp destination with a password are refused. Use a key.
+
 ## Waiting for Airflow to parse the files (since 0.37.0)
 
 A push only puts files in place. Airflow reads them later, and a file with an import error never becomes a DAG. With `--airflow-url`, stage 11 waits until Airflow has parsed every pushed file, on Airflow 2 and Airflow 3, and fails the stage when one does not import.

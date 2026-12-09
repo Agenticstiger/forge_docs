@@ -93,6 +93,10 @@ A rule's severity decides the result: `info` failures are recorded and count as 
 
 *(since 0.46.0, [forge-cli #1240](https://github.com/Agenticstiger/forge-cli/pull/1240))* A `valid_values` rule on a column that declares `labels.references: <product id>.<column>` is checked against that product's file by `fluid test` and by [`fluid contract-validation`](./contract-validation.md): every non-null value must exist in the referenced column, as dbt's `relationships` test and Soda's reference check read it. A NULL child passes. Through 0.45.0 the local provider could not look up another product's table, so the rule always failed with `but this platform cannot look up another product's table, so nothing was checked`.
 
+
+<!-- DRAFT(wave1209): finalise against the merged code before the PR opens -->
+*(on forge-cli `main`, not yet in a release, [forge-cli #PR2](https://github.com/Agenticstiger/forge-cli/pull/PR2))* A reference may name the expose: `<product id>.<expose id>.<column>`. With the short form `<product id>.<column>`, only exposes a local check can read are candidates, so a topic face next to a table no longer makes the table ambiguous. Two readable exposes are still refused, naming both and the long form. When a product id and a longer id could both match, the reference is refused instead of guessed. `fluid validate` warns about a reference it cannot resolve in the workspace.
+
 ```yaml
 # loans/contract.fluid.yaml, an expose of the product library.loans_v1
 contract:
@@ -174,6 +178,25 @@ The same warning covers a `freshness` rule that lists several columns: `rule 'si
 | [A Databricks dbt job and a Lakeflow pipeline](../providers/databricks.md#what-each-rule-runs) | A singular test, or a check view, over the same key. |
 
 The outputs above came from forge-cli `main`, on a local product `garden.sites_v1` with a CSV file of those four rows.
+
+### Rules from `contract.quality[]` and `contract.invariants[]`
+
+<!-- DRAFT(wave1209): finalise against the merged code before the PR opens -->
+*(on forge-cli `main`, not yet in a release, [forge-cli #PR2](https://github.com/Agenticstiger/forge-cli/pull/PR2))* `fluid test` runs every `contract.quality[]` expression and every `contract.invariants[]` rule, and reports and counts each by its id.
+- An expression is one condition over the expose's own columns that calls only built in functions. Statements, subqueries, aggregates, user functions and comments are refused.
+- A row fails when the condition is not true, so a NULL fails.
+- Local DuckDB runs it in the existing sandbox, with a time and memory limit. BigQuery and Databricks run it with a cost cap and a timeout.
+
+Where a rule cannot run, `fluid test` lists it as not executed at the rule's severity and never as passed:
+
+| Where | Reads "not executed" |
+|---|---|
+| Snowflake | every rule (held until a test account exists) |
+| AWS, Athena | every rule, data quality rules (`dq.rules[]`) included |
+| `--engine soda` | `quality[]` and `invariants[]` rules |
+| Any engine | a refused expression, or an engine error |
+
+An engine's own error text is not printed. Through 0.47.0 a contract whose `quality[]` rules all failed still read `1/1 passed`, and AWS reported one info line for every rule. A product whose rules fail, or cannot run, now exits `1` at `error` or `critical`.
 
 ### Rules that are not executed
 
