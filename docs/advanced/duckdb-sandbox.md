@@ -134,10 +134,24 @@ acquisition build first.
 
 ## Links inside an allowed folder
 
-<!-- DRAFT(wave1209): finalise against the merged code -->
-*(on forge-cli `main`, not yet in a release, [forge-cli #PR2](https://github.com/Agenticstiger/forge-cli/pull/PR2))* Before it opens a sandboxed connection, forge walks each allowed folder without following links. It refuses the connection, with a named event and the fix, when a link inside leads outside every allowed folder or dangles. A link that stays inside works. The walk reads directories and link targets only, never file contents. A link another process creates after the walk is not covered: create no links in an allowed folder while a run is going.
+<!-- DRAFT(wave1209): lane G facts from the orchestrator, 2026-12-10; verify against the merged code -->
+*(on forge-cli `main`, not yet in a release, [forge-cli #PR2](https://github.com/Agenticstiger/forge-cli/pull/PR2))* DuckDB 1.5.x and 2.x are both supported: the `local` and `profile` extras take `duckdb>=1.5.0,<3`.
 
-DuckDB 2.x is supported again: the `local` and `profile` extras take `duckdb>=1.5.0,<3`, and the run-time refusal of 2.x is gone. <!-- DRAFT: lane G; the sandbox tests run on both 1.5.x and 2.x; edit the lines near 28 and 342 that still say "<2" -->
+Before every sandboxed connection, forge checks the links in each allowed folder, without following them or reading file contents. A link must lead inside the allowed folders, at least as deep as the link's own folder. The run is refused, with a named event and the fix, for:
+- a link that leads outside the allowed folders, or to a folder above;
+- a dangling link;
+- a folder forge cannot list;
+- a Windows junction that leads outside.
+
+A link that stays inside works. A link another process creates after the check is not covered: create none in an allowed folder while a run goes on.
+
+`FLUID_DUCKDB_LINK_WALK_MAX_ENTRIES` bounds the check (default 250,000 entries). Folders such as `node_modules` and `.venv` count toward it, so keep them out of an allowed folder.
+
+## Statements contract SQL may run
+
+*(on forge-cli `main`, not yet in a release, [forge-cli #PR2](https://github.com/Agenticstiger/forge-cli/pull/PR2))* Contract SQL may use `SELECT`, `CREATE`, `INSERT`, `UPDATE`, `DELETE` and `DROP`. `COPY` in either direction, `ATTACH` and `EXPORT` are refused. To read a file, use `read_csv` in a `SELECT`. For another output, declare an expose.
+
+A declared path with a `..` after a link is refused. Declare the place the link leads to instead.
 
 ## Declared locations stay inside the allowed directories
 
