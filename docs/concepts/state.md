@@ -54,7 +54,7 @@ backend block carries no credentials: `tofu` reads them from the environment.
 | `--state-backend` with a key | `--state-backend s3://<your-state-bucket>/team/orders.tfstate` | Exactly that key. |
 | `FLUID_STATE_BACKEND`, bucket only | `FLUID_STATE_BACKEND=s3://<your-state-bucket>` | `fluid/<id>/<provider>/terraform.tfstate` (GCS: prefix `fluid/<id>/<provider>`). |
 | `--state-backend`, bucket only, contract with a `packaging` block | `--state-backend s3://<your-state-bucket>` | `fluid/<id>/<provider>/terraform.tfstate`, with `.` and `-` in the id folded to `_`. |
-| `--state-backend`, bucket only, contract without `packaging` | `--state-backend s3://<your-state-bucket>` | S3: the shared key `fluid/terraform.tfstate`, for every such contract. GCS: no prefix, so the bucket's root. |
+| `--state-backend`, bucket only, contract without `packaging` | `--state-backend s3://<your-state-bucket>` | S3: the shared key `fluid/terraform.tfstate`, for every such contract. GCS: no prefix, so the bucket's root. *(on forge-cli `main`, not yet in a release, [forge-cli #1252](https://github.com/Agenticstiger/forge-cli/pull/1252))* With `--env`, the key `FLUID_STATE_BACKEND` gives, with the environment added: see [One state per environment](#one-state-per-environment). |
 | `--state-backend ""` | | Local state, even when `FLUID_STATE_BACKEND` is set. |
 | neither | | Local state. |
 
@@ -62,7 +62,7 @@ The flag wins over the variable. `FLUID_STATE_BACKEND` is meant to be set once
 for a CI job that applies many products: a bucket-only value gives each contract
 its own key, keyed by the id exactly as written, whether or not it has a
 `packaging` block. The bucket-only flag keeps the older shared key for a
-contract without `packaging`. Measured on 0.18.1 with the same contract:
+contract without `packaging`. *(on forge-cli `main`, not yet in a release, [forge-cli #1252](https://github.com/Agenticstiger/forge-cli/pull/1252))* It keeps it only for a run that names no environment. Measured on 0.18.1 with the same contract:
 
 ```console
 $ FLUID_STATE_BACKEND=s3://acme-tfstate fluid apply contract.fluid.yaml --env aws --dry-run
@@ -109,6 +109,16 @@ $ fluid plan contract.fluid.yaml --tofu --env dev
   ⚠️  this plan destroys or changes existing data: `fluid apply` will refuse it unless given --allow-data-loss
 ```
 
+A bucket-only `--state-backend` on a contract without a `packaging` block did the same through the one key every such contract shares. On 0.46.0, after an `--env dev` apply with `--state-backend s3://acme-tfstate`, a `prod` plan reads `dev`'s resources from that key and plans to destroy them:
+
+```text
+$ fluid plan contract.fluid.yaml --tofu --env prod --state-backend s3://acme-tfstate
+...
+  state:       remote: s3://acme-tfstate/fluid/terraform.tfstate (from --state-backend)
+  tofu plan: +3 ~0 -3
+  ⚠️  this plan destroys or changes existing data: `fluid apply` will refuse it unless given --allow-data-loss
+```
+
 The environment is `--env`, else the one the bundle was built for, else the one the `plan.json` being applied was made for. It adds one segment to the local working directory and to every per-contract default key. For a contract with id `library.loans`, on AWS unless the row says GCP:
 
 | State | Without an environment | With `--env prod` |
@@ -118,9 +128,26 @@ The environment is `--env`, else the one the bundle was built for, else the one 
 | `FLUID_STATE_BACKEND=gcs://acme-tfstate`, GCP | prefix `fluid/library.loans/gcp` | prefix `fluid/library.loans/gcp/prod` |
 | `--state-backend s3://acme-tfstate`, contract with a `packaging` block | `fluid/library_loans/aws/terraform.tfstate` | `fluid/library_loans/aws/prod/terraform.tfstate` |
 | `--state-backend s3://acme-tfstate/<key>` | `<key>` | `<key>`, unchanged |
-| `--state-backend s3://acme-tfstate`, contract without `packaging` | `fluid/terraform.tfstate` | `fluid/terraform.tfstate`, unchanged |
+| `--state-backend s3://acme-tfstate`, contract without `packaging` | `fluid/terraform.tfstate` | `fluid/library.loans/aws/prod/terraform.tfstate` |
+| `--state-backend gcs://acme-tfstate`, GCP, contract without `packaging` | the bucket's root | prefix `fluid/library.loans/gcp/prod` |
 
-A run without an environment keeps its paths and keys. A key you write, and the shared `fluid/terraform.tfstate`, never take the environment, so two environments that resolve to one of them still share a state. Give each of them its own key, or use `FLUID_STATE_BACKEND`.
+A run without an environment keeps its paths and keys, the shared `fluid/terraform.tfstate` included. A key you write never takes the environment, so two environments that resolve to one still share a state: give each of them its own key, or leave the key out.
+
+*(on forge-cli `main`, not yet in a release, [forge-cli #1252](https://github.com/Agenticstiger/forge-cli/pull/1252))* The last two rows are the bucket-only flag on a contract without `packaging`. With an environment it takes the key a bucket-only `FLUID_STATE_BACKEND` gives, with the id as written (the `packaging` row folds `.` and `-` to `_`), so the flag and the variable agree and no other environment or contract shares the key. An id that is not a FLUID identifier cannot name that key and is refused (`apply_state_backend_invalid`), as it is for the variable. Against a local S3-compatible server, `--env dev` and then `--env prod` make two states, and the `prod` plan, which read `dev`'s resources on 0.46.0, removes nothing:
+
+```text
+$ fluid apply contract.fluid.yaml --env dev --yes --state-backend s3://acme-tfstate
+...
+  state:       remote: s3://acme-tfstate/fluid/library.loans/aws/dev/terraform.tfstate (from --state-backend)
+...
+  tofu apply complete: +3 ~0 -0
+
+$ fluid plan contract.fluid.yaml --tofu --env prod --state-backend s3://acme-tfstate
+...
+  state:       remote: s3://acme-tfstate/fluid/library.loans/aws/prod/terraform.tfstate (from --state-backend)
+...
+  tofu plan: +3 ~0 -0
+```
 
 An environment name that keys state may hold only letters, digits, `.`, `_` and `-`, at most 64 characters, starting with a letter or digit, which is the grammar `fluid publish --env` already enforces. It may not be `default`, `tfplan`, `main.tf.json`, `fluid-drift.tfplan` or `s3-endpoint.json`, or start with `terraform.`. The overlay loader accepts more, so a name such as `prod+eu` loads and is refused here:
 
@@ -136,7 +163,7 @@ A bundle that cannot be read for its environment is refused (`apply_state_env_un
 
 ## State kept without an environment
 
-*(on forge-cli `main`, not yet in a release, [forge-cli #1248](https://github.com/Agenticstiger/forge-cli/pull/1248))* State written before environments had locations of their own does not say which environment wrote it. So when a run with an environment finds nothing at its own location and this provider's resources at an old one, it stops and changes nothing, a `--dry-run` included. The old locations are the key without the environment, the key from before the provider joined it, and the contract's own `terraform.tfstate` in the local working directory. This is the first `--env prod` apply after the upgrade, on state that 0.46.0 wrote:
+*(on forge-cli `main`, not yet in a release, [forge-cli #1248](https://github.com/Agenticstiger/forge-cli/pull/1248))* State written before environments had locations of their own does not say which environment wrote it. So when a run with an environment finds nothing at its own location and this provider's resources at an old one, it stops and changes nothing, a `--dry-run` included. The old locations are the key without the environment, the shared `fluid/terraform.tfstate` (a GCS bucket's root), the key from before the provider joined it, and the contract's own `terraform.tfstate` in the local working directory. This is the first `--env prod` apply after the upgrade, on state that 0.46.0 wrote:
 
 ```text
 ❌ state_env_owner_unknown  [ERR_STATE_ENV_OWNER_UNKNOWN]
@@ -158,6 +185,8 @@ Answer once, from a terminal. `fluid plan --tofu` deploys nothing:
 ```bash
 fluid plan contract.fluid.yaml --tofu --env prod --state-owner-env prod
 ```
+
+*(on forge-cli `main`, not yet in a release, [forge-cli #1252](https://github.com/Agenticstiger/forge-cli/pull/1252))* When the run you answer for passes `--state-backend`, pass the same one here. Without it the plan reads local state, says that the option was not needed, and answers nothing.
 
 | The answer | What happens |
 |---|---|
@@ -200,13 +229,63 @@ What forge can tell about a later environment depends on where the state is.
 
   This is evidence, not proof: many ids are names, so another account or workspace with the same names looks the same. forge takes the answer you give.
 
+### The shared key
+
+*(on forge-cli `main`, not yet in a release, [forge-cli #1252](https://github.com/Agenticstiger/forge-cli/pull/1252))* Through 0.46.0 a contract without `packaging` that passed a bucket-only `--state-backend` kept its state at `fluid/terraform.tfstate` (a GCS bucket's root), and so did every other such contract on that bucket. A run without an environment still does. That location can hold another contract's resources, or another environment's, so a run with an environment treats it as an old location and asks the question above, with one more sentence in it. This is the first `--env dev` apply after the upgrade, on state that 0.46.0 wrote with `--state-backend s3://acme-tfstate`:
+
+```text
+❌ state_env_owner_unknown  [ERR_STATE_ENV_OWNER_UNKNOWN]
+  error: s3://acme-tfstate/fluid/terraform.tfstate holds 4 resource(s) of the aws provider, and s3://acme-tfstate/fluid/library.loans/aws/dev/terraform.tfstate, the state of --env dev, holds none. State kept before each environment had its own location does not say which environment it belongs to, so nothing was moved and nothing was planned: a plan against the empty location would create every resource again. s3://acme-tfstate/fluid/terraform.tfstate holds the state of every contract without a packaging block, so it may be another contract's: for a contract that never wrote there, the usual answer is default, which leaves it.
+  state: remote: s3://acme-tfstate/fluid/library.loans/aws/dev/terraform.tfstate
+  env: dev
+  old: s3://acme-tfstate/fluid/terraform.tfstate
+
+💡 Suggestions:
+  • Answer once, from a terminal, and never put --state-owner-env in a pipeline: there it answers for whichever environment runs first after the upgrade. This command deploys nothing.
+  • If this contract never wrote there, the usual answer is default: fluid plan <contract> --tofu --env dev --state-backend <the same> --state-owner-env default (leaves it untouched and starts dev empty). A copy is refused unless a plan of this contract against it destroys nothing.
+  • If it is dev's, run: fluid plan <contract> --tofu --env dev --state-backend <the same> --state-owner-env dev (copies it to remote: s3://acme-tfstate/fluid/library.loans/aws/dev/terraform.tfstate; the old one stays where it is).
+  ...
+```
+
+The shared state is checked before it is copied. An answer that claims it for the run's own environment first plans this contract against it, and copies it only when that plan would delete or replace nothing. The plan only reads: it refreshes nothing, takes no lock and saves no plan file, and a data source the module declares is still looked up. A plan that would delete or replace something refuses the copy, with a count and never a resource. This is `prod` claiming the state that `dev` wrote:
+
+```text
+❌ state_env_shared_undeclared  [ERR_STATE_ENV_SHARED_UNDECLARED]
+  error: s3://acme-tfstate/fluid/terraform.tfstate, which every contract without a packaging block shares, holds 3 resource(s) this contract does not declare for --env prod (another contract's, another environment's, or ones it removed). Copied to s3://acme-tfstate/fluid/library.loans/aws/prod/terraform.tfstate, the next apply of --env prod would destroy them, so nothing was moved and nothing was planned.
+  state: remote: s3://acme-tfstate/fluid/library.loans/aws/prod/terraform.tfstate
+  env: prod
+  old: s3://acme-tfstate/fluid/terraform.tfstate
+  undeclared: 3
+
+💡 Suggestions:
+  • If none of it is prod's, run: fluid plan <contract> --tofu --env prod --state-backend <the same> --state-owner-env default (leaves it untouched and starts prod empty).
+  • If it is prod's but the contract changed since it was last applied, check out the version applied last, run: fluid plan <contract> --tofu --env prod --state-backend <the same> --state-owner-env prod (copies it), then apply the new version.
+  • If it belongs to another environment, run: fluid plan <contract> --tofu --env prod --state-backend <the same> --state-owner-env <another environment> (leaves it untouched and starts prod empty).
+  • If only part of it is prod's, move that part to s3://acme-tfstate/fluid/library.loans/aws/prod/terraform.tfstate yourself (`tofu state pull`, `tofu state mv -state-out`, `tofu state push`), then run this again.
+```
+
+The refused run writes nothing to the bucket. The same holds when the state is another contract's: with a second contract, `library.members`, on the bucket, claiming the first contract's state for `dev` is refused with a count, and `default` starts the second contract's own state at `fluid/library.members/aws/dev/terraform.tfstate` and leaves the first one's untouched. A contract on a bucket whose shared key already holds this provider's resources is asked once, too, even when it never wrote there.
+
+A plan that fails refuses the copy as well, as `state_env_shared_unchecked`, for example when the state holds a resource that the pinned provider cannot read. The message gives the plan's exit code and not what `tofu` printed, which can name a resource, and the first suggestion is the command that shows it: copy the module into an empty directory, point its backend at the old location, and run `tofu init` and `tofu plan -refresh=false -lock=false` there. The other suggestions are the ones above.
+
+```text
+❌ state_env_shared_unchecked  [ERR_STATE_ENV_SHARED_UNCHECKED]
+  error: s3://acme-tfstate/fluid/terraform.tfstate, which every contract without a packaging block shares, could not be checked for resources this contract does not declare, so nothing was moved to s3://acme-tfstate/fluid/library.loans/aws/dev/terraform.tfstate and nothing was planned: the read-only `tofu plan` exited 1
+```
+
+A `--dry-run` that carries an answer goes through the same check before it plans against the old state, and writes nothing. After a copy, the `state move:` line says that the location is shared. Remove the old object only once no other contract keeps state there and nothing applies this one without `--env`:
+
+```text
+  state move:  moved 4 resource(s) from s3://acme-tfstate/fluid/terraform.tfstate to s3://acme-tfstate/fluid/library.loans/aws/dev/terraform.tfstate with `tofu init -migrate-state`; the old object is left in place. That location is shared by every contract without a packaging block: once you have checked the new state, no other contract keeps state there and nothing applies this one without --env, remove the old one yourself (the second command clears a stale lock object): aws s3 rm s3://acme-tfstate/fluid/terraform.tfstate; aws s3 rm s3://acme-tfstate/fluid/terraform.tfstate.tflock
+```
+
 ### Before you upgrade
 
 - Upgrade every runner that applies the contract before the first apply with an environment. A run on an older version keeps using the old location.
 - A saved plan made for an environment before the upgrade is refused with `apply_plan_digest_tofu_plan_target`. Make it again with `fluid plan --tofu`.
 - State that a `TF_WORKSPACE` keeps (`terraform.tfstate.d/`) is not moved. A run with the variable that would start an environment empty over it stops with `state_env_workspace_unmoved`, which names the file.
-- With [`FLUID_STATE_ENCRYPTION`](../cli/apply.md#state-and-plan-encryption), the copy and the kept answer use the run's own encryption. If the old state is still plaintext, the run stops with `opentofu_state_not_encrypted`. `fluid plan` has no `--migrate-state-encryption`, so give the answer on one `fluid apply` that carries both options. That run also applies.
-- On a GCS backend, forge-cli's changelog records that OpenTofu writes an empty state under a prefix just by reading it, so looking for copies leaves empty states under the other environments' prefixes.
+- With [`FLUID_STATE_ENCRYPTION`](../cli/apply.md#state-and-plan-encryption), the copy and the kept answer use the run's own encryption. If the old state is still plaintext, the run stops with `opentofu_state_not_encrypted`. `fluid plan` has no `--migrate-state-encryption`, so give the answer on one `fluid apply` that carries both options. That run also applies. *(on forge-cli `main`, not yet in a release, [forge-cli #1252](https://github.com/Agenticstiger/forge-cli/pull/1252))* A run that carries `--migrate-state-encryption` is asked the question with the `fluid apply` command in each suggestion that names one, and the first suggestion says that this run goes on to apply.
+- On a GCS backend, forge-cli's changelog records that OpenTofu writes an empty state under a prefix just by reading it, so looking for copies leaves empty states under the other environments' prefixes. *(on forge-cli `main`, not yet in a release, [forge-cli #1252](https://github.com/Agenticstiger/forge-cli/pull/1252))* The same holds at the bucket's root, the shared location.
 
 ## State on an S3-compatible store
 
@@ -379,6 +458,7 @@ key does, `fluid apply` looks at whose resources the old state holds:
 
 The old object is never deleted. Only a default key moves: an explicit key in
 the spec, and the shared `fluid/terraform.tfstate`, stay where they are.
+*(on forge-cli `main`, not yet in a release, [forge-cli #1252](https://github.com/Agenticstiger/forge-cli/pull/1252))* A run with an environment asks about the shared key instead: see [The shared key](#the-shared-key).
 
 On 4 Oct 2026 the first `--env gcp` apply of a product whose AWS state sat at
 the old key reported that state as the aws provider's and left it in place; the
