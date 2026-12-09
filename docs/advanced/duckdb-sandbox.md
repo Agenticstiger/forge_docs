@@ -132,6 +132,13 @@ acquisition build first.
 | Discovery (`fluid forge data-model from-source`, `discover`) | the one file or URL being introspected; a JDBC source is attached first |
 | MCP output port (DuckDB driver) | the bound file |
 
+## Links inside an allowed folder
+
+<!-- DRAFT(wave1209): finalise against the merged code -->
+*(on forge-cli `main`, not yet in a release, [forge-cli #PR2](https://github.com/Agenticstiger/forge-cli/pull/PR2))* Before it opens a sandboxed connection, forge walks each allowed folder without following links. It refuses the connection, with a named event and the fix, when a link inside leads outside every allowed folder or dangles. A link that stays inside works. The walk reads directories and link targets only, never file contents. A link another process creates after the walk is not covered: create no links in an allowed folder while a run is going.
+
+DuckDB 2.x is supported again: the `local` and `profile` extras take `duckdb>=1.5.0,<3`, and the run-time refusal of 2.x is gone. <!-- DRAFT: lane G; the sandbox tests run on both 1.5.x and 2.x; edit the lines near 28 and 342 that still say "<2" -->
+
 ## Declared locations stay inside the allowed directories
 
 Each declared input and output is granted to the build's SQL, and whoever

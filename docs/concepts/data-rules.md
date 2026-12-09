@@ -511,6 +511,9 @@ print(judge_rules(connection, {**contract, "fluidVersion": "0.7.6"}, dialect="du
 
 The rule covers three rows and one of them has no copies, so its default band of no violating row does not hold. The last line shows a contract below `fluidVersion` 0.7.7: it has no rules, so the result is `{}`.
 
+<!-- DRAFT(wave1209): finalise against the merged code -->
+*(on forge-cli `main`, not yet in a release, [forge-cli #PR2](https://github.com/Agenticstiger/forge-cli/pull/PR2))* `judge_rules` refuses a connection that offers neither `cursor()` nor `execute` with `fetchall` with one `ValueError`, before any query runs. A regex rule calls `regexp_matches`, which stdlib `sqlite3` lacks, so use DuckDB or another engine that has it.
+
 ### What comes back
 
 `judge_rules` answers for every rule `compile_rules` returns, in the same order, with one entry for each key:
