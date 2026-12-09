@@ -40,6 +40,8 @@ case-insensitive filesystem `.Env` is filtered exactly as `.env` is.
 
 ## Credentials load. Settings do not
 
+<!-- DRAFT(wave1209): release 1 (PR 2, lane X2): FLUID_DISTORTION_* becomes protected, read from the shell or keyring only, never a project .env; say so here and in environment-variables.md. Release 2 (PR 3): FLUID_PII_* the same, names must match ^FLUID_PII_[A-Z0-9_]{1,115}$, and a tokenize key found only in .env is refused or warned about where it fell back to a temporary key. Then drop "the PII hashing and encryption keys" from the next paragraph. Write both from the merged code. -->
+
 A project file may still hold what it is for: `FLUID_API_KEY`, `FLUID_BEARER_TOKEN`,
 `FLUID_LLM_API_KEY`, a catalog token, the PII hashing and encryption keys, a warehouse
 password. It may also hold the values the contract or your own credentials already decide —
