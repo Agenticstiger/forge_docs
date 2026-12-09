@@ -20,7 +20,7 @@ pip install "data-product-forge[local]"
 
 The `local` extra brings DuckDB (`duckdb>=1.5.0`) and pandas. Without it, a build fails with `duckdb not installed. Install it with: pip install duckdb`.
 
-*(on forge-cli `main`, not yet in a release, [forge-cli #1254](https://github.com/Agenticstiger/forge-cli/pull/1254))* The extra asks for `duckdb>=1.5.0,<2`, and for `pytz`, which DuckDB 1.5 uses to return a timezone-aware value (`now()`, a `TIMESTAMPTZ` column) and which pandas 3 no longer installs. The message for a missing DuckDB reads `Install it with: pip install 'duckdb>=1.5,<2'`. DuckDB 2.x is not supported yet: with it installed, a build stops with `DuckDB 2.x is not supported yet: install duckdb>=1.5,<2`. See [Installing next to the FLUX engine](../getting-started/README.md#installing-next-to-the-flux-engine).
+*(since 0.47.0, [forge-cli #1254](https://github.com/Agenticstiger/forge-cli/pull/1254))* The extra asks for `duckdb>=1.5.0,<2`, and for `pytz`, which DuckDB 1.5 uses to return a timezone-aware value (`now()`, a `TIMESTAMPTZ` column) and which pandas 3 no longer installs. The message for a missing DuckDB reads `Install it with: pip install 'duckdb>=1.5,<2'`. DuckDB 2.x is not supported yet: with it installed, a build stops with `DuckDB 2.x is not supported yet: install duckdb>=1.5,<2`. See [Installing next to the FLUX engine](../getting-started/README.md#installing-next-to-the-flux-engine).
 
 ### A minimal contract
 
@@ -160,7 +160,7 @@ binding:
 
 A relative contract path that climbs out of the working directory (`fluid apply ../other/contract.fluid.yaml`) is refused with `ERR_PATH_TRAVERSAL_DETECTED`.
 
-*(on forge-cli `main`, not yet in a release, [forge-cli #1254](https://github.com/Agenticstiger/forge-cli/pull/1254))* A path the contract declares, an input, an output or a landing, must resolve inside the allowed directories both with `..` collapsed in its text and as the file system resolves it. A path with `..` after a wildcard is refused from the declared text alone, and a text that cannot be read as a path (an unknown `~user`, a NUL character, a name too long for the file system) is refused with the same sandbox error. The local `copy` action checks its source and its destination the same way, before it makes anything. See [Declared locations stay inside the allowed directories](../advanced/duckdb-sandbox.md#declared-locations-stay-inside-the-allowed-directories).
+*(since 0.47.0, [forge-cli #1254](https://github.com/Agenticstiger/forge-cli/pull/1254))* A path the contract declares, an input, an output or a landing, must resolve inside the allowed directories both with `..` collapsed in its text and as the file system resolves it. A path with `..` after a wildcard is refused from the declared text alone, and a text that cannot be read as a path (an unknown `~user`, a NUL character, a name too long for the file system) is refused with the same sandbox error. The local `copy` action checks its source and its destination the same way, before it makes anything. See [Declared locations stay inside the allowed directories](../advanced/duckdb-sandbox.md#declared-locations-stay-inside-the-allowed-directories).
 
 ---
 
@@ -181,7 +181,7 @@ Move remote data into the contract's directory with an acquisition build first, 
 
 ## Iceberg through a REST catalogue
 
-*(on forge-cli `main`, not yet in a release, [forge-cli #1251](https://github.com/Agenticstiger/forge-cli/pull/1251))* An expose bound to `platform: local` with `format: iceberg` (or `iceberg-table`) is published to an Iceberg REST catalogue. The engine lands the rows as a Parquet file, as it does for any local expose, and a publish step then replaces the table's rows with that file in one commit. Through 0.46.0 every such binding was refused, and a binding the publish cannot handle still is: see [What is refused](#what-is-refused).
+*(since 0.47.0, [forge-cli #1251](https://github.com/Agenticstiger/forge-cli/pull/1251))* An expose bound to `platform: local` with `format: iceberg` (or `iceberg-table`) is published to an Iceberg REST catalogue. The engine lands the rows as a Parquet file, as it does for any local expose, and a publish step then replaces the table's rows with that file in one commit. Through 0.46.0 every such binding was refused, and a binding the publish cannot handle still is: see [What is refused](#what-is-refused).
 
 Only an expose that a build the local provider runs writes is published this way. A Spark build on `runtime: local`, a streaming sink's runner and a job that runs outside forge-cli write their own Iceberg output, as before, and `fluid apply --mode reconcile` and `--mode maintain`, which write no file, are not stopped.
 
@@ -419,7 +419,7 @@ Through 0.45.0, a local binding with `format: iceberg` passed `fluid validate` a
 
 ## Masked columns the local apply writes
 
-*(on forge-cli `main`, not yet in a release, [forge-cli #1255](https://github.com/Agenticstiger/forge-cli/pull/1255))* The local provider writes an expose as its data holds it: a SQL build's output (`pattern: embedded-logic` with `engine: sql` or `duckdb`, or a multi-stage build) as the SQL returns it, and an input table copied to an expose that has its name as the table has it. A `policy.privacy.masking` rule on such an expose is met only when the data already has the shape the strategy produces. The default `fluid apply` does not apply the masking itself. It checks the shape of each masked column, and cannot tell how a value was made.
+*(since 0.47.0, [forge-cli #1255](https://github.com/Agenticstiger/forge-cli/pull/1255))* The local provider writes an expose as its data holds it: a SQL build's output (`pattern: embedded-logic` with `engine: sql` or `duckdb`, or a multi-stage build) as the SQL returns it, and an input table copied to an expose that has its name as the table has it. A `policy.privacy.masking` rule on such an expose is met only when the data already has the shape the strategy produces. The default `fluid apply` does not apply the masking itself. It checks the shape of each masked column, and cannot tell how a value was made.
 
 For each expose with masking, the default `fluid apply`:
 
@@ -537,20 +537,20 @@ duckdb -c "SELECT * FROM 'runtime/out/customers.parquet' LIMIT 10"
 
 For a local output, `fluid verify` checks column names, the row count, and the shape of masked columns. Data types, constraints and location are not checked. A missing or unreadable file is an error and fails the run.
 
-*(on forge-cli `main`, not yet in a release, [forge-cli #1255](https://github.com/Agenticstiger/forge-cli/pull/1255))* The shape of a masked column is the one the default `fluid apply` checks before it puts the file in place, so a file the apply wrote passes this check. It is a shape: `fluid verify` cannot tell how a value was made. See [Masked columns the local apply writes](#masked-columns-the-local-apply-writes).
+*(since 0.47.0, [forge-cli #1255](https://github.com/Agenticstiger/forge-cli/pull/1255))* The shape of a masked column is the one the default `fluid apply` checks before it puts the file in place, so a file the apply wrote passes this check. It is a shape: `fluid verify` cannot tell how a value was made. See [Masked columns the local apply writes](#masked-columns-the-local-apply-writes).
 
-*(on forge-cli `main`, not yet in a release, [forge-cli #1251](https://github.com/Agenticstiger/forge-cli/pull/1251))* For an expose published to an Iceberg REST catalogue it reads the Parquet file that was published, not the table, and fails when the last publish failed or sent another file: see [`fluid verify` and `fluid test`](#fluid-verify-and-fluid-test).
+*(since 0.47.0, [forge-cli #1251](https://github.com/Agenticstiger/forge-cli/pull/1251))* For an expose published to an Iceberg REST catalogue it reads the Parquet file that was published, not the table, and fails when the last publish failed or sent another file: see [`fluid verify` and `fluid test`](#fluid-verify-and-fluid-test).
 
-*(on forge-cli `main`, not yet in a release, [forge-cli #1254](https://github.com/Agenticstiger/forge-cli/pull/1254))* An output the contract declares is read only where the local provider may write it: the contract's directory (unless that is a home or temp directory or `/`), its workspace with the roots `FLUID_UPSTREAM_CONTRACTS` names, and `FLUID_DUCKDB_ALLOWED_DIRS`. A path that is not inside those folders is an error, and it reads the same whether the file exists or not:
+*(since 0.47.0, [forge-cli #1254](https://github.com/Agenticstiger/forge-cli/pull/1254))* An output the contract declares is read only where the local provider may write it: the contract's directory (unless that is a home or temp directory or `/`), its workspace with the roots `FLUID_UPSTREAM_CONTRACTS` names, and `FLUID_DUCKDB_ALLOWED_DIRS`. A path that is not inside those folders is an error, and it reads the same whether the file exists or not:
 
 ```text
    ❌ Error: The contract declares '/work/exports/loans.parquet', which resolves outside the directories it may read and write (/work/library-loans). The operator can allow a directory with FLUID_DUCKDB_ALLOWED_DIRS.
 ```
 
-For an output on an object store (an `s3://` path), the line about what is not checked says so: `Data types, constraints: not checked (column names, row count and masked-value shapes of the object read through the store only)`. For a local file it still reads `Data types, constraints, location: not checked for local files (column names, row count and masked-value shapes only)`.
+An `s3://` output is read from the store: see [Local files](../cli/verify.md#local-files). For an output on an object store (an `s3://` path), the line about what is not checked says so: `Data types, constraints: not checked (column names, row count and masked-value shapes of the object read through the store only)`. For a local file it still reads `Data types, constraints, location: not checked for local files (column names, row count and masked-value shapes only)`.
 
 ::: warning Masking on a local embedded-SQL build
-*(on forge-cli `main`, not yet in a release, [forge-cli #1255](https://github.com/Agenticstiger/forge-cli/pull/1255))* The default `fluid apply` does not apply `policy.privacy.masking` to what an embedded-SQL build writes. It checks the shape of each masked column and refuses, before any masked file is put in place, when a value does not have the shape of its strategy: see [Masked columns the local apply writes](#masked-columns-the-local-apply-writes). `fluid verify` checks the shape of the file that landed and reports a column that does not have it as CRITICAL (`masked column(s) did not land treated`), and only `fluid verify --strict` exits 1. An acquisition build on DuckDB applies the masking at landing; see [source-aligned acquisition](../advanced/source-aligned-acquisition.md).
+*(since 0.47.0, [forge-cli #1255](https://github.com/Agenticstiger/forge-cli/pull/1255))* The default `fluid apply` does not apply `policy.privacy.masking` to what an embedded-SQL build writes. It checks the shape of each masked column and refuses, before any masked file is put in place, when a value does not have the shape of its strategy: see [Masked columns the local apply writes](#masked-columns-the-local-apply-writes). `fluid verify` checks the shape of the file that landed and reports a column that does not have it as CRITICAL (`masked column(s) did not land treated`), and only `fluid verify --strict` exits 1. An acquisition build on DuckDB applies the masking at landing; see [source-aligned acquisition](../advanced/source-aligned-acquisition.md).
 
 As of 0.18.1 and until that change is in a release, an embedded-SQL build that lands a local file neither applies nor refuses the rule, and `fluid apply` exits 0.
 :::

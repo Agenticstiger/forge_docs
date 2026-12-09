@@ -54,7 +54,7 @@ backend block carries no credentials: `tofu` reads them from the environment.
 | `--state-backend` with a key | `--state-backend s3://<your-state-bucket>/team/orders.tfstate` | Exactly that key. |
 | `FLUID_STATE_BACKEND`, bucket only | `FLUID_STATE_BACKEND=s3://<your-state-bucket>` | `fluid/<id>/<provider>/terraform.tfstate` (GCS: prefix `fluid/<id>/<provider>`). |
 | `--state-backend`, bucket only, contract with a `packaging` block | `--state-backend s3://<your-state-bucket>` | `fluid/<id>/<provider>/terraform.tfstate`, with `.` and `-` in the id folded to `_`. |
-| `--state-backend`, bucket only, contract without `packaging` | `--state-backend s3://<your-state-bucket>` | S3: the shared key `fluid/terraform.tfstate`, for every such contract. GCS: no prefix, so the bucket's root. *(on forge-cli `main`, not yet in a release, [forge-cli #1252](https://github.com/Agenticstiger/forge-cli/pull/1252))* With `--env`, the key `FLUID_STATE_BACKEND` gives, with the environment added: see [One state per environment](#one-state-per-environment). |
+| `--state-backend`, bucket only, contract without `packaging` | `--state-backend s3://<your-state-bucket>` | S3: the shared key `fluid/terraform.tfstate`, for every such contract. GCS: no prefix, so the bucket's root. *(since 0.47.0, [forge-cli #1252](https://github.com/Agenticstiger/forge-cli/pull/1252))* With `--env`, the key `FLUID_STATE_BACKEND` gives, with the environment added: see [One state per environment](#one-state-per-environment). |
 | `--state-backend ""` | | Local state, even when `FLUID_STATE_BACKEND` is set. |
 | neither | | Local state. |
 
@@ -62,7 +62,7 @@ The flag wins over the variable. `FLUID_STATE_BACKEND` is meant to be set once
 for a CI job that applies many products: a bucket-only value gives each contract
 its own key, keyed by the id exactly as written, whether or not it has a
 `packaging` block. The bucket-only flag keeps the older shared key for a
-contract without `packaging`. *(on forge-cli `main`, not yet in a release, [forge-cli #1252](https://github.com/Agenticstiger/forge-cli/pull/1252))* It keeps it only for a run that names no environment. Measured on 0.18.1 with the same contract:
+contract without `packaging`. *(since 0.47.0, [forge-cli #1252](https://github.com/Agenticstiger/forge-cli/pull/1252))* It keeps it only for a run that names no environment. Measured on 0.18.1 with the same contract:
 
 ```console
 $ FLUID_STATE_BACKEND=s3://acme-tfstate fluid apply contract.fluid.yaml --env aws --dry-run
@@ -99,7 +99,7 @@ backend locks state itself.
 
 ## One state per environment
 
-*(on forge-cli `main`, not yet in a release, [forge-cli #1248](https://github.com/Agenticstiger/forge-cli/pull/1248))* A run that names an environment keeps that environment's state apart. Through 0.46.0 `--env dev` and `--env prod` of one contract shared one state, so the second environment was planned against the first one's resources. On 0.46.0, after an `--env prod` apply with a bucket-only `FLUID_STATE_BACKEND`, a `dev` plan destroys what `prod` made:
+*(since 0.47.0, [forge-cli #1248](https://github.com/Agenticstiger/forge-cli/pull/1248))* A run that names an environment keeps that environment's state apart. Through 0.46.0 `--env dev` and `--env prod` of one contract shared one state, so the second environment was planned against the first one's resources. On 0.46.0, after an `--env prod` apply with a bucket-only `FLUID_STATE_BACKEND`, a `dev` plan destroys what `prod` made:
 
 ```text
 $ fluid plan contract.fluid.yaml --tofu --env dev
@@ -133,7 +133,7 @@ The environment is `--env`, else the one the bundle was built for, else the one 
 
 A run without an environment keeps its paths and keys, the shared `fluid/terraform.tfstate` included. A key you write never takes the environment, so two environments that resolve to one still share a state: give each of them its own key, or leave the key out.
 
-*(on forge-cli `main`, not yet in a release, [forge-cli #1252](https://github.com/Agenticstiger/forge-cli/pull/1252))* The last two rows are the bucket-only flag on a contract without `packaging`. With an environment it takes the key a bucket-only `FLUID_STATE_BACKEND` gives, with the id as written (the `packaging` row folds `.` and `-` to `_`), so the flag and the variable agree and no other environment or contract shares the key. An id that is not a FLUID identifier cannot name that key and is refused (`apply_state_backend_invalid`), as it is for the variable. Against a local S3-compatible server, `--env dev` and then `--env prod` make two states, and the `prod` plan, which read `dev`'s resources on 0.46.0, removes nothing:
+*(since 0.47.0, [forge-cli #1252](https://github.com/Agenticstiger/forge-cli/pull/1252))* The last two rows are the bucket-only flag on a contract without `packaging`. With an environment it takes the key a bucket-only `FLUID_STATE_BACKEND` gives, with the id as written (the `packaging` row folds `.` and `-` to `_`), so the flag and the variable agree and no other environment or contract shares the key. An id that is not a FLUID identifier cannot name that key and is refused (`apply_state_backend_invalid`), as it is for the variable. Against a local S3-compatible server, `--env dev` and then `--env prod` make two states, and the `prod` plan, which read `dev`'s resources on 0.46.0, removes nothing:
 
 ```text
 $ fluid apply contract.fluid.yaml --env dev --yes --state-backend s3://acme-tfstate
@@ -163,7 +163,7 @@ A bundle that cannot be read for its environment is refused (`apply_state_env_un
 
 ## State kept without an environment
 
-*(on forge-cli `main`, not yet in a release, [forge-cli #1248](https://github.com/Agenticstiger/forge-cli/pull/1248))* State written before environments had locations of their own does not say which environment wrote it. So when a run with an environment finds nothing at its own location and this provider's resources at an old one, it stops and changes nothing, a `--dry-run` included. The old locations are the key without the environment, the shared `fluid/terraform.tfstate` (a GCS bucket's root), the key from before the provider joined it, and the contract's own `terraform.tfstate` in the local working directory. This is the first `--env prod` apply after the upgrade, on state that 0.46.0 wrote:
+*(since 0.47.0, [forge-cli #1248](https://github.com/Agenticstiger/forge-cli/pull/1248))* State written before environments had locations of their own does not say which environment wrote it. So when a run with an environment finds nothing at its own location and this provider's resources at an old one, it stops and changes nothing, a `--dry-run` included. The old locations are the key without the environment, the shared `fluid/terraform.tfstate` (a GCS bucket's root), the key from before the provider joined it, and the contract's own `terraform.tfstate` in the local working directory. This is the first `--env prod` apply after the upgrade, on state that 0.46.0 wrote:
 
 ```text
 ❌ state_env_owner_unknown  [ERR_STATE_ENV_OWNER_UNKNOWN]
@@ -186,7 +186,7 @@ Answer once, from a terminal. `fluid plan --tofu` deploys nothing:
 fluid plan contract.fluid.yaml --tofu --env prod --state-owner-env prod
 ```
 
-*(on forge-cli `main`, not yet in a release, [forge-cli #1252](https://github.com/Agenticstiger/forge-cli/pull/1252))* When the run you answer for passes `--state-backend`, pass the same one here. Without it the plan reads local state, says that the option was not needed, and answers nothing.
+*(since 0.47.0, [forge-cli #1252](https://github.com/Agenticstiger/forge-cli/pull/1252))* When the run you answer for passes `--state-backend`, pass the same one here. Without it the plan reads local state, says that the option was not needed, and answers nothing.
 
 | The answer | What happens |
 |---|---|
@@ -231,7 +231,7 @@ What forge can tell about a later environment depends on where the state is.
 
 ### The shared key
 
-*(on forge-cli `main`, not yet in a release, [forge-cli #1252](https://github.com/Agenticstiger/forge-cli/pull/1252))* Through 0.46.0 a contract without `packaging` that passed a bucket-only `--state-backend` kept its state at `fluid/terraform.tfstate` (a GCS bucket's root), and so did every other such contract on that bucket. A run without an environment still does. That location can hold another contract's resources, or another environment's, so a run with an environment treats it as an old location and asks the question above, with one more sentence in it. This is the first `--env dev` apply after the upgrade, on state that 0.46.0 wrote with `--state-backend s3://acme-tfstate`:
+*(since 0.47.0, [forge-cli #1252](https://github.com/Agenticstiger/forge-cli/pull/1252))* Through 0.46.0 a contract without `packaging` that passed a bucket-only `--state-backend` kept its state at `fluid/terraform.tfstate` (a GCS bucket's root), and so did every other such contract on that bucket. A run without an environment still does. That location can hold another contract's resources, or another environment's, so a run with an environment treats it as an old location and asks the question above, with one more sentence in it. This is the first `--env dev` apply after the upgrade, on state that 0.46.0 wrote with `--state-backend s3://acme-tfstate`:
 
 ```text
 ❌ state_env_owner_unknown  [ERR_STATE_ENV_OWNER_UNKNOWN]
@@ -284,8 +284,8 @@ A `--dry-run` that carries an answer goes through the same check before it plans
 - Upgrade every runner that applies the contract before the first apply with an environment. A run on an older version keeps using the old location.
 - A saved plan made for an environment before the upgrade is refused with `apply_plan_digest_tofu_plan_target`. Make it again with `fluid plan --tofu`.
 - State that a `TF_WORKSPACE` keeps (`terraform.tfstate.d/`) is not moved. A run with the variable that would start an environment empty over it stops with `state_env_workspace_unmoved`, which names the file.
-- With [`FLUID_STATE_ENCRYPTION`](../cli/apply.md#state-and-plan-encryption), the copy and the kept answer use the run's own encryption. If the old state is still plaintext, the run stops with `opentofu_state_not_encrypted`. `fluid plan` has no `--migrate-state-encryption`, so give the answer on one `fluid apply` that carries both options. That run also applies. *(on forge-cli `main`, not yet in a release, [forge-cli #1252](https://github.com/Agenticstiger/forge-cli/pull/1252))* A run that carries `--migrate-state-encryption` is asked the question with the `fluid apply` command in each suggestion that names one, and the first suggestion says that this run goes on to apply.
-- On a GCS backend, forge-cli's changelog records that OpenTofu writes an empty state under a prefix just by reading it, so looking for copies leaves empty states under the other environments' prefixes. *(on forge-cli `main`, not yet in a release, [forge-cli #1252](https://github.com/Agenticstiger/forge-cli/pull/1252))* The same holds at the bucket's root, the shared location.
+- With [`FLUID_STATE_ENCRYPTION`](../cli/apply.md#state-and-plan-encryption), the copy and the kept answer use the run's own encryption. If the old state is still plaintext, the run stops with `opentofu_state_not_encrypted`. `fluid plan` has no `--migrate-state-encryption`, so give the answer on one `fluid apply` that carries both options. That run also applies. *(since 0.47.0, [forge-cli #1252](https://github.com/Agenticstiger/forge-cli/pull/1252))* A run that carries `--migrate-state-encryption` is asked the question with the `fluid apply` command in each suggestion that names one, and the first suggestion says that this run goes on to apply.
+- On a GCS backend, forge-cli's changelog records that OpenTofu writes an empty state under a prefix just by reading it, so looking for copies leaves empty states under the other environments' prefixes. *(since 0.47.0, [forge-cli #1252](https://github.com/Agenticstiger/forge-cli/pull/1252))* The same holds at the bucket's root, the shared location.
 
 ## State on an S3-compatible store
 
@@ -442,7 +442,7 @@ they share a bucket-only `FLUID_STATE_BACKEND`, or the same working directory
 with local state. Give each such environment its own bucket, or name an explicit
 key.
 
-*(on forge-cli `main`, not yet in a release, [forge-cli #1248](https://github.com/Agenticstiger/forge-cli/pull/1248))* The environment follows the provider in every per-contract key, so each environment has its own state. See [One state per environment](#one-state-per-environment).
+*(since 0.47.0, [forge-cli #1248](https://github.com/Agenticstiger/forge-cli/pull/1248))* The environment follows the provider in every per-contract key, so each environment has its own state. See [One state per environment](#one-state-per-environment).
 
 ### The one-time move from the old key
 
@@ -458,7 +458,7 @@ key does, `fluid apply` looks at whose resources the old state holds:
 
 The old object is never deleted. Only a default key moves: an explicit key in
 the spec, and the shared `fluid/terraform.tfstate`, stay where they are.
-*(on forge-cli `main`, not yet in a release, [forge-cli #1252](https://github.com/Agenticstiger/forge-cli/pull/1252))* A run with an environment asks about the shared key instead: see [The shared key](#the-shared-key).
+*(since 0.47.0, [forge-cli #1252](https://github.com/Agenticstiger/forge-cli/pull/1252))* A run with an environment asks about the shared key instead: see [The shared key](#the-shared-key).
 
 On 4 Oct 2026 the first `--env gcp` apply of a product whose AWS state sat at
 the old key reported that state as the aws provider's and left it in place; the
@@ -516,7 +516,7 @@ fluid diff contract.fluid.yaml --env gcp --exit-on-drift
 fluid verify contract.fluid.yaml --env gcp --state-drift --strict
 ```
 
-*(on forge-cli `main`, not yet in a release, [forge-cli #1248](https://github.com/Agenticstiger/forge-cli/pull/1248))* With an environment they read that environment's state. While [the question about state kept without an environment](#state-kept-without-an-environment) is unanswered, both report a failed check that names the command to run. `fluid diff` exits 2 with `--exit-on-drift`, and `fluid verify --state-drift` exits 1:
+*(since 0.47.0, [forge-cli #1248](https://github.com/Agenticstiger/forge-cli/pull/1248))* With an environment they read that environment's state. While [the question about state kept without an environment](#state-kept-without-an-environment) is unanswered, both report a failed check that names the command to run. `fluid diff` exits 2 with `--exit-on-drift`, and `fluid verify --state-drift` exits 1:
 
 ```text
 State drift check: FAILED (remote: s3://acme-tfstate/fluid/library.loans/aws/test/terraform.tfstate)

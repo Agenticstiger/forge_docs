@@ -43,7 +43,7 @@ Two situations produce a warning, and `--strict` turns each into a failure:
 - A file on disk that `MANIFEST.json` does not declare: `MANIFEST-UNDECLARED-FILE`. *(since 0.37.0)* A dotfile the MANIFEST declares (a scaffold's `.gitlab-ci.yml`) is read like any other file, and is no longer reported missing. An undeclared hidden file such as `.DS_Store` is still ignored.
 - A file the MANIFEST declares that has no validator for its path: `ARTIFACT-UNEXPECTED`. Only the prefixes in the table above have one.
 
-*(on forge-cli `main`, not yet in a release, [forge-cli #1254](https://github.com/Agenticstiger/forge-cli/pull/1254))* A name that `MANIFEST.json` declares but that is not a file inside the folder, because it leaves the folder (`../outside.txt`, an absolute path) or names a folder, is an error, `MANIFEST-PATH-NOT-INSIDE`, and the name is not opened. Paths are shortened here:
+*(since 0.47.0, [forge-cli #1254](https://github.com/Agenticstiger/forge-cli/pull/1254))* A name that `MANIFEST.json` declares but that is not a file inside the folder, because it leaves the folder (`../outside.txt`, an absolute path) or names a folder, is an error, `MANIFEST-PATH-NOT-INSIDE`, and the name is not opened. Paths are shortened here:
 
 ```text
    [error] manifest: ../outside.txt: declared in MANIFEST with a path that is not a file inside dist/artifacts

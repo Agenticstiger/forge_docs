@@ -184,7 +184,7 @@ A distortion draws every parameter from a secret, which is never in the contract
 
 | Where | How to name it |
 | --- | --- |
-| An environment variable | `FLUID_DISTORTION_SECRET` by default, or the variable `params.secretEnv` names (an upper-case name such as `GYM_SECRET`). |
+| An environment variable | `FLUID_DISTORTION_SECRET` by default, or the variable `params.secretEnv` names, which must be `FLUID_DISTORTION_` and then upper case letters, digits and `_` (1 to 100 characters), such as `FLUID_DISTORTION_GYM`. |
 | The OS keyring | `params.secretKeyring` names an entry of the `fluid-cli` keyring service, and the entry must be named `distortion.<name>` (for example `distortion.gym`). |
 
 `secretEnv` and `secretKeyring` are not allowed together on one rule. The secret must be at least 32 bytes, and it is stretched with scrypt before any parameter is derived. A secret that is unset, empty or too short refuses the run, and `fluid mask` refuses without it:
@@ -192,10 +192,23 @@ A distortion draws every parameter from a secret, which is never in the contract
 ```text
 CLI command error
 ❌ mask_rule_refused  [ERR_MASK_RULE_REFUSED]
-  detail: the distortion secret in environment variable FLUID_DISTORTION_SECRET is unset or empty. Set it where the run reads it (python -c "import secrets; print(secrets.token_urlsafe(32))" makes one); it never goes in the contract.
+  detail: the distortion secret in environment variable FLUID_DISTORTION_SECRET is unset, empty or shorter than the 32 bytes required. Set it where the run reads it (python -c "import secrets; print(secrets.token_urlsafe(32))" makes one); it never goes in the contract.
 ```
 
 The keyring also holds stored credentials, so `params.secretKeyring` accepts only an entry named `distortion.<name>`. The schema refuses any other entry, and so does the rule reader. The refusal names the field and never the entry.
+
+The environment variable is held to a name of its own kind. *(since 0.47.0, [forge-cli #1249](https://github.com/Agenticstiger/forge-cli/pull/1249))* `params.secretEnv` must match `^FLUID_DISTORTION_[A-Z0-9_]{1,100}$`, and the default `FLUID_DISTORTION_SECRET` does. Any other name, such as an operator's cloud key or a token, is refused by the schema, by `fluid validate` and when a landing reads the rule, by field only: the name is never repeated. A contract that someone else wrote can no longer key a distortion on a credential in your environment. Through 0.46.0 the rule took any upper-case name. The variable's name is not part of the key derivation, only the secret's bytes are, so renaming a variable keeps the distorted values as they were. A renamed contract has another digest, so make a saved plan again.
+
+With `secretEnv: MY_CLOUD_KEY_TEST` on the `fee` rule of the example above, `fluid validate` refuses the contract and repeats the name in neither message:
+
+```text
+❌ Invalid FLUID contract (2 error(s)) (schema v0.7.7)
+
+Validation Errors:
+==================
+ 1. exposes[0].policy.privacy.masking[0].params.secretEnv: does not match '^FLUID_DISTORTION_[A-Z0-9_]{1,100}$' (value not shown)
+ 2. exposes[visits].policy.privacy.masking: params.secretEnv for column 'fee' must be the NAME of an environment variable that starts with 'FLUID_DISTORTION_' (then upper case letters, digits and _, 1 to 100 characters), not a secret and not the name of any other credential; the name given is not repeated here
+```
 
 The contract's product `id` enters the key of every family, so two products with different ids that share a secret draw different parameters. A distortion refuses a contract whose `id` is missing, empty or not a string. The id is NFC-normalised, so changing its case or spelling re-keys every parameter, and two products that state the same id share their parameters by design.
 
@@ -257,9 +270,9 @@ The DuckDB runner applies the same rules when it lands data, and refuses what it
 - A landing reads the secret of, and plans, only the families that touch the expose it writes.
 - It measures the expose's own rules on the source and on the distorted records before the first file is written, and fails the run when a row bound for the dead-letter queue cannot be distorted.
 - A landing with several streams describes every stream before the first one lands, so a column that a rule cannot take refuses the run before any file is written.
-- No engine message that could hold a distorted value goes into the run record. A run records the strategy, the column and the family, and never a factor, an offset, a permutation or the secret. The redaction of logs and run records also masks `distortion_key` and `distortionKey`.
-- The run record carries a `masking` section only when masked output was written, for every masking strategy.
-- A local, non-partitioned file is written to a hidden temporary file, `.<file>.<token>.fluid-append`, beside the target and renamed over it, so a failed write leaves the previous file whole. A run killed during a full refresh leaves a hidden `.<file>.<run>.fluid-append` beside the target: delete it. A later incremental append removes such a file once it is a day old; in 0.46.0 a full refresh does not. *(on forge-cli `main`, not yet in a release, [forge-cli #1249](https://github.com/Agenticstiger/forge-cli/pull/1249))* A full refresh removes such a file once it is a day old too. A temp younger than a day is kept, since a run still writing may own it. Only a regular file of that exact name shape beside this target is removed: another target's temp, a symbolic link, a directory and a file of another shape are left as they are. A landing path that is a symbolic link is replaced by a regular file, and the file the link pointed to is left as it was.
+- No engine message that could hold a distorted value goes into the run record. A run records the strategy, the column and the family, and never a factor, an offset, a permutation or the secret. The redaction of logs and run records also masks `distortion_key` and `distortionKey`. *(since 0.47.0, [forge-cli #1249](https://github.com/Agenticstiger/forge-cli/pull/1249))* The local, GCP and AWS provider loggers mask them too, as an assignment, a JSON member or a YAML line (the shared redactor and the Snowflake logger already did). A masked JSON member keeps its quotes, so the logged line still parses.
+- The run record carries a `masking` section only when masked output was written, for every masking strategy. *(since 0.47.0, [forge-cli #1249](https://github.com/Agenticstiger/forge-cli/pull/1249))* It is recorded once a stream's masked write, or a masked dead-letter row, has landed, whatever a later step makes of the stream. Through 0.46.0 a stream whose masked file was written and that then failed (the cursor could not be saved, say) counted as not written and left the section out. A landing refused before anything was written still records no `masking` section.
+- A local, non-partitioned file is written to a hidden temporary file, `.<file>.<token>.fluid-append`, beside the target and renamed over it, so a failed write leaves the previous file whole. A run killed during a full refresh leaves a hidden `.<file>.<run>.fluid-append` beside the target: delete it. A later incremental append removes such a file once it is a day old; in 0.46.0 a full refresh does not. *(since 0.47.0, [forge-cli #1249](https://github.com/Agenticstiger/forge-cli/pull/1249))* A full refresh removes such a file once it is a day old too. A temp younger than a day is kept, since a run still writing may own it. Only a regular file of that exact name shape beside this target is removed: another target's temp, a symbolic link, a directory and a file of another shape are left as they are. A landing path that is a symbolic link is replaced by a regular file, and the file the link pointed to is left as it was.
 
 ## What a distortion refuses
 
@@ -285,7 +298,7 @@ A contributor key and a wider band make `scale` and `shift` stronger. A `permute
 
 ## Checking with verify
 
-`fluid verify` checks the values of a `permute` column against its declared levels, and counts the values that are not one. It cannot check a `scale` or a `shift` column from the data, because no value keeps a shape that shows the rule was applied, so it reports those columns as not checkable instead of a pass. The run record of the landing says whether a rule was applied. A masking dimension of only such columns is shown as not checkable and counted apart from a match, and the summary says that the other checks passed and masking is not checkable.
+`fluid verify` checks the values of a `permute` column against its declared levels, and counts the values that are not one. It cannot check a `scale` or a `shift` column from the data, because no value keeps a shape that shows the rule was applied, so it reports those columns as not checkable instead of a pass. The run record of the landing says whether a rule was applied. *(since 0.47.0, [forge-cli #1249](https://github.com/Agenticstiger/forge-cli/pull/1249))* The console names each such rule: beside the pass line for a `permute` column it prints a line for every `scale` and `shift` column, where through 0.46.0 it printed the pass line alone and only `--format json` marked the others. See [Masking rules that cannot be checked](../cli/verify.md#masking-rules-that-cannot-be-checked). A masking dimension of only such columns is shown as not checkable and counted apart from a match, and the summary says that the other checks passed and masking is not checkable.
 
 `fluid verify --strict` and `--fail-on-warning` fail an expose with a `scale`, `shift` or `permute` rule. A file that was never masked holds only declared levels and passes the `permute` level check, so under `--strict` a `permute` column that passes its level check is reported as not checkable too. This is the real output of `fluid verify contract.fluid.yaml --strict --expose visits` on the masked file above, which exits with status 1:
 
@@ -310,14 +323,15 @@ The MCP output-port gateway drops every column a masking rule names, whatever it
 
 ## Known issues
 
-These are the issues of 0.46.0 that touch masking. The rest are in [Changes in 0.46.0](../upgrading.md#changes-in-0-46-0).
+These are the issues of 0.47.0 that touch masking. The rest are in [Changes in 0.47.0](../upgrading.md#changes-in-0-47-0).
 
 - **`fluid verify --strict` cannot pass an expose that carries a `scale`, `shift` or `permute` rule, and neither can `--fail-on-warning`.** The data alone cannot show the rule was applied, so the gate fails every run that covers such an expose, in `fluid ship` stage 9 and in a generated pipeline too. To get past it, set `VERIFY_STRICT=false` in a pipeline, or pass `--warn-only` to a direct call. Each also relaxes other checks, as the table above lists.
-- **`params.secretEnv` of a `scale`, `shift` or `permute` rule may name any upper-case environment variable.** Review a contract you did not write before you build it with credentials in the environment, and prefer the default `FLUID_DISTORTION_SECRET` or a `distortion.` keyring entry.
+- **`fluxsim init` of flux-sim-engine 0.16.0 refuses a 0.7.7 contract with fields its bundled schema does not have.** A `scale`, `shift` or `permute` masking rule, a consumer that states `audience` or `clearance`, `contributorKey` and `sensitiveSums` each fail the engine's 0.7.7 schema with `FLX-3105`, so a profile cannot go to the engine together with such a contract. The engine reads a profile of every tier and does not read its `confidentiality` block.
 
 ## Where to look next
 
 - [Governance and policy](./governance-policy.md#masking-policy-privacy-masking): the string strategies and where masking sits among the other policies.
 - [Rules about valid data](./data-rules.md): the rules that a distortion keeps true.
 - [Changes in 0.46.0](../upgrading.md#changes-in-0-46-0): the upgrade notes for the three strategies, `fluid mask` and the `verify` gate.
+- [Changes in 0.47.0](../upgrading.md#changes-in-0-47-0): the variable name a secret may have, the check of masked columns on a local apply and the release tiers of `fluid profile`.
 - [Schema 0.7.7 preview](../reference/contract-0.7.7-preview.md): every param, with its allowed values.

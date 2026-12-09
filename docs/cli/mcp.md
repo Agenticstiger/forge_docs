@@ -254,7 +254,7 @@ fluid mcp output-port serve ./contract.fluid.yaml \
 | `--deny-models MODEL[,MODEL...]` | contract | Override `agentPolicy.deniedModels`. Evaluated before the allowlist so denial wins. |
 | `--allow-use-cases USE_CASE[,...]` | contract | Override `agentPolicy.allowedUseCases`. The caller's `useCase` (declared at `initialize`) must be in this list. |
 | `--deny-use-cases USE_CASE[,...]` | contract | Override `agentPolicy.deniedUseCases`. Evaluated before the allowlist so denial wins. |
-| `--consumer NAME` | none | *(on forge-cli `main`, not yet in a release, [forge-cli #1255](https://github.com/Agenticstiger/forge-cli/pull/1255))* The name of a consumer in the contract's `consumers`: refuse to start when the expose is above that consumer's clearance. See [Serving a consumer](#serving-a-consumer-consumer). |
+| `--consumer NAME` | none | *(since 0.47.0, [forge-cli #1255](https://github.com/Agenticstiger/forge-cli/pull/1255))* The name of a consumer in the contract's `consumers`: refuse to start when the expose is above that consumer's clearance. See [Serving a consumer](#serving-a-consumer-consumer). |
 
 *(since 0.31.0, [forge-cli #887](https://github.com/Agenticstiger/forge-cli/pull/887))* A name in `--allow-tools` or `--deny-tools` that is not an output-port tool stops the server at startup, with exit 2, before either transport binds. In 0.30.1 the name was accepted: a mistyped deny list denied nothing and left the tool callable. Matching is exact and case-sensitive, and an empty value still means all tools. The message, on stderr, names the unknown names and lists the tools:
 
@@ -269,7 +269,7 @@ Correct the spelling, or drop the name.
 
 ### Serving a consumer: `--consumer`
 
-*(on forge-cli `main`, not yet in a release, [forge-cli #1255](https://github.com/Agenticstiger/forge-cli/pull/1255))* `fluid mcp output-port serve --consumer NAME` names the consumer the operator serves. When the contract states that consumer's `audience` or `clearance` (a 0.7.7 preview field of `consumers[]`, see [Serving a consumer](./profile.md#serving-a-consumer-consumer)), the server refuses to start if the expose is above it. Rows an MCP client reads are full fidelity, so the expose is checked at the full tier, before the transport starts. A refusal exits `1` and serves nothing.
+*(since 0.47.0, [forge-cli #1255](https://github.com/Agenticstiger/forge-cli/pull/1255))* `fluid mcp output-port serve --consumer NAME` names the consumer the operator serves. When the contract states that consumer's `audience` or `clearance` (a 0.7.7 preview field of `consumers[]`, see [Serving a consumer](./profile.md#serving-a-consumer-consumer)), the server refuses to start if the expose is above it. Rows an MCP client reads are full fidelity, so the expose is checked at the full tier, before the transport starts. A refusal exits `1` and serves nothing.
 
 ```bash
 fluid mcp output-port serve ./contract.fluid.yaml --expose-id loans --consumer patron_portal
@@ -293,7 +293,7 @@ The `--help` text of the flag:
                       who is served: it is not bound to the principal of the HTTP transport's token, so a client that authenticates as another principal is read at this consumer's clearance.
 ```
 
-*(on forge-cli `main`, not yet in a release, [forge-cli #1255](https://github.com/Agenticstiger/forge-cli/pull/1255))* The refusals of the server (a row filter, a tool, a jurisdiction, a certificate, and the HTTP start-up refusal) are masked as the console masks a printed line: a URL password or a credential in what a refusal prints is replaced, and a plain identifier prints exactly as the contract writes it. For an expose `members` the row-filter refusal names `exposes[members].policy.authz.rowFilters[0]`. For an expose whose id is `postgresql://reader:Zx9Qw7k7Lm2=@db.example.org/library` it names `exposes[postgresql://reader:***REDACTED***@db.example.org/library].policy.authz.rowFilters[0]`. The consumer-clearance refusal already did.
+*(since 0.47.0, [forge-cli #1255](https://github.com/Agenticstiger/forge-cli/pull/1255))* The refusals of the server (a row filter, a tool, a jurisdiction, a certificate, and the HTTP start-up refusal) are masked as the console masks a printed line: a URL password or a credential in what a refusal prints is replaced, and a plain identifier prints exactly as the contract writes it. For an expose `members` the row-filter refusal names `exposes[members].policy.authz.rowFilters[0]`. For an expose whose id is `postgresql://reader:Zx9Qw7k7Lm2=@db.example.org/library` it names `exposes[postgresql://reader:***REDACTED***@db.example.org/library].policy.authz.rowFilters[0]`. The consumer-clearance refusal already did.
 
 ### Data outside the contract directory
 
@@ -397,7 +397,7 @@ The decision is also written to the audit trail as a `data_access` event with `d
 
 Auth comes from environment variables, never from a flag:
 
-- `FLUID_MCP_AUTH_TOKEN`, in the default `shared-token` mode: every client sends the same token.
+- `FLUID_MCP_AUTH_TOKEN`, in the default `shared-token` mode: every client sends the same token. *(since 0.47.0, [forge-cli #1249](https://github.com/Agenticstiger/forge-cli/pull/1249))* A token that is the text a redacted value prints as, `***REDACTED***`, is refused on loopback as on any other address: the server exits 2 with `FLUID_MCP_AUTH_TOKEN holds the text a redacted value prints as, not a token`, and says to set a random value of 32 or more characters (`openssl rand -hex 32` makes one). The guide that older versions of `fluid mcp` printed showed that text after the variable, so a copied example started a server whose shared token was public. If a script, a service file or a shell profile holds it, replace it and restart the server and its clients.
 - `FLUID_MCP_AUTH_MODE=jwt`, with `FLUID_MCP_JWT_ISSUER`, `FLUID_MCP_JWT_AUDIENCE` and `FLUID_MCP_JWT_JWKS_URL`: each client sends its own JWT, checked against the issuer's keys.
 
 The [auth-mode reference](../advanced/mcp.md#authentication-modes) covers both. A client sends `Authorization: Bearer <token>` on every request. The auth, `Origin` and `Host` checks run before a request reaches MCP, so a refused caller never gets a session:

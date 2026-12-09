@@ -195,7 +195,7 @@ Step 4 runs before step 5, as in the engine, so an alias under a legacy
 singular `build:` is **not** rewritten (and `fluid plan` then rejects it at the
 schema gate). Write `builds:` to get alias rewriting for builds.
 
-*(on forge-cli `main`, not yet in a release, [forge-cli #1247](https://github.com/Agenticstiger/forge-cli/pull/1247))*
+*(since 0.47.0, [forge-cli #1247](https://github.com/Agenticstiger/forge-cli/pull/1247))*
 Step 5 runs on a bundle's contract too. Through 0.46.0, `load_contract` of a
 bundle returned a legacy `build:` as written, with no `builds`.
 
