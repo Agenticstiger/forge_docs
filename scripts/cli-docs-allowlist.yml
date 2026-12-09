@@ -112,6 +112,26 @@ flag_oracle_ok:
   # command with the minimum also carries --actor-kind. Drop this entry when the pin
   # moves to the release that ships the change.
   - docs/cli/runs.md::--actor-kind
+  # Surface on forge-cli main that no release has shipped yet (forge-cli #1248): the
+  # one-time answer for state kept without an environment. The option is hidden from
+  # --help, and the pinned parser does not know it. Drop this entry when the pin
+  # moves to the release that ships the change.
+  - docs/concepts/state.md::--state-owner-env
+  # Surface on forge-cli main that no release has shipped yet (forge-cli #1250): the release
+  # tiers of fluid profile (--tier, and --review-out beside it). The pinned parser does not
+  # know them, and every documented command with --review-out also carries --tier. Drop
+  # this entry when the pin moves to the release that ships the change.
+  - docs/cli/profile.md::--tier
+  # Surface on forge-cli main that no release has shipped yet (forge-cli #1255): --consumer
+  # of fluid profile, which serves a consumer only what its clearance allows. The pinned
+  # parser does not know it, and every documented command with it also carries --tier.
+  # Drop this entry when the pin moves to the release that ships the change.
+  - docs/cli/profile.md::--consumer
+  # Surface on forge-cli main that no release has shipped yet (forge-cli #1255): --consumer
+  # of fluid mcp output-port serve, which refuses to start above a consumer's clearance.
+  # The pinned parser does not know it. Drop this entry when the pin moves to the release
+  # that ships the change.
+  - docs/cli/mcp.md::--consumer
 
 # Files the version sweep must not scan, as paths relative to the repo root
 # (glob syntax allowed). RELEASE_NOTES_*.md is excluded unconditionally and

@@ -35,7 +35,7 @@ Or for an isolated CLI install: `pipx install "data-product-forge[local]"`.
 
 ## A local build says `duckdb not installed. Install it with: pip install duckdb`.
 
-The same cause as above: the `[local]` extra is missing. Install `data-product-forge[local]`, which pins `duckdb>=1.5.0` for the contract-SQL sandbox.
+The same cause as above: the `[local]` extra is missing. Install `data-product-forge[local]`, which pins `duckdb>=1.5.0` for the contract-SQL sandbox. *(on forge-cli `main`, not yet in a release, [forge-cli #1254](https://github.com/Agenticstiger/forge-cli/pull/1254))* The range is `duckdb>=1.5.0,<2`: DuckDB 2.x is not supported yet, and the message ends `pip install 'duckdb>=1.5,<2'`.
 
 ## A command says `needs <package>, which is not installed`.
 

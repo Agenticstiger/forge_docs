@@ -38,13 +38,14 @@ fluid version
 
 The package is `data-product-forge` and the command is `fluid`. The older `fluid-forge` package stopped at `0.7.9`; do not install it.
 
-The `local` extra installs DuckDB (`duckdb>=1.5.0`), pandas and numpy, which the local engine runs on. Without it a local build fails with `duckdb not installed. Install it with: pip install duckdb`. Add an extra for each place you deploy to:
+The `local` extra installs DuckDB (`duckdb>=1.5.0`), pandas and numpy, which the local engine runs on. Without the extra a local build fails with `duckdb not installed. Install it with: pip install duckdb`. *(on forge-cli `main`, not yet in a release, [forge-cli #1254](https://github.com/Agenticstiger/forge-cli/pull/1254))* The DuckDB range is `duckdb>=1.5.0,<2`, `pytz` comes with the extra, and the message ends `pip install 'duckdb>=1.5,<2'`: see [Installing next to the FLUX engine](#installing-next-to-the-flux-engine). Add an extra for each place you deploy to:
 
 | Extra | For | Installs |
 | --- | --- | --- |
 | `local` | Builds on your machine (DuckDB) | `duckdb`, `pandas`, `numpy` |
 | `gcp` | BigQuery | Google Cloud client libraries, `dbt-bigquery` |
 | `aws` | S3, Glue, Athena | `boto3` |
+| `iceberg` | *(on forge-cli `main`, not yet in a release, [forge-cli #1251](https://github.com/Agenticstiger/forge-cli/pull/1251))* Publishing a local Iceberg expose to an Iceberg REST catalogue | `pyiceberg`, `pyarrow`, `requests` |
 | `snowflake` | Snowflake | `snowflake-connector-python`, `dbt-snowflake` |
 | `litellm` (alias `ai`) | *(from 0.27.0)* The AI backend for `fluid forge` with an API-key provider, `fluid forge data-model` with an API-key provider (`--llm-provider openai|anthropic|gemini|ollama`), `fluid ai setup` and the copilot | `litellm` |
 | `mcp` | *(from 0.27.0)* The MCP server SDK for `fluid mcp serve`, MCP output ports, `fluid scaffold-ide` and `mcp-sampling` (which runs inside `fluid mcp serve`). *(since 0.31.0, [forge-cli #881](https://github.com/Agenticstiger/forge-cli/pull/881))* `--llm-provider mcp-sampling` is removed. | `mcp` |
@@ -61,6 +62,17 @@ pip install "data-product-forge[local]==0.46.0"       # an exact version, for CI
 A cloud `fluid apply` runs OpenTofu, so it also needs `tofu` 1.6.0 or newer on your `PATH`, or `fluid apply --ensure-opentofu`, which downloads a pinned build from the OpenTofu release and checks it against that release's `SHA256SUMS` (integrity, not a signature). *(since 0.31.0, [forge-cli #899](https://github.com/Agenticstiger/forge-cli/pull/899))* The minimum is 1.12.0, and the pinned build is 1.13.9. For production CI, install OpenTofu with a cosign- or gpg-verified install instead, and keep `tofu` on the runner image. The local path in this tutorial does not use OpenTofu.
 
 Coming from an older release? [Upgrading](../upgrading.md) has a checklist for each version you cross.
+
+### Installing next to the FLUX engine
+
+*(on forge-cli `main`, not yet in a release, [forge-cli #1254](https://github.com/Agenticstiger/forge-cli/pull/1254))* forge needs `duckdb>=1.5.0,<2`: the `local` and `profile` extras and the verify image ask for it, and `pytz` joins both extras. DuckDB 2.x is not supported yet, and with it installed a local build stops with `DuckDB 2.x is not supported yet: install duckdb>=1.5,<2`. The FLUX engine's `sql` and `calibrate` extras need DuckDB 2.x, so `fluid` and `fluxsim` cannot share one environment when you use them. Install each CLI in its own environment, for example with `uv tool` or `pipx`:
+
+```bash
+uv tool install "data-product-forge[local,profile]"
+uv tool install "flux-sim-engine[sql]"
+```
+
+The profile is a JSON file, and that file is the handoff: [`fluid profile`](../cli/profile.md#next-flux) writes it and `fluxsim` reads it, so the two CLIs need no shared environment. An install that already holds DuckDB 2.x moves back to 1.5.x when you install forge into it: see [Upgrading](../upgrading.md#not-in-a-release-yet).
 
 ## Step 1: Scaffold a product
 

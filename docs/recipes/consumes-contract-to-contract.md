@@ -276,13 +276,18 @@ Refused before any SQL runs, as `EmbeddedSqlLandingError`:
 ```text
    ❌ expose 'orders_enriched' declares policy.privacy.masking, which the
 embedded-SQL landing path does not apply yet
-      why: This build writes the query result as the SQL returns it, so region
-would land in cleartext.
-      fix: Land this expose through an engine that enforces its masking, or
-write the masking into properties.sql and declare the columns as they then land.
+      why: This build writes the query result as the SQL returns it, so it
+cannot apply the rule on region.
+      fix: Land the expose with an acquisition build on DuckDB, which masks at
+landing, use the default fluid apply, which checks the masked columns of what
+it writes, or remove the masking rule.
 ```
 
+*(on forge-cli `main`, not yet in a release, [forge-cli #1255](https://github.com/Agenticstiger/forge-cli/pull/1255))* The `why` and the `fix` above are the text on `main`. Through 0.46.0 they read differently.
+
 This covers BigQuery landings too. The DuckDB acquisition runner is the engine that applies masking; see [Tag PII in your schema](./tag-pii.md).
+
+The refusal keeps its code and its meaning. The default `fluid apply` on the local provider checks the shape of each masked column: see [Masked columns the local apply writes](../providers/local.md#masked-columns-the-local-apply-writes).
 
 **Sovereignty.** When the contract declares `sovereignty` and the build reads or loads a BigQuery table, `fluid validate` holds the locations the build actually uses to it (`EmbeddedSqlSovereigntyError`). Every BigQuery binding must name its region, because without one the load is placed in `US`. The landing must be outside `deniedRegions`, inside `allowedRegions` and in the declared `jurisdiction`. See [Sovereignty](../concepts/sovereignty.md).
 

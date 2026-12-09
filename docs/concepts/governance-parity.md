@@ -189,6 +189,8 @@ does not apply masking: as of 0.18.1 it refuses an expose that declares
 policy.privacy.masking, which the embedded-SQL landing path does not apply
 yet"). For that build, write the masking into `properties.sql`.
 
+*(on forge-cli `main`, not yet in a release, [forge-cli #1255](https://github.com/Agenticstiger/forge-cli/pull/1255))* On the local provider, the default `fluid apply` checks the shape of each masked column it writes and refuses a value that lacks it (`local_masking_unapplied`): see [Masked columns the local apply writes](../providers/local.md#masked-columns-the-local-apply-writes). It does not apply the masking itself.
+
 ## Retention counts from the partition's date
 
 On GCP, `lifecycle.expire` expires a partition `retention` after its date. By

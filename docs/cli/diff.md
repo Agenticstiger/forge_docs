@@ -152,6 +152,8 @@ It needs the state the apply used:
 - For remote state, pass `--state-backend`, or export `FLUID_STATE_BACKEND`, exactly as for `apply`. `--state-backend ""` forces local state. See [Remote state](./apply.md#remote-state).
 - `tofu` must be installed. `--ensure-opentofu` provisions the pinned, SHA-256-verified build `fluid apply --ensure-opentofu` uses.
 
+*(on forge-cli `main`, not yet in a release, [forge-cli #1248](https://github.com/Agenticstiger/forge-cli/pull/1248))* With `--env`, `diff` reads [that environment's state](../concepts/state.md#one-state-per-environment), under `<env>/` in the workdir or in the key. While [state kept without an environment](../concepts/state.md#state-kept-without-an-environment) has no owner, the pass reports `FAILED` and names the command that answers it, and `--exit-on-drift` exits 2.
+
 While the one-time move to the per-provider state key is pending after an upgrade, `diff` reads the old key and leaves it where it is. When there is no state to read, the pass reports `not_checked` with the reason, as in the output above, and the live checks are the only answer. `--no-state-drift` skips the pass. A pass that ran ends with a line about what a state read cannot see, such as what the build writes into the containers and the shared containers the contract only references; the live readers cover those where forge has one.
 
 *(since 0.31.0, [forge-cli #905](https://github.com/Agenticstiger/forge-cli/pull/905))* With `FLUID_STATE_ENCRYPTION` set, the refresh reads the encrypted state with the same key as the apply, and a refusal (a plaintext state, a wrong key) is reported with its fix. See [State and plan encryption](./apply.md#state-and-plan-encryption).

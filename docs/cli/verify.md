@@ -56,6 +56,8 @@ masked-value shapes only)
 
 Without `--strict` the same run reports the drift and exits `0`. Remove the extra column, or declare it in the contract, and the run exits `0` with `Match: 1`.
 
+*(on forge-cli `main`, not yet in a release, [forge-cli #1254](https://github.com/Agenticstiger/forge-cli/pull/1254))* An output a local contract declares is read only where the local provider may write it: the contract's directory (unless that is a home or temp directory or `/`), its workspace with the roots `FLUID_UPSTREAM_CONTRACTS` names, and `FLUID_DUCKDB_ALLOWED_DIRS`. A declared path outside them is an error, and it reads the same whether the file exists or not. For an output on an object store the line about what is not checked reads `Data types, constraints: not checked (column names, row count and masked-value shapes of the object read through the store only)`, and for a local Iceberg expose the `Target:` line names the table. See [What `fluid verify` checks on a local file](../providers/local.md#what-fluid-verify-checks-on-a-local-file).
+
 ## Key options
 
 | Option | Description |
@@ -95,7 +97,7 @@ Flink <build>: <status>; snapshot <snapshot id>; checkpoint <checkpoint id>; row
 
 | Binding | Verifier |
 | --- | --- |
-| `format: csv`, `parquet`, `pq` or `local`, or no format, with no cloud binding | [Local file](#local-files) |
+| `format: csv`, `parquet`, `pq` or `local`, or no format, with no cloud binding. *(on forge-cli `main`, not yet in a release, [forge-cli #1251](https://github.com/Agenticstiger/forge-cli/pull/1251))* Also `platform: local` with `format: iceberg` | [Local file](#local-files) |
 | `format: bigquery_table`, or a `gcp` binding that provisions a BigQuery table or view | [BigQuery](#bigquery) |
 | `platform: aws`, `format: parquet` (or no format), or `format: iceberg` cataloged in Glue *(since 0.37.0)*, with `location.database`, `table` and `bucket` | [S3 and Glue](#s3-and-glue-athena) |
 | `format: snowflake_table` or `snowflake_view` | [Snowflake](#snowflake) |
@@ -194,6 +196,7 @@ A local CSV or Parquet output has two checked dimensions: `schema_structure` and
 - Any structure mismatch is CRITICAL, extra columns included. The file is the product, so a column the contract does not declare is a broken output. That includes the one-column placeholder that an `amend` apply lands: `--strict` fails on it.
 - `{{ env.NAME }}` in a local path resolves as the build writer resolves it. A variable that is not set resolves to the empty string, on both sides.
 - Verify reads the output file under the DuckDB sandbox's read rules. See the [DuckDB sandbox](../advanced/duckdb-sandbox.md).
+- *(on forge-cli `main`, not yet in a release, [forge-cli #1251](https://github.com/Agenticstiger/forge-cli/pull/1251))* **An Iceberg expose the local provider published** reads as the Parquet file that was published, not the table, and verify says so. It fails when no publish is recorded beside the contract, when the last publish failed, and when the file was written again after it. See [`fluid verify` and `fluid test`](../providers/local.md#fluid-verify-and-fluid-test).
 
 ### BigQuery
 
@@ -492,6 +495,8 @@ Critical drift fails the run under `--strict` unless `--warn-only` is set; soft 
 ================================================================================
 State drift check: not run (no apply state for this contract at .fluid/iac/gcp/gold_events_v1: run from the directory `fluid apply` ran in (or pass --workspace-dir), or name the remote state with --state-backend / FLUID_STATE_BACKEND). Drift comes from the live checks alone.
 ```
+
+*(on forge-cli `main`, not yet in a release, [forge-cli #1248](https://github.com/Agenticstiger/forge-cli/pull/1248))* With `--env` the pass reads [that environment's state](../concepts/state.md#one-state-per-environment). While [state kept without an environment](../concepts/state.md#state-kept-without-an-environment) has no owner, it reports `FAILED` with the command that answers the question, and `verify` exits 1.
 
 ## dbt test results (transformation checks)
 

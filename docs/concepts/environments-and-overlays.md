@@ -248,7 +248,7 @@ in the build step. Measured: `fluid apply plan-aws.json --env gcp --dry-run`
 ran the AWS OpenTofu engine without a mismatch error. Apply a plan with the env
 it was made with, or without `--env`.
 
-::: warning OpenTofu state is keyed by provider, not by environment
+::: warning Through 0.46.0, OpenTofu state is keyed by provider, not by environment
 The default remote state key is `fluid/<id>/<provider>/terraform.tfstate`, and
 the local workdir is `.fluid/iac/<provider>/<id>/`. Two environments of the
 **same** cloud (a `gcp` and a `gcp-staging` overlay) applied with the same
@@ -256,6 +256,10 @@ bucket-only `FLUID_STATE_BACKEND`, or from the same working directory with
 local state, resolve to the **same** state. Give each such environment its own
 state bucket, or an explicit key in `--state-backend`. See
 [OpenTofu state](./state.md).
+
+*(on forge-cli `main`, not yet in a release, [forge-cli #1248](https://github.com/Agenticstiger/forge-cli/pull/1248))* Each environment has [its own state](./state.md#one-state-per-environment).
+State written before this change is
+[asked about once](./state.md#state-kept-without-an-environment).
 :::
 
 ### Publishing one contract from two clouds
