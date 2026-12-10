@@ -14,7 +14,7 @@ forge-cli can compile, deploy and verify an append-only Kafka → Flink → Iceb
 
 The lane is opt-in in two ways:
 - the contract declares `fluidVersion: "0.7.7"`, the preview schema;
-- the build sets `properties.parameters.flink.management: operator`.
+- the build sets `properties.parameters.flink.management: operator`, or `session` for a Flink SQL Gateway ([below](#the-session-target)).
 
 Flink builds that run elsewhere, and the stable `0.7.6` schema, are unchanged.
 
@@ -37,7 +37,7 @@ The [example contracts](https://github.com/Agenticstiger/forge-cli/tree/main/exa
 | Publication | ODCS export carries the nested types, with each nested column's full FLUID type in a `fluid.recursiveType` custom property, because ODCS has no typed maps. It also records each column's source as `transformSourceObjects` / `transformLogic`, and an explode as `dataGranularityDescription`. |
 | Change review | `fluid diff --baseline` classifies changes to the stream and the mapping alongside the expose rules ([below](#schema-changes-and-fluid-diff)). |
 
-A managed contract holds only managed builds and their outputs. One build writes each expose. Build ids and deployment namespace/name pairs may not repeat. No two checkpoint, savepoint or HA locations in the contract may be the same or nest inside each other. Provision Kafka, the catalog, the buckets, the namespace, the service account, the Secrets and the operator separately.
+A contract may hold managed builds beside other builds ([below](#mixed-contracts)). One build writes each expose. Build ids and deployment namespace/name pairs may not repeat. No two checkpoint, savepoint or HA locations in the contract may be the same or nest inside each other. Provision Kafka, the catalog, the buckets, the namespace, the service account, the Secrets and the operator separately.
 
 ## Declaring the stream
 
@@ -257,48 +257,123 @@ The refusal prints the pinned entry for the SQL it found. All three forms are ac
 
 ## Mixed contracts
 
-<!-- DRAFT(wave1209): finalise against the merged code before the PR opens -->
-*(on forge-cli `main`, not yet in a release, [forge-cli #PR1](https://github.com/Agenticstiger/forge-cli/pull/PR1))* A contract may hold managed Flink builds next to builds that run on another engine, such as a dbt or Python batch build.
+*(on forge-cli `main`, not yet in a release, [forge-cli #1272](https://github.com/Agenticstiger/forge-cli/pull/1272))* A contract may hold managed Flink builds beside a batch build and an expose of its own.
 - `fluid generate flink` compiles the managed builds only.
-- `fluid plan`, `fluid apply`, `fluid verify` and `fluid diff` run the managed builds on the streaming path and every other build on its own engine, in the same run.
-- The safety checks stay: one writer per expose, unique deployment identities, and no other build or provider may write or create a managed output.
+- `fluid plan` lists the managed actions first, then the plan of everything else.
+- `fluid apply` reconciles the managed builds, then applies the rest, and stops before the rest if the reconcile fails. In an interactive run it asks once before either half is touched. Declining deploys nothing, and `--yes` and `--dry-run` ask nothing.
+- `--build-id` of a managed build reconciles that build alone. The id of any other build runs the other engines alone.
+- `fluid verify` and `fluid diff` check both halves and report the managed one in an added `streaming` block. `fluid verify --expose` of a managed output is refused, because that table is verified with its build. With `fluid diff --no-live` or `--state` the managed half reads `checked: false`, never "no drift".
+- `fluid plan --tofu` of a mixed contract plans the batch half only, as `fluid apply` hands that half to OpenTofu.
+- `fluid verify --out` of a mixed contract is not a pass when a managed build could not be verified.
 
-Through 0.47.0 a batch build beside a managed build was refused by `fluid generate flink` and by every later stage.
+A build that writes a managed output, or that declares no `outputs`, is refused, because an expose has one writer. A contract with only managed builds behaves as before. A contract you had to split in two can be joined.
 
 ## Event time and widening
 
-<!-- DRAFT(wave1209): finalise against the merged code before the PR opens -->
-*(on forge-cli `main`, not yet in a release, [forge-cli #PR1](https://github.com/Agenticstiger/forge-cli/pull/PR1))* Event time may be a timestamp of any precision up to microseconds. When the column holds more than milliseconds, the source declares a millisecond rowtime column for the watermark and the table keeps the full value. Widening a stream type into a wider output type also works inside arrays and maps.
+*(on forge-cli `main`, not yet in a release, [forge-cli #1272](https://github.com/Agenticstiger/forge-cli/pull/1272))* Event time may be a timestamp of any precision up to microseconds, such as a plain `timestamp` or `timestamp_ltz(6)`. When the column holds more than milliseconds, the source declares a computed `__rowtime` column cut to milliseconds, the watermark reads it, and the table keeps the full value. A column of three digits or fewer compiles as before. A stream column named `__rowtime` is refused when the compiler needs the name. A build's own `properties.sql` sees one extra source column, `__rowtime`.
 
-A `timestamp_ltz` stream column still cannot fill a `timestamp` output. Flink converts it through the session time zone, so the stored value would depend on where the job runs. Declare the stream column as `timestamp`, or the output as `timestamp_ltz`.
+An array's elements and a map's values widen to the output's type (`array<int>` to `array<long>`, `map<string, int>` to `map<string, long>`, finer timestamps inside either) with one `CAST` of the whole column. Narrowing and a new `NOT NULL` are still refused.
+
+A `timestamp_ltz` stream column still cannot fill a `timestamp` output column, nor the reverse. Flink converts through the session time zone, so the stored value would depend on where the job runs. Declare the stream column as `timestamp`, or the output column as `timestamp_ltz`.
 
 ## Column rules and the dead letter
 
-<!-- DRAFT(wave1209): finalise against the merged code before the PR opens -->
-*(on forge-cli `main`, not yet in a release, [forge-cli #PR1](https://github.com/Agenticstiger/forge-cli/pull/PR1))* Column rules that can be checked one row at a time compile into the job: required columns, value lists, ranges, comparisons and patterns that read the same in every engine. Passing rows go to the table. Failing rows go to the topic named in `properties.stream.deadLetter`, with the rule id and the source offset.
+*(on forge-cli `main`, not yet in a release, [forge-cli #1272](https://github.com/Agenticstiger/forge-cli/pull/1272))* A column rule at `warn` or `info` severity compiles and the job does not enforce it. `fluid validate` shows a note (never counted by `--strict`). `fluid verify` reports the rule as not passed with `actual: "not executed"`, in a `rules` list in the build's evidence, and `--fail-on-warning` fails on it. Adding or editing such a rule does not change the job's digest, so it never rolls the deployment.
 
-| Rule the job cannot check | Severity `warn` or `info` | Severity `error` or `critical`, or none declared |
-|---|---|---|
-| Result | Listed as not enforced | Refused, with the reason |
+A rule at `error` or `critical` severity is enforced on each row when it is a check on one row and the build declares a dead letter:
 
-A rule with no declared severity counts as `error`. An `error` or `critical` rule is also refused when the build declares no dead letter topic.
+```yaml
+properties:
+  stream:
+    deadLetter:
+      sink: topic
+      topic: orders.rejected
+```
 
-Masking, row filters and column restrictions (`policy`) on a Flink output are still refused, because the job applies none of them.
+The job writes the rows that pass to the Iceberg table and the rows that fail to the topic, in one statement set. The source is read once, and every row lands in exactly one of the two.
+
+A dead letter record is JSON with these fields:
+
+| Field | Holds |
+|---|---|
+| `rule_ids` | A comma list of the rules the row failed, each named `<column>.<id>`. A rule whose name holds a comma, or repeats another's, is refused. |
+| `source_topic`, `source_partition`, `source_offset` | Where the row was read. |
+| `record` | The row, every column nullable. |
+
+A record is sent at least once, so a consumer drops repeats by topic, partition and offset. A record that cannot be parsed is not dead-lettered on Flink.
+
+**What compiles**
+- A library `invalidValues` (`validValues` and `pattern`), `missingValues` or `nullValues` metric with no threshold, or a threshold of zero (`mustBe: 0`, `mustBeLessThanOrEqualTo: 0` or `mustBeLessThan: 1`).
+- A `validationRules` range, regex, enum or custom entry.
+- A `dq` `valid_values` rule.
+- A simplified quality `expression`.
+- A custom constraint or an expression must be a FLUID SQL/1 predicate over the output's `string`, `int`, `long`, `decimal`, `boolean` and `date` columns, using comparison, `IN`, `BETWEEN`, `IS [NOT] NULL`, `AND`, `OR` and `NOT`.
+
+A value rule passes a NULL: use `required` or `nullValues` for a missing value. A predicate that is NULL for a row fails it, as in FLUID SQL/1. A regular expression is read only in a small subset: literals, classes, `\d \w \s`, anchors, alternation, groups, and greedy or lazy repeats, with no lookaround, backreference, possessive repeat or repeated group that holds a repeat. The expression is Java's, so `$` also matches before a final line terminator and `\w \d \s` are ASCII only. That can differ from the engines `fluid test` runs on.
+
+**What is refused**
+- Any other rule at `error` or `critical`, naming the rule and why. At `warn` or `info` it is reported as not enforced.
+- A rule on a `float` or `double` column, which has no exact value.
+- Value rules on a column that declares `placeholders`: the contract exempts a placeholder from them, and the job does not read it.
+- A library rule whose `unit` is not `rows`: `mustBeLessThan: 1` percent is not zero tolerance.
+- A dead letter topic equal to the topic the job reads.
+- A contract with `metadata.classification` of `confidential` or `restricted`.
+- A dead letter on a build whose output or stream has a column marked sensitive (`sensitivity` other than `none`, or a `pii`, `phi`, `sensitive`, `confidential`, `personal-data` or `pii-*` tag, case ignored), because the row is copied whole.
+- `sink: table`, `maxRecordsBeforeAbort` and `alertOn`, each with its reason.
+- A stream column named `__topic`, `__partition` or `__offset`, once a rule compiles.
+- Rules on a build with its own `properties.sql`. Use `properties.mapping`.
+- A `validationRules` entry at `error` or `critical` when the build declares no dead letter. The message names the fixes: declare the rule at `warn`, declare a dead letter, or move it to an expose a batch build writes.
+
+A `policy` (privacy, masking, row filters, column restrictions, classification) is still refused by key.
+
+**Operator allowlist.** The topic a dead letter is written to is the operator's decision. `fluid apply`, `fluid verify` and `fluid diff` refuse it unless `FLUID_FLINK_TARGET_ALLOWLIST` lists `kafka-write:<host:port>/<topic>` for every broker the job reads. This is the entry the Spark runner's list takes for the same write. Set it in the operator's environment, never a project `.env`.
+
+```bash
+export FLUID_FLINK_TARGET_ALLOWLIST="kafka-write:broker.example.com:9092/orders.rejected"
+```
+
+**Rebuild the runner image.** The operator runner reads a new `inserts` line of `job.properties` and runs the INSERTs as one statement set. Before applying a contract that compiles a rule, rebuild the runtime image (`docker build examples/flink-iceberg/runtime`, or your own build of `ForgeSqlRunner`) and pin its new digest. A runner from before this change stops at the first INSERT. Such a build's digest names `flink-iceberg-v3` (operator) or `flink-session-v2` (session), so it rolls once. A build that compiles no rule keeps its job, its bytes and its digest.
 
 ## Access policies
 
-<!-- DRAFT(wave1209): finalise against the merged code before the PR opens -->
-*(on forge-cli `main`, not yet in a release, [forge-cli #PR1](https://github.com/Agenticstiger/forge-cli/pull/PR1))* An access policy blocks a managed Flink build only when a grant covers a Flink output whose catalog has no grant interface, such as a plain Iceberg REST catalog. The message names the principal and the expose. A grant scoped to other exposes passes.
+*(on forge-cli `main`, not yet in a release, [forge-cli #1272](https://github.com/Agenticstiger/forge-cli/pull/1272))* A contract with an `accessPolicy` no longer stops the build outright.
+- A grant scoped to other exposes (`resources`) compiles.
+- A grant that covers the managed output is refused, naming the principal and the expose. No grant API of an Iceberg REST catalog is called from here, so scope the grant to the batch exposes, or grant through a catalog that has such an API with `fluid policy apply`.
+- Root `governance.lakeFormation` alone no longer refuses. Any other `governance` key does, by name.
 
 ## The session target
 
-<!-- DRAFT(wave1209): finalise against the merged code before the PR opens -->
-*(on forge-cli `main`, not yet in a release, [forge-cli #PR2](https://github.com/Agenticstiger/forge-cli/pull/PR2))* `properties.parameters.flink.management: session` targets a Flink session cluster through its SQL Gateway, where `operator` targets the Kubernetes operator.
-- `fluid generate flink` writes the same statements as for the operator: one file per statement and one script for `sql-client.sh -f`.
-- `fluid apply` opens a gateway session, submits the statements, waits until the job runs and records the job id.
-- A changed plan stops the old job with a savepoint, records the savepoint and starts the new job from it.
-- A second job with the same name is refused.
-- The gateway host must be listed in `FLUID_FLINK_GATEWAY_ALLOWLIST`. An unset list allows nothing. Catalog and storage secrets stay in the cluster's environment.
+*(on forge-cli `main`, not yet in a release, [forge-cli #1272](https://github.com/Agenticstiger/forge-cli/pull/1272))* `parameters.flink.management: session` compiles the same job for a Flink SQL Gateway, where `operator` targets the Kubernetes operator.
+
+```yaml
+parameters:
+  flink:
+    management: session
+    session:
+      gateway: https://flink-gateway.example.com:8083
+      auth:
+        tokenEnv: FLINK_GATEWAY_TOKEN
+      parallelism: 2
+      checkpointIntervalMs: 60000
+      idleTimeoutMs: 30000
+```
+
+`gateway` is an http or https URL. `auth.tokenEnv` names the variable that holds a bearer token and needs https. `parallelism`, `checkpointIntervalMs` and `idleTimeoutMs` are optional and are set in the session before the statements. The job is named `forge:<product>/<build>:<digest>`. A bad `management` value names both accepted values.
+
+- `fluid generate flink` writes one file per statement, a `submit.sql` script for `sql-client.sh -f` and a manifest entry with `target: session`. `fluid plan` lists a `flink.submit` action.
+- `fluid apply` submits all statements in one session, finds the job again by its name and writes a run record under `.fluid/runs`. The same plan already running posts nothing. Two jobs under one build's name are refused with nothing stopped. A column-rule build submits as one `EXECUTE STATEMENT SET` statement and gets one job id.
+- A changed plan of a running build is stopped with a savepoint (`STOP JOB ... WITH SAVEPOINT`) and the new job restores from it. The path is written to the run record the moment the cluster names it, so a new job that never starts is restored from it on the next apply, and a stop that returns no savepoint starts nothing. A job that cannot start from the savepoint names it and how to leave it.
+- The restore key follows the cluster's Flink. 1.18, 1.19 and 1.20 are supported, and any other version is refused before anything is stopped.
+- Before a job starts, the table it writes to is read with `DESCRIBE` and compared with the contract. A table whose columns, types or nullability differ is refused, naming the first differences, and a changed plan's running job is left alone.
+- `fluid verify` checks that the plan's job is RUNNING under its name and that the table is committing. It reports the checkpoint as not checked, because the gateway offers none, and the evidence has `checkpointId: null`.
+- `fluid diff` compares the job name and plan digest (`drift_source: flink-session`). Another plan running is pending. Two jobs under one build's name are drift.
+- One apply of a session build runs at a time on a machine. The second refuses, naming the holder, before it asks the gateway anything.
+
+**Gateway allowlist.** The operator names the gateways a contract may use in `FLUID_FLINK_GATEWAY_ALLOWLIST`: a host or `host:port`, and deny unless listed. A loopback gateway needs no entry unless a token is sent. A link-local or cloud metadata address is refused even when listed. A token goes only to a listed host whose variable is paired with it in `FLUID_ACQUISITION_SECRET_REF_ALLOWLIST`. The check runs before any request, in a dry run too, and a dry run dials nothing. `fluid verify` and `fluid diff` ask the allowlist first.
+
+## Configuration errors
+
+*(on forge-cli `main`, not yet in a release, [forge-cli #1272](https://github.com/Agenticstiger/forge-cli/pull/1272))* A managed Flink configuration error names the key. A missing key reads `parameters.flink.deployment.image: required property is missing`, each missing key once, in every object. An unknown key lists the known ones and a close match, and an enum lists the values it allows. Up to five lines are shown. The text is built from the schema and the key names only, so a value from the contract, such as a credential pasted into the wrong field, is never repeated. A script that matched the old `invalid configuration (required)` text must match the new wording.
 
 ## Operator settings
 
@@ -322,7 +397,7 @@ export FLUID_ACQUISITION_DEPLOYMENT_HOST_ALLOWLIST=catalog.example.com,svc.clust
   - These are the catalog, an OAuth2 token endpoint and any `s3.endpoint` in `catalogProperties`. *(since 0.27.0, [forge-cli #784](https://github.com/Agenticstiger/forge-cli/pull/784))* `fluid apply` also checks each Kafka broker in `source.bootstrapServers` and `source.schemaRegistryUrl`, by the same rule, before a kubectl call.
   - A hostname needs an entry in `FLUID_ACQUISITION_DEPLOYMENT_HOST_ALLOWLIST` whatever it resolves to, because the job resolves it itself, after fluid has checked it. List a parent domain such as `svc.cluster.local` to cover a cluster's services.
   - An IP address needs an entry only when it is public. A link-local address is always refused.
-  - There is no topic allowlist: within an allowed broker the contract picks the topic, and the broker's ACLs bound that.
+  - There is no allowlist for the topic the job reads: within an allowed broker the contract picks it, and the broker's ACLs bound that. The topic a dead letter is written to is the exception, see **Dead letter topics** below.
 - **Catalog credentials:**
   - A `catalogAuth` variable needs `NAME@host` in `FLUID_ACQUISITION_SECRET_REF_ALLOWLIST` for each host that receives it, before fluid reads it: `LAKEKEEPER_TOKEN@catalog.example.com` for a bearer token.
   - The host must match exactly; a parent domain does not cover it. A bare `NAME` allows every host.
@@ -330,7 +405,8 @@ export FLUID_ACQUISITION_DEPLOYMENT_HOST_ALLOWLIST=catalog.example.com,svc.clust
   - `fluid verify` sends the token from your machine, where a loopback host (`localhost`, `127.0.0.0/8`, `::1`) is your own machine and needs neither entry. `db.localhost` is not loopback.
   - `fluid apply` sends the token from the pod, where `localhost` is the pod itself or a sidecar injected into it, so there a loopback host needs its `NAME@host` entry too.
 - **Catalog text:** no other catalog property may start with `env:` or contain `${` or a control character, because Iceberg would resolve it from the job's environment. Only `catalogAuth` references a variable.
-- **Session gateways:** *(on forge-cli `main`, not yet in a release, [forge-cli #PR1](https://github.com/Agenticstiger/forge-cli/pull/PR1))* `fluid apply` (a dry run included) refuses a session build whose `gateway` host is not listed in `FLUID_FLINK_GATEWAY_ALLOWLIST`, an entry being a hostname or `host:port`. <!-- DRAFT(wave1209): finalise against the merged code before the PR opens -->
+- **Session gateways:** *(on forge-cli `main`, not yet in a release, [forge-cli #1272](https://github.com/Agenticstiger/forge-cli/pull/1272))* `fluid apply` (a dry run included), `fluid verify` and `fluid diff` refuse a session build whose `gateway` host is not listed in `FLUID_FLINK_GATEWAY_ALLOWLIST`, an entry being a host or `host:port`. A token needs the `NAME@host` pairing in `FLUID_ACQUISITION_SECRET_REF_ALLOWLIST` for that host.
+- **Dead letter topics:** *(on forge-cli `main`, not yet in a release, [forge-cli #1272](https://github.com/Agenticstiger/forge-cli/pull/1272))* `FLUID_FLINK_TARGET_ALLOWLIST` lists `kafka-write:<host:port>/<topic>` for each broker the job reads. Without the entry the dead letter topic is refused.
 - **Which command checks what:**
   - `fluid apply` (a dry run included), `fluid diff` and `fluid verify` check the deployment targets.
   - `fluid apply` also checks the catalog, the token endpoint, the `s3.endpoint`, the Kafka brokers in `source.bootstrapServers`, the `source.schemaRegistryUrl` and the contract's own SQL, and pairs the `catalogAuth` variable with each host that receives it, loopback included.
@@ -420,9 +496,9 @@ Not implemented:
 - **Formats:** protobuf; a raw value payload.
 - **Mapping:** keeping records whose array is empty; exploding a map, or more than one array in a build; filtering events by type.
 - **Kafka and the registry:** registry version pinning and compatibility checks; Kafka SASL/TLS settings.
-- **Outputs and storage:** nested policy and quality enforcement, and masking on an output; more than one output per build; non-S3 storage; catalogs that name the warehouse instead of giving its URI.
+- **Outputs and storage:** nested policy and quality enforcement, and masking on an output; column rules that are not a check on one row; more than one output per build; non-S3 storage; catalogs that name the warehouse instead of giving its URI.
 
-Masking, row filters and column restrictions, root governance, and a column rule the job cannot check at severity `error` or `critical`, are refused rather than advertised as enforced. <!-- DRAFT(wave1209): was 'access policies and output quality rules are refused'; see Column rules and Access policies above -->
+Masking, row filters and column restrictions, any root `governance` key other than `lakeFormation`, and a column rule the job cannot check at severity `error` or `critical`, are refused rather than advertised as enforced.
 
 ## See also
 
