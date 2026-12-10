@@ -127,7 +127,7 @@ builds:
   - With `json`, a declared field the record lacks reads as null, and an undeclared field is ignored.
   - With `avro-confluent`, the declared schema is the reader schema, and `parameters.flink.source.schemaRegistryUrl` names the registry. Keep the producers' subject FORWARD or FULL compatible (transitive) with what the contract declares: the contract reads the data, so it lags the producers.
 - **`stream.topic`** is one Kafka topic name: no pattern and no list.
-- **`eventTime.column`** turns a timestamp of precision 3 or less into Flink's event time, with a watermark `delaySeconds` behind it. Flink takes no finer precision. A watermark is not a late-record policy: nothing is quarantined.
+- **`eventTime.column`** turns a timestamp column into Flink's event time, with a watermark `delaySeconds` behind it. A column finer than milliseconds works too ([below](#event-time-and-widening)): the watermark reads a millisecond copy. A watermark is not a late-record policy: nothing is quarantined.
 - **`parameters.flink.source`** holds the connection only. A `topic`, `format` or `schema` there is refused, with a pointer to `properties.stream`.
 
 ## Record shapes
@@ -296,7 +296,7 @@ A dead letter record is JSON with these fields:
 
 | Field | Holds |
 |---|---|
-| `rule_ids` | A comma list of the rules the row failed, each named `<column>.<id>`. A rule whose name holds a comma, or repeats another's, is refused. |
+| `rule_ids` | A comma list of the rules the row failed. A rule on a column is named `<column>.<id>`, so two columns' `range` rules differ; two rules of one type on a column get a `[n]` suffix, such as `amount.regex[1]`. Other rules use their own id. A rule whose name holds a comma, or repeats another's, is refused. |
 | `source_topic`, `source_partition`, `source_offset` | Where the row was read. |
 | `record` | The row, every column nullable. |
 
@@ -316,13 +316,12 @@ A value rule passes a NULL: use `required` or `nullValues` for a missing value. 
 - A rule on a `float` or `double` column, which has no exact value.
 - Value rules on a column that declares `placeholders`: the contract exempts a placeholder from them, and the job does not read it.
 - A library rule whose `unit` is not `rows`: `mustBeLessThan: 1` percent is not zero tolerance.
-- A dead letter topic equal to the topic the job reads.
-- A contract with `metadata.classification` of `confidential` or `restricted`.
-- A dead letter on a build whose output or stream has a column marked sensitive (`sensitivity` other than `none`, or a `pii`, `phi`, `sensitive`, `confidential`, `personal-data` or `pii-*` tag, case ignored), because the row is copied whole.
+- Once a rule compiles: a dead letter topic equal to the topic the job reads, and a contract with `metadata.classification` of `confidential` or `restricted`. A `deadLetter` on a build whose rules do not compile is ignored and needs no allowlist entry.
+- Once a rule compiles: a dead letter on a build whose output or stream has a column marked sensitive (`sensitivity` other than `none`, or a `pii`, `phi`, `sensitive`, `confidential`, `personal-data` or `pii-*` tag, case ignored), because the row is copied whole.
 - `sink: table`, `maxRecordsBeforeAbort` and `alertOn`, each with its reason.
-- A stream column named `__topic`, `__partition` or `__offset`, once a rule compiles.
+- A stream or output column named `__topic`, `__partition` or `__offset` (any case), once a rule compiles.
 - Rules on a build with its own `properties.sql`. Use `properties.mapping`.
-- A `validationRules` entry at `error` or `critical` when the build declares no dead letter. The message names the fixes: declare the rule at `warn`, declare a dead letter, or move it to an expose a batch build writes.
+- Any rule that would block a row (`error` or `critical`; a `validationRules` entry has no severity and counts as `error`) when the build declares no dead letter. The message names the fixes: declare the rule at `warn`, declare a dead letter, or move it to an expose a batch build writes.
 
 A `policy` (privacy, masking, row filters, column restrictions, classification) is still refused by key.
 
@@ -358,7 +357,7 @@ parameters:
       idleTimeoutMs: 30000
 ```
 
-`gateway` is an http or https URL. `auth.tokenEnv` names the variable that holds a bearer token and needs https. `parallelism`, `checkpointIntervalMs` and `idleTimeoutMs` are optional and are set in the session before the statements. The job is named `forge:<product>/<build>:<digest>`. A bad `management` value names both accepted values.
+This sample shows the `parameters.flink` keys that are new for a session build, and the required `source` object is left out. `gateway` is an http or https URL. `auth.tokenEnv` names the variable that holds a bearer token and needs https. `parallelism`, `checkpointIntervalMs` and `idleTimeoutMs` are optional and are set in the session after the table setup and before the job's statements. The job is named `forge:<product>/<build>:<first 16 hex characters of the plan digest>`. A bad `management` value names both accepted values.
 
 - `fluid generate flink` writes one file per statement, a `submit.sql` script for `sql-client.sh -f` and a manifest entry with `target: session`. `fluid plan` lists a `flink.submit` action.
 - `fluid apply` submits all statements in one session, finds the job again by its name and writes a run record under `.fluid/runs`. The same plan already running posts nothing. Two jobs under one build's name are refused with nothing stopped. A column-rule build submits as one `EXECUTE STATEMENT SET` statement and gets one job id.
@@ -367,7 +366,7 @@ parameters:
 - Before a job starts, the table it writes to is read with `DESCRIBE` and compared with the contract. A table whose columns, types or nullability differ is refused, naming the first differences, and a changed plan's running job is left alone.
 - `fluid verify` checks that the plan's job is RUNNING under its name and that the table is committing. It reports the checkpoint as not checked, because the gateway offers none, and the evidence has `checkpointId: null`.
 - `fluid diff` compares the job name and plan digest (`drift_source: flink-session`). Another plan running is pending. Two jobs under one build's name are drift.
-- One apply of a session build runs at a time on a machine. The second refuses, naming the holder, before it asks the gateway anything.
+- One apply of a session build runs at a time per product and build in one workspace, held by a lock file under `.fluid/runs`. The second refuses, naming the holder, before it asks the gateway anything.
 
 **Gateway allowlist.** The operator names the gateways a contract may use in `FLUID_FLINK_GATEWAY_ALLOWLIST`: a host or `host:port`, and deny unless listed. A loopback gateway needs no entry unless a token is sent. A link-local or cloud metadata address is refused even when listed. A token goes only to a listed host whose variable is paired with it in `FLUID_ACQUISITION_SECRET_REF_ALLOWLIST`. The check runs before any request, in a dry run too, and a dry run dials nothing. `fluid verify` and `fluid diff` ask the allowlist first.
 
@@ -405,7 +404,7 @@ export FLUID_ACQUISITION_DEPLOYMENT_HOST_ALLOWLIST=catalog.example.com,svc.clust
   - `fluid verify` sends the token from your machine, where a loopback host (`localhost`, `127.0.0.0/8`, `::1`) is your own machine and needs neither entry. `db.localhost` is not loopback.
   - `fluid apply` sends the token from the pod, where `localhost` is the pod itself or a sidecar injected into it, so there a loopback host needs its `NAME@host` entry too.
 - **Catalog text:** no other catalog property may start with `env:` or contain `${` or a control character, because Iceberg would resolve it from the job's environment. Only `catalogAuth` references a variable.
-- **Session gateways:** *(on forge-cli `main`, not yet in a release, [forge-cli #1272](https://github.com/Agenticstiger/forge-cli/pull/1272))* `fluid apply` (a dry run included), `fluid verify` and `fluid diff` refuse a session build whose `gateway` host is not listed in `FLUID_FLINK_GATEWAY_ALLOWLIST`, an entry being a host or `host:port`. A token needs the `NAME@host` pairing in `FLUID_ACQUISITION_SECRET_REF_ALLOWLIST` for that host.
+- **Session gateways:** *(on forge-cli `main`, not yet in a release, [forge-cli #1272](https://github.com/Agenticstiger/forge-cli/pull/1272))* `fluid apply` (a dry run included), `fluid verify` and `fluid diff` refuse a session build whose `gateway` host is not listed in `FLUID_FLINK_GATEWAY_ALLOWLIST`, an entry being a host or `host:port`. A loopback gateway needs no entry unless a token is sent. A token needs the `NAME@host` pairing in `FLUID_ACQUISITION_SECRET_REF_ALLOWLIST` for that host.
 - **Dead letter topics:** *(on forge-cli `main`, not yet in a release, [forge-cli #1272](https://github.com/Agenticstiger/forge-cli/pull/1272))* `FLUID_FLINK_TARGET_ALLOWLIST` lists `kafka-write:<host:port>/<topic>` for each broker the job reads. Without the entry the dead letter topic is refused.
 - **Which command checks what:**
   - `fluid apply` (a dry run included), `fluid diff` and `fluid verify` check the deployment targets.
