@@ -199,6 +199,10 @@ The keyring also holds stored credentials, so `params.secretKeyring` accepts onl
 
 The environment variable is held to a name of its own kind. *(since 0.47.0, [forge-cli #1249](https://github.com/Agenticstiger/forge-cli/pull/1249))* `params.secretEnv` must match `^FLUID_DISTORTION_[A-Z0-9_]{1,100}$`, and the default `FLUID_DISTORTION_SECRET` does. Any other name, such as an operator's cloud key or a token, is refused by the schema, by `fluid validate` and when a landing reads the rule, by field only: the name is never repeated. A contract that someone else wrote can no longer key a distortion on a credential in your environment. Through 0.46.0 the rule took any upper-case name. The variable's name is not part of the key derivation, only the secret's bytes are, so renaming a variable keeps the distorted values as they were. A renamed contract has another digest, so make a saved plan again.
 
+*(since 0.48.0, [forge-cli #1275](https://github.com/Agenticstiger/forge-cli/pull/1275))* The secret is read only from the operator's own environment. `FLUID_DISTORTION_SECRET` and every `FLUID_DISTORTION_*` name are protected like `FLUID_ACTOR_*`: `fluid apply`, `fluid verify` and `fluid publish` skip them in a project's `.env` with the one-time warning, which names the file and says to export the variable. Move the secret from `.env` to the shell, CI, the secrets file named by `FLUID_SECRETS_FILE`, or a `distortion.` keyring entry (`secretKeyring`). The value is the same, so the output does not change. `fluid profile` reads the shell and the keyring only, and its help says so.
+
+A contract's `{{ env.NAME }}` does not render a `FLUID_DISTORTION_*` or `FLUID_PII_*` variable, whatever its last word: they are the operator's masking and distortion secrets. The placeholder stays as written, with the existing warning.
+
 With `secretEnv: MY_CLOUD_KEY_TEST` on the `fee` rule of the example above, `fluid validate` refuses the contract and repeats the name in neither message:
 
 ```text
@@ -280,7 +284,7 @@ A distortion refuses, before any write, what it cannot keep safe:
 
 - A copy of one fact that does not move with its original or holds another kind of value: a relationship's shared column, key pair or `asOf` column, or a shared attribute.
 - A landing whose rule reads another expose and is not a plain column set against a plain column of one family. `fluid mask` measures such a rule.
-- A scaled pair compared other than by `<=`, `>=` or `=`, or declared with two types.
+- A scaled pair compared other than by `<=`, `>=` or `=`, or declared with two types. *(since 0.48.0, [forge-cli #1275](https://github.com/Agenticstiger/forge-cli/pull/1275))* A copy declared `FLOAT(p)` is classed by the width the engine stores: 32 bits for `p` up to 24 and 64 bits above, as the SQL standard and DuckDB read it. A `FLOAT` copy and a `FLOAT(53)` copy of one fact are two types, and `FLOAT(53)` and `DOUBLE` are one. `real`, `float4`, `float8` and `double precision` are unchanged.
 - A column recomputed from a distorted one that is set against a column that does not move.
 - A dead-letter row it cannot distort, a shifted date outside years 1 to 9999, and a `shift` of a timestamp with a time zone.
 - A rule over an expose a distortion touches that the contract SQL cannot parse, for example a derived column that uses a function the dialect lacks. The refusal names the expose and the rule, and comes before any read or write, instead of releasing the derived column unmoved beside the column it is derived from.
@@ -298,9 +302,18 @@ A contributor key and a wider band make `scale` and `shift` stronger. A `permute
 
 ## Checking with verify
 
-`fluid verify` checks the values of a `permute` column against its declared levels, and counts the values that are not one. It cannot check a `scale` or a `shift` column from the data, because no value keeps a shape that shows the rule was applied, so it reports those columns as not checkable instead of a pass. The run record of the landing says whether a rule was applied. *(since 0.47.0, [forge-cli #1249](https://github.com/Agenticstiger/forge-cli/pull/1249))* The console names each such rule: beside the pass line for a `permute` column it prints a line for every `scale` and `shift` column, where through 0.46.0 it printed the pass line alone and only `--format json` marked the others. See [Masking rules that cannot be checked](../cli/verify.md#masking-rules-that-cannot-be-checked). A masking dimension of only such columns is shown as not checkable and counted apart from a match, and the summary says that the other checks passed and masking is not checkable.
+`fluid verify` checks the values of a `permute` column against its declared levels, and counts the values that are not one. It cannot check a `scale` or a `shift` column from the data, because no value keeps a shape that shows the rule was applied, so it reports those columns as not checkable instead of a pass, and counts a masking dimension of only such columns apart from a match. The run record of the landing says whether a rule was applied. The console names each such rule: see [Masking rules that cannot be checked](../cli/verify.md#masking-rules-that-cannot-be-checked).
 
-`fluid verify --strict` and `--fail-on-warning` fail an expose with a `scale`, `shift` or `permute` rule. A file that was never masked holds only declared levels and passes the `permute` level check, so under `--strict` a `permute` column that passes its level check is reported as not checkable too. This is the real output of `fluid verify contract.fluid.yaml --strict --expose visits` on the masked file above, which exits with status 1:
+*(since 0.48.0, [forge-cli #1275](https://github.com/Agenticstiger/forge-cli/pull/1275))* `fluid verify --strict` and `--fail-on-warning` pass an expose with a `scale`, `shift` or `permute` rule when a run record that this machine wrote vouches for the file. The DuckDB runner records the SHA-256 and size of each local file it landed under such a rule (`facets.landed.files`) and signs the record with this machine's key. The rule counts as applied when a run that succeeded and replaced the file (`full_refresh`) lists the file with its current digest and size, names the expose, and lists the rule's column with its strategy. This is `fluid verify contract.fluid.yaml --strict --expose visits` on a file that a landing wrote under a `scale` rule, which exits with status 0:
+
+```text
+   🔍 Dimension 2: Masking
+      ✅ PASS - applied at landing, as the run record of the landing says for this file: fee (scale)
+```
+
+In the report the rule has `status: pass` and an `evidence` object (`source`, `run_id`), and the expose counts under `match`. The record is evidence that forge wrote that file, not proof against someone who can edit both. It names a rule's strategy and column, not its parameters or its secret.
+
+Still not checkable, so `--strict` still fails them: a missing record, a record that another machine or an earlier release wrote or that was edited or copied in, a file changed after landing, an unmasked copy, an `append` run's record, and a table that is not a local file (an object store, BigQuery, Athena). `verify` says once per run that it found a record it does not use. This is the output of a file that was never masked, with no record, under `--strict`, which exits with status 1:
 
 ```text
 ❌ --strict: 3 masking rule(s) cannot be checked from the data (visits.fee
@@ -310,22 +323,20 @@ never masked would pass them. Check the run record of the landing, or pass
 which passes no --warn-only, set VERIFY_STRICT=false).
 ```
 
-`fluid ship` stage 9 and every generated pipeline run `--strict`, so the pipeline of a product that uses one of these rules stays red until you relax the gate. There are two ways, and neither is limited to this gate:
+Rebuild once on the machine that runs `verify`, so the record carries the check. When the build and `verify` run in separate jobs, containers or pods, both need the same persisted `FLUID_USER_HOME`, or the check never holds. After that, `--warn-only` and `VERIFY_STRICT=false` are no longer needed for these rules. For the cases that still fail:
 
 | Where | Switch | What it also relaxes |
 | --- | --- | --- |
 | A generated pipeline | `VERIFY_STRICT=false` | It runs the stage without `--strict`, so critical drift, verification errors and a run that verified nothing stop failing it too. |
 | A direct call | `--warn-only` | It keeps `--strict` but downgrades this failure, the nothing-verified failure, and the drift, freshness and reconcile failures to warnings. The same call exits 0 and prints `--warn-only: 3 masking rule(s) cannot be checked from the data ... Not failing the build.` |
 
-A way to bind the run record to the digest of the output file, which would let the gate pass a masked file, is not built yet. See [Known issues](#known-issues).
-
 The MCP output-port gateway drops every column a masking rule names, whatever its strategy, from what it serves.
 
 ## Known issues
 
-These are the issues of 0.47.0 that touch masking. The rest are in [Changes in 0.47.0](../upgrading.md#changes-in-0-47-0).
+These are the issues of 0.48.0 that touch masking. The rest are in [Changes in 0.48.0](../upgrading.md#changes-in-0-48-0).
 
-- **`fluid verify --strict` cannot pass an expose that carries a `scale`, `shift` or `permute` rule, and neither can `--fail-on-warning`.** The data alone cannot show the rule was applied, so the gate fails every run that covers such an expose, in `fluid ship` stage 9 and in a generated pipeline too. To get past it, set `VERIFY_STRICT=false` in a pipeline, or pass `--warn-only` to a direct call. Each also relaxes other checks, as the table above lists.
+- **`fluid verify --strict` passes a `scale`, `shift` or `permute` rule only where a run record that this machine wrote vouches for the file.** A missing record, one that another machine or an earlier release wrote or that was edited or copied in, a file changed after landing, an unmasked copy, an append run's record, and a table that is not a local file still fail `--strict` and `--fail-on-warning`, in `fluid ship` stage 9 and in a generated pipeline too. The record names a rule's strategy and column, not its parameters or its secret, so a file landed under other settings of the same rule is not told apart. For the cases that fail, `--warn-only` on a direct call or `VERIFY_STRICT=false` in a pipeline get past the gate; each also relaxes other checks, as the table above lists.
 - **`fluxsim init` of flux-sim-engine 0.16.0 refuses a 0.7.7 contract with fields its bundled schema does not have.** A `scale`, `shift` or `permute` masking rule, a consumer that states `audience` or `clearance`, `contributorKey` and `sensitiveSums` each fail the engine's 0.7.7 schema with `FLX-3105`, so a profile cannot go to the engine together with such a contract. The engine reads a profile of every tier and does not read its `confidentiality` block.
 
 ## Where to look next
@@ -333,5 +344,6 @@ These are the issues of 0.47.0 that touch masking. The rest are in [Changes in 0
 - [Governance and policy](./governance-policy.md#masking-policy-privacy-masking): the string strategies and where masking sits among the other policies.
 - [Rules about valid data](./data-rules.md): the rules that a distortion keeps true.
 - [Changes in 0.46.0](../upgrading.md#changes-in-0-46-0): the upgrade notes for the three strategies, `fluid mask` and the `verify` gate.
+- [Changes in 0.48.0](../upgrading.md#changes-in-0-48-0): the verify gate that a run record can pass, and where the distortion secret is read.
 - [Changes in 0.47.0](../upgrading.md#changes-in-0-47-0): the variable name a secret may have, the check of masked columns on a local apply and the release tiers of `fluid profile`.
 - [Schema 0.7.7 preview](../reference/contract-0.7.7-preview.md): every param, with its allowed values.

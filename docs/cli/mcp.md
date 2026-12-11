@@ -280,6 +280,7 @@ fluid mcp output-port serve: consumer_above_clearance: exposes[loans] is served 
 ```
 
 - A start without the flag, and for a consumer the contract states neither field for, starts as before.
+- *(since 0.48.0, [forge-cli #1275](https://github.com/Agenticstiger/forge-cli/pull/1275))* A 0.7.6 contract that sets `audience` or `clearance` is refused before the server starts, with the text that asks for `fluidVersion` 0.7.7, as `fluid validate` does. In 0.47.0 the server read those fields on an older contract. A 0.7.7 contract is unchanged.
 - A name the contract does not list is refused. So are a `consumers` block that is malformed and an entry that is not stated as the schema states it (`consumer_declaration_invalid`, naming the consumer and the field), for example a misspelt `clearence` or a `clearance` of `Public`.
 - An external consumer is refused an expose with a sensitive column, since a client reads it at full fidelity (`consumer_external_sensitive_full`).
 - The flag is the operator's assertion of who is served. It is not bound to the principal of the HTTP transport's token or to any identity: a client that authenticates as another principal is read at the clearance of the consumer the operator named.

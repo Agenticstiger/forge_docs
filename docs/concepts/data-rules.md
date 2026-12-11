@@ -511,8 +511,12 @@ print(judge_rules(connection, {**contract, "fluidVersion": "0.7.6"}, dialect="du
 
 The rule covers three rows and one of them has no copies, so its default band of no violating row does not hold. The last line shows a contract below `fluidVersion` 0.7.7: it has no rules, so the result is `{}`.
 
-<!-- DRAFT(wave1209): finalise against the merged code -->
-*(on forge-cli `main`, not yet in a release, [forge-cli #PR2](https://github.com/Agenticstiger/forge-cli/pull/PR2))* `judge_rules` refuses a connection that offers neither `cursor()` nor `execute` with `fetchall` with one `ValueError`, before any query runs. A regex rule calls `regexp_matches`, which stdlib `sqlite3` lacks, so use DuckDB or another engine that has it.
+*(since 0.48.0, [forge-cli #1275](https://github.com/Agenticstiger/forge-cli/pull/1275))* `judge_rules` raises a `TypeError` naming what a connection lacks when it offers neither `cursor()` nor both `execute()` and `fetchall()`, before any query runs (through 0.47.0 it failed midway with an `AttributeError`). A regex rule calls `regexp_matches`, which stdlib `sqlite3` lacks, so use DuckDB or another engine that has it.
+
+`judge_rules` also takes two opt-in keywords. Without them it behaves as before.
+
+- `table_of` maps an `exposeId` to a table reference that the caller has already quoted. A rule that reads an expose it does not list is skipped as `no-table`, and no query runs for it.
+- `skip_on_error` skips a rule whose query the engine fails, with `engine-error`, and the next rule runs. The entry's `error` holds the exception's class name, never its text.
 
 ### What comes back
 
@@ -528,6 +532,8 @@ The rule covers three rows and one of them has no copies, so its default band of
 | `refused-by-validator` | The data-rules lint refuses the declaration. Run `fluid validate` to see why. |
 | `informational` | The rule is declared with no operator, so it has no band to judge. |
 | `unsupported` | Any other rule with no SQL, such as a rule over a column whose name holds `${` when `dialect` is `databricks`. |
+| `no-table` | *(since 0.48.0)* With `table_of`, the rule reads an expose it does not list. |
+| `engine-error` | *(since 0.48.0)* With `skip_on_error`, the engine failed the rule's query. The entry's `error` holds the exception's class name. |
 
 ### Keys
 

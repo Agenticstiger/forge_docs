@@ -94,8 +94,7 @@ A rule's severity decides the result: `info` failures are recorded and count as 
 *(since 0.46.0, [forge-cli #1240](https://github.com/Agenticstiger/forge-cli/pull/1240))* A `valid_values` rule on a column that declares `labels.references: <product id>.<column>` is checked against that product's file by `fluid test` and by [`fluid contract-validation`](./contract-validation.md): every non-null value must exist in the referenced column, as dbt's `relationships` test and Soda's reference check read it. A NULL child passes. Through 0.45.0 the local provider could not look up another product's table, so the rule always failed with `but this platform cannot look up another product's table, so nothing was checked`.
 
 
-<!-- DRAFT(wave1209): finalise against the merged code before the PR opens -->
-*(on forge-cli `main`, not yet in a release, [forge-cli #PR2](https://github.com/Agenticstiger/forge-cli/pull/PR2))* A reference may name the expose: `<product id>.<expose id>.<column>`. With the short form `<product id>.<column>`, only exposes a local check can read are candidates, so a topic face next to a table no longer makes the table ambiguous. Two readable exposes are still refused, naming both and the long form. When a product id and a longer id could both match, the reference is refused instead of guessed. `fluid validate` warns about a reference it cannot resolve in the workspace.
+*(since 0.48.0, [forge-cli #1275](https://github.com/Agenticstiger/forge-cli/pull/1275))* A reference may name the expose: `<product id>.<expose id>.<column>`. With the short form `<product id>.<column>`, a topic or a warehouse table added beside a table no longer switches off every consumer's reference check: without an expose named, only the exposes a local check can open (judged on the binding alone) are candidates. Two it can open, or none, are refused with every candidate named and the three-part form as the fix, and a head that two products could own is refused instead of guessed. `fluid validate` warns (`contract_reference_unresolved`) about a reference `fluid test` cannot resolve in the workspace, and stays quiet without a workspace. Unity Catalog foreign keys still find the parent by the product's id, so the three-part form is not read there.
 
 ```yaml
 # loans/contract.fluid.yaml, an expose of the product library.loans_v1
@@ -181,22 +180,52 @@ The outputs above came from forge-cli `main`, on a local product `garden.sites_v
 
 ### Rules from `contract.quality[]` and `contract.invariants[]`
 
-<!-- DRAFT(wave1209): finalise against the merged code before the PR opens -->
-*(on forge-cli `main`, not yet in a release, [forge-cli #PR2](https://github.com/Agenticstiger/forge-cli/pull/PR2))* `fluid test` runs every `contract.quality[]` expression and every `contract.invariants[]` rule, and reports and counts each by its id.
-- An expression is one condition over the expose's own columns that calls only built in functions. Statements, subqueries, aggregates, user functions and comments are refused.
-- A row fails when the condition is not true, so a NULL fails.
-- Local DuckDB runs it in the existing sandbox, with a time and memory limit. BigQuery and Databricks run it with a cost cap and a timeout.
+*(since 0.48.0, [forge-cli #1275](https://github.com/Agenticstiger/forge-cli/pull/1275))* `fluid test` runs every `exposes[].contract.quality[]` expression and judges every `contract.invariants[]` rule. Through 0.47.0 these were validated and never run, so a rule that every row fails read as passed and was missing from `checks[]`. Each entry is now one rule, counted in `checks[]`, the JUnit file and the data-quality total.
 
-Where a rule cannot run, `fluid test` lists it as not executed at the rule's severity and never as passed:
+```yaml
+contract:
+  quality:
+    - {rule: yield_positive, expression: "yield_kg > 0", severity: error}
+    - {rule: area_known, expression: "area IS NOT NULL", severity: warning}
+  invariants:
+    - id: area_positive
+      check: "area > 0"
+      mustBeLessOrEqualTo: 0
+      unit: rows
+```
+
+On a table of three rows where one has a negative `yield_kg` and one has an area of 0, the quality row of the report reads:
+
+```text
+Rule 'yield_positive': 1 of 3 row(s) do not satisfy the expression (a NULL result counts as a failure); Invariant 'area_positive' on 'plots': 1 of 3 row(s) violate it, outside its band
+```
+
+**Quality expressions.**
+
+- An expression is one condition over the expose's own columns that calls only built-in functions: no aggregate, window, subquery, comment, qualified name, or user, system or remote function.
+- A row fails when `(<expression>) IS NOT TRUE`, so a NULL fails.
+- The expression is parsed in the engine's dialect, and the SQL that runs is printed from the parsed tree.
+- Local DuckDB runs it in the existing [sandbox](../advanced/duckdb-sandbox.md) with a memory limit and a 60 second stop. BigQuery runs it with a 100 GiB byte cap and a 120 second job timeout. Databricks runs it with a 120 second statement timeout.
+- An expression that uses `~`, `!~` or `SIMILAR TO` is refused: the engines read those as a full or a partial match, so write `regexp_matches(...)`, `REGEXP_CONTAINS(...)` or `RLIKE`. On Databricks an expression holding `${...}` is refused too (the warehouse replaces it before parsing), and every column name is printed quoted, so a column called `user` is never read as a function.
+- Casts name only plain types (whole-number sizes), units come from a closed list, an interval is a number with a unit, and DuckDB's positional `#n` column is refused.
+
+**Invariants.** The rules written beside them (identifier formats, shared columns and attributes) are judged too. Each is one check, reported by its id with the rows it covers and the rows that violate it. On local DuckDB every expose that is a file gets one view, and a file outside the contract's directory or its workspace has no view, so its rules read "not executed". On BigQuery and Databricks each expose is the table its binding names. Numeric invariants on BigQuery use an exact-number cast with no type parameter, and a floating-point value is rounded to the scale first, as the other engines cast it.
+
+Where a rule cannot run, `fluid test` lists it as not executed, a failed check at the rule's own severity with `actual: "not executed"`, and never as passed. The quality row reads "N rule(s) not passed or not executed" instead of "passed" when a rule did not run.
 
 | Where | Reads "not executed" |
 |---|---|
-| Snowflake | every rule (held until a test account exists) |
-| AWS, Athena | every rule, data quality rules (`dq.rules[]`) included |
-| `--engine soda` | `quality[]` and `invariants[]` rules |
+| Snowflake | every rule, while Snowflake is on hold |
+| AWS | every data quality rule, `dq.rules[]`, `quality[]` and invariants, one by one at its own severity (it used to be one info line) |
+| `--engine soda` | every `quality[]` expression and every invariant, with an exit code other than 0, as for a `dq` rule with no SodaCL form |
+| Any platform with no live check | every rule, by id |
 | Any engine | a refused expression, or an engine error |
 
-An engine's own error text is not printed. Through 0.47.0 a contract whose `quality[]` rules all failed still read `1/1 passed`, and AWS reported one info line for every rule. A product whose rules fail, or cannot run, now exits `1` at `error` or `critical`.
+A rule declared with no band is never counted as passed. An engine's own error text is never printed: the message names the rule, the engine and the error's class, with a hint made from the rule (the functions and columns it uses), in the report, the JUnit file and the log. The same holds for the provider-level failure line and the Databricks reference lookup. `fluid test --help` says which engine reads which rules.
+
+`fluid validate` adds one note per `contract.quality[]` rule (event `contract_quality_expression`) saying where `fluid test` runs it, and a warning, not a note, when an error-severity rule can never run on its platform. `fluid validate --strict` therefore fails for a Snowflake, AWS or other contract with an error-severity `quality[]` rule, and for a reference `fluid test` cannot resolve in the workspace.
+
+A product whose rules fail, or cannot run, now exits `1` at `error` or `critical`. Through 0.47.0 a contract whose `quality[]` rules all failed still read `1/1 passed`.
 
 ### Rules that are not executed
 

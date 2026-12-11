@@ -64,7 +64,7 @@ Without `--strict` the same run reports the drift and exits `0`. Remove the extr
 | --- | --- |
 | `--expose`, `--expose-id` | Verify only a specific expose |
 | `--streaming-timeout SECONDS` | *(since 0.27.0, [forge-cli #784](https://github.com/Agenticstiger/forge-cli/pull/784))* For a [managed Flink](../advanced/managed-flink-iceberg.md) contract: how long to wait for a fresh Iceberg snapshot and a recent checkpoint before the run fails. Default `120`. `0` checks once and does not wait; a negative or non-finite value is refused. It has no effect on any other contract. |
-| `--strict` | Exit non-zero on CRITICAL drift (see [Severity](#severity)). Non-critical drift (nullable-vs-required constraints, extra columns in a warehouse table) is reported and downgraded to a warning. Verification errors fail with or without `--strict`. *(since 0.46.0)* It also fails an expose that carries a `scale`, `shift` or `permute` masking rule, which the data cannot show was applied; see [Masking rules that cannot be checked](#masking-rules-that-cannot-be-checked). |
+| `--strict` | Exit non-zero on CRITICAL drift (see [Severity](#severity)). Non-critical drift (nullable-vs-required constraints, extra columns in a warehouse table) is reported and downgraded to a warning. Verification errors fail with or without `--strict`. *(since 0.46.0)* It also fails an expose that carries a `scale`, `shift` or `permute` masking rule, which the data cannot show was applied; see [Masking rules that cannot be checked](#masking-rules-that-cannot-be-checked). *(since 0.48.0, [forge-cli #1275](https://github.com/Agenticstiger/forge-cli/pull/1275))* It passes one that a run record written on this machine vouches for. |
 | `--fail-on-warning` | Exit non-zero on any mismatch, including the non-critical drift `--strict` downgrades. Use it for a CI gate that must not let a required-to-nullable change through. Works with or without `--strict`. *(since 0.46.0)* It fails an expose with a `scale`, `shift` or `permute` rule the same way. |
 | `--out` | Write the JSON verification report to this path. No default: omit it and no report file is written. |
 | `--release SRC` | *(since 0.42.0, [forge-cli #1122](https://github.com/Agenticstiger/forge-cli/pull/1122))* The sealed release this run checks: a release directory or its `s3://` prefix. It is verified first and must be a release of the contract's product. *(since 0.42.0, [forge-cli #1128](https://github.com/Agenticstiger/forge-cli/pull/1128))* It must also be the release this run checks: verify rebuilds the contract's bundle digest the way `fluid bundle --format tgz` builds it, under `--env`, and refuses before any check (exit `2`, `verify_release_refused`) when `--env` is not the release's environment (no `--env` against a release that has one included) or the digest is not the one the release sealed (a contract edited since the seal, or another overlay). A stage-1 bundle given as the contract is compared by its own MANIFEST digest, and a bundle built for another `--env` is refused the same way (exit `2`, `verify_release_refused`), not with the loader's `bundle_env_mismatch` (exit `1`). The `--out` report (required with it) gains `release: {source, product, environment, identity_digest, code_digest, contract_digest, expose}`, where `environment` and `contract_digest` are what this run used, which [`fluid runs receipt record`](./runs.md#fluid-runs-receipt-record) requires. Not for a managed Flink contract. |
@@ -177,7 +177,45 @@ leaves no value shape, so a distorted file reads like an untouched one; the run 
 landing says whether it was applied
 ```
 
-Under `--strict` or `--fail-on-warning` the run fails for such an expose, because a file that was never masked would pass the same check (a `permute` column that passes its level check is reported the same way). `fluid ship` stage 9 and every generated pipeline run `--strict`: set `VERIFY_STRICT=false` in the pipeline, or pass `--warn-only` on a direct call. Each also relaxes other checks. [Checking with verify](../concepts/masking-distortions.md#checking-with-verify) shows the refusal and what each switch relaxes.
+Through 0.47.0, and in 0.48.0 wherever no run record vouches for the file (see below), `--strict` and `--fail-on-warning` fail the run for such an expose, because a file that was never masked would pass the same check (a `permute` column that passes its level check is reported the same way). `fluid ship` stage 9 and every generated pipeline run `--strict`: set `VERIFY_STRICT=false` in the pipeline, or pass `--warn-only` on a direct call. Each also relaxes other checks. [Checking with verify](../concepts/masking-distortions.md#checking-with-verify) shows the refusal and what each switch relaxes.
+
+*(since 0.48.0, [forge-cli #1275](https://github.com/Agenticstiger/forge-cli/pull/1275))* **`--strict` passes a `scale`, `shift` or `permute` rule when a run record that this machine wrote vouches for the file.** The DuckDB runner records the SHA-256 and size of each local file it landed under such a rule, in the run record under `facets.landed.files`, and signs the record with this machine's own key. `verify` counts the rule as applied when all of these hold:
+
+- the run succeeded and replaced the file (`full_refresh`);
+- the record lists the file with its current digest and size, names the expose, and lists the rule's column with its strategy;
+- this machine's key signed the record.
+
+The record is evidence that forge wrote that file, not proof against someone who can edit both the record and the file. It names a rule's strategy and column, not its parameters or its secret, so a file landed under other settings of the same rule is not told apart.
+
+This is `fluid verify contract.fluid.yaml --strict` (exit `0`) after a `fluid apply --mode amend-and-build` that landed a file under a `scale` rule:
+
+```text
+   🔍 Dimension 2: Masking
+      ✅ PASS - applied at landing, as the run record of the landing says for this file: fee (scale)
+```
+
+In the report, a rule vouched for by the record has `status: pass` and an `evidence` object (`source`, `run_id`), where it read `info` before. The expose counts under `match` instead of `not_checkable`. A mixed expose whose scale or shift rule stays unchecked says so in `severity.reason`: "The other checks passed; a scale or shift rule is not checkable from the data".
+
+```json
+{
+  "column": "fee",
+  "strategy": "scale",
+  "status": "pass",
+  "message": "applied at landing: run 0101M9J7NAN6Y9X95V lists this scale and holds this file's digest; the data itself cannot show it",
+  "evidence": {"source": "run record", "run_id": "0101M9J7NAN6Y9X95V"}
+}
+```
+
+What still fails `--strict` and `--fail-on-warning`, as before:
+
+- no run record, or a record that another machine or an earlier release wrote, or one that was edited or copied in;
+- a file changed after landing, or an unmasked copy;
+- an `append` run's record;
+- a table that is not a local file (an object store, BigQuery, Athena).
+
+When `verify` finds a record it cannot use, it says so once per run: `A run record (<file>) was found that this machine did not write; it is not used as evidence that a masking rule was applied.` Drift, freshness and the nothing-verified failure are unchanged.
+
+**Rebuild once on the machine that runs `verify`,** so the record carries the check; a record kept from an earlier build is not used. When the build and `verify` run in separate jobs, containers or pods, both need the same persisted `FLUID_USER_HOME`, or the check never holds (the key lives there). The generated GitHub, GitLab and Tekton pipelines run their stages in one job and are not affected. After the rebuild, `--warn-only` and `VERIFY_STRICT=false` are no longer needed for these rules.
 
 ### Exit codes
 
@@ -186,7 +224,7 @@ Under `--strict` or `--fail-on-warning` the run fails for such an expose, becaus
 | An expose could not be verified: authentication failure, unreachable target, missing object, a failed Athena or BigQuery query, or a governance check that could not run | `1`, always |
 | CRITICAL drift | `1` with `--strict`, otherwise `0` |
 | Any non-critical mismatch | `1` with `--fail-on-warning`, otherwise `0` |
-| An expose with a `scale`, `shift` or `permute` masking rule, with `--strict` or `--fail-on-warning` | `1`, unless `--warn-only` |
+| An expose with a `scale`, `shift` or `permute` masking rule, with `--strict` or `--fail-on-warning`. *(since 0.48.0, [forge-cli #1275](https://github.com/Agenticstiger/forge-cli/pull/1275))* Unless a run record this machine wrote vouches for the file | `1`, unless `--warn-only` |
 | `--reconcile-dbt` drift | `1`, unless `--warn-only` |
 | `--reconcile-lineage` critical drift | `1` with `--strict`, unless `--warn-only` |
 | `--state-drift`: resources changed outside the apply | `1`, unless `--warn-only` |
@@ -212,7 +250,7 @@ A local CSV or Parquet output has two checked dimensions: `schema_structure` and
 - `{{ env.NAME }}` in a local path resolves as the build writer resolves it. A variable that is not set resolves to the empty string, on both sides.
 - Verify reads the output file under the DuckDB sandbox's read rules. See the [DuckDB sandbox](../advanced/duckdb-sandbox.md).
 - *(since 0.47.0, [forge-cli #1251](https://github.com/Agenticstiger/forge-cli/pull/1251))* **An Iceberg expose the local provider published** reads as the Parquet file that was published, not the table, and verify says so. It fails when no publish is recorded beside the contract, when the last publish failed, and when the file was written again after it. See [`fluid verify` and `fluid test`](../providers/local.md#fluid-verify-and-fluid-test).
-- *(since 0.47.0, [forge-cli #1249](https://github.com/Agenticstiger/forge-cli/pull/1249))* **An `s3://` output** of a local-platform contract, such as `location.path: s3://bucket/key.parquet` or a `.csv.gz` key, which the engine lands through DuckDB into an S3-compatible store, is read from the store. Through 0.46.0 verify wrapped the location in a file path, looked for it on disk and reported `Output file not found: s3:/bucket/key.parquet`. It now reads the object through the object-store set-up the landing uses (the same DuckDB extensions, the ambient AWS credential chain and the `AWS_ENDPOINT_URL_S3` or `AWS_ENDPOINT_URL` override, scoped to the object's bucket) and runs the same checks as on a file: the row count, the columns, `schema_structure` and the masking checks. The URI is shown as written. A failed read names the URI, never a credential or the endpoint, and says nothing about whether the object exists. The read is granted as the landing grants its write, to the object's directory or to the part of a glob before its first wildcard, so a key under a directory, a glob and a `.csv.gz` all read.
+- *(since 0.47.0, [forge-cli #1249](https://github.com/Agenticstiger/forge-cli/pull/1249))* **An `s3://` output** of a local-platform contract, such as `location.path: s3://bucket/key.parquet` or a `.csv.gz` key, which the engine lands through DuckDB into an S3-compatible store, is read from the store. Through 0.46.0 verify wrapped the location in a file path, looked for it on disk and reported `Output file not found: s3:/bucket/key.parquet`. It now reads the object through the object-store set-up the landing uses (the same DuckDB extensions, the ambient AWS credential chain and the `AWS_ENDPOINT_URL_S3` or `AWS_ENDPOINT_URL` override, scoped to the object's bucket) and runs the same checks as on a file: the row count, the columns, `schema_structure` and the masking checks. The URI is shown as written. A failed read names the URI, never a credential or the endpoint, and says nothing about whether the object exists. *(since 0.48.0, [forge-cli #1275](https://github.com/Agenticstiger/forge-cli/pull/1275))* `fluid verify` scopes the credential it uses for the object to the object's own prefix, and it refuses any bucket that `FLUID_OBJECT_STORE_ALLOWLIST` does not list, by name, before an extension is loaded, a secret is created or a request is sent. With the list unset, the first object store a run opens prints one warning saying so. See [the allow list](../advanced/duckdb-sandbox.md). The read is granted as the landing grants its write, to the object's directory or to the part of a glob before its first wildcard, so a key under a directory, a glob and a `.csv.gz` all read.
 
 ### BigQuery
 
