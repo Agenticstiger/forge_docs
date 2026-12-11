@@ -283,7 +283,7 @@ landing, use the default fluid apply, which checks the masked columns of what
 it writes, or remove the masking rule.
 ```
 
-*(on forge-cli `main`, not yet in a release, [forge-cli #1255](https://github.com/Agenticstiger/forge-cli/pull/1255))* The `why` and the `fix` above are the text on `main`. Through 0.46.0 they read differently.
+*(since 0.47.0, [forge-cli #1255](https://github.com/Agenticstiger/forge-cli/pull/1255))* The `why` and the `fix` above are the text of 0.47.0. Through 0.46.0 they read differently.
 
 This covers BigQuery landings too. The DuckDB acquisition runner is the engine that applies masking; see [Tag PII in your schema](./tag-pii.md).
 

@@ -221,7 +221,7 @@ Replace `<your-domain>` with the domain of your own groups before `--env gcp` va
 
 ## Environments on one cloud share a state key
 
-*(on forge-cli `main`, not yet in a release, [forge-cli #1248](https://github.com/Agenticstiger/forge-cli/pull/1248))* This section describes releases through 0.46.0. From this change each environment keeps [its own state](../concepts/state.md#one-state-per-environment) under `--env`, with no extra bucket. If you applied with `--env` before, the first run for an environment asks once [which environment owns the old state](../concepts/state.md#state-kept-without-an-environment).
+*(since 0.47.0, [forge-cli #1248](https://github.com/Agenticstiger/forge-cli/pull/1248))* This section describes releases through 0.46.0. From this change each environment keeps [its own state](../concepts/state.md#one-state-per-environment) under `--env`, with no extra bucket. If you applied with `--env` before, the first run for an environment asks once [which environment owns the old state](../concepts/state.md#state-kept-without-an-environment).
 
 Through 0.46.0 the default OpenTofu state key is per contract and **provider**
 (`fluid/<id>/gcp/...`), not per environment. If `dev`, `staging` and `prod`
@@ -251,14 +251,14 @@ jobs:
       matrix:
         env: [dev, staging, prod]
     steps:
-      - run: pip install "data-product-forge==0.46.0"
+      - run: pip install "data-product-forge==0.47.0"
       - run: fluid validate contract.fluid.yaml --env ${{ matrix.env }}
       - run: fluid plan     contract.fluid.yaml --env ${{ matrix.env }}
 ```
 
 Pin the version: an unpinned `pip install` in a pipeline takes whatever is
 newest on the day. Add the extras your clouds need, for example
-`"data-product-forge[gcp]==0.46.0"`.
+`"data-product-forge[gcp]==0.47.0"`.
 
 ## See also
 

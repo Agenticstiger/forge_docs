@@ -35,7 +35,7 @@ Or for an isolated CLI install: `pipx install "data-product-forge[local]"`.
 
 ## A local build says `duckdb not installed. Install it with: pip install duckdb`.
 
-The same cause as above: the `[local]` extra is missing. Install `data-product-forge[local]`, which pins `duckdb>=1.5.0` for the contract-SQL sandbox. *(on forge-cli `main`, not yet in a release, [forge-cli #1254](https://github.com/Agenticstiger/forge-cli/pull/1254))* The range is `duckdb>=1.5.0,<2`: DuckDB 2.x is not supported yet, and the message ends `pip install 'duckdb>=1.5,<2'`.
+The same cause as above: the `[local]` extra is missing. Install `data-product-forge[local]`, which pins `duckdb>=1.5.0` for the contract-SQL sandbox. *(since 0.47.0, [forge-cli #1254](https://github.com/Agenticstiger/forge-cli/pull/1254))* The range is `duckdb>=1.5.0,<2`: DuckDB 2.x is not supported yet, and the message ends `pip install 'duckdb>=1.5,<2'`.
 
 ## A command says `needs <package>, which is not installed`.
 
@@ -58,7 +58,7 @@ pip install --upgrade "data-product-forge[local]"
 fluid version
 ```
 
-Then follow the [upgrade guide](../upgrading.md). It has a checklist for each version you cross, because some upgrades need action: `0.17.0`, for example, moves remote state to a per-provider key for a contract that uses a per-contract state key, and needs one `fluid schedule-sync` to retire old Airflow DAGs if you sync Airflow DAGs, and `0.16.3` changed some results on purpose. Pin an exact version in CI (`data-product-forge==0.46.0`), not a range.
+Then follow the [upgrade guide](../upgrading.md). It has a checklist for each version you cross, because some upgrades need action: `0.17.0`, for example, moves remote state to a per-provider key for a contract that uses a per-contract state key, and needs one `fluid schedule-sync` to retire old Airflow DAGs if you sync Airflow DAGs, and `0.16.3` changed some results on purpose. Pin an exact version in CI (`data-product-forge==0.47.0`), not a range.
 
 Your contracts do not need a new `fluidVersion`: `0.27.0` reads `0.7.1` to `0.7.6`, and `0.7.7` as a preview.
 

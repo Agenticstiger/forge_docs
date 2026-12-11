@@ -527,7 +527,7 @@ The rule covers three rows and one of them has no copies, so its default band of
 | `duplicate-id` | Two or more rules share one key, so none of them is judged. |
 | `refused-by-validator` | The data-rules lint refuses the declaration. Run `fluid validate` to see why. |
 | `informational` | The rule is declared with no operator, so it has no band to judge. |
-| `unsupported` | Any other rule with no SQL. |
+| `unsupported` | Any other rule with no SQL, such as a rule over a column whose name holds `${` when `dialect` is `databricks`. |
 
 ### Keys
 
@@ -539,7 +539,7 @@ A rule's key is its `id` when no other rule in the contract has that id. When an
 - `dialect` is one of `fluid_sql.DIALECTS` (`duckdb`, `snowflake`, `bigquery`, `databricks`, `postgres`, `athena`) and names the one engine the connection speaks. Every rule is written in it, whatever its expose's binding says, so contract text is never quoted for an engine other than the connection's.
 - An expose bound to another platform is read as a table of the connection, as any other expose is, and is not skipped. A link across platforms is judged on the one connection.
 - The connection is a DB-API connection: `cursor()` with `execute` and `fetchall`. One cursor serves every rule and is closed at the end. A connection with no `cursor`, one that executes itself, is used as it is and left open.
-- With `dialect="databricks"`, contract column names are written as backticked identifiers, which Spark variable substitution (`${...}`) still reads. To judge a contract you did not write on a Databricks cluster, set `spark.sql.variable.substitute=false` on the session first. A SQL warehouse needs no setting and takes none: in a live run on a serverless warehouse with forge-cli 0.46.0 (8 December 2026), a column `x_${spark.sql.ansi.enabled}` was looked up under that name, not as `x_true`, and `SET spark.sql.variable.substitute=false` was refused with `CONFIG_NOT_AVAILABLE`. Classic and all-purpose clusters were not tested.
+- With `dialect="databricks"`, contract column names are written as backticked identifiers. *(since 0.47.0, [forge-cli #1249](https://github.com/Agenticstiger/forge-cli/pull/1249))* A name that holds `${` is refused, without being repeated, because `spark.sql()` replaces `${env:X}`, `${system:x}` and `${spark:x}` anywhere in a statement, backticked names included, when Spark's variable substitution is on (its default). The shared identifier helper and the FLUID SQL/1 renderer refuse it for `databricks` and `spark` whatever the compute, so a rule over such a column is skipped as `unsupported` and no query is sent. Other engines are unchanged. Through 0.46.0 the name was written as it stood. A live run on a serverless SQL warehouse with forge-cli 0.46.0 (8 December 2026) showed no substitution there: a column `x_${spark.sql.ansi.enabled}` was looked up under that name, not as `x_true`, and `SET spark.sql.variable.substitute=false` was refused with `CONFIG_NOT_AVAILABLE`. Classic and all-purpose clusters were not tested.
 - Forge imports no database driver for this. You open the connection and own what it may read. `import fluid_build.fluid_sql` and both functions load the standard library only; the compiler and the judge are imported on the first call.
 
 ### What it refuses

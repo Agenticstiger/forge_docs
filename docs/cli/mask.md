@@ -36,10 +36,10 @@ fluid mask CONTRACT --in DIR --out DIR [--expose ID]... [--json]
 ## What it does
 
 - It measures the contract's rules on the records before and after masking, and refuses the write, naming a rule, when a rule that held on the input fails on the result.
-- It writes the masked records and `masking.json` into `--out`. `masking.json` lists every rule it applied, and lists the rules it could not measure with their reason. *(on forge-cli `main`, not yet in a release, [forge-cli #1250](https://github.com/Agenticstiger/forge-cli/pull/1250))* A column that an invariant derives from a masked one (`derive: total`, `expr: ROUND(fee * months, 2)`) is listed with `"kind": "derived"`, and with `"kind": "derived_when"` when the invariant has a `when` (`when: status = 'paid'`), because the column is then recomputed only where that holds. A reader that branches on `derived` must read `derived_when` too.
+- It writes the masked records and `masking.json` into `--out`. `masking.json` lists every rule it applied, and lists the rules it could not measure with their reason. *(since 0.47.0, [forge-cli #1250](https://github.com/Agenticstiger/forge-cli/pull/1250))* A column that an invariant derives from a masked one (`derive: total`, `expr: ROUND(fee * months, 2)`) is listed with `"kind": "derived"`, and with `"kind": "derived_when"` when the invariant has a `when` (`when: status = 'paid'`), because the column is then recomputed only where that holds. A reader that branches on `derived` must read `derived_when` too.
 - It writes every expose that a distortion forces it to write (a summary's rows or total, the exposes of a shared family), with its whole masking policy.
 - It prints counts to the console. How many non-null values of a scaled column came back unchanged is a count per column and appears only in `masking.json` and in `--json`.
-- A distortion needs a secret of at least 32 bytes in `FLUID_DISTORTION_SECRET`, in the variable `params.secretEnv` names, or in a keyring entry named `distortion.<name>`. Without it the run is refused (`mask_rule_refused`).
+- A distortion needs a secret of at least 32 bytes in `FLUID_DISTORTION_SECRET`, in the variable `params.secretEnv` names, which must start with `FLUID_DISTORTION_` *(since 0.47.0, [forge-cli #1249](https://github.com/Agenticstiger/forge-cli/pull/1249))*, or in a keyring entry named `distortion.<name>`. Without it the run is refused (`mask_rule_refused`).
 
 ## Refusals
 

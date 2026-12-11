@@ -257,7 +257,7 @@ local state, resolve to the **same** state. Give each such environment its own
 state bucket, or an explicit key in `--state-backend`. See
 [OpenTofu state](./state.md).
 
-*(on forge-cli `main`, not yet in a release, [forge-cli #1248](https://github.com/Agenticstiger/forge-cli/pull/1248))* Each environment has [its own state](./state.md#one-state-per-environment).
+*(since 0.47.0, [forge-cli #1248](https://github.com/Agenticstiger/forge-cli/pull/1248))* Each environment has [its own state](./state.md#one-state-per-environment).
 State written before this change is
 [asked about once](./state.md#state-kept-without-an-environment).
 :::

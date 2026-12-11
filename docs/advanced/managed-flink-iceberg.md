@@ -253,7 +253,7 @@ The refusal prints the pinned entry for the SQL it found. All three forms are ac
 
 `fluid validate` warns about a build that brings its own SQL. *(since 0.33.0, [forge-cli #990](https://github.com/Agenticstiger/forge-cli/pull/990))* It reads the same list, under the same environment as `fluid apply`, and warns only while apply would refuse the build: one the list does not name, or one whose entry pins other SQL, in which case the warning says so. A build listed by product, by build or with the digest of its SQL gets no warning about its SQL, so `fluid validate --strict` passes when nothing else warns. In 0.32.0 and earlier it warned about every build that brings its own SQL, whatever the list held. [Contract SQL and `fluid validate`](./spark-iceberg-aws.md#contract-sql-and-fluid-validate) has the cases and the output; the Flink variable is `FLUID_FLINK_CONTRACT_SQL_ALLOWLIST`.
 
-*(on forge-cli `main`, not yet in a release, [forge-cli #1247](https://github.com/Agenticstiger/forge-cli/pull/1247))* `fluid validate` on a bundle gives this warning too, so stage 2 of [`fluid ship`](../cli/ship.md#what-stage-2-stops-on), which runs `--strict` by default, now stops on a build that `fluid apply` would refuse. Set the variable for the validate stage as well as for apply.
+*(since 0.47.0, [forge-cli #1247](https://github.com/Agenticstiger/forge-cli/pull/1247))* `fluid validate` on a bundle gives this warning too, so stage 2 of [`fluid ship`](../cli/ship.md#what-stage-2-stops-on), which runs `--strict` by default, now stops on a build that `fluid apply` would refuse. Set the variable for the validate stage as well as for apply.
 
 ## Mixed contracts
 
