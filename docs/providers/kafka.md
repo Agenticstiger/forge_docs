@@ -138,7 +138,7 @@ A topic whose `binding.properties.registry` is `kind: confluent` gets its value 
 | `full_compatible` | `FULL_TRANSITIVE` |
 | `breaking` | `NONE` |
 
-This mapping applies on the Kafka provider's topics only. `platform: confluent` and AWS Glue keep their own defaults, so no existing contract changes. The registry host and credential rules are on [Schema registry](../advanced/schema-registry.md#confluent-the-operators-registry).
+This mapping applies on the Kafka provider's topics only. `platform: confluent` and AWS Glue keep their own defaults, so no existing contract changes. The registry host and credential rules are on [Schema registry](../advanced/schema-registry.md#confluent-the-operator-s-registry).
 
 ## Commands
 
