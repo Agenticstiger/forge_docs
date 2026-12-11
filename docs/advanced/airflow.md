@@ -486,7 +486,7 @@ With `FLUID_SCHEDULE_IMAGE_ALLOWLIST=registry.example/team` the same command wri
 ### Applying a sealed release in the task
 
 <!-- DRAFT(0.49.0): finalise after #1279 merges and 0.49.0 is published; PR number, behaviour and markers to re-check -->
-*(forge-cli [#1279](https://github.com/Agenticstiger/forge-cli/pull/1279), planned for 0.49.0, not yet in a release)* `taskRunner.release`, or `--task-release DIR` (which beats it), names the absolute path of a sealed release inside the image, for the kinds `container` and `kubernetes`. The task then applies the release, not a checkout:
+*(forge-cli [#1279](https://github.com/Agenticstiger/forge-cli/pull/1279), planned for 0.49.0, not yet in a release)* `taskRunner.release`, or `--task-release DIR` (which beats it), names the absolute path of a sealed release inside the image, for the kinds `container` and `kubernetes`. The scheduled task applies with `--mode amend-and-build`, so seal the release with `fluid ship --apply-mode amend-and-build`. A release sealed with the default mode (`amend`) is refused when the task runs, with `apply_plan_mode_mismatch`. The task then applies the release, not a checkout:
 
 ```bash
 fluid apply "$TASK_RELEASE" --env "$FLUID_ENV_NAME" \
