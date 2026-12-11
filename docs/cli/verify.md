@@ -213,7 +213,7 @@ What still fails `--strict` and `--fail-on-warning`, as before:
 - an `append` run's record;
 - a table that is not a local file (an object store, BigQuery, Athena).
 
-When `verify` finds a record it cannot use, it says so once per run: `A run record (<file>) was found that this machine did not write; it is not used as evidence that a masking rule was applied.` Drift, freshness and the nothing-verified failure are unchanged.
+When `verify` finds a record it cannot use, it says so once per run: `A run record (<file>) was found that this machine did not write; it is not used as evidence that a masking rule was applied.` A record from an earlier release, or one that carries no check, gets `A run record (<file>) was found that carries no check from this machine; it is not used as evidence ... Apply again on this machine to write one.` Drift, freshness and the nothing-verified failure are unchanged.
 
 **Rebuild once on the machine that runs `verify`,** so the record carries the check; a record kept from an earlier build is not used. When the build and `verify` run in separate jobs, containers or pods, both need the same persisted `FLUID_USER_HOME`, or the check never holds (the key lives there). The generated GitHub, GitLab and Tekton pipelines run their stages in one job and are not affected. After the rebuild, `--warn-only` and `VERIFY_STRICT=false` are no longer needed for these rules.
 

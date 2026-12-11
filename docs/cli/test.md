@@ -227,7 +227,7 @@ A rule declared with no band is never counted as passed. An engine's own error t
 
 `fluid validate` adds one note per `contract.quality[]` rule (event `contract_quality_expression`) saying where `fluid test` runs it, and a warning, not a note, when an error-severity rule can never run on its platform. `fluid validate --strict` therefore fails for a Snowflake, AWS or other contract with an error-severity `quality[]` rule, and for a reference `fluid test` cannot resolve in the workspace.
 
-A product whose rules fail, or cannot run, now exits `1` at `error` or `critical`. Through 0.47.0 a contract whose `quality[]` rules all failed still read `1/1 passed`.
+A product whose rules fail, or cannot run, now exits `1` at `error` or `critical`. Through 0.47.0 such a rule was read as passed and left out of the checks, so a contract whose `quality[]` rules all failed still exited `0`.
 
 ### Condition rules
 
