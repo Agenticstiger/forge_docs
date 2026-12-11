@@ -39,14 +39,14 @@ The `local` extra installs DuckDB (`duckdb>=1.5.0`) and pandas. The bare package
       duckdb not installed. Install it with: pip install duckdb
 ```
 
-*(since 0.47.0, [forge-cli #1254](https://github.com/Agenticstiger/forge-cli/pull/1254))* The DuckDB range is `duckdb>=1.5.0,<2`, and the last line ends `pip install 'duckdb>=1.5,<2'`.
+*(since 0.48.0, [forge-cli #1275](https://github.com/Agenticstiger/forge-cli/pull/1275))* The DuckDB range is `duckdb>=1.5.0,<3`, and the last line ends `pip install 'duckdb>=1.5,<3'`.
 
 `fluid version` on the installed CLI:
 
 ```text
 ╭───────────────────────────────────── 📦 Version Information ─────────────────────────────────────╮
 │ FLUID CLI                                                                                        │
-│ Version: 0.47.0                                                                                  │
+│ Version: 0.48.0                                                                                  │
 │ API: v1                                                                                          │
 │                                                                                                  │
 │ Supported Specifications:                                                                        │

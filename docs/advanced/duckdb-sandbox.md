@@ -132,6 +132,63 @@ acquisition build first.
 | Discovery (`fluid forge data-model from-source`, `discover`) | the one file or URL being introspected; a JDBC source is attached first |
 | MCP output port (DuckDB driver) | the bound file |
 
+## Links inside an allowed folder
+
+*(since 0.48.0, [forge-cli #1275](https://github.com/Agenticstiger/forge-cli/pull/1275))* DuckDB 1.5.x and 2.x are both supported: the `local` and `profile` extras take `duckdb>=1.5.0,<3`. DuckDB 2.x needs Python 3.11 or newer, so Python 3.10 stays on 1.5.x. CI runs the sandbox suites on the 1.5 floor, the newest 1.5.x and the newest 2.x, and `fluid doctor` no longer reports 2.x as unsupported.
+
+Before a sandboxed connection opens, forge lists each folder it may read or write, without following links and without opening a file. A Windows junction counts as a link. The connection is refused, with the link named as it sits below its folder and the fix, when a link inside:
+
+- leads to a directory outside every allowed folder;
+- leads to a folder higher up than the link itself. A link to a directory must lead at least as many names down as it sits below its folder, so a link to the root of another allowed folder is refused and one to a folder inside it is not;
+- leads to nothing it can name (a dangling link).
+
+A folder that can be entered but not listed is refused too. These are not refused: a link to a file, a link to a place inside that does not exist yet and is deep enough, and a link into a place this process may not enter. The folders above an allowed folder are listed as well (their own entries only), and a link among them that leads outside to a place holding a path like the allowed folder's own is refused. When the contract's own SQL is about to run, the directory of each single granted file is checked the same way.
+
+A broad folder (the file-system root, a home directory or one that holds it, a system temp folder or one that holds it, another account's home) is never walked: where it holds a granted file, only its direct entries are looked at.
+
+A check reads at most 250,000 directory entries in all, counting the folders it walks and the folders above them. Going over the limit refuses the connection. The operator can raise it with `FLUID_DUCKDB_LINK_WALK_MAX_ENTRIES`, which a project `.env` cannot set. Folders such as `node_modules` and `.venv` count toward it, so keep them out of an allowed folder. A clean check stands for 15 seconds for the same folders. A link another process creates after the check is not looked for, and a link outside the folders the check lists is not followed.
+
+A refusal of a local apply carries its `why`, its `fix` and its code (`DuckDBSandboxError`), including the name of `FLUID_DUCKDB_LINK_WALK_MAX_ENTRIES`.
+
+Tools make links of this kind. Keep `node_modules` outside the folder (for pnpm, `--node-linker=hoisted`), keep a dbt local package inside the project and at least as many folders down as `dbt_packages/<name>`, build Bazel with `--symlink_prefix=/`, and build with Nix using `--no-link` or `-o` with a path outside the folder. forge's own OpenTofu runs keep their data directory (`.terraform`) outside the project, in `<user cache>/fluid/tofu-data/`, so a shared plugin cache leaves no links under `.fluid/iac`. For a stack of your own, set `TF_DATA_DIR` to a folder outside the project. The next `init` of a workdir an older release initialised removes the old `.fluid/iac/**/.terraform` and logs `tofu_old_data_dir_removed`.
+
+A declared path that goes up from a folder link, such as `alias/../b.csv` where `alias` is a link, is refused with the fix on every DuckDB version, before a connection opens. Declare the place the link leads to (`data/b.csv`).
+
+## Statements contract SQL may run
+
+*(since 0.48.0, [forge-cli #1275](https://github.com/Agenticstiger/forge-cli/pull/1275))* The SQL of a local build, of a contract test and of a quality rule is read as statements before any runs. Only `SELECT`, `CREATE`, `INSERT`, `UPDATE`, `DELETE` and `DROP` are allowed, and a `PIVOT` without an `IN` list. Every other kind is refused with the fix: `COPY` in either direction, `EXPORT DATABASE`, `COPY FROM DATABASE`, `ATTACH`, `SET`, `PRAGMA`, `CALL`, `INSTALL`, `LOAD`, `PREPARE`, `EXECUTE`, `EXPLAIN`, `MERGE INTO`, `ALTER`, `BEGIN` and `VACUUM`. A `PRAGMA` that only reads, such as `PRAGMA table_info('t')`, runs on DuckDB 1.5 and is refused on 2.x: use `DESCRIBE`. This holds whether or not the build writes a masked expose.
+
+```text
+The SQL holds a COPY statement, which writes a file or database of its own
+  why: A build writes only the files the provider writes and checks.
+  fix: Keep to SELECT, CREATE, INSERT, UPDATE, DELETE and DROP. Read files with read_csv or read_parquet in a SELECT, or INSERT INTO t SELECT * FROM read_csv(...), and declare an extra output as another expose.
+  code: DuckDBSandboxError
+```
+
+To read a file, use `read_csv` or `read_parquet` in a `SELECT`. For another output, declare an expose.
+
+Other refusals of the same kind, each with its fix:
+
+- `CREATE SECRET` and `DROP SECRET`, in every spelling (`OR REPLACE`, `TEMPORARY`, `PERSISTENT`, in a statement list), and a call to `duckdb_secrets()` or `which_secret()`. The engine sets up the credentials and endpoints a run reads from before the connection locks, and they stay redacted.
+- A call to a function that runs text as SQL or switches on logging, such as `query()`, `histogram_values()` or `enable_logging()`.
+- `current_setting`, `duckdb_settings()`, `pg_settings` and `load_aws_credentials()`, and a query that opens with `SHOW`. This holds for the MCP output port's free-form query and its driver guard too.
+- An object-store URL (`s3://`, `gs://`, `gcs://`, `r2://`, `abfss://` and the like) with a query string or a fragment, with or without the allow list. Write `scheme://bucket/key` and set the endpoint, region or addressing style in the binding, in the credential secret, or in `AWS_ENDPOINT_URL[_S3]` and `AWS_REGION`.
+- SQL that holds a Unicode space or an invisible format character (a no-break space, a zero-width space, a byte order mark) used as white space, when DuckDB reads the statement differently the second time (a quote in a block comment, or an E string with an escaped quote, before it), and, on DuckDB 1.5, in a `PIVOT` without an `IN` list. In a string, a quoted name or a comment these characters are fine.
+
+## Object stores
+
+*(since 0.48.0, [forge-cli #1275](https://github.com/Agenticstiger/forge-cli/pull/1275))* Set `FLUID_OBJECT_STORE_ALLOWLIST` (`s3://bucket,gs://bucket`, operator-only like every `*_ALLOWLIST`) on any machine that runs contracts you did not write. It lists the buckets a contract may open with your credentials. `fluid apply` and `fluid verify` refuse any other bucket by name, before an extension is loaded, a credential secret is created or a request is sent. It covers the DuckDB landing (source and destination), the embedded-SQL build and `fluid verify`. A location with a query string, a fragment or userinfo is refused while the list is set. An entry is a whole bucket, never a key prefix. A link-local or cloud-metadata address (a location's host, or an `AWS_ENDPOINT_URL[_S3]` override) is refused even when listed.
+
+With the list unset, the contract chooses the bucket, and the first object store a run opens prints one warning saying so. Spark, dbt, Kafka Connect, the local Iceberg publish, the Athena verify route and OpenTofu cloud applies do not read the list yet.
+
+How the connection reads an object store:
+
+- The sandbox reads an S3 URL as a name, with no per-request settings in it. DuckDB 2.x sets `s3_enable_deprecated_url_parameters = false` and DuckDB 1.5.x sets `s3_url_compatibility_mode = true`, both before the configuration is locked.
+- On DuckDB 1.5.x an S3 URL that holds a glob (`*`, `**`, `[..]`, `{a,b}`) is refused before anything runs, in contract SQL and in a declared location, in the `s3`, `s3a`, `s3n`, `gs`, `gcs` and `r2` schemes. Name the objects one by one. On 2.x a glob reads as before. A prefix forge reads itself, an upstream bound in `consumes[]` or a partitioned table, is listed by forge on a connection of its own that runs no contract text, confined to one bucket and the operator's allow list. It refuses a listing of more than 100,000 objects or an object named like a pattern, on both DuckDB versions. An upstream prefix with no object under it is refused before the SQL runs. An exact `s3://bucket/key` reads as before.
+- forge resolves S3 credentials once, when the connection opens, and holds them in a DuckDB secret. A build that runs past the lifetime of a session token reads with an expired one. The keys come from `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY` (and `AWS_SESSION_TOKEN`), else from botocore's chain (a profile, SSO, `credential_process`, web identity, container and instance credentials), so a host that gets credentials from a profile or a role needs botocore: `pip install 'data-product-forge[local]'` or `[aws]`. Only the `httpfs` extension is loaded for S3, and the `aws` extension is not loaded on any connection that runs contract SQL.
+- A contract-declared custom S3 endpoint is addressed by path (`url_style: path` is set when the contract gives none). `url_style: vhost` is refused unless the endpoint is an AWS host (`*.amazonaws.com`, `*.amazonaws.com.cn`), because DuckDB would connect to `<bucket>.<endpoint>`, a host the check cannot see. `connection.s3.endpoint` must be a plain host (and port), `connection.s3.region` and `binding.location.region` must be a region name, and an Azure `account_name` must be a storage account name. A loopback, private or named endpoint (MinIO, LocalStack, a compose service) is unchanged.
+- An `http(s)` location and `AWS_ENDPOINT_URL[_S3]` are read as written when the host is checked: an address whose host or userinfo holds a `%` escape, a backslash, a control character, a space or non-ASCII text, or that has no host at all, is refused.
+
 ## Declared locations stay inside the allowed directories
 
 Each declared input and output is granted to the build's SQL, and whoever
@@ -177,7 +234,7 @@ symlink inside the contract's directory that points at `/` grants nothing. A
 relative declared path is resolved where DuckDB opens it, the working
 directory, and is confined the same way.
 
-*(since 0.47.0, [forge-cli #1254](https://github.com/Agenticstiger/forge-cli/pull/1254))* A declared path is checked with `..` collapsed in its text and as the file system resolves it. A path with `..` after a wildcard is refused from the declared text alone, because what the wildcard matches decides where the `..` leads. A text that cannot be read as a path (an unknown `~user`, a NUL character, a name too long for the file system) is refused with the same sandbox error. The other commands that read or write a declared location check it the same way: [`fluid verify`](../cli/verify.md) and the source and destination of the local `copy` action. A reference rule or a `consumes[]` input that names a directory outside the allowed directories is refused with one message, whether or not the path exists, and the message names the path as the contract declares it, not the path it resolves to.
+*(since 0.48.0, [forge-cli #1275](https://github.com/Agenticstiger/forge-cli/pull/1275))* The newest DuckDB forge supports is 2.x: the `local` and `profile` extras and the verify image ask for `duckdb>=1.5.0,<3`. Through 0.47.0 the range was `<2`, and a package that needs DuckDB 2.x could not share an environment with forge: see [Installing next to the FLUX engine](../getting-started/README.md#installing-next-to-the-flux-engine). A database file written on 2.x by default storage settings does not open on 1.5; forge's own sandbox keeps writing the 1.5 format.
 
 What a declaration grants, once allowed:
 
@@ -339,10 +396,10 @@ guide gives.
         DuckDB 1.4.4 is too old to sandbox contract SQL
   ```
 
-  Upgrade with `pip install 'duckdb>=1.5,<2'`, or reinstall
+  Upgrade with `pip install 'duckdb>=1.5,<3'`, or reinstall
   `data-product-forge[local]`.
 
-  *(since 0.47.0, [forge-cli #1254](https://github.com/Agenticstiger/forge-cli/pull/1254))* The newest DuckDB forge supports is 1.5.x: the `local` and `profile` extras and the verify image ask for `duckdb>=1.5.0,<2`. DuckDB 2.x is not supported yet. With it installed, a build fails with `DuckDB 2.x is not supported yet: install duckdb>=1.5,<2`, and `pip install 'duckdb>=1.5,<2'` moves the install back. A package that needs DuckDB 2.x cannot share an environment with forge: see [Installing next to the FLUX engine](../getting-started/README.md#installing-next-to-the-flux-engine).
+  *(since 0.48.0, [forge-cli #1275](https://github.com/Agenticstiger/forge-cli/pull/1275))* DuckDB 2.x is supported again: the `local` and `profile` extras and the verify image ask for `duckdb>=1.5.0,<3`. In 0.47.0 only 1.5.x was supported, and a build on 2.x failed with `DuckDB 2.x is not supported yet`. A package that needs a DuckDB outside that range cannot share an environment with forge: see [Installing next to the FLUX engine](../getting-started/README.md#installing-next-to-the-flux-engine).
 - **A remote prefix bounds the bucket, not the path.** DuckDB 1.5 does not
   resolve `..` inside a URL, so a declared `s3://bucket/landing/` also lets the
   SQL reach other keys in that bucket with the same credentials.

@@ -17,7 +17,7 @@ fluid version --short
 ```
 
 ```text
-0.47.0
+0.48.0
 ```
 
 Gate a pipeline on the schema versions this CLI accepts:
@@ -29,7 +29,7 @@ fluid version --format json
 ```json
 {
   "cli": {
-    "version": "0.47.0",
+    "version": "0.48.0",
     "api_version": "v1",
     "build": "production"
   },
@@ -69,7 +69,7 @@ Python: 3.11.15 (darwin)
 System: Darwin arm64
 ```
 
-`fluid --version` is the top-level flag and prints one line, `FLUID Forge CLI v0.47.0`.
+`fluid --version` is the top-level flag and prints one line, `FLUID Forge CLI v0.48.0`.
 
 ## Options
 

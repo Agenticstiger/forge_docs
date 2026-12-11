@@ -412,6 +412,39 @@ fluid schedule-sync --scheduler airflow --dags-dir dist/artifacts/schedule --des
 
 *(since 0.37.0)* Add `--airflow-url` and the push waits until Airflow (2 or 3) has parsed every pushed file, and fails the stage on an import error. See [Waiting for Airflow to parse the files](../cli/schedule-sync.md#waiting-for-airflow-to-parse-the-files-since-0-37-0).
 
+## Running each build in a container or a pod
+
+*(since 0.48.0, [forge-cli #1275](https://github.com/Agenticstiger/forge-cli/pull/1275))* By default each task runs `fluid apply` on the Airflow worker, so the worker needs the checkout and `fluid`. For a DAG that runs a `fluid apply`, `--task-kind container` runs it in a `DockerOperator` and `--task-kind kubernetes` in a `KubernetesPodOperator`, from an image that holds the checkout and `fluid`:
+
+```bash
+fluid generate schedule contract.fluid.yaml -o dags/gym.members \
+  --task-kind kubernetes \
+  --task-image ghcr.io/example/runner@sha256:<64 hex> \
+  --task-namespace data-jobs --task-secret fluid-runner \
+  --task-env FLUID_STATE_BACKEND --task-env FLUID_OBJECT_STORE_ALLOWLIST
+```
+
+```text
+Note: each kubernetes task passes only these variables, by name:
+FLUID_OBJECT_STORE_ALLOWLIST, FLUID_STATE_BACKEND. Unlike the bash task, it
+passes no FLUID_*, AWS_* or GOOGLE_* variable you did not name: add each one the
+apply needs (FLUID_STATE_BACKEND, cloud credentials) with --task-env.
+
+Generated 1 files (airflow scheduler):
+
+  dags/gym.members/load_members_dag.py
+```
+
+- **The image is pinned by digest.** `--task-image` takes `name@sha256:<64 hex>`. A tag alone is refused.
+- **Only names are written into the DAG.** A pod reads each value from the Secret `--task-secret` names, so no value reaches Airflow. A Docker task reads them from the worker's environment.
+- **Name every variable the apply needs.** A container or pod task passes no `FLUID_*`, `AWS_*` or `GOOGLE_*` variable by prefix. `FLUID_OBJECT_STORE_ALLOWLIST` must be passed with `--task-env` to stay in force in the task.
+- **Airflow 2.9 or later, and the provider package** (`apache-airflow-providers-docker` or `apache-airflow-providers-cncf-kubernetes`) where Airflow parses the file and where it runs the tasks. `fluid schedule-sync --airflow-url` reports a missing one.
+- **Optional release check.** `--task-verify-release DIR` adds a task that runs `fluid runs verify-release DIR` before the builds.
+- **Known issue: `fluid ship` cannot set it.** Stage 3 passes no `--task-*` flag, so run `fluid generate schedule` with the flags as a separate step.
+- **Known issue: a pod has no working-directory setting.** It starts in the image's `WORKDIR`, which must be the project folder (`--task-project-dir`, default `/workspace`).
+
+Every flag and its rules are in [`fluid generate schedule`](../cli/generate.md#running-each-build-in-a-container-or-a-pod).
+
 ## Writer pools
 
 *(since 0.38.0, [forge-cli #1062](https://github.com/Agenticstiger/forge-cli/pull/1062))* Two DAGs that write the same table can run together, because Airflow knows nothing about the table. `orchestration.airflow.poolPerOutputTable: true` (contract 0.7.7 preview) makes each task of a `fluid apply` DAG that writes an output table run in a one-slot Airflow pool named after that table, so the writers of one table take turns, across DAGs and across products. It is off by default, and a DAG changes only when the contract sets it.

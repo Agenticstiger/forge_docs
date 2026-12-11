@@ -20,7 +20,7 @@ pip install "data-product-forge[local]"
 
 The `local` extra brings DuckDB (`duckdb>=1.5.0`) and pandas. Without it, a build fails with `duckdb not installed. Install it with: pip install duckdb`.
 
-*(since 0.47.0, [forge-cli #1254](https://github.com/Agenticstiger/forge-cli/pull/1254))* The extra asks for `duckdb>=1.5.0,<2`, and for `pytz`, which DuckDB 1.5 uses to return a timezone-aware value (`now()`, a `TIMESTAMPTZ` column) and which pandas 3 no longer installs. The message for a missing DuckDB reads `Install it with: pip install 'duckdb>=1.5,<2'`. DuckDB 2.x is not supported yet: with it installed, a build stops with `DuckDB 2.x is not supported yet: install duckdb>=1.5,<2`. See [Installing next to the FLUX engine](../getting-started/README.md#installing-next-to-the-flux-engine).
+*(since 0.47.0, [forge-cli #1254](https://github.com/Agenticstiger/forge-cli/pull/1254))* The extra asks for `pytz`, which DuckDB 1.5 uses to return a timezone-aware value (`now()`, a `TIMESTAMPTZ` column) and which pandas 3 no longer installs. *(since 0.48.0, [forge-cli #1275](https://github.com/Agenticstiger/forge-cli/pull/1275))* The extra asks for `duckdb>=1.5.0,<3`: DuckDB 1.5.x and 2.x are both supported (2.x needs Python 3.11 or newer; Python 3.10 stays on 1.5.x), and the message for a missing DuckDB reads `Install it with: pip install 'duckdb>=1.5,<3'`. See [Installing next to the FLUX engine](../getting-started/README.md#installing-next-to-the-flux-engine).
 
 ### A minimal contract
 
@@ -128,6 +128,8 @@ CREATE OR REPLACE VIEW customers_raw AS SELECT * FROM read_csv_auto('data/custom
 
 Reading a file directly in the SQL (`SELECT * FROM read_csv_auto('data/customers.csv')`) also works, inside the limits below. A declared input is also bound by the script `fluid generate transformation` writes.
 
+An expose can have the name of an input table, a copy of that table under the same name. *(since 0.48.0, [forge-cli #1275](https://github.com/Agenticstiger/forge-cli/pull/1275))* Its plan action then has its own id, `<expose>__expose`, so every run gives the same result. Before, the copy made the plan cycle and the order of a set decided the outcome. A dependency cycle left in a plan is refused with a named error (`plan_dependency_cycle`), and so is a contract whose own names would take the new id as well (`plan_resource_id_collides`); the error names both and the fix. A plan made for such a copy carries the new action id, and `fluid diff` still reports the expose by its own id.
+
 ### Reading another product
 
 A `consumes[]` entry the SQL names by its `exposeId` is bound to the upstream product's output. A `local` upstream is read at its `location.path`, relative to the upstream contract's directory; the upstream contract is found under the nearest `fluid.workspace.yaml` or in `FLUID_UPSTREAM_CONTRACTS`. A `parameters.inputs` entry with the same `name` wins over that lookup. [`fluid apply`](../cli/apply.md) lists the discovery rules. When a `consumes[]` entry is neither resolved nor declared, apply logs `local_consumes_not_bound`.
@@ -142,7 +144,11 @@ A `consumes[]` entry the SQL names by its `exposeId` is bound to the upstream pr
 | A `parameters.inputs[].path` and a path inside the SQL | the working directory |
 | `runtime/out/local_apply_log.jsonl`, `runtime/apply_report.html` | the working directory |
 
-So run `fluid apply` from the contract's directory. From anywhere else the output still lands next to the contract, but the inputs are looked up in the working directory and the build fails, with `Input file not found: data/customers.csv` for a declared input, or a sandbox refusal for a path in the SQL.
+Through 0.47.0, run `fluid apply` from the contract's directory: from anywhere else the output still landed next to the contract, but the inputs were looked up in the working directory and the build failed, with `Input file not found: data/customers.csv` for a declared input, or a sandbox refusal for a path in the SQL.
+
+*(since 0.48.0, [forge-cli #1275](https://github.com/Agenticstiger/forge-cli/pull/1275))* `fluid apply` of a contract that is not under the working directory (an absolute path from another folder, or from `/`) runs in the contract's folder. `runtime/`, `.fluid/` and the contract's relative files are read and written beside the contract, and nothing is created in the working directory. A contract below the working directory keeps it as the project root, as `fluid ship` does. A `--report`, `--bundle`, `--state-file` or `FLUID_SECRETS_FILE` you type is still relative to where you typed it, and your own `.env` is still the one read. Only a contract file on the main thread moves the run, so `fluid_build.engine` callers keep their working directory. This is `fluid apply /work/my-product/contract.fluid.yaml --yes` run from an empty folder: the output and `.fluid/` land in `/work/my-product`, and the empty folder stays empty.
+
+*(since 0.48.0, [forge-cli #1275](https://github.com/Agenticstiger/forge-cli/pull/1275))* A contract that routes through OpenTofu (a cloud provider) keeps its local state beside the contract in the same way: `fluid apply /path/contract.fluid.yaml` from another folder used to keep it under the folder the command was typed in, and `fluid diff` and `fluid verify` now look beside the contract too. A state an earlier release left under the start folder is not planned past. The run stops with `apply_state_in_start_folder`, which names both folders and the `mv` that moves it, because a plan from the contract's folder would create every resource again. `fluid apply plan.json` refuses a state left in the start folder the same way. A remote backend and a given `--workspace-dir` are unchanged.
 
 ::: warning A failed local build can leave a placeholder file
 As of 0.18.1, when the build's SQL fails, the provider still writes a 24-byte placeholder (`id,value` / `1,materialized`, not Parquet) at the output path, although the apply exits 1. A later `fluid verify` then reports `No magic bytes found`. Delete the file, or re-run the build, before trusting the output.
@@ -157,6 +163,8 @@ binding:
   location:
     path: "{{ env.DATA_DIR }}/customers.parquet"
 ```
+
+*(since 0.48.0, [forge-cli #1275](https://github.com/Agenticstiger/forge-cli/pull/1275))* An upper-case `S3://` location is read like `s3://` by every classifier (the local provider, the DuckDB sandbox allow list and the runner), so it lands in the object store instead of a folder named `S3:`. A scheme the runner cannot write (`ftp://`) is refused with the fix instead of becoming a folder: `location.path 'ftp://host/x/visits.parquet' names the scheme ftp://, which a build cannot write`.
 
 A relative contract path that climbs out of the working directory (`fluid apply ../other/contract.fluid.yaml`) is refused with `ERR_PATH_TRAVERSAL_DETECTED`.
 
@@ -176,6 +184,30 @@ Contract SQL runs in a DuckDB sandbox. It can read and write the contract's dire
 | Functions DuckDB used to autoload: `read_xlsx`, `sqlite_scan`, `delta_scan`, `iceberg_scan` | not in the catalog |
 
 Move remote data into the contract's directory with an acquisition build first, or declare it. See [DuckDB sandbox](../advanced/duckdb-sandbox.md) and the [0.18.0 release notes](../RELEASE_NOTES_0.18.0.md).
+
+---
+
+## S3 credentials for the DuckDB landing
+
+*(since 0.48.0, [forge-cli #1275](https://github.com/Agenticstiger/forge-cli/pull/1275))* forge resolves S3 credentials and holds them in a DuckDB secret. A connection that reads or lands an S3 object loads the `httpfs` extension alone. The `aws` extension is not loaded on any connection that runs contract SQL, and a set-up that loads it is refused.
+
+- **Keys.** They come from `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY` (and `AWS_SESSION_TOKEN`), else from botocore's chain: a profile, SSO, `credential_process`, web identity, container and instance credentials. They go into a `TYPE s3` secret before the configuration is locked, scoped to the bucket where the build names one. A key without its secret in the environment is skipped and the profile is read. With no credentials found the secret is made without keys and a read goes out unsigned.
+- **Profile.** `AWS_PROFILE` names it. With only `AWS_DEFAULT_PROFILE` set (DuckDB's own chain ignored it), that one names it, so such a host now signs as that profile.
+- **Region.** The binding's `location.region`, else `AWS_REGION`, `AWS_DEFAULT_REGION` or, with no keys in the environment, the profile's.
+- **Endpoint.** The secret names `s3.amazonaws.com` with TLS unless `AWS_ENDPOINT_URL[_S3]` says otherwise, so `DUCKDB_S3_ENDPOINT` and `DUCKDB_S3_USE_SSL` no longer move it.
+- **A source with no `connection.s3` block** that names an `s3://` object is signed with the same secret, scoped to its bucket, unless the build writes to S3: the destination's secret, with the binding's region, then signs the source's reads as before.
+- **A project `.env` cannot set** `AWS_DATA_PATH`, `AWS_CSM_ENABLED`, `AWS_CSM_HOST`, `AWS_CSM_PORT`, `AWS_CSM_CLIENT_ID`, `AWS_CREDENTIAL_FILE`, `AWS_LOGIN_CACHE_DIRECTORY` or any `DUCKDB_S3_*` name. botocore reads its endpoint rules, its monitoring host and its credential stand-ins from the first group.
+- **botocore** joins the `local` extra and is imported only when a secret is made, so `fluid --help` does not load it. Its own log lines are held back while it resolves, and the resolved secret and token are masked in later log lines.
+- **Credentials are resolved once, when the connection opens.** A build that runs past the lifetime of a session token reads with an expired one and fails as it does with a token set by hand. There is no refresh and no flag for one.
+
+A contract's `connection.s3` block is checked before the secret is made:
+
+- `endpoint` must be a plain host (and port) and passes the same host check as `AWS_ENDPOINT_URL[_S3]`. A loopback, private or named endpoint (MinIO, LocalStack, a compose service) is unchanged.
+- The region, from `connection.s3.region` or `binding.location.region`, must be a region name (letters, digits and hyphens), because DuckDB builds the host from it.
+- A custom endpoint is addressed by path: `url_style: path` is set for you when the contract gives none. `url_style: vhost` is refused unless the endpoint is an AWS host (`*.amazonaws.com`, `*.amazonaws.com.cn`), because DuckDB would connect to `<bucket>.<endpoint>`, a host the check cannot see. `url_style` is read in any letter case and passed to DuckDB in lower case.
+- An Azure `account_name` must be a storage account name: 3 to 24 lower-case letters and digits.
+
+An object-store bucket a contract names must also be in `FLUID_OBJECT_STORE_ALLOWLIST`, when the operator sets it: see [DuckDB sandbox](../advanced/duckdb-sandbox.md).
 
 ---
 
@@ -536,6 +568,8 @@ duckdb -c "SELECT * FROM 'runtime/out/customers.parquet' LIMIT 10"
 ## What `fluid verify` checks on a local file
 
 For a local output, `fluid verify` checks column names, the row count, and the shape of masked columns. Data types, constraints and location are not checked. A missing or unreadable file is an error and fails the run.
+
+*(since 0.48.0, [forge-cli #1275](https://github.com/Agenticstiger/forge-cli/pull/1275))* The quickstart (`fluid init --quickstart`) passes `fluid verify --strict` as generated: its `high_value_customers` expose declares the four columns (`country`, `industry`, `rfm_score`, `engagement_level`) that the stage filling it already wrote. A test runs `validate`, `apply` and `verify --strict` on every bundled template and on the quickstart.
 
 *(since 0.47.0, [forge-cli #1255](https://github.com/Agenticstiger/forge-cli/pull/1255))* The shape of a masked column is the one the default `fluid apply` checks before it puts the file in place, so a file the apply wrote passes this check. It is a shape: `fluid verify` cannot tell how a value was made. See [Masked columns the local apply writes](#masked-columns-the-local-apply-writes).
 
