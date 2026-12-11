@@ -613,6 +613,7 @@ Key options:
 
 - **Column-level rules** map to dbt's built-in tests — `not_null`, `unique`, `accepted_values` — with `dbt-utils` placeholders emitted for rules that have no native dbt equivalent.
 - **Model-level rules** map to `dbt-utils`: `anomaly_detection` / `drift_detection` rules become `dbt-utils` expressions, and a `freshness` rule becomes `dbt_utils.recency`.
+- *(forge-cli [#1279](https://github.com/Agenticstiger/forge-cli/pull/1279), planned for 0.49.0, not yet in a release)* A `type: condition` rule becomes one `fluid_rule` test named `fluid_<rule id>`, as an invariant does, and a Databricks dbt job writes it as one test too. See [Condition rules](./test.md#condition-rules).
 - The generated `dbt-utils`-based tests require the `dbt-utils` package to be installed in your dbt project.
 - A generated file starts with `# managed-by: fluid`. Re-running the command regenerates a file that has the header, so edits to it are lost. A file without the header is not overwritten: the command fails with `dbt_tests_refusing_overwrite` and tells you to delete the file or pick another `--out`.
 
