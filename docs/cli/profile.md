@@ -143,7 +143,7 @@ Three cases are refused, and the message names the column and the line, never th
 - A number too long to write out: more than 1,000 digits once written without an exponent (`1e999999999` is refused before it is formed). An integer of more than 1,000 digits is refused too.
 - `NaN`, `Infinity` and `-Infinity`, as a number that is not a finite number.
 
-*(since 0.48.0, [forge-cli #1275](https://github.com/Agenticstiger/forge-cli/pull/1275))* A column type whose scale no database holds is refused before any record is read, naming the column (`profile_column_scale_refused`). A scale above the precision (`decimal(5, 50)`) or above 76, the widest any common engine holds (38 for most), is refused, and so is a type that states a scale past 1,000 (`decimal(10, 999)`). Without the limit such a type made every whole number of a JSON-lines source a 1,000-digit `Decimal` held in memory for the run. Scale 38 reads as before.
+*(since 0.48.0, [forge-cli #1275](https://github.com/Agenticstiger/forge-cli/pull/1275))* A column type whose scale no database holds is refused before any record is read, naming the column (`profile_column_scale_refused`). A scale above the precision (`decimal(5, 50)` or `decimal(10, 999)`) or above 76, the widest any common engine holds (38 for most), is refused, and so is a scale past 1,000. Without the limit such a type made every whole number of a JSON-lines source a 1,000-digit `Decimal` held in memory for the run. Scale 38 reads as before.
 
 A path can be relative, absolute or a `file://` URL. DuckDB runs in the same sandbox as the rest of forge-cli, allowed the one file it reads.
 

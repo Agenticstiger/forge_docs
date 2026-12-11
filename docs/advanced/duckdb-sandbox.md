@@ -399,7 +399,7 @@ guide gives.
   Upgrade with `pip install 'duckdb>=1.5,<3'`, or reinstall
   `data-product-forge[local]`.
 
-  *(since 0.47.0, [forge-cli #1254](https://github.com/Agenticstiger/forge-cli/pull/1254))* The newest DuckDB forge supports is 1.5.x: the `local` and `profile` extras and the verify image ask for `duckdb>=1.5.0,<2`. DuckDB 2.x is not supported yet. With it installed, a build fails with `DuckDB 2.x is not supported yet: install duckdb>=1.5,<2`, and `pip install 'duckdb>=1.5,<2'` moves the install back. A package that needs DuckDB 2.x cannot share an environment with forge: see [Installing next to the FLUX engine](../getting-started/README.md#installing-next-to-the-flux-engine).
+  *(since 0.48.0, [forge-cli #1275](https://github.com/Agenticstiger/forge-cli/pull/1275))* DuckDB 2.x is supported again: the `local` and `profile` extras and the verify image ask for `duckdb>=1.5.0,<3`. In 0.47.0 only 1.5.x was supported, and a build on 2.x failed with `DuckDB 2.x is not supported yet`. A package that needs a DuckDB outside that range cannot share an environment with forge: see [Installing next to the FLUX engine](../getting-started/README.md#installing-next-to-the-flux-engine).
 - **A remote prefix bounds the bucket, not the path.** DuckDB 1.5 does not
   resolve `..` inside a URL, so a declared `s3://bucket/landing/` also lets the
   SQL reach other keys in that bucket with the same credentials.
