@@ -498,13 +498,7 @@ A model hook can write anywhere you can. Inline SQL is sandboxed, a dbt project 
 
 **The dbt state sentence.** A dbt build whose DuckDB file is not named in the contract keeps it in the release folder, and `apply` says so in one line. Name a path in the contract to keep the database across releases. dbt always runs with `--no-partial-parse` from a release, and before it starts its parse cache, manifests and compiled and run folders are removed from `target/` (never following a link), so a cache left in a reused folder cannot replace the release's models. The rest of `target/`, the default database included, is kept. That database is your own state: what it holds, persisted macros included, can change what the models compute. A project that moves `target-path` or `log-path` says that it may not be covered.
 
-An inline SQL release, applied from an empty working folder:
-
-```text
-🔷 Build 'load_members' (embedded-SQL / local DuckDB)
-   ✅ Completed in 0.09s — 1 action(s) executed
-   📁 .../out/members.parquet
-```
+An inline SQL release applied from an empty working folder runs the build and writes its output beside the working folder's `.fluid/` and `runtime/`: the build reports `1 action(s) executed` and the file lands at the path the contract names.
 
 Not applied from a release: `s3://` releases as a source, Python and other file reading builds, mounting a release into a pod by forge-cli. A scheduled task can apply a release from inside its image: see [Applying a sealed release in the task](../advanced/airflow.md#applying-a-sealed-release-in-the-task).
 
