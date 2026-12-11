@@ -325,6 +325,7 @@ export default defineUserConfig({
           { text: 'Snowflake', link: '/providers/snowflake.html' },
           { text: 'Databricks', link: '/providers/databricks.html' },
           { text: 'Local (DuckDB)', link: '/providers/local.html' },
+          { text: 'Kafka', link: '/providers/kafka.html' },
           { text: 'Custom providers', link: '/providers/custom-providers.html' },
           { text: 'Cost attribution keys', link: '/providers/cost-attribution-keys.html' },
           { text: 'Roadmap', link: '/providers/roadmap.html' }
@@ -612,6 +613,7 @@ export default defineUserConfig({
             '/providers/snowflake.md',
             '/providers/databricks.md',
             '/providers/local.md',
+            '/providers/kafka.md',
             '/providers/custom-providers.md',
             '/providers/cost-attribution-keys.md',
             '/providers/roadmap.md'
