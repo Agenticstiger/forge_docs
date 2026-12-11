@@ -25,7 +25,7 @@ fluid version
 ```text
 ╭───────────────────────────────────── 📦 Version Information ─────────────────────────────────────╮
 │ FLUID CLI                                                                                        │
-│ Version: 0.47.0                                                                                  │
+│ Version: 0.48.0                                                                                  │
 │ API: v1                                                                                          │
 │                                                                                                  │
 │ Supported Specifications:                                                                        │
@@ -38,7 +38,7 @@ fluid version
 
 The package is `data-product-forge` and the command is `fluid`. The older `fluid-forge` package stopped at `0.7.9`; do not install it.
 
-The `local` extra installs DuckDB (`duckdb>=1.5.0`), pandas and numpy, which the local engine runs on. Without the extra a local build fails with `duckdb not installed. Install it with: pip install duckdb`. *(since 0.47.0, [forge-cli #1254](https://github.com/Agenticstiger/forge-cli/pull/1254))* The DuckDB range is `duckdb>=1.5.0,<2`, `pytz` comes with the extra, and the message ends `pip install 'duckdb>=1.5,<2'`: see [Installing next to the FLUX engine](#installing-next-to-the-flux-engine). Add an extra for each place you deploy to:
+The `local` extra installs DuckDB (`duckdb>=1.5.0`), pandas and numpy, which the local engine runs on. Without the extra a local build fails with `duckdb not installed. Install it with: pip install duckdb`. *(since 0.48.0, [forge-cli #1275](https://github.com/Agenticstiger/forge-cli/pull/1275))* The DuckDB range is `duckdb>=1.5.0,<3` (through 0.47.0 it was `<2`), `pytz` comes with the extra, and the message ends `pip install 'duckdb>=1.5,<3'`: see [Installing next to the FLUX engine](#installing-next-to-the-flux-engine). Add an extra for each place you deploy to:
 
 | Extra | For | Installs |
 | --- | --- | --- |
@@ -56,7 +56,7 @@ The table lists the extras a first project needs. A base install has none of `li
 
 ```bash
 pip install "data-product-forge[local,gcp]"           # several extras at once
-pip install "data-product-forge[local]==0.47.0"       # an exact version, for CI
+pip install "data-product-forge[local]==0.48.0"       # an exact version, for CI
 ```
 
 A cloud `fluid apply` runs OpenTofu, so it also needs `tofu` 1.6.0 or newer on your `PATH`, or `fluid apply --ensure-opentofu`, which downloads a pinned build from the OpenTofu release and checks it against that release's `SHA256SUMS` (integrity, not a signature). *(since 0.31.0, [forge-cli #899](https://github.com/Agenticstiger/forge-cli/pull/899))* The minimum is 1.12.0, and the pinned build is 1.13.9. For production CI, install OpenTofu with a cosign- or gpg-verified install instead, and keep `tofu` on the runner image. The local path in this tutorial does not use OpenTofu.
@@ -65,14 +65,14 @@ Coming from an older release? [Upgrading](../upgrading.md) has a checklist for e
 
 ### Installing next to the FLUX engine
 
-*(since 0.47.0, [forge-cli #1254](https://github.com/Agenticstiger/forge-cli/pull/1254))* forge needs `duckdb>=1.5.0,<2`: the `local` and `profile` extras and the verify image ask for it, and `pytz` joins both extras. DuckDB 2.x is not supported yet, and with it installed a local build stops with `DuckDB 2.x is not supported yet: install duckdb>=1.5,<2`. The FLUX engine's `sql` and `calibrate` extras need DuckDB 2.x, so `fluid` and `fluxsim` cannot share one environment when you use them. Install each CLI in its own environment, for example with `uv tool` or `pipx`:
+*(since 0.48.0, [forge-cli #1275](https://github.com/Agenticstiger/forge-cli/pull/1275))* forge needs `duckdb>=1.5.0,<3`: the `local` and `profile` extras and the verify image ask for it, and `pytz` is in both extras. DuckDB 2.x needs Python 3.11 or newer. The FLUX engine's `sql` and `calibrate` extras need DuckDB 2.x, and since 0.48.0 `fluid` and `fluxsim` can share one environment. Through 0.47.0 the range was `<2` and they could not. Separate environments still work, for example with `uv tool` or `pipx`:
 
 ```bash
 uv tool install "data-product-forge[local,profile]"
 uv tool install "flux-sim-engine[sql]"
 ```
 
-The profile is a JSON file, and that file is the handoff: [`fluid profile`](../cli/profile.md#next-flux) writes it and `fluxsim` reads it, so the two CLIs need no shared environment. An install that already holds DuckDB 2.x moves back to 1.5.x when you install forge into it: see [Upgrading](../upgrading.md#changes-in-0-47-0).
+The profile is a JSON file, and that file is the handoff: [`fluid profile`](../cli/profile.md#next-flux) writes it and `fluxsim` reads it, so the two CLIs need no shared environment. Through 0.47.0, an install that held DuckDB 2.x moved back to 1.5.x when you installed forge into it: see [Upgrading](../upgrading.md#changes-in-0-48-0).
 
 ## Step 1: Scaffold a product
 
