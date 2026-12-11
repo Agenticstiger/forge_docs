@@ -555,7 +555,8 @@ CUST001,Alice Wonderland,Mystery,1,139,100.0,5.0
 
 *(since 0.47.0, [forge-cli #1255](https://github.com/Agenticstiger/forge-cli/pull/1255))* The default `fluid apply` now checks the shape of each masked column it writes and refuses, with `local_masking_unapplied` and nothing put in place, a value that lacks it: see [Masked columns the local apply writes](../providers/local.md#masked-columns-the-local-apply-writes). It does not apply the masking itself.
 
-Through 0.46.0 the local provider's simple path never reads `policy.privacy.masking`. To treat a column, write the treatment into `properties.sql` and declare the column as it lands. Masking at landing, with `strategy`, `saltEnv`, `keyEnv`, `keepFirst` and `keepLast`, is applied only by the DuckDB acquisition runner; see [Source-aligned: Postgres to DuckDB](./source-aligned-postgres-duckdb.md).
+Through 0.46.0 the local provider's simple path never reads `policy.privacy.masking`. To treat a column, write the treatment into `properties.sql` and declare the column as it lands. Masking at landing, with `strategy`, `saltEnv`, `keyEnv`, `keepFirst` and `keepLast`, is applied only by the DuckDB acquisition runner; see [Source-aligned: Postgres to DuckDB](./source-aligned-postgres-duckdb.md). *(forge-cli [#1279](https://github.com/Agenticstiger/forge-cli/pull/1279), planned for 0.49.0, not yet in a release)* `saltEnv` and `keyEnv` name a `FLUID_PII_` variable.
+<!-- DRAFT(0.49.0): finalise after #1279 merges and 0.49.0 is published; PR number, behaviour and markers to re-check -->
 
 ### The default mode takes a simpler path
 

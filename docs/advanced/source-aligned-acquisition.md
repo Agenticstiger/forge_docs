@@ -1236,11 +1236,14 @@ amount           **.9
 | `tokenize` | 32 hex characters of an HMAC-SHA256 of the value. The same token the `tokenize_pii` pre-land hook produces. | Key from the variable `params.keyEnv` names, default `FLUID_PII_TOKENIZATION_KEY`. At least 32 bytes. |
 | `encrypt` | `aesgcm:v1:` followed by AES-GCM output. Reversible with the key, not deterministic, so joins on it do not work. | Key from the variable `params.keyEnv` names, default `FLUID_PII_ENCRYPTION_SECRET_KEY`: base64 of 16, 24 or 32 bytes (`openssl rand -base64 32`). |
 
+<!-- DRAFT(0.49.0): finalise after #1279 merges and 0.49.0 is published; PR number, behaviour and markers to re-check -->
+*(forge-cli [#1279](https://github.com/Agenticstiger/forge-cli/pull/1279), planned for 0.49.0, not yet in a release)* `params.saltEnv` and `params.keyEnv` must name a variable that matches `^FLUID_PII_[A-Z0-9_]{1,118}$` (for example `FLUID_PII_MEMBERS_SALT`), and a project `.env` cannot set any `FLUID_PII_*` variable: export it in the shell or CI environment. Through 0.48.0 a rule could name any upper-case variable.
+
 The build refuses to land rather than land a column untreated. These are all refused:
 
 - `k_anonymity`, which is a property of a whole table and not of one value
 - a parameter the strategy does not take, and a literal `salt`, `key` or `secret` parameter
-- a secret variable that is unset or too short
+- a secret variable that is unset or too short, or a `saltEnv` or `keyEnv` outside the `FLUID_PII_` namespace
 - a masked column that the expose declares with a type other than a string type, because a treated column always lands as a string
 
 ```text
