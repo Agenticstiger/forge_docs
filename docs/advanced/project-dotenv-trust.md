@@ -40,8 +40,6 @@ case-insensitive filesystem `.Env` is filtered exactly as `.env` is.
 
 ## Credentials load. Settings do not
 
-<!-- DRAFT(wave1209): release 1 (PR 2, lane X2): FLUID_DISTORTION_* becomes protected, read from the shell or keyring only, never a project .env; say so here and in environment-variables.md. Release 2 (PR 3): FLUID_PII_* the same, names must match ^FLUID_PII_[A-Z0-9_]{1,115}$, and a tokenize key found only in .env is refused or warned about where it fell back to a temporary key. Then drop "the PII hashing and encryption keys" from the next paragraph. Write both from the merged code. -->
-
 A project file may still hold what it is for: `FLUID_API_KEY`, `FLUID_BEARER_TOKEN`,
 `FLUID_LLM_API_KEY`, a catalog token, the PII hashing and encryption keys, a warehouse
 password. It may also hold the values the contract or your own credentials already decide —
@@ -76,6 +74,12 @@ What it may not set is any variable that
 `FLUID_DBZ_*` is protected as a whole prefix: the Debezium runner writes those itself and a
 project file has nothing to supply there. The full list is
 `fluid_build/credentials/protected_env.py` in forge-cli.
+
+*(since 0.48.0, [forge-cli #1275](https://github.com/Agenticstiger/forge-cli/pull/1275))* Three more groups are protected:
+
+- **The distortion secret.** `FLUID_DISTORTION_SECRET` and every `FLUID_DISTORTION_*` name are protected like `FLUID_ACTOR_*`. `fluid apply`, `fluid verify` and `fluid publish` skip them in a project's `.env` with the one-time warning, which names the file and says to export the variable, and `fluid profile` reads the shell and the keyring only. Put the secret in the shell, CI, the secrets file named by `FLUID_SECRETS_FILE`, or a `distortion.` keyring entry (`secretKeyring`). The value is the same, so output does not change. See [Masking that keeps a column's type](../concepts/masking-distortions.md).
+- **OpenTofu's environment.** `TF_DATA_DIR`, `TF_PLUGIN_CACHE_DIR`, `TF_LOG_PATH`, `TF_WORKSPACE`, `TOFU_CLI_CONFIG_FILE` and `TF_REATTACH_PROVIDERS`, which `tofu` reads from its environment, are protected like `TF_CLI_CONFIG_FILE`.
+- **The AWS and DuckDB settings that botocore and the S3 connection read.** `AWS_DATA_PATH`, `AWS_CSM_ENABLED`, `AWS_CSM_HOST`, `AWS_CSM_PORT`, `AWS_CSM_CLIENT_ID`, `AWS_CREDENTIAL_FILE` and `AWS_LOGIN_CACHE_DIRECTORY` (botocore reads its endpoint rules, its monitoring host and its credential stand-ins from them), and every `DUCKDB_S3_*` name.
 
 *(since 0.28.0, [forge-cli #833](https://github.com/Agenticstiger/forge-cli/pull/833))* The embedded Debezium Server inherits the environment `fluid apply` loads, and its SmallRye Config reads a variable over `application.properties`. Its JVM reads `-D` system properties, which outrank both, from `JDK_JAVA_OPTIONS` or the launcher's `JAVA_OPTS`. So a project file could send a `sink.catalogAuth` credential to a catalog the operator never paired with it, change the source database, load another config file, or start another `java`. A project dotenv file can no longer set `DEBEZIUM_*`, `QUARKUS_*`, `SMALLRYE_*` or `MP_CONFIG_*` variables in the forms SmallRye Config matches, profile forms included (`debezium.sink.iceberg.uri`, `_PROD_DEBEZIUM_...`, `%prod....`), nor `JDK_JAVA_OPTIONS`, `JAVA_OPTS`, `JAVA_HOME`, or the launcher's `EXTRA_CONNECTOR`, `JMX_HOST`, `JMX_PORT`, `JMX_EXPORTER_PORT`, `JMX_EXPORTER_CONFIG` and `OTEL_JAVAAGENT_*`. Each is ignored with the usual warning. Set it in the shell or CI instead.
 

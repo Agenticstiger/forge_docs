@@ -257,7 +257,7 @@ The refusal prints the pinned entry for the SQL it found. All three forms are ac
 
 ## Mixed contracts
 
-*(on forge-cli `main`, not yet in a release, [forge-cli #1272](https://github.com/Agenticstiger/forge-cli/pull/1272))* A contract may hold managed Flink builds beside a batch build and an expose of its own.
+*(since 0.48.0, [forge-cli #1272](https://github.com/Agenticstiger/forge-cli/pull/1272))* A contract may hold managed Flink builds beside a batch build and an expose of its own.
 - `fluid generate flink` compiles the managed builds only.
 - `fluid plan` lists the managed actions first, then the plan of everything else.
 - `fluid apply` reconciles the managed builds, then applies the rest, and stops before the rest if the reconcile fails. In an interactive run it asks once before either half is touched. Declining deploys nothing, and `--yes` and `--dry-run` ask nothing.
@@ -270,7 +270,7 @@ A build that writes a managed output, or that declares no `outputs`, is refused,
 
 ## Event time and widening
 
-*(on forge-cli `main`, not yet in a release, [forge-cli #1272](https://github.com/Agenticstiger/forge-cli/pull/1272))* Event time may be a timestamp of any precision up to microseconds, such as a plain `timestamp` or `timestamp_ltz(6)`. When the column holds more than milliseconds, the source declares a computed `__rowtime` column cut to milliseconds, the watermark reads it, and the table keeps the full value. A column of three digits or fewer compiles as before. A stream column named `__rowtime` is refused when the compiler needs the name. A build's own `properties.sql` sees one extra source column, `__rowtime`.
+*(since 0.48.0, [forge-cli #1272](https://github.com/Agenticstiger/forge-cli/pull/1272))* Event time may be a timestamp of any precision up to microseconds, such as a plain `timestamp` or `timestamp_ltz(6)`. When the column holds more than milliseconds, the source declares a computed `__rowtime` column cut to milliseconds, the watermark reads it, and the table keeps the full value. A column of three digits or fewer compiles as before. A stream column named `__rowtime` is refused when the compiler needs the name. A build's own `properties.sql` sees one extra source column, `__rowtime`.
 
 An array's elements and a map's values widen to the output's type (`array<int>` to `array<long>`, `map<string, int>` to `map<string, long>`, finer timestamps inside either) with one `CAST` of the whole column. Narrowing and a new `NOT NULL` are still refused.
 
@@ -278,7 +278,7 @@ A `timestamp_ltz` stream column still cannot fill a `timestamp` output column, n
 
 ## Column rules and the dead letter
 
-*(on forge-cli `main`, not yet in a release, [forge-cli #1272](https://github.com/Agenticstiger/forge-cli/pull/1272))* A column rule at `warn` or `info` severity compiles and the job does not enforce it. `fluid validate` shows a note (never counted by `--strict`). `fluid verify` reports the rule as not passed with `actual: "not executed"`, in a `rules` list in the build's evidence, and `--fail-on-warning` fails on it. Adding or editing such a rule does not change the job's digest, so it never rolls the deployment.
+*(since 0.48.0, [forge-cli #1272](https://github.com/Agenticstiger/forge-cli/pull/1272))* A column rule at `warn` or `info` severity compiles and the job does not enforce it. `fluid validate` shows a note (never counted by `--strict`). `fluid verify` reports the rule as not passed with `actual: "not executed"`, in a `rules` list in the build's evidence, and `--fail-on-warning` fails on it. Adding or editing such a rule does not change the job's digest, so it never rolls the deployment.
 
 A rule at `error` or `critical` severity is enforced on each row when it is a check on one row and the build declares a dead letter:
 
@@ -335,14 +335,14 @@ export FLUID_FLINK_TARGET_ALLOWLIST="kafka-write:broker.example.com:9092/orders.
 
 ## Access policies
 
-*(on forge-cli `main`, not yet in a release, [forge-cli #1272](https://github.com/Agenticstiger/forge-cli/pull/1272))* A contract with an `accessPolicy` no longer stops the build outright.
+*(since 0.48.0, [forge-cli #1272](https://github.com/Agenticstiger/forge-cli/pull/1272))* A contract with an `accessPolicy` no longer stops the build outright.
 - A grant scoped to other exposes (`resources`) compiles.
 - A grant that covers the managed output is refused, naming the principal and the expose. No grant API of an Iceberg REST catalog is called from here, so scope the grant to the batch exposes, or grant through a catalog that has such an API with `fluid policy apply`.
 - Root `governance.lakeFormation` alone no longer refuses. Any other `governance` key does, by name.
 
 ## The session target
 
-*(on forge-cli `main`, not yet in a release, [forge-cli #1272](https://github.com/Agenticstiger/forge-cli/pull/1272))* `parameters.flink.management: session` compiles the same job for a Flink SQL Gateway, where `operator` targets the Kubernetes operator.
+*(since 0.48.0, [forge-cli #1272](https://github.com/Agenticstiger/forge-cli/pull/1272))* `parameters.flink.management: session` compiles the same job for a Flink SQL Gateway, where `operator` targets the Kubernetes operator.
 
 ```yaml
 parameters:
@@ -372,7 +372,7 @@ This sample shows the `parameters.flink` keys that are new for a session build, 
 
 ## Configuration errors
 
-*(on forge-cli `main`, not yet in a release, [forge-cli #1272](https://github.com/Agenticstiger/forge-cli/pull/1272))* A managed Flink configuration error names the key. A missing key reads `parameters.flink.deployment.image: required property is missing`, each missing key once, in every object. An unknown key lists the known ones and a close match, and an enum lists the values it allows. Up to five lines are shown. The text is built from the schema and the key names only, so a value from the contract, such as a credential pasted into the wrong field, is never repeated. A script that matched the old `invalid configuration (required)` text must match the new wording.
+*(since 0.48.0, [forge-cli #1272](https://github.com/Agenticstiger/forge-cli/pull/1272))* A managed Flink configuration error names the key. A missing key reads `parameters.flink.deployment.image: required property is missing`, each missing key once, in every object. An unknown key lists the known ones and a close match, and an enum lists the values it allows. Up to five lines are shown. The text is built from the schema and the key names only, so a value from the contract, such as a credential pasted into the wrong field, is never repeated. A script that matched the old `invalid configuration (required)` text must match the new wording.
 
 ## Operator settings
 
@@ -404,8 +404,8 @@ export FLUID_ACQUISITION_DEPLOYMENT_HOST_ALLOWLIST=catalog.example.com,svc.clust
   - `fluid verify` sends the token from your machine, where a loopback host (`localhost`, `127.0.0.0/8`, `::1`) is your own machine and needs neither entry. `db.localhost` is not loopback.
   - `fluid apply` sends the token from the pod, where `localhost` is the pod itself or a sidecar injected into it, so there a loopback host needs its `NAME@host` entry too.
 - **Catalog text:** no other catalog property may start with `env:` or contain `${` or a control character, because Iceberg would resolve it from the job's environment. Only `catalogAuth` references a variable.
-- **Session gateways:** *(on forge-cli `main`, not yet in a release, [forge-cli #1272](https://github.com/Agenticstiger/forge-cli/pull/1272))* `fluid apply` (a dry run included), `fluid verify` and `fluid diff` refuse a session build whose `gateway` host is not listed in `FLUID_FLINK_GATEWAY_ALLOWLIST`, an entry being a host or `host:port`. A loopback gateway needs no entry unless a token is sent. A token needs the `NAME@host` pairing in `FLUID_ACQUISITION_SECRET_REF_ALLOWLIST` for that host.
-- **Dead letter topics:** *(on forge-cli `main`, not yet in a release, [forge-cli #1272](https://github.com/Agenticstiger/forge-cli/pull/1272))* `FLUID_FLINK_TARGET_ALLOWLIST` lists `kafka-write:<host:port>/<topic>` for each broker the job reads. Without the entry the dead letter topic is refused.
+- **Session gateways:** *(since 0.48.0, [forge-cli #1272](https://github.com/Agenticstiger/forge-cli/pull/1272))* `fluid apply` (a dry run included), `fluid verify` and `fluid diff` refuse a session build whose `gateway` host is not listed in `FLUID_FLINK_GATEWAY_ALLOWLIST`, an entry being a host or `host:port`. A loopback gateway needs no entry unless a token is sent. A token needs the `NAME@host` pairing in `FLUID_ACQUISITION_SECRET_REF_ALLOWLIST` for that host.
+- **Dead letter topics:** *(since 0.48.0, [forge-cli #1272](https://github.com/Agenticstiger/forge-cli/pull/1272))* `FLUID_FLINK_TARGET_ALLOWLIST` lists `kafka-write:<host:port>/<topic>` for each broker the job reads. Without the entry the dead letter topic is refused.
 - **Which command checks what:**
   - `fluid apply` (a dry run included), `fluid diff` and `fluid verify` check the deployment targets.
   - `fluid apply` also checks the catalog, the token endpoint, the `s3.endpoint`, the Kafka brokers in `source.bootstrapServers`, the `source.schemaRegistryUrl` and the contract's own SQL, and pairs the `catalogAuth` variable with each host that receives it, loopback included.

@@ -811,6 +811,7 @@ Key options:
 - `--env` — environment overlay. For a `fluid apply` DAG it is also the `--env` each scheduled run passes to `fluid apply`.
 - `--contract-path PATH` — the contract's path relative to `$FLUID_PROJECT_DIR` on the Airflow worker, for a `fluid apply` DAG. Default: the `contract` argument relative to the current directory.
 - `--dag-id ID`, `--schedule SCHEDULE` — *(since 0.31.0, [forge-cli #923](https://github.com/Agenticstiger/forge-cli/pull/923))* Override the DAG id and the schedule (a cron expression or an Airflow keyword) of the one DAG rendered from an `orchestration` section. The contract id stays in the DAG's header and tags. A DAG that comes from a scheduled build takes both from its trigger, so these options are refused there, with `generate_schedule_override_not_supported` and exit 2.
+- `--task-kind`, `--task-image`, `--task-project-dir`, `--task-env`, `--task-namespace`, `--task-secret`, `--task-service-account`, `--task-run-as-user`, `--task-verify-release`: *(since 0.48.0, [forge-cli #1275](https://github.com/Agenticstiger/forge-cli/pull/1275))* run each scheduled build in a container or a pod; see [Running each build in a container or a pod](#running-each-build-in-a-container-or-a-pod).
 - `--list`, `--verbose`
 
 Builds that declare `execution.trigger.schedule` (or `cron`) and no explicit `orchestration.tasks` get Airflow DAGs, with Airflow as the default engine. Each DAG task runs its build through `fluid apply --mode amend-and-build`:
@@ -847,12 +848,55 @@ This is the promoted path for orchestration generation.
 `generate schedule` must run from the project directory when the contract has scheduled builds: a contract path outside the current directory stops with `generate_schedule_contract_outside_project` and exit 2. It resolves the settings a DAG needs the way the provider does, and never writes a placeholder: see [`fluid generate-airflow`](./generate-airflow.md#what-it-writes).
 
 
-<!-- DRAFT(wave1209): finalise against the merged code before the PR opens -->
-*(on forge-cli `main`, not yet in a release, [forge-cli #PR2](https://github.com/Agenticstiger/forge-cli/pull/PR2))* `--task-kind container` or `--task-kind kubernetes`, with `--task-image <name>@sha256:<digest>`, makes each task run `fluid apply` in that image through DockerOperator or KubernetesPodOperator, where the default BashOperator needs `fluid` and the checkout on the worker.
-- Only the declared variable names are passed into the task.
-- An image named by a tag alone is refused.
-- The settings are given when the DAG is generated, like `--env`, because the image and the cluster differ per environment. A contract field would put a deployment detail into the product's definition.
-- The task runs the checkout baked into the image. Applying a sealed release without a checkout is not possible today.
+#### Running each build in a container or a pod
+
+*(since 0.48.0, [forge-cli #1275](https://github.com/Agenticstiger/forge-cli/pull/1275))* By default each scheduled `fluid apply` runs as a `BashOperator` on the Airflow worker, which then needs the checkout and `fluid`. `--task-kind container` or `--task-kind kubernetes` runs it in an image instead, through a `DockerOperator` or a `KubernetesPodOperator`. The worker needs neither. Apply, keepalive, maintenance and multi-build DAGs keep their tasks, order, trigger rules, outlets, pools and retries. With `--task-kind bash` (the default) the DAG is unchanged byte for byte.
+
+```bash
+fluid generate schedule contract.fluid.yaml -o dags/gym.members \
+  --task-kind kubernetes \
+  --task-image ghcr.io/example/runner@sha256:<64 hex> \
+  --task-namespace data-jobs --task-secret fluid-runner \
+  --task-env FLUID_STATE_BACKEND --task-env FLUID_OBJECT_STORE_ALLOWLIST \
+  --task-run-as-user 10001
+```
+
+```text
+Note: each kubernetes task passes only these variables, by name:
+FLUID_OBJECT_STORE_ALLOWLIST, FLUID_STATE_BACKEND. Unlike the bash task, it
+passes no FLUID_*, AWS_* or GOOGLE_* variable you did not name: add each one the
+apply needs (FLUID_STATE_BACKEND, cloud credentials) with --task-env.
+
+Generated 1 files (airflow scheduler):
+
+  dags/gym.members/load_members_dag.py
+```
+
+The settings are flags given when the DAG is generated, like `--env`, because the image, the namespace and the secret differ per environment. A contract field would put a deployment detail into the product's definition.
+
+| Flag | Description |
+| --- | --- |
+| `--task-kind {bash,container,kubernetes}` | `bash` (default): a `BashOperator` on the worker. `container`: a `DockerOperator`. `kubernetes`: a `KubernetesPodOperator`. |
+| `--task-image NAME@sha256:DIGEST` | The image that holds the checkout and `fluid`. Required for `container` and `kubernetes`. A tag alone is refused, and nothing turns that off: resolve a tag to its digest with `docker buildx imagetools inspect <image:tag>`. |
+| `--task-project-dir DIR` | Where the image holds the checkout. Default `/workspace`. A Docker task sets its working directory to it. A pod has no working-directory setting and starts in the image's own `WORKDIR`, so that folder must be this one. |
+| `--task-env NAME` | A variable name to pass to the task, besides the ones the contract reads. Repeatable, names only. A name that starts `AIRFLOW` is refused. |
+| `--task-namespace NAME` | `kubernetes` only, and required there: the pod's namespace. |
+| `--task-secret NAME` | `kubernetes` only: the Secret that holds each passed variable under its own name. |
+| `--task-service-account NAME` | `kubernetes` only: the pod's service account. Without it the pod mounts no service-account token. |
+| `--task-run-as-user UID` | Run the container as this numeric user (not `0`). On a pod it also sets `runAsNonRoot`. Without it a pod does not claim non-root, because the kubelet refuses `runAsNonRoot` for an image whose `USER` is a name, as the published image's (`fluid`) is. So a pod needs this flag or an image with a numeric `USER`. |
+| `--task-verify-release DIR` | Adds a task that runs `fluid runs verify-release DIR` (a path inside the image) before the build tasks. A release that is not intact fails the run. |
+
+What the tasks do:
+
+- **Only variable names are written into the DAG file.** A Docker task gets their values from the worker's environment when it runs: the variables the contract reads, `--task-env` and `FLUID_DAG_ENV_PASSTHROUGH`, and never a name that starts `AIRFLOW`. A pod reads each from the Secret `--task-secret` names, so no value reaches Airflow.
+- **Nothing passes that was not named.** Unlike the bash task, a container or pod task gets no `FLUID_*`, `AWS_*`, `GOOGLE_*` or other variable by prefix. Name each one the apply needs with `--task-env`, `FLUID_STATE_BACKEND` and cloud credentials included, or the task starts without it. The command prints the names it passes. This holds for the object-store allow list too: pass `FLUID_OBJECT_STORE_ALLOWLIST` with `--task-env` to keep it in force in the task.
+- **A pod is locked down.** It mounts no service-account token unless `--task-service-account` names one, drops every capability and allows no privilege escalation.
+- **Apply tasks pass `--ensure-opentofu`.** The published image has no `tofu`, so the pinned, checksum-verified build is downloaded when none is on the path.
+- **The task runs the checkout baked into the image.** No command applies from a sealed release alone today.
+- **Airflow 2.9 or later, and a provider package.** Install `apache-airflow-providers-docker` or `apache-airflow-providers-cncf-kubernetes` where Airflow parses the file and where it runs the tasks. A missing one is an import error that names the package, and `fluid schedule-sync --airflow-url` reports it.
+- **A flag that cannot apply exits `2`.** A missing or tag-only `--task-image`, a `--task-image` or other `--task-*` flag without `--task-kind container` or `kubernetes`, a `kubernetes` task without `--task-namespace`, and a `--task-namespace`, `--task-secret` or `--task-service-account` on a `container` task stop with `generate_schedule_invalid_task_runner`. A contract whose schedule is not an Airflow `fluid apply` DAG (another scheduler, or `orchestration.tasks`) stops with `generate_schedule_task_kind_not_supported`.
+
+[`fluid generate artifacts --emit schedule`](./generate-artifacts.md#running-each-build-in-a-container-or-a-pod) takes the same flags. [`fluid ship`](./ship.md) passes none of them: its stage 3 writes the default `bash` task, so run `fluid generate schedule` with these flags as a separate step when you want a container or pod task.
 
 ### `fluid generate ci`
 
@@ -903,7 +947,7 @@ Options:
 | `--no-generate-artifacts` | Skip the transformation and schedule stages, for reference-only contracts. Through 0.32.0 it was also set automatically when any build's `pattern` was `hybrid-reference`, `reference` or `external-reference`. It sets stage 3's default to off on every system. *(since 0.33.0, [forge-cli #1000](https://github.com/Agenticstiger/forge-cli/pull/1000))* Nothing sets it automatically. A contract with reference builds, or only reference builds, still runs stage 3. |
 | `--install-mode {pypi,dev-source}` | 0.30.1: Jenkins and Tekton. `pypi` (default): the install step installs the package spec (Jenkins: `FLUID_PACKAGE_SPEC` into a virtual environment in the workspace). `dev-source` installs from a `/forge-cli-src` bind mount for contributor labs and fails if the mount is missing; on Tekton it also drops the `fluid-package-spec` and pip index parameters from `pipeline.yaml`. *(since 0.31.0, [forge-cli #942](https://github.com/Agenticstiger/forge-cli/pull/942))* Every system reads it. *(since 0.33.0, [forge-cli #1000](https://github.com/Agenticstiger/forge-cli/pull/1000))* `dev-source` runs `pip install -e /forge-cli-src`, which puts `fluid` on `PATH`, instead of exporting `PYTHONPATH`. On the six other systems it stops with a `FATAL` line when `/forge-cli-src/pyproject.toml` is missing, and when the install fails. The runner needs a package index, or `setuptools` and `setuptools-scm` installed with `PIP_NO_BUILD_ISOLATION=0` (pip reads it inverted). Jenkins keeps the agent's installed `fluid` with `PYTHONPATH=/forge-cli-src`. In 0.32.0 every other system exported `PYTHONPATH=/forge-cli-src` in the install step, which ended with the step and provided no `fluid` command, so the install step failed at `fluid --version`. |
 | `--image IMAGE` | *(since 0.33.0, [forge-cli #1000](https://github.com/Agenticstiger/forge-cli/pull/1000))* Tekton only: the image the Task steps run. Default `python:3.12-slim`, pinned by digest. It takes `[registry[:port]/]name[:tag][@sha256:<digest>]`, and a value that is not an image reference is refused with `generate_ci_invalid_option`. Pin yours by digest too (`name:tag@sha256:<digest>`): a tag can move. Another system refuses the flag with `generate_ci_image_unsupported`. |
-| `--fluid-package-spec SPEC` | Default of the `FLUID_PACKAGE_SPEC` parameter. Default: the version that generated the file, with the extras the contract's bindings need across its base and every overlay, such as `data-product-forge[local]==0.47.0` or `data-product-forge[aws,local]==0.47.0`. |
+| `--fluid-package-spec SPEC` | Default of the `FLUID_PACKAGE_SPEC` parameter. Default: the version that generated the file, with the extras the contract's bindings need across its base and every overlay, such as `data-product-forge[local]==0.48.0` or `data-product-forge[aws,local]==0.48.0`. |
 | `--fluid-env-default ENV` | Default of `FLUID_ENV`, the overlay the stages pass to `--env`, and the fallback the stages read, so a build with no parameters runs in `ENV`. Letters, digits, `.`, `_` and `-`, starting with a letter. Default `dev`. |
 | `--apply-mode-default MODE` | Default of `APPLY_MODE`, the mode stage 6 plans and stage 7 applies: `dry-run`, `create-only`, `amend`, `amend-and-build`, `replace` or `replace-and-build`. Default `dry-run` for Jenkins, `amend` for Tekton. |
 | `--default-publish-target TARGET` | Default of `PUBLISH_TARGETS`, and the fallback stage 10 reads when a build has no parameters. Default `datamesh-manager`. Pick the catalog your team publishes to, for example `fluid-command-center`, `horizon`, `datahub` or `collibra`. |
@@ -943,7 +987,7 @@ Below is the 0.30.1 measurement. As measured on 0.18.1 by generating each system
 
 *(since 0.46.0, [forge-cli #1237](https://github.com/Agenticstiger/forge-cli/pull/1237))* The `Approve apply` stage runs `milestone(ordinal: 1, label: 'approval requested')`, then the `input`, then `milestone(ordinal: 2, label: 'apply approved')`: the order in the pipeline-milestone-step plugin's own example. Each release from 0.31.0 to 0.45.0 writes one milestone, `milestone(label: 'apply approved')`, with no ordinal. In a declarative pipeline the `milestone` step takes an `ordinal`: Jenkins 2.580.3 with pipeline-milestone-step 152.v6e22b_8cfc66c, the versions the stable update center served on 7 December 2026, rejects that line, and its declarative linter reports `Missing required parameter: "ordinal"`. forge-cli's changelog records that the first build of such a pipeline then failed before any stage ran. No Jenkins was run for this page: the linter run is forge-cli's own CI. Generate the Jenkinsfile again and commit the result. The file sets `disableConcurrentBuilds()`, so the builds of a job queue one after another and the milestones order nothing. If you allow the job to run builds at once, a build that reaches the first milestone after a newer build has passed it is aborted, and the build that passes the second milestone aborts every older build still waiting at the approval. The header of the file lists the plugins and names those that `workflow-aggregator` and `git` do not bring: `lockable-resources`, `junit`, and `copyartifact` with `--diff-last-applied`. A bare `jenkins/jenkins` image has no plugins at all, so install each plugin your Jenkins lacks before the first build.
 
-- **Install.** Stage 0 creates `$WORKSPACE/.fluid-venv` and installs `FLUID_PACKAGE_SPEC` into it, because an agent whose system Python is externally managed (PEP 668) refuses a bare `pip install`. The spec defaults to the version that generated the file, so a Jenkinsfile generated by 0.47.0 installs `data-product-forge[local]==0.47.0` and does not move when a new release ships. Override it per build with the `FLUID_PACKAGE_SPEC` parameter, `FLUID_PIP_INDEX_URL` and `FLUID_PIP_EXTRA_INDEX_URL` (TestPyPI), or `FLUID_ALLOW_PRERELEASE`. pip takes the highest version across every index it is given, so do not pair a test or private index with PyPI; see [Operating in CI](../advanced/operating-in-ci.md#install).
+- **Install.** Stage 0 creates `$WORKSPACE/.fluid-venv` and installs `FLUID_PACKAGE_SPEC` into it, because an agent whose system Python is externally managed (PEP 668) refuses a bare `pip install`. The spec defaults to the version that generated the file, so a Jenkinsfile generated by 0.48.0 installs `data-product-forge[local]==0.48.0` and does not move when a new release ships. Override it per build with the `FLUID_PACKAGE_SPEC` parameter, `FLUID_PIP_INDEX_URL` and `FLUID_PIP_EXTRA_INDEX_URL` (TestPyPI), or `FLUID_ALLOW_PRERELEASE`. pip takes the highest version across every index it is given, so do not pair a test or private index with PyPI; see [Operating in CI](../advanced/operating-in-ci.md#install).
 - **Plugins.** `workflow-aggregator` and `git`, plus `copyartifact` with `--diff-last-applied`. *(since 0.31.0, [forge-cli #942](https://github.com/Agenticstiger/forge-cli/pull/942))* Also `lockable-resources` and `junit`. The workspace is removed with the core `deleteDir()` step, so the `ws-cleanup` plugin is not needed.
 - **The first build.** Jenkins learns a Pipeline's parameters from its first build, so a `buildWithParameters` request to a job that has never run is refused (observed on a Jenkins controller on 4 Oct 2026). Start the job once from the UI with no parameters. The generated file is written for that run: every parameter default is also the fallback each stage reads, so a first build, or the first build after a restart that re-seeds jobs from job-dsl or JCasC, runs what the declarations say. `--fluid-env-default` and `--apply-mode-default` set what that run does.
 - **Stage 10.** `fluid publish` receives `--env "${FLUID_ENV:-dev}"` by default, so the catalog gets the contract with the overlay stages 5 to 9 used. Before 0.16.3 `fluid publish` had no `--env`, and the default was off. Pass `--no-publish-include-env` only when the pipeline installs a CLI older than `fluid publish --env`. *(since 0.31.0, [forge-cli #942](https://github.com/Agenticstiger/forge-cli/pull/942))* The flag is removed, and ship always passes `--env`. GitLab CI, GitHub Actions, Azure DevOps and Bitbucket pass `--env "${FLUID_ENV:-dev}"` to `fluid publish` in their default output; the default CircleCI output has no `fluid publish` step.

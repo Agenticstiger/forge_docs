@@ -62,6 +62,7 @@ fluid generate artifacts CONTRACT [--out PATH] [--emit KEYS] [--manifest PATH] [
 | `--manifest PATH` | Where to write `MANIFEST.json`. Default `<out>/MANIFEST.json`. Stage 4 re-verifies it. |
 | `--env ENV` | The environment the artifacts are for. A bundle must have been built for it (`fluid bundle --env ENV`); a bundle built for another env is refused, because a bundle is not re-overlaid. A contract file gets the overlay applied, as `fluid bundle --env ENV` would. The value is also the `--env` every scheduled DAG passes to `fluid apply`. Default for the DAGs: `$FLUID_ENV`; if that is unset too, the DAGs carry no `--env`. `--env ''` means no `--env`. |
 | `--contract-path PATH` | The contract's path relative to the project directory. Scheduled DAGs append it to `$FLUID_PROJECT_DIR` on the Airflow worker. Default: the input's path relative to the current directory for a contract file, and `contract.fluid.yaml` (with a warning) for a bundle, which records no location. |
+| `--task-kind {bash,container,kubernetes}`, `--task-image`, `--task-project-dir`, `--task-env`, `--task-namespace`, `--task-secret`, `--task-service-account`, `--task-run-as-user`, `--task-verify-release` | *(since 0.48.0, [forge-cli #1275](https://github.com/Agenticstiger/forge-cli/pull/1275))* Run each scheduled `fluid apply` in a container or a pod instead of on the Airflow worker. Used by the `schedule` emit key only. See [Running each build in a container or a pod](#running-each-build-in-a-container-or-a-pod). |
 | `--allow-scaffold-on-change-request` | *(since 0.37.0)* Run `custom-scaffold` on a change-request build too. See [Custom scaffold](#custom-scaffold). Only this flag overrides the refusal, never a variable or a `.env` file. |
 
 ## Emit set
@@ -174,6 +175,36 @@ The DAG file holds ids, the contract path, the env name and the names of the var
 - The names listed in `FLUID_DAG_ENV_PASSTHROUGH`.
 
 A name starting `AIRFLOW` does not pass, even when the contract or `FLUID_DAG_ENV_PASSTHROUGH` names it, so the Airflow worker's own configuration (`AIRFLOW__*`, `AIRFLOW_CONN_*`, the Fernet key) does not reach the apply. `VIRTUAL_ENV` is not passed either: on a worker it names Airflow's environment, and fluid's Python runner would run builds with that interpreter. A dbt project's own `env_var()` calls, or dlt's `SOURCES__*` and `DESTINATION__*` settings, are not on the list: name them in `FLUID_DAG_ENV_PASSTHROUGH`.
+
+### Running each build in a container or a pod
+
+*(since 0.48.0, [forge-cli #1275](https://github.com/Agenticstiger/forge-cli/pull/1275))* `--task-kind container` or `--task-kind kubernetes` makes each DAG task run `fluid apply` in an image, through a `DockerOperator` or a `KubernetesPodOperator`, so the Airflow worker needs neither the checkout nor `fluid`. `generate artifacts --emit schedule` takes the same `--task-*` flags as [`fluid generate schedule`](./generate.md#running-each-build-in-a-container-or-a-pod), which lists them all and the rules for each: `--task-image`, `--task-project-dir`, `--task-env`, `--task-namespace`, `--task-secret`, `--task-service-account`, `--task-run-as-user` and `--task-verify-release`.
+
+```bash
+fluid generate artifacts contract.fluid.yaml --out dist/artifacts/ --emit schedule \
+  --task-kind kubernetes \
+  --task-image ghcr.io/example/runner@sha256:<64 hex> \
+  --task-namespace data-jobs --task-secret fluid-runner \
+  --task-env FLUID_STATE_BACKEND --task-env FLUID_OBJECT_STORE_ALLOWLIST
+```
+
+```text
+Note: each kubernetes task passes only these variables, by name:
+FLUID_OBJECT_STORE_ALLOWLIST, FLUID_STATE_BACKEND. Unlike the bash task, it
+passes no FLUID_*, AWS_* or GOOGLE_* variable you did not name: add each one the
+apply needs (FLUID_STATE_BACKEND, cloud credentials) with --task-env.
+
+Generated 1 files (airflow scheduler):
+
+  dist/artifacts/schedule/gym.members/load_members_dag.py
+✅ Artifacts written to dist/artifacts
+```
+
+- **Only names are written into the DAG file.** A pod reads each value from the Secret `--task-secret` names. A Docker task reads them from the worker's environment when it runs.
+- **Only the named variables reach the task.** The prefix list under [The environment fluid sees](#the-environment-fluid-sees) is for the `bash` task. A container or pod task gets none of those by prefix, so name `FLUID_STATE_BACKEND`, cloud credentials and `FLUID_OBJECT_STORE_ALLOWLIST` with `--task-env`. Without that last one, no object-store allow list is in force in the task.
+- **The default is unchanged.** Without `--task-kind`, the `bash` task above is written, byte for byte as before.
+- **Known issue: `fluid ship` cannot set it.** Stage 3 runs `generate artifacts` and passes none of the `--task-*` flags, so a schedule it writes uses the `bash` task. Run `fluid generate schedule` with the flags as a separate step.
+- **Known issue: a pod has no working-directory setting.** The pod starts in the image's own `WORKDIR`, so that folder must be the project folder (`--task-project-dir`, default `/workspace`). A Docker task sets its working directory itself.
 
 ## PySpark schema modules
 
