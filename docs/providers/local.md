@@ -338,6 +338,29 @@ A run record under `.fluid/runs/<product id>/<build id>/runs/` names the snapsho
 }
 ```
 
+### Builds that land a file through a runner
+
+<!-- DRAFT(0.49.0): finalise after #1279 merges and 0.49.0 is published; PR number, behaviour and markers to re-check -->
+*(forge-cli [#1279](https://github.com/Agenticstiger/forge-cli/pull/1279), planned for 0.49.0, not yet in a release)* Through 0.48.0 only the file of a SQL build reached the catalogue. A DuckDB acquisition build, a dbt build and a script build landed the Parquet file and knew nothing of the catalogue, so `fluid validate --strict`, `fluid ship` and `fluid verify --strict` passed and the table was never written. These builds now publish too, through the same writer as a SQL build: the same refusals at `validate`, `plan` and `apply`, the same pairing rule for the catalogue host, the same identity stamp on the table and the same run record.
+
+- **Apply with `--mode amend-and-build`.** The publish follows a build that ran, so a mode that runs no build publishes nothing. After the build succeeds, `fluid apply` publishes the file the runner landed.
+- **The binding must name the file.** `binding.location.path` must end in `.parquet` or `.pq`, the file the build writes. A path such as `out/loans.csv` is refused for these builds (a SQL build still rewrites its suffix).
+- **A runner that lands no single file is refused by name.** A dlt, Airbyte or Meltano build writes its tables through its own destination, so a local Iceberg expose that one of them writes is refused where it used to pass unpublished. Land the table with a DuckDB acquisition build, a dbt build, a script or a SQL build instead.
+- **The catalogue is asked before the build runs.** A refusal there stops the build before it writes anything.
+- **The file must have changed during the run.** A build that ran but did not write the file during that run fails instead of publishing an earlier file. An incremental DuckDB run that landed no rows leaves the table as it is.
+- **The file is read only from where a SQL build's output may go:** inside the contract's folder, its workspace or a folder `FLUID_DUCKDB_ALLOWED_DIRS` lists, links followed, checked before the build runs and again before the file is read.
+- **The record is kept as `<build id>.publish`.** It sits beside the build's own run record, under a name that the dbt and acquisition checks, which read the newest record of a build, never read. `fluid verify` fails an expose with no recorded publish and names `--mode amend-and-build`.
+
+A DuckDB acquisition build lands one stream, in a Parquet sink, at the binding's path. A build that reads several streams, or whose sink writes another format, is refused with the fix. For a dlt build and a path that is not Parquet, `fluid validate` says:
+
+```text
+exposes[0].binding.location.path: build 'land_loans' cannot land the file for the Iceberg table of expose 'loans'. binding.location.path does not end in .parquet or .pq, and a build runner writes the file at the path as given. Set binding.location.path to the Parquet file the build writes, ending in .parquet.
+```
+
+::: warning Known limits
+A DuckDB acquisition build masks at landing, yet its local Iceberg expose is refused while a masking policy is declared. When a publish fails after the runner succeeded, the apply report attaches the runner's record, not the failed publish's. A dbt or script build reports no row count for the publish. `fluid verify` trusts an unsigned publish record, as its other checks do.
+:::
+
 ### What is refused
 
 A refusal names the expose and says what is wrong and what to change. Each of these stops `fluid validate` (exit 1), and `fluid plan` and `fluid apply` stop with `ERR_LOCAL_ICEBERG_UNSUPPORTED`, before any connection is opened. This is the error of `fluid validate` for a binding with no `location.uri`:
