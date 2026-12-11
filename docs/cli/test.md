@@ -85,7 +85,7 @@ The native engine evaluates each expose's `contract.dq.rules[]` against the data
 | `freshness` | Age of the newest timestamp in the `selector` column, compared with `window`. |
 | `anomaly_detection` | Row-count check: `selector: '*'` means `COUNT(*)`, compared with `threshold`. One numeric column gives the bound `accuracy` computes. *(since 0.47.0, [forge-cli #1244](https://github.com/Agenticstiger/forge-cli/pull/1244))* A `selector` that lists several columns is not executed: see [Rules that are not executed](#rules-that-are-not-executed). |
 
-| `condition` | *(forge-cli [#1279](https://github.com/Agenticstiger/forge-cli/pull/1279), planned for 0.49.0, not yet in a release)* A FLUID SQL/1 `check` that each covered row satisfies, with `when`, `group` and a share: see [Condition rules](#condition-rules). Needs `fluidVersion: 0.7.7`. |
+| `condition` | *(forge-cli [#1279](https://github.com/Agenticstiger/forge-cli/pull/1279), planned for 0.49.0, not yet in a release)* A FLUID SQL/1 `check` that each covered row satisfies, with `when`, `group` and a share: see [Condition rules](#condition-rules). Needs `fluidVersion: 0.7.7`. <!-- DRAFT(0.49.0): finalise after #1279 merges and 0.49.0 is published; PR number, behaviour and markers to re-check --> |
 
 `schema` and `drift_detection` are valid in the contract and are not implemented. The engine reports them as failures at the rule's own severity, with the message `this gate is NOT being enforced`, so a gate nobody runs cannot read as green. `--engine soda` does not map them either.
 
