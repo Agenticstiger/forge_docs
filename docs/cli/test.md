@@ -85,6 +85,8 @@ The native engine evaluates each expose's `contract.dq.rules[]` against the data
 | `freshness` | Age of the newest timestamp in the `selector` column, compared with `window`. |
 | `anomaly_detection` | Row-count check: `selector: '*'` means `COUNT(*)`, compared with `threshold`. One numeric column gives the bound `accuracy` computes. *(since 0.47.0, [forge-cli #1244](https://github.com/Agenticstiger/forge-cli/pull/1244))* A `selector` that lists several columns is not executed: see [Rules that are not executed](#rules-that-are-not-executed). |
 
+| `condition` | *(forge-cli [#1279](https://github.com/Agenticstiger/forge-cli/pull/1279), planned for 0.49.0, not yet in a release)* A FLUID SQL/1 `check` that each covered row satisfies, with `when`, `group` and a share: see [Condition rules](#condition-rules). Needs `fluidVersion: 0.7.7`. |
+
 `schema` and `drift_detection` are valid in the contract and are not implemented. The engine reports them as failures at the rule's own severity, with the message `this gate is NOT being enforced`, so a gate nobody runs cannot read as green. `--engine soda` does not map them either.
 
 A rule's severity decides the result: `info` failures are recorded and count as passed, `warn` shows as a warning and exits `0`, and `error` and `critical` fail the run with exit `1`.
@@ -227,6 +229,78 @@ A rule declared with no band is never counted as passed. An engine's own error t
 
 A product whose rules fail, or cannot run, now exits `1` at `error` or `critical`. Through 0.47.0 a contract whose `quality[]` rules all failed still read `1/1 passed`.
 
+### Condition rules
+
+<!-- DRAFT(0.49.0): finalise after #1279 merges and 0.49.0 is published; PR number, behaviour and markers to re-check -->
+*(forge-cli [#1279](https://github.com/Agenticstiger/forge-cli/pull/1279), planned for 0.49.0, not yet in a release)* A `dq` rule of `type: condition` (schema 0.7.7, a preview) says that a share of the rows it covers must satisfy a FLUID SQL/1 `check`. It covers what no per-row rule can say: that the bookings of one reading room never overlap, or that a document has at most one approved current version. It needs `fluidVersion: "0.7.7"`; a 0.7.6 contract that uses it fails `fluid validate`.
+
+```yaml
+contract:
+  dq:
+    rules:
+      - id: bookings_do_not_overlap
+        type: condition
+        severity: error
+        group:
+          by: [room_id]
+          orderBy: [booked_from, booked_to]
+          summaries:
+            earlier_end: {function: max, column: booked_to, rows: before}
+        check: "earlier_end IS NULL OR booked_from >= earlier_end"
+      - id: one_current_approved_edition
+        type: condition
+        severity: error
+        group:
+          by: [catalogue_key]
+          summaries:
+            approved_current: {function: count, filter: "status = 'APPROVED' AND is_current"}
+        when: "status = 'APPROVED' AND is_current"
+        check: "approved_current <= 1"
+```
+
+| Field | Meaning |
+|---|---|
+| `check` | Required. A FLUID SQL/1 predicate over the row, and over the summaries of `group` by name. A covered row satisfies the rule when it is TRUE. FALSE and NULL violate it. |
+| `when` | A FLUID SQL/1 predicate over the row (no summary name) that says which rows are covered. Without it every row is covered. A row on which a compared value is NULL is covered and violates the rule, so write `when` to leave such rows out. |
+| `group` | Optional. `by` names one to six columns that make the group, `orderBy` names up to six columns that order it (ascending, number, date and timestamp columns), and `summaries` holds up to eight named values. |
+| a summary | `function` is `count`, `sum`, `min` or `max`, `column` is the column summarized (none for `count`), `filter` is a predicate over the group row, and `rows` is `all` (the whole group, the row included) or `before` (the rows that sort earlier, the row excluded; it needs `orderBy`). `sum`, `min` and `max` of no row are NULL. |
+| `threshold`, `operator` | The share of covered rows that must satisfy `check`, from 0 to 1 (default `1.0`, every covered row), with `>=`, `>`, `<=`, `<` or `==` (`!=` is refused). `threshold: 0.995` lets half a percent of the covered rows violate the rule. |
+
+A group is the rows whose `by` and `orderBy` columns are all non-NULL; any other row is in no group and is not judged. **Rows that tie on every `orderBy` column come in either order**, so each may or may not count as before the other. List enough `orderBy` columns to make the order total when the verdict depends on it: `fluid validate` prints a note about it for every group with a `rows: before` summary.
+
+`fluid validate` type-checks every text. It refuses an unknown or non-scalar column, a string `orderBy` column, `rows: before` without `orderBy`, `sum` over a column that is not a number, a path through a relationship inside a group rule, a summary name that clashes with a column, and `!=`, and reports each under `ERR_CONTRACT_DQ_CONDITION`.
+
+On local DuckDB, BigQuery and Databricks, `fluid test` judges the rule and reports one check row per rule, with `rule_type: condition` and the covered and satisfied counts. On a small `bookings` table in which room A has three bookings and the third starts before the second ends, the run exits `1` and the report reads:
+
+```text
+Condition rule 'bookings_do_not_overlap' on 'bookings': 4 of 5 covered row(s) satisfy it, outside its band
+```
+
+```json
+{
+  "name": "bookings.bookings_do_not_overlap",
+  "category": "quality",
+  "passed": false,
+  "severity": "error",
+  "expected": "the share of covered rows that satisfy it must be at least 100%",
+  "actual": "4 of 5 covered row(s) satisfy it",
+  "rule_id": "bookings_do_not_overlap",
+  "rule_type": "condition",
+  "expose_id": "bookings"
+}
+```
+
+Where it runs:
+
+| Where | What happens |
+|---|---|
+| Local DuckDB, BigQuery, Databricks | Judged. The three engines give the same covered and satisfied counts, ties included. |
+| Snowflake (on hold), AWS, `--engine soda` | Listed as not executed, at the rule's own severity (see [Rules that are not executed](#rules-that-are-not-executed)). The SodaCL export lists it as not mapped. |
+| A Lakeflow pipeline | Refused by name. |
+| The typed dq engine | Skips it. |
+
+Other consumers read the same rule. `fluid generate dbt-tests` and a Databricks dbt job write it as one test (a `fluid_rule` test named `fluid_<rule id>` whose SQL counts the covered and the violating rows), and the [ODCS export](./odcs.md) writes a `sql` rule whose query returns the percentage of violating rows against `mustBeLessOrEqualTo`. A rule that covers no row holds, in the exported ODCS rule and in the masking check too. The SQL is printed from the parsed trees, with quoted, validated names, over the declared columns the rule reads and never `*`.
+
 ### Rules that are not executed
 
 *(since 0.47.0, [forge-cli #1244](https://github.com/Agenticstiger/forge-cli/pull/1244))* A rule that cannot be read as the check it names is reported as not executed, at its own severity. Through 0.46.0 such a rule was compared anyway: an `anomaly_detection` rule over several columns and an `accuracy` rule over a column that is not a number were read as a bound on each column's smallest value (the largest for `<` and `<=`, a count of violating rows for `==` and `!=`), so it failed, or passed, on a comparison that never made sense. A rule such as this one failed on a table whose `run_hours` only ever rises:
@@ -291,6 +365,35 @@ Validation Notes:
 ```
 
 `fluid validate --strict` exits `1` on the warning and `0` on the note. A column the schema does not declare is seen only when the rule runs, so only `fluid test` reports it. *(since 0.47.0, [forge-cli #1247](https://github.com/Agenticstiger/forge-cli/pull/1247))* `fluid validate` on a bundle, and so stage 2 of [`fluid ship`](./ship.md#what-stage-2-stops-on), reports the same findings. The outputs above came from forge-cli `main`, on a local product of machine readings with a CSV file of four rows.
+
+## How the declared column types are compared
+
+<!-- DRAFT(0.49.0): finalise after #1279 merges and 0.49.0 is published; PR number, behaviour and markers to re-check -->
+*(forge-cli [#1279](https://github.com/Agenticstiger/forge-cli/pull/1279), planned for 0.49.0, not yet in a release)* `fluid test` compares a declared column type that carries arguments with what each side states, not by name. Through 0.48.0 a declared `decimal(12,2)` failed against anything but the identical text: a CSV column that DuckDB reads as DOUBLE, a BigQuery `NUMERIC` column, a Snowflake `NUMBER`, or the same decimal spelled `numeric(12,2)` or `number(12,2)`.
+
+- **A decimal's precision and scale are compared where both sides state them** (a missing scale is 0). A declaration that states none matches any, and `decimal`, `numeric` and `number` are one type. A different precision or scale is an error.
+- **A string's length is compared the same way.** A declared `varchar(255)` or `char(10)` matches an engine's plain VARCHAR, STRING or TEXT. A shorter string column is an error.
+- **Where the engine states less than the contract, the run passes and says so.** A CSV, TSV or JSON file has no decimal type, so a DOUBLE or an integer stands in for a declared decimal, with an info note that precision and scale are not checked. An engine that reports no string length, or a longer one, gives an info note that the length is not enforced. A BigQuery `NUMERIC` column with no precision is a warning, since the column enforces no declared range.
+- **A type of another family** (text, a date, or a float in a typed file such as Parquet) is still an error.
+
+BigQuery now reads each column's precision, scale and maximum length. Snowflake's query reports none, so it says nothing about them. The "Non-standard column type" warning reads a type's name and not its arguments, so `decimal(12,2)` and `varchar(255)` no longer fail `fluid test --strict`. The Schema fields row of the text report names the columns that carry a type note instead of counting them as extra columns.
+
+For a CSV file with `amount` declared `decimal(12,2)` and `member_name` declared `varchar(255)`, the run exits `0` (and `--strict` too), and the report carries two info notes:
+
+```text
+Field 'amount' is declared decimal(12,2) and read as DOUBLE: a csv file has no decimal type, so its precision and scale are not checked
+Field 'member_name' is declared varchar(255) but the table reports no length, so the declared length is not enforced
+```
+
+The same `amount` column in a Parquet file that holds `DECIMAL(10,2)` exits `1`:
+
+```text
+Field 'amount' has incorrect precision or scale
+  expected: decimal(12,2)   actual: DECIMAL(10,2)
+  suggestion: Change the column to decimal(12,2), or declare the type the table holds (DECIMAL(10,2))
+```
+
+A contract that declares a decimal over a CSV or JSON file, or a string length, therefore passes now where it exited `1`. A BigQuery `NUMERIC` column with no precision against a declared `decimal(p,s)` is a warning, so `--strict` fails on it until the column or the contract states the same precision.
 
 ## Soda quality engine
 
