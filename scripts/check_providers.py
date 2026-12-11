@@ -19,7 +19,16 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 PROVIDERS_DIR = REPO_ROOT / "docs" / "providers"
 
 # Conceptual pages — not bound to a specific provider name.
-SKIP_DOC_STEMS = {"README", "architecture", "cost-attribution-keys", "custom-providers", "roadmap"}
+SKIP_DOC_STEMS = {
+    "README",
+    "architecture",
+    "cost-attribution-keys",
+    "custom-providers",
+    "roadmap",
+    # kafka is an OpenTofu companion pass (`fluid apply --provider kafka`), not a
+    # provider that `fluid providers` registers, so no CLI name matches this page.
+    "kafka",
+}
 
 # CLI-registered providers that are documented in docs/cli/<command>.md
 # rather than docs/providers/<name>.md (because they are publishers or
