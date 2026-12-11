@@ -200,6 +200,14 @@ fluid runs diff <product_id> --build <b> --run-a <baseline> --run-b <comparison>
 
 `--run-id` applies to the `dlq` component only, and `dlq` returns nothing without it. `--grep` is a case-sensitive literal substring, not a regular expression. `runs diff` compares counts and states of two runs; it does not compare columns or schemas, so it cannot show that a column was added. All three verbs accept `--json`; see [`fluid runs`](../cli/runs.md).
 
+### A pre-land hook cannot start
+
+<!-- DRAFT(0.49.0): finalise after the fix for this error merges and 0.49.0 is published; PR number, wording and marker to re-check -->
+*(forge-cli, planned for 0.49.0, not yet in a release)* A build that names a pre-land hook (`dlp_scan` or `tokenize_pii`) that cannot start now exits `1` and lands nothing. The JSON error code is `pre_land_hook_cannot_start`. Through 0.48.0 the build went on without the hook. The two common causes:
+
+- **The key is set only in a project `.env`.** `FLUID_PII_TOKENIZATION_KEY` is protected, so a project `.env` cannot set it. Set it in the shell, in CI, or in the keyring. See [What a project's `.env` may set](./project-dotenv-trust.md).
+- **The key is not UTF-8 text.** Use a hex or base64 string.
+
 ### A local Iceberg publish is refused
 
 *(since 0.47.0, [forge-cli #1251](https://github.com/Agenticstiger/forge-cli/pull/1251))* **Symptom:** `fluid validate`, `fluid plan` or `fluid apply` stops on an expose bound to `platform: local` with `format: iceberg`, or `fluid apply` prints `expose 'loans': Iceberg table iceberg.loans cannot be published; nothing was written`.
