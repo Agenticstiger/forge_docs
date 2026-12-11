@@ -19,6 +19,7 @@ fluid apply [CONTRACT] [--env ENV] [--mode MODE] [--yes] [options]
 - A FLUID contract file (e.g. `contract.fluid.yaml`) — plans and applies in one shot. When omitted, `apply` uses `contract.fluid.yaml` in the current directory. The file may be the root of a [fragment layout](../concepts/fragments.md): its `$ref` pointers are resolved first, within the root contract's directory tree ([rules](../concepts/contract-refs.md)), before the contract is planned.
 - A saved plan JSON file (e.g. `runtime/plan.json`) — applies the already-planned actions, with digest verification. See [Plan binding](#plan-binding).
 - A bundle (`.tgz`) written by [`fluid bundle`](./bundle.md). A bundle carries its overlay already applied, so it is never re-overlaid: an `--env` that disagrees with the env the bundle was built for is refused with `bundle_env_mismatch`.
+- *(forge-cli [#1279](https://github.com/Agenticstiger/forge-cli/pull/1279), planned for 0.49.0, not yet in a release)* A sealed release directory, the folder `fluid ship --release-dir` writes, with `--env`. See [Applying from a sealed release](#applying-from-a-sealed-release).
 
 ## Examples
 
@@ -452,6 +453,60 @@ When the plan records no env but was made from a bundle, the bundle's own env is
 ```
 
 Relative local paths in a contract (`binding.location.path` on the `local` provider, for example) resolve against the directory of the source contract, not the directory you run `fluid` from. For a plan or a bundle, that is the source contract the plan or bundle was made from.
+
+### Applying from a sealed release
+
+<!-- DRAFT(0.49.0): finalise after #1279 merges and 0.49.0 is published; PR number, behaviour and markers to re-check -->
+*(forge-cli [#1279](https://github.com/Agenticstiger/forge-cli/pull/1279), planned for 0.49.0, not yet in a release)* `fluid apply RELEASE_DIR --env ENV` applies from a folder that holds `release.json`, the release `fluid ship --release-dir` writes, in a working folder that holds no checkout. The release carries the plan that was approved and the bundle it is bound to, so the run applies exactly what was reviewed, not a plan made again from a contract.
+
+```bash
+fluid apply releases/gym-1 --env dev --mode amend-and-build --yes
+```
+
+What `apply` does, in this order, each step refusing before the next writes anything:
+
+1. **The release must verify as intact** (the check `fluid runs verify-release` makes) before anything is read from it, and its sealed environment must be `--env`. A release sealed by another forge-cli version is a warning.
+2. **`release.json`, `plan.json` and `bundle.tgz` are each read once.** They are the bytes the verification hashed, under the identity digest recomputed from the identity, and the run uses those bytes and never opens the release again.
+3. **Every build must be of a kind that may run from a release.** The list is an allow list, so a kind added later is refused until it is listed. A refusal names the build id and the kind (or engine) and happens before any DDL.
+4. **The plan must have been made for the mode you ask for.** Otherwise `apply_plan_mode_mismatch`, as for any saved plan. A release shipped with the default `amend` mode cannot be applied with `--mode amend-and-build`; ship it with `--apply-mode amend-and-build`.
+5. **The plan binding and the bundle's environment are checked,** then the bundle is unpacked into `.fluid/release/<manifest digest>/` of the working folder and checked against its MANIFEST. A dbt project is checked in the working folder before it is renamed.
+
+| A build of this kind | From a release |
+|---|---|
+| Inline SQL (`properties.sql`) on the local engine | Runs, sandboxed |
+| A dbt build whose project the bundle packs under `sources/dbt/<build id>/` | Runs, **not** sandboxed |
+| A Python script, a Meltano, dlt, Airbyte or DuckDB acquisition build, a Debezium or Kafka Connect connector, a Spark job, a Databricks job or pipeline, a Flink job, SQL for a warehouse, or any kind not known | Refused |
+
+A bundle with SQL or OpenAPI fragments under `sources/sql/` or `sources/openapi/` is refused. `--bundle` and `--no-verify-plan-binding` are refused next to a release.
+
+`--dry-run` verifies the release, checks the kinds, the members, the plan's mode, its digests and the bundle's environment, and unpacks and writes nothing:
+
+```text
+Dry run of release
+sha256:e9146b7de4e1b482b5e4be5fd403e2fa4dd8e14cad2f5be1385ed2324004e892 from
+releases/gym-1: it is intact, sealed for dev, its builds may run from a release and its plan
+binding holds. Nothing was unpacked or applied.
+```
+
+**Limits.** The bundle is unpacked as untrusted bytes, with the standard library's `tarfile` `data` filter (Python 3.10.12, 3.11.4, 3.12 or later; there is no fallback). Every member must be a regular file or a folder with an allowed name, with no duplicate or lookalike names, at most as many members as `fluid bundle` writes, 64 MiB for a file and 256 MiB in all. `.fluid`, `.fluid/release` and a reused folder must be your own, must not be links and must not be writable by their group or by others. A stop signal removes the partial folder (exit `143`), and the next run removes those of runs that no longer exist and have not been written to for 15 minutes. A folder that is already there is reused only when it holds the same files, and one that holds a file with a second name elsewhere is refused. A refusal leaves nothing applied and no folder under `.fluid/release/`.
+
+**What stays in the working folder.** `runtime/`, `.fluid/` and what the builds write, so a container that applies a release must mount it.
+
+::: warning A release's dbt project code runs unsandboxed
+A model hook can write anywhere you can. Inline SQL is sandboxed, a dbt project is not. `fluid runs verify-release` proves that a release is self-consistent, not who made it: a release can be sealed again as intact without any key. Apply releases only from a source you trust. Signed releases are a later piece.
+:::
+
+**The dbt state sentence.** A dbt build whose DuckDB file is not named in the contract keeps it in the release folder, and `apply` says so in one line. Name a path in the contract to keep the database across releases. dbt always runs with `--no-partial-parse` from a release, and before it starts its parse cache, manifests and compiled and run folders are removed from `target/` (never following a link), so a cache left in a reused folder cannot replace the release's models. The rest of `target/`, the default database included, is kept. That database is your own state: what it holds, persisted macros included, can change what the models compute. A project that moves `target-path` or `log-path` says that it may not be covered.
+
+An inline SQL release, applied from an empty working folder:
+
+```text
+🔷 Build 'load_members' (embedded-SQL / local DuckDB)
+   ✅ Completed in 0.09s — 1 action(s) executed
+   📁 .../out/members.parquet
+```
+
+Not applied from a release: `s3://` releases as a source, Python and other file reading builds, mounting a release into a pod by forge-cli. A scheduled task can apply a release from inside its image: see [Applying a sealed release in the task](../advanced/airflow.md#applying-a-sealed-release-in-the-task).
 
 ### Applying a saved OpenTofu plan
 

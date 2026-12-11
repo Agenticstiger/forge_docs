@@ -812,6 +812,7 @@ Key options:
 - `--env` — environment overlay. For a `fluid apply` DAG it is also the `--env` each scheduled run passes to `fluid apply`.
 - `--contract-path PATH` — the contract's path relative to `$FLUID_PROJECT_DIR` on the Airflow worker, for a `fluid apply` DAG. Default: the `contract` argument relative to the current directory.
 - `--dag-id ID`, `--schedule SCHEDULE` — *(since 0.31.0, [forge-cli #923](https://github.com/Agenticstiger/forge-cli/pull/923))* Override the DAG id and the schedule (a cron expression or an Airflow keyword) of the one DAG rendered from an `orchestration` section. The contract id stays in the DAG's header and tags. A DAG that comes from a scheduled build takes both from its trigger, so these options are refused there, with `generate_schedule_override_not_supported` and exit 2.
+- *(forge-cli [#1279](https://github.com/Agenticstiger/forge-cli/pull/1279), planned for 0.49.0, not yet in a release)* `--task-release DIR` applies a sealed release in the task.
 - `--task-kind`, `--task-image`, `--task-project-dir`, `--task-env`, `--task-namespace`, `--task-secret`, `--task-service-account`, `--task-run-as-user`, `--task-verify-release`: *(since 0.48.0, [forge-cli #1275](https://github.com/Agenticstiger/forge-cli/pull/1275))* run each scheduled build in a container or a pod; see [Running each build in a container or a pod](#running-each-build-in-a-container-or-a-pod).
 - `--list`, `--verbose`
 
@@ -873,7 +874,8 @@ Generated 1 files (airflow scheduler):
   dags/gym.members/load_members_dag.py
 ```
 
-The settings are flags given when the DAG is generated, like `--env`, because the image, the namespace and the secret differ per environment. A contract field would put a deployment detail into the product's definition.
+The settings are flags given when the DAG is generated, like `--env`, because the namespace, the Secret and the service account differ per environment. *(forge-cli [#1279](https://github.com/Agenticstiger/forge-cli/pull/1279), planned for 0.49.0, not yet in a release)* The runner's `kind`, its `image` and an optional sealed `release` can also be written in the contract or an overlay, in `builds[].execution.orchestration.airflow.taskRunner`; a flag beats the field. An image named there must be on the operator's `FLUID_SCHEDULE_IMAGE_ALLOWLIST`. See [Naming the runner in the contract](../advanced/airflow.md#naming-the-runner-in-the-contract).
+<!-- DRAFT(0.49.0): finalise after #1279 merges and 0.49.0 is published; PR number, behaviour and markers to re-check -->
 
 | Flag | Description |
 | --- | --- |
@@ -885,6 +887,7 @@ The settings are flags given when the DAG is generated, like `--env`, because th
 | `--task-secret NAME` | `kubernetes` only: the Secret that holds each passed variable under its own name. |
 | `--task-service-account NAME` | `kubernetes` only: the pod's service account. Without it the pod mounts no service-account token. |
 | `--task-run-as-user UID` | Run the container as this numeric user (not `0`). On a pod it also sets `runAsNonRoot`. Without it a pod does not claim non-root, because the kubelet refuses `runAsNonRoot` for an image whose `USER` is a name, as the published image's (`fluid`) is. So a pod needs this flag or an image with a numeric `USER`. |
+| `--task-release DIR` | *(forge-cli [#1279](https://github.com/Agenticstiger/forge-cli/pull/1279), planned for 0.49.0, not yet in a release)* Apply the sealed release at this absolute path inside the image, not a checkout, for `container` and `kubernetes`. Beats `taskRunner.release`. A verify task runs first. See [Applying a sealed release in the task](../advanced/airflow.md#applying-a-sealed-release-in-the-task). |
 | `--task-verify-release DIR` | Adds a task that runs `fluid runs verify-release DIR` (a path inside the image) before the build tasks. A release that is not intact fails the run. |
 
 What the tasks do:
@@ -893,7 +896,7 @@ What the tasks do:
 - **Nothing passes that was not named.** Unlike the bash task, a container or pod task gets no `FLUID_*`, `AWS_*`, `GOOGLE_*` or other variable by prefix. Name each one the apply needs with `--task-env`, `FLUID_STATE_BACKEND` and cloud credentials included, or the task starts without it. The command prints the names it passes. This holds for the object-store allow list too: pass `FLUID_OBJECT_STORE_ALLOWLIST` with `--task-env` to keep it in force in the task.
 - **A pod is locked down.** It mounts no service-account token unless `--task-service-account` names one, drops every capability and allows no privilege escalation.
 - **Apply tasks pass `--ensure-opentofu`.** The published image has no `tofu`, so the pinned, checksum-verified build is downloaded when none is on the path.
-- **The task runs the checkout baked into the image.** No command applies from a sealed release alone today.
+- **The task runs the checkout baked into the image.** Through 0.48.0 no command applied from a sealed release alone. *(forge-cli [#1279](https://github.com/Agenticstiger/forge-cli/pull/1279), planned for 0.49.0, not yet in a release)* `--task-release` and `taskRunner.release` make the task apply a release instead.
 - **Airflow 2.9 or later, and a provider package.** Install `apache-airflow-providers-docker` or `apache-airflow-providers-cncf-kubernetes` where Airflow parses the file and where it runs the tasks. A missing one is an import error that names the package, and `fluid schedule-sync --airflow-url` reports it.
 - **A flag that cannot apply exits `2`.** A missing or tag-only `--task-image`, a `--task-image` or other `--task-*` flag without `--task-kind container` or `kubernetes`, a `kubernetes` task without `--task-namespace`, and a `--task-namespace`, `--task-secret` or `--task-service-account` on a `container` task stop with `generate_schedule_invalid_task_runner`. A contract whose schedule is not an Airflow `fluid apply` DAG (another scheduler, or `orchestration.tasks`) stops with `generate_schedule_task_kind_not_supported`.
 
