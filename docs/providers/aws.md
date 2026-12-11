@@ -1032,6 +1032,9 @@ exposes:
 | `tokenize` | 32 lowercase hex characters: HMAC-SHA256 of the value | `params.keyEnv`; default `FLUID_PII_TOKENIZATION_KEY`, at least 32 bytes |
 | `encrypt` | `aesgcm:v1:` and the base64url ciphertext (AES-GCM) | `params.keyEnv`; default `FLUID_PII_ENCRYPTION_SECRET_KEY`, the base64 of 16, 24 or 32 bytes |
 
+<!-- DRAFT(0.49.0): finalise after #1279 merges and 0.49.0 is published; PR number, behaviour and markers to re-check -->
+*(forge-cli [#1279](https://github.com/Agenticstiger/forge-cli/pull/1279), planned for 0.49.0, not yet in a release)* A rule's `params.saltEnv` or `params.keyEnv` must name a variable that starts with `FLUID_PII_` (for example `FLUID_PII_MEMBERS_SALT`), and a project `.env` cannot set one: export it in the shell or CI environment.
+
 The build is refused, before any rows move, for `k_anonymity` (a property of a whole table, not of one value), for parameters the strategy does not take, for a literal `salt` or `key` in `params`, for an unset or too-short secret, and for a column whose declared type is not a string, because a treated column always lands as a string. Set the secret in the environment that runs the build, never in the contract. Quality gates run on the source values, before the rewrite.
 
 `fluid verify` fails (CRITICAL) a masked column whose landed values lack the strategy's shape, so a table that declares masking but holds cleartext in that column, loaded by a `python` build or by hand, fails the check. See [Verify on AWS](#verify-on-aws). For the strategies in full, see [masking at landing](../advanced/source-aligned-acquisition.md#masking-at-landing) and [tag PII](../recipes/tag-pii.md). What the platform enforces across clouds is on [Governance](../advanced/governance.md#what-the-platform-enforces).
