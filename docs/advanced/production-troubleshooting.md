@@ -206,7 +206,7 @@ fluid runs diff <product_id> --build <b> --run-a <baseline> --run-b <comparison>
 
 **`pre_land_hook_cannot_start`.** A build that names a hook that cannot start exits `1` and lands nothing. The error names the hook and the reason. Through 0.48.0 the hook was skipped with a debug line, and the build landed with exit `0` and no scan. The two common causes:
 
-- **The key is set only in a project `.env`.** `FLUID_PII_TOKENIZATION_KEY` is protected, so a project `.env` cannot set it. Set it in the shell, in CI, or in the keyring. See [What a project's `.env` may set](./project-dotenv-trust.md).
+- **The key is set only in a project `.env`.** `FLUID_PII_TOKENIZATION_KEY` is protected, so a project `.env` cannot set it. Set it in the shell or CI environment, or in the file named by `FLUID_SECRETS_FILE`. See [What a project's `.env` may set](./project-dotenv-trust.md).
 - **The key is not UTF-8 text.** Use a hex or base64 string.
 
 The `tokenize_pii` hook reads its key once, when it starts, so a hook no longer depends on another hook's key: a missing key stops `tokenize_pii` and no longer takes `dlp_scan` down with it.

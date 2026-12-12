@@ -200,7 +200,7 @@ The brokers and the credential come from you, never from the contract. A contrac
 | `KAFKA_ENABLE_TLS` | TLS on the connection. With a SASL credential set and TLS turned off, the run is refused: the password would travel in plain text. |
 | `FLUID_KAFKA_ALLOW_PLAINTEXT_LOOPBACK=1` | The one exception: a broker on this machine only (every listed broker is loopback). |
 | `KAFKA_CA_CERT`, `KAFKA_CLIENT_CERT`, `KAFKA_CLIENT_KEY` | The certificates the provider reads. |
-| `KAFKA_SKIP_VERIFY` | Refused when set: TLS certificates would not be checked and the credential could go to any host that answers. Give the provider the CA instead. |
+| `KAFKA_SKIP_VERIFY` | Refused when set to a true value (`1`, `true`, `yes`, `on`): TLS certificates would not be checked and the credential could go to any host that answers. Give the provider the CA instead. |
 | `SCHEMA_REGISTRY_REST_ENDPOINT`, `SCHEMA_REGISTRY_ID`, `SCHEMA_REGISTRY_API_KEY`, `SCHEMA_REGISTRY_API_SECRET` | The registry and its credential, for a topic that names one. The credential goes only to the registry named in `SCHEMA_REGISTRY_REST_ENDPOINT`. |
 
 A project `.env` cannot set `KAFKA_BOOTSTRAP_SERVERS`, `KAFKA_ENABLE_TLS`, `KAFKA_SASL_MECHANISM`, `KAFKA_SKIP_VERIFY`, `KAFKA_CA_CERT` or `KAFKA_CLIENT_CERT`, or the registry endpoint and id: see [What a project's `.env` may set](../advanced/project-dotenv-trust.md). Export them in the shell or CI environment.
@@ -210,10 +210,10 @@ A project `.env` cannot set `KAFKA_BOOTSTRAP_SERVERS`, `KAFKA_ENABLE_TLS`, `KAFK
 - **A grant over a topic fails `--strict`.** `fluid validate` warns when `accessPolicy` grants read access over a Kafka topic, because nothing applies a grant on a topic (`fluid policy-compile` has no Kafka binding), so the grant would read as declared while the broker's own ACLs decide. *(since 0.49.0, [forge-cli #1285](https://github.com/Agenticstiger/forge-cli/pull/1285))* A grant covers the exposes its `resources` name, or every expose when it names none, so a grant scoped to a table does not warn about a topic beside it. A grant whose `resources` name no expose, such as `$.datasets[0]`, may cover the topic and is warned about by name. A warning fails `fluid validate --strict` and so `fluid ship`. Scope the grant to the exposes forge-cli can apply it to, naming each by id (`$.exposes[?(@.exposeId=='<id>')]`), or remove it, and manage the topic's access in the broker. The `fluid policy-compile` warning for such an expose names the expose and the broker. The `fluid validate` text:
 
 ```text
-exposes[0]: accessPolicy grants read access ('group:readers@library.example.com') over a Kafka topic, and nothing applies it: fluid policy-compile has no Kafka binding, so the grant reads as declared while the broker's own ACLs decide who may read. Manage the topic's access in the broker, and remove the grant from this contract until forge-cli can apply it.
+exposes[0]: accessPolicy grants read access ('group:readers@library.example.com') over a Kafka topic, and nothing applies it: fluid policy-compile has no Kafka binding, so the grant reads as declared while the broker's own ACLs decide who may read. Manage the topic's access in the broker, and scope the grant's resources to the exposes forge-cli can apply it to (for example $.exposes[?(@.exposeId=='<id>')]), or remove it.
 ```
 
-- **The topic block is checked offline:** the name's grammar, one resource per topic (two names that differ only in `.` versus `_` are refused, since Kafka treats them as one name in its metrics and forge-cli as one OpenTofu resource), `partitions`, `replicationFactor`, `cleanupPolicy`, `key` columns, the `config` keys, and an unreadable `lifecycle.retention`.
+- **The topic block is checked offline:** the name's grammar, one resource per topic (two names that differ only in punctuation, such as `.` versus `_` or `-`, are refused, since Kafka treats `.` and `_` as one name in its metrics and forge-cli as one OpenTofu resource), `partitions`, `replicationFactor`, `cleanupPolicy`, `key` columns, the `config` keys, and an unreadable `lifecycle.retention`.
 - **A Confluent registry host** that is not in `FLUID_ACQUISITION_DEPLOYMENT_HOST_ALLOWLIST`, or a secret not granted in `FLUID_ACQUISITION_SECRET_REF_ALLOWLIST`, is a warning, and `--strict` fails on it.
 - `fluid doctor` no longer counts a Kafka topic that names no `binding.properties.topic` block as a cloud.
 
@@ -223,7 +223,7 @@ exposes[0]: accessPolicy grants read access ('group:readers@library.example.com'
 - Only `plain`, `scram-sha256` and `scram-sha512` are served. The client key passphrase (`KAFKA_CLIENT_KEY_PASSPHRASE`) is not in the list of credential variables forge-cli passes.
 - Avro default semantics in the offline compatibility check follow forge-cli's existing rules, not the registry's, and `fluid diff` compares nested types at the top level only. The registry has the last word when a schema is registered.
 - The `propertyNames` rule on `topic.config` is checked in code, not in the schema.
-- Redpanda, Karapace and brokers other than Apache Kafka are not claimed. A public report says the older Kafka provider's second apply is not a no-op against Redpanda, and the Confluent provider cannot create a schema on Karapace 4.1 or Redpanda 24.2.
+- Redpanda, Karapace and brokers other than Apache Kafka are not claimed. The Confluent provider cannot create a schema on Karapace 4.1 or Redpanda 24.2.
 
 ## Next steps
 
