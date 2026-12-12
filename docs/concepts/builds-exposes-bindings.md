@@ -110,8 +110,7 @@ After that run `out/by_region.parquet` held the second build's rows (`customer_i
 
 ### Streams written outside forge-cli: `producer`
 
-<!-- DRAFT(0.49.0): finalise after #1279 merges and 0.49.0 is published; PR number, behaviour and markers to re-check -->
-*(forge-cli [#1279](https://github.com/Agenticstiger/forge-cli/pull/1279), planned for 0.49.0, not yet in a release)* Some streams are written by something this product does not run: a source system, a connector, a simulator, a scanner gateway. Mark such an expose with `producer` (schema 0.7.7, a preview) so that `fluid apply` leaves the stream to its producer instead of stopping the whole product:
+*(since 0.49.0, [forge-cli #1279](https://github.com/Agenticstiger/forge-cli/pull/1279))* Some streams are written by something this product does not run: a source system, a connector, a simulator, a scanner gateway. Mark such an expose with `producer` (schema 0.7.7, a preview) so that `fluid apply` leaves the stream to its producer instead of stopping the whole product:
 
 ```yaml
 exposes:

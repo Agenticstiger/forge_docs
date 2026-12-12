@@ -16,7 +16,7 @@ fluid generate ci contract.fluid.yaml --system jenkins --out Jenkinsfile
 [install-mode: pypi] Jenkinsfile written -> Jenkinsfile
   |- Jenkins installs FLUID_PACKAGE_SPEC into $WORKSPACE/.fluid-venv (stage 0)
   ...
-  |- FLUID_PACKAGE_SPEC default: data-product-forge[local]==0.48.0
+  |- FLUID_PACKAGE_SPEC default: data-product-forge[local]==0.49.0
   |- Jenkins plugins required: workflow-aggregator, git
 ```
 
@@ -185,7 +185,7 @@ Jenkins learns a job's parameters from its first build. As measured on a Jenkins
 
 ### Install
 
-Stage 0 creates `$WORKSPACE/.fluid-venv`, because agents that follow PEP 668 refuse a bare `pip install`, and installs `FLUID_PACKAGE_SPEC` into it. The default is the version that generated the file with the extras the contract's base and overlays need, for example `data-product-forge[local]==0.48.0`. Every stage then runs `fluid` from that venv, and stage 0 fails if the first `fluid` on `PATH` is another one. The agent needs `python3` with the `venv` module, and `rsync` for a `file://` or `ssh://` stage 11 destination. The workspace is removed with Jenkins's core `deleteDir()`, so the `ws-cleanup` plugin is not needed.
+Stage 0 creates `$WORKSPACE/.fluid-venv`, because agents that follow PEP 668 refuse a bare `pip install`, and installs `FLUID_PACKAGE_SPEC` into it. The default is the version that generated the file with the extras the contract's base and overlays need, for example `data-product-forge[local]==0.49.0`. Every stage then runs `fluid` from that venv, and stage 0 fails if the first `fluid` on `PATH` is another one. The agent needs `python3` with the `venv` module, and `rsync` for a `file://` or `ssh://` stage 11 destination. The workspace is removed with Jenkins's core `deleteDir()`, so the `ws-cleanup` plugin is not needed.
 
 Pin a different version at build time with `FLUID_PACKAGE_SPEC=data-product-forge==X.Y.Z`. `FLUID_PIP_INDEX_URL` (blank means PyPI), `FLUID_PIP_EXTRA_INDEX_URL` and `FLUID_ALLOW_PRERELEASE` (`true` adds `pip --pre`) cover TestPyPI pilots and private mirrors. With `--install-mode dev-source` the file installs from a `/forge-cli-src` bind mount and fails if the mount is missing; it never falls back to PyPI.
 
@@ -421,7 +421,7 @@ Do not put credentials in the pipeline file. The generated templates read them f
 - **Cloud provider auth**: inject through the provider's own variables or secret files; see the [AWS](../providers/aws.md), [GCP](../providers/gcp.md) and [Snowflake](../providers/snowflake.md) provider pages, and [`fluid auth`](../cli/auth.md) for interactive setup outside CI.
 - **Pipeline secrets** (database passwords and API tokens that acquisition runners use): reference them from the contract with `secretRef: env://NAME`, which reads the runner's environment, or with `vault://`, `aws-sm://` or `file://` to read a secret manager or a mounted file. *(since 0.31.0, [forge-cli #893](https://github.com/Agenticstiger/forge-cli/pull/893))* The runner's environment sets which schemes, locators and stages a contract may use; see [the operator's policy](../cli/secrets.md#the-operator-s-policy). A `{{ env.NAME }}` placeholder also reads the environment. [`fluid secrets`](../cli/secrets.md) reads values only from stdin or an interactive prompt, never from argv.
 - **Provider credentials from a store** *(since 0.31.0, [forge-cli #893](https://github.com/Agenticstiger/forge-cli/pull/893))*: the Fernet credential file store is removed, so on ephemeral runners set `FLUID_CREDENTIAL_STORE` to a Vault, OpenBao or Secrets Manager prefix, or keep the credential in the environment. See [Provider credentials from a store](../cli/secrets.md#provider-credentials-from-a-store).
-- **Masking secrets**: `FLUID_PII_HASH_SECRET`, `FLUID_PII_TOKENIZATION_KEY` and `FLUID_PII_ENCRYPTION_SECRET_KEY` must be present on the runner of any build whose expose declares masking; a missing one refuses the build. *(forge-cli [#1279](https://github.com/Agenticstiger/forge-cli/pull/1279), planned for 0.49.0, not yet in a release)* Export them in the CI environment, a CI secret or the file named by `FLUID_SECRETS_FILE`: a project `.env` cannot set `FLUID_PII_*`, and a rule's `saltEnv` or `keyEnv` must name a `FLUID_PII_` variable. <!-- DRAFT(0.49.0): finalise after #1279 merges and 0.49.0 is published; PR number, behaviour and markers to re-check -->
+- **Masking secrets**: `FLUID_PII_HASH_SECRET`, `FLUID_PII_TOKENIZATION_KEY` and `FLUID_PII_ENCRYPTION_SECRET_KEY` must be present on the runner of any build whose expose declares masking; a missing one refuses the build. *(since 0.49.0, [forge-cli #1279](https://github.com/Agenticstiger/forge-cli/pull/1279))* Export them in the CI environment, a CI secret or the file named by `FLUID_SECRETS_FILE`: a project `.env` cannot set `FLUID_PII_*`, and a rule's `saltEnv` or `keyEnv` must name a `FLUID_PII_` variable. 
 
 ## Command Center in a pipeline
 

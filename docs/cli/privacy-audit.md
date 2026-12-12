@@ -77,7 +77,7 @@ exact-match: exactMatchShare 0 (passes when at most 0.01): passed
   "passesWhen": "atMost",
   "result": "passed",
   "threshold": "0.01",
-  "tool": {"name": "data-product-forge", "version": "0.48.0"},
+  "tool": {"name": "data-product-forge", "version": "0.49.0"},
   "value": "0",
   "verdict": "passed"
 }

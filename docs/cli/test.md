@@ -72,6 +72,8 @@ The local provider reads the data with DuckDB. If the `duckdb` package is missin
 
 `fluid test` reuses a cached copy of the resource's schema for up to `--cache-ttl` seconds (3600 by default). As of 0.18.1, a column you drop from the data can stay in the cache. In a measured run, a product was rebuilt without its `order_date` column, and `fluid test` reported no problem until `--cache-clear` (or `--no-cache`) made it read the file again and fail with `Field 'order_date' is missing from actual schema`. After you change the data or the contract's schema, run `fluid test ... --no-cache`.
 
+*(since 0.49.0, [forge-cli #1286](https://github.com/Agenticstiger/forge-cli/pull/1286))* A local file is keyed by the file it resolves to, with its size, inode and times, so two projects on one machine that bind the same relative file name no longer read each other's cached columns, and a file that was rewritten no longer keeps its old schema for the hour. A binding that no single file answers (a pattern, a folder, a file that is not there) is read each time. An expired entry is removed when the next one is written. The keys of warehouse, cloud and streaming resources are unchanged.
+
 ## Quality rules the native engine runs
 
 The native engine evaluates each expose's `contract.dq.rules[]` against the data:
@@ -85,9 +87,13 @@ The native engine evaluates each expose's `contract.dq.rules[]` against the data
 | `freshness` | Age of the newest timestamp in the `selector` column, compared with `window`. |
 | `anomaly_detection` | Row-count check: `selector: '*'` means `COUNT(*)`, compared with `threshold`. One numeric column gives the bound `accuracy` computes. *(since 0.47.0, [forge-cli #1244](https://github.com/Agenticstiger/forge-cli/pull/1244))* A `selector` that lists several columns is not executed: see [Rules that are not executed](#rules-that-are-not-executed). |
 
-| `condition` | *(forge-cli [#1279](https://github.com/Agenticstiger/forge-cli/pull/1279), planned for 0.49.0, not yet in a release)* A FLUID SQL/1 `check` that each covered row satisfies, with `when`, `group` and a share: see [Condition rules](#condition-rules). Needs `fluidVersion: 0.7.7`. <!-- DRAFT(0.49.0): finalise after #1279 merges and 0.49.0 is published; PR number, behaviour and markers to re-check --> |
+| `condition` | *(since 0.49.0, [forge-cli #1279](https://github.com/Agenticstiger/forge-cli/pull/1279))* A FLUID SQL/1 `check` that each covered row satisfies, with `when`, `group` and a share: see [Condition rules](#condition-rules). Needs `fluidVersion: 0.7.7`.  |
 
 `schema` and `drift_detection` are valid in the contract and are not implemented. The engine reports them as failures at the rule's own severity, with the message `this gate is NOT being enforced`, so a gate nobody runs cannot read as green. `--engine soda` does not map them either.
+
+**An empty table.** *(since 0.49.0, [forge-cli #1278](https://github.com/Agenticstiger/forge-cli/pull/1278))* The rules answer an empty file or table as follows, measured on a CSV with a header and no rows: `completeness` fails at `0.00%`, an `anomaly_detection` rule with `selector: '*'` reports the row count `0` against its `threshold`, and `uniqueness` passes as "not measured", because no key can repeat there. A `uniqueness` rule over a key that no row completes (a NULL in a key column) is also not measured. A key with a complete, repeated combination fails as before. To catch missing data, write a `completeness` rule on the key's columns, or an `anomaly_detection` rule with `selector: '*'` for the row count; do not rely on `uniqueness`.
+
+**Time is judged in UTC.** *(since 0.49.0, [forge-cli #1286](https://github.com/Agenticstiger/forge-cli/pull/1286))* On a local file, `fluid test` and `fluid contract-validation` set the DuckDB connection's zone to UTC, whatever the machine's zone is. A timestamp without a zone is read as UTC, so data written in the machine's own local time with no zone ages by that zone's offset: write it with its zone. `DATE(x)`, `CURRENT_DATE`, the hour, `date_trunc`, `strftime`, a freshness rule and the cast of a timestamp with a zone are taken in UTC too, so a rule such as `order_date <= CURRENT_DATE` can read differently for the hours of a day in which the machine's date is not the UTC date. Nothing changes on a machine in UTC.
 
 A rule's severity decides the result: `info` failures are recorded and count as passed, `warn` shows as a warning and exits `0`, and `error` and `critical` fail the run with exit `1`.
 
@@ -231,8 +237,7 @@ A product whose rules fail, or cannot run, now exits `1` at `error` or `critical
 
 ### Condition rules
 
-<!-- DRAFT(0.49.0): finalise after #1279 merges and 0.49.0 is published; PR number, behaviour and markers to re-check -->
-*(forge-cli [#1279](https://github.com/Agenticstiger/forge-cli/pull/1279), planned for 0.49.0, not yet in a release)* A `dq` rule of `type: condition` (schema 0.7.7, a preview) says that a share of the rows it covers must satisfy a FLUID SQL/1 `check`. It covers what no per-row rule can say: that the bookings of one reading room never overlap, or that a document has at most one approved current version. It needs `fluidVersion: "0.7.7"`; a 0.7.6 contract that uses it fails `fluid validate`.
+*(since 0.49.0, [forge-cli #1279](https://github.com/Agenticstiger/forge-cli/pull/1279))* A `dq` rule of `type: condition` (schema 0.7.7, a preview) says that a share of the rows it covers must satisfy a FLUID SQL/1 `check`. It covers what no per-row rule can say: that the bookings of one reading room never overlap, or that a document has at most one approved current version. It needs `fluidVersion: "0.7.7"`; a 0.7.6 contract that uses it fails `fluid validate`.
 
 ```yaml
 contract:
@@ -368,8 +373,7 @@ Validation Notes:
 
 ## How the declared column types are compared
 
-<!-- DRAFT(0.49.0): finalise after #1279 merges and 0.49.0 is published; PR number, behaviour and markers to re-check -->
-*(forge-cli [#1279](https://github.com/Agenticstiger/forge-cli/pull/1279), planned for 0.49.0, not yet in a release)* `fluid test` compares a declared column type that carries arguments with what each side states, not by name. Through 0.48.0 a declared `decimal(12,2)` failed against anything but the identical text: a CSV column that DuckDB reads as DOUBLE, a BigQuery `NUMERIC` column, a Snowflake `NUMBER`, or the same decimal spelled `numeric(12,2)` or `number(12,2)`.
+*(since 0.49.0, [forge-cli #1279](https://github.com/Agenticstiger/forge-cli/pull/1279))* `fluid test` compares a declared column type that carries arguments with what each side states, not by name. Through 0.48.0 a declared `decimal(12,2)` failed against anything but the identical text: a CSV column that DuckDB reads as DOUBLE, a BigQuery `NUMERIC` column, a Snowflake `NUMBER`, or the same decimal spelled `numeric(12,2)` or `number(12,2)`.
 
 - **A decimal's precision and scale are compared where both sides state them** (a missing scale is 0). A declaration that states none matches any, and `decimal`, `numeric` and `number` are one type. A different precision or scale is an error.
 - **A string's length is compared the same way.** A declared `varchar(255)` or `char(10)` matches an engine's plain VARCHAR, STRING or TEXT. A shorter string column is an error.
