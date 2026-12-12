@@ -197,7 +197,7 @@ What is in it:
 | Group | Members |
 | --- | --- |
 | Operators | `+ - * /`, unary `-`, `= <> != < <= > >=`, `AND`, `OR`, `NOT`, `IN`, `NOT IN`, `BETWEEN`, `NOT BETWEEN`, `IS [NOT] NULL`, `IS [NOT] DISTINCT FROM` |
-| Functions | `ROUND(x, s)`, `ROUND(x, s, 'HALF_TO_EVEN')`, `COALESCE(a, b, ...)`, `DAYS_BETWEEN(a, b)`, `MONTHS_BETWEEN(a, b)`, `YEARS_BETWEEN(a, b)`, `ADD_DAYS(d, n)`, `ADD_MONTHS(d, n)`, `ADD_YEARS(d, n)` |
+| Functions | `ROUND(x, s)`, `ROUND(x, s, 'HALF_TO_EVEN')`, `COALESCE(a, b, ...)`, `DAYS_BETWEEN(a, b)`, `MONTHS_BETWEEN(a, b)`, `YEARS_BETWEEN(a, b)`, `ADD_DAYS(d, n)`, `ADD_MONTHS(d, n)`, `ADD_YEARS(d, n)`, `DATE(x)` *(since 0.49.0, [forge-cli #1279](https://github.com/Agenticstiger/forge-cli/pull/1279))*  |
 | Conditionals | Searched `CASE WHEN c THEN v ... [ELSE v] END` |
 | Literals | Numbers (`3`, `1.50`), strings (`'base_fee'`), `TRUE`, `FALSE`, `NULL`, `DATE '2026-11-16'` |
 | Names | A column of the row, or `relationship.column` for a column of the row that one relationship reaches |
@@ -274,11 +274,27 @@ A float column is read as the shortest decimal that converts back to the same do
 `DATEDIFF`, `DATE_DIFF` and similar functions count the unit boundaries crossed. `DATEDIFF(month, '2026-01-31', '2026-02-01')` is 1, while `MONTHS_BETWEEN(DATE '2026-01-31', DATE '2026-02-01')` is 0. Oracle, Snowflake and Spark also have a `MONTHS_BETWEEN(d1, d2)` of their own that returns a fraction and takes its arguments the other way round. FLUID's functions are neither of those. The consumers render them from the parsed expression and never pass the name to an engine.
 :::
 
-A date never meets a timestamp in a comparison, because FLUID SQL/1 has no `CAST`.
+*(since 0.49.0, [forge-cli #1279](https://github.com/Agenticstiger/forge-cli/pull/1279))* `DATE(x)` gives the calendar date of a timestamp that has no time zone (`timestamp`, `timestamp_ntz`, `datetime`): the stored wall-clock date, rounded down, with no zone involved. `NULL` gives `NULL`. It lets a rule say that a date column follows its timestamp, and a simulated table compute it:
+
+```yaml
+      invariants:
+        - id: opened_on_follows_opened_at
+          check: "opened_on = DATE(opened_at)"
+```
+
+What it refuses, all as `type-mismatch` except the last:
+
+- A timestamp with a time zone. Its calendar date exists only in a named zone, and FLUID SQL/1 names none, so a rule over such a column stays in `contract.quality[]` until a version of the language can name a zone. `fluid validate` says so: `DATE takes a timestamp without a time zone, but opened_at is a timestamp with a time zone ...`.
+- A date, a string, a number and the `NULL` literal. A second argument is a syntax error.
+- `DATE_TRUNC`, which is not in the language yet: engines differ in its result type and in the first day of a week, so it waits for FLUID SQL/2. Its refusal tells you to write `DATE(x)` for the date of a timestamp.
+
+Every SQL rendering writes `DATE(x)` as `CAST(x AS DATE)`; the CEL rendering refuses it. A date never meets a timestamp in a comparison by itself, because FLUID SQL/1 has no `CAST`: compare `DATE(ts)` with the date instead. A reader that predates `DATE` refuses the text as an unknown function, so it never computes another value. The FLUX simulator reads `DATE(x)` from the release that takes the conformance vectors 1.4.0; until then a contract that uses it validates here and the simulator refuses it.
+
+On Databricks, forge-cli writes `timestamp` as `TIMESTAMP`, which Databricks reads in the session time zone, so a column that holds instants can give another date there than in the simulator, which reads the wall clock. Declare the column `timestamp_ntz` for a wall-clock reading; `fluid validate` prints a note, never a failure, when a rule takes `DATE()` of such a column on a Databricks expose. BigQuery reads a `TIMESTAMP` in UTC unless a session sets another zone.
 
 ### What is not in it
 
-String functions and `LIKE`, regular expressions, `CAST`, timestamp literals, interval literals, `+` and `-` on dates, date arithmetic on timestamps, any date arithmetic other than the differences and the moves `ADD_DAYS`, `ADD_MONTHS` and `ADD_YEARS` (which take a date), `ABS`, `LEAST`, `GREATEST`, `NULLIF`, parameters, the clock, aggregates and windows inside an expression, subqueries, and paths over several links. If a check needs one of these, move it to `contract.quality[]`, which keeps free SQL in the warehouse's dialect. `fluid validate` says so when it finds such a text in an invariant.
+String functions and `LIKE`, regular expressions, `CAST` (`DATE(x)` is the one conversion), `DATE_TRUNC`, timestamp literals, interval literals, `+` and `-` on dates, date arithmetic on timestamps, any date arithmetic other than the differences and the moves `ADD_DAYS`, `ADD_MONTHS` and `ADD_YEARS` (which take a date), `ABS`, `LEAST`, `GREATEST`, `NULLIF`, parameters, the clock, aggregates and windows inside an expression, subqueries, and paths over several links. If a check needs one of these, move it to `contract.quality[]`, which keeps free SQL in the warehouse's dialect. `fluid validate` says so when it finds such a text in an invariant.
 
 ## Identifier formats
 
@@ -554,7 +570,7 @@ A rule's key is its `id` when no other rule in the contract has that id. When an
 
 ## The conformance vectors
 
-`fluid_build/fluid_sql/fluid-sql-vectors.json` ships in the forge-cli wheel. Each vector gives a text, its verdict (accepted, or refused with a reason), its syntax tree, its canonical text, its type and scale, and its value against given rows. forge-cli's validator runs the file, and DuckDB must agree with the SQL rendering of every accepted vector. flux-expr/2, the expression language of FLUX, runs the same file through its own parser. The vectors define the subset, and neither parser does. *(since 0.46.0)* The file is version 1.3.0: it adds a model whose columns carry their levels in the type alone, and vectors that put a scale of 38 beside a value of 1 or more.
+`fluid_build/fluid_sql/fluid-sql-vectors.json` ships in the forge-cli wheel. Each vector gives a text, its verdict (accepted, or refused with a reason), its syntax tree, its canonical text, its type and scale, and its value against given rows. forge-cli's validator runs the file, and DuckDB must agree with the SQL rendering of every accepted vector. flux-expr/2, the expression language of FLUX, runs the same file through its own parser. The vectors define the subset, and neither parser does. *(since 0.46.0)* The file is version 1.3.0: it adds a model whose columns carry their levels in the type alone, and vectors that put a scale of 38 beside a value of 1 or more. *(since 0.49.0, [forge-cli #1279](https://github.com/Agenticstiger/forge-cli/pull/1279))* The file is version 1.4.0: it adds the `date_of` node and 23 vectors for `DATE`, each run through DuckDB. The vector `sql-date-function` (`DATE(issue_date) = issue_date`) is now refused as `type-mismatch`, not `syntax`, because `DATE(` is a call. 
 
 ## Where to look next
 

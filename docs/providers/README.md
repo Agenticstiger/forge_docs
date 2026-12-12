@@ -8,7 +8,7 @@ Fluid Forge uses one contract format across local and provider-backed execution 
 
 ## Docs baseline
 
-- CLI release covered by the primary docs: `0.48.0`
+- CLI release covered by the primary docs: `0.49.0`
 - Contract schema: `0.7.6` is the current stable version, and the default since `0.26.0`; `0.7.7` is a preview you opt into with `fluidVersion: "0.7.7"`. The GCP retention, encryption and `binding.principals` fields need `0.7.6`.
 - Which `fluidVersion` each scaffolding command writes is listed in [`fluid init`](../cli/init.md#which-fluidversion-each-path-writes).
 
@@ -23,6 +23,7 @@ Fluid Forge uses one contract format across local and provider-backed execution 
 | [Snowflake](./snowflake.md) | Yes (OpenTofu) | Prefer `fluid generate schedule` | Production |
 | [Databricks](./databricks.md) | Yes (OpenTofu) | dbt builds run as Databricks jobs on their own trigger. *(since 0.30.0, [forge-cli #861](https://github.com/Agenticstiger/forge-cli/pull/861))* `--mode amend-and-build` also starts a run and waits for it. *(since 0.30.0, [forge-cli #872](https://github.com/Agenticstiger/forge-cli/pull/872))* A build with `engine: lakeflow` runs as a Lakeflow pipeline, and `--mode amend-and-build` starts an update of a triggered one and waits for it | Added in 0.26.0 |
 | [Local](./local.md) | Yes (native DuckDB) | Local-first onboarding | Production |
+| [Kafka](./kafka.md) | *(since 0.49.0, [forge-cli #1279](https://github.com/Agenticstiger/forge-cli/pull/1279))* Topics and registry subjects, a companion pass (OpenTofu) | Not a scheduler target | Preview, Apache Kafka proven  |
 
 "Production" covers provisioning and builds. Governance differs by cloud: on GCP, `fluid apply` emits dataset grants, column policy tags and, on `0.7.6`, retention and Cloud KMS keys; on Snowflake, as of 0.18.1, `accessPolicy` grants, column restrictions and masking are not applied. Each provider page lists what its module emits.
 

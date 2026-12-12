@@ -182,7 +182,7 @@ The CLI itself does not read these; the generated pipeline and the generated DAG
 
 | Variable | Read by | Effect |
 |---|---|---|
-| `FLUID_PACKAGE_SPEC` | the generated Jenkins stage 0 | Package spec installed into the workspace venv. Defaults to the generating CLI version with the extras the contract needs, for example `data-product-forge[local]==0.48.0`. |
+| `FLUID_PACKAGE_SPEC` | the generated Jenkins stage 0 | Package spec installed into the workspace venv. Defaults to the generating CLI version with the extras the contract needs, for example `data-product-forge[local]==0.49.0`. |
 | `FLUID_PIP_INDEX_URL`, `FLUID_PIP_EXTRA_INDEX_URL` | the generated install step | Primary and extra pip index. Blank means PyPI. pip takes the highest version across both, so for private packages use one mirror that proxies PyPI in `FLUID_PIP_INDEX_URL` and leave the extra index empty; see [Operating in CI](./operating-in-ci.md#install). |
 | `FLUID_ALLOW_PRERELEASE` | the generated install step | `true` adds `pip --pre`. |
 | `FLUID_CONFIG_PATH` | set by generated pipelines | `./fluid_config`. Nothing in the CLI reads it. |
@@ -199,11 +199,13 @@ See [Airflow](./airflow.md) for which variables reach `fluid apply` on the worke
 
 ## Build runners, masking and lineage
 
+
 | Variable | Effect |
 |---|---|
 | `FLUID_PII_HASH_SECRET` | Salt for `strategy: hash` in `policy.privacy.masking`. At least 16 bytes. An unset salt refuses the build rather than hashing without one. |
 | `FLUID_PII_TOKENIZATION_KEY` | HMAC key for `strategy: tokenize` and the `tokenize_pii` hook. At least 32 bytes for masking. Unset, the masking build is refused. |
 | `FLUID_PII_ENCRYPTION_SECRET_KEY` | Base64 of a 16, 24 or 32 byte AES key for `strategy: encrypt`. |
+| `FLUID_PII_*` (any name a rule's `params.saltEnv` or `params.keyEnv` gives) | *(since 0.49.0, [forge-cli #1279](https://github.com/Agenticstiger/forge-cli/pull/1279))* A `hash`, `tokenize` or `encrypt` rule names its salt or key only in this namespace, `^FLUID_PII_[A-Z0-9_]{1,118}$`, for example `FLUID_PII_MEMBERS_SALT`. Any other name is refused by `fluid validate` and by the build, and the refusal does not repeat it. The prefix is protected like `FLUID_ACTOR_*`: a project `.env` cannot set any of these variables, the three above included. Export them in the shell or CI environment, or in the file named by `FLUID_SECRETS_FILE`.  |
 | `FLUID_DISTORTION_SECRET` and every `FLUID_DISTORTION_*` name | *(since 0.48.0, [forge-cli #1275](https://github.com/Agenticstiger/forge-cli/pull/1275))* The secret of a `scale`, `shift` or `permute` rule (at least 32 bytes). Protected like `FLUID_ACTOR_*`: it comes from the shell, CI, the secrets file named by `FLUID_SECRETS_FILE`, or a `distortion.` keyring entry, never a project `.env`. `fluid apply`, `fluid verify` and `fluid publish` skip a project-file value with the one-time warning that names the file and says to export the variable. A contract's `{{ env.NAME }}` does not render one. See [Masking that keeps a column's type](../concepts/masking-distortions.md). |
 | `FLUID_RUNNER_HOST_OVERRIDE` | Host the runners use to reach containers they start. Wins over `TESTCONTAINERS_HOST_OVERRIDE`. |
 | `FLUID_DBT_FORWARD_ENV` | Extra environment variable names or prefixes the dbt runner forwards. |

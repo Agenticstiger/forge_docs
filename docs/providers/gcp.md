@@ -828,6 +828,8 @@ policy:
 | `tokenize` | 32 lowercase hex characters (HMAC-SHA256) | `keyEnv` | `FLUID_PII_TOKENIZATION_KEY` by default, 32 bytes or more |
 | `encrypt` | `aesgcm:v1:` and base64url (AES-GCM, reversible with the key) | `keyEnv` | `FLUID_PII_ENCRYPTION_SECRET_KEY` by default |
 
+*(since 0.49.0, [forge-cli #1279](https://github.com/Agenticstiger/forge-cli/pull/1279))* A rule's `saltEnv` or `keyEnv` must name a variable that starts with `FLUID_PII_`, and a project `.env` cannot set one: export it in the shell or CI environment.
+
 A treated column lands as a string. `k_anonymity` is refused at landing, as are unknown params (`algorithm` among them), a literal salt or key in `params`, an unset secret, and a masked column declared with a non-string type. An embedded-SQL build refuses a masked expose. The params are typed in `fluidVersion: "0.7.6"` and accepted untyped on 0.7.5.
 
 ### Retention (0.7.6)

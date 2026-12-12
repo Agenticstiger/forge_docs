@@ -51,6 +51,8 @@ Created fluid.workspace.yaml — workspace my-project
 
 The next-steps panel stops at `plan`. To run a scaffold, `cd` into it and `fluid apply contract.fluid.yaml`; what a local apply writes depends on the contract (see [Run what you scaffolded](#run-what-you-scaffolded)).
 
+*(since 0.49.0, [forge-cli #1279](https://github.com/Agenticstiger/forge-cli/pull/1279))* The `customer-360` product that `--quickstart` writes passes `fluid test` as generated. Its two pattern rules now declare their patterns, so `fluid apply` followed by `fluid test contract.fluid.yaml` exits `0` with `Data-quality rules: 5/5 passed`.
+
 ## What `fluid init` writes
 
 `fluid init my-project --quickstart` writes into two directories. The directory you run it from becomes the workspace root, and `my-project/` is the product.

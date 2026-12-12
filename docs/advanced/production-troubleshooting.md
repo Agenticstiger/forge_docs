@@ -178,7 +178,7 @@ Build refusals print as three lines under the build (`what`, `why: ...`, `fix: .
 | `MaskingNotAppliedError` | The expose declares `policy.privacy.masking`, and the embedded-SQL landing does not apply masking, so it refuses rather than land the column as the SQL returns it | Land through the DuckDB acquisition path, which applies masking. *(since 0.47.0, [forge-cli #1255](https://github.com/Agenticstiger/forge-cli/pull/1255))* The fix names an acquisition build on DuckDB, the default `fluid apply`, which checks the masked columns of what it writes, or removing the rule |
 | `EmbeddedSqlSovereigntyError` | A BigQuery read or landing the contract's `sovereignty` block does not allow | Move the binding to an allowed region, or change the policy |
 | `masking_strategy_unsupported` | `strategy: k_anonymity` cannot be applied per column | Use `mask`, `hash`, `tokenize` or `encrypt` |
-| `masking_secret_missing` | The salt or key variable the rule names is unset, empty, too short or not decodable | Set `FLUID_PII_HASH_SECRET` (16 bytes or more), `FLUID_PII_TOKENIZATION_KEY` (32 bytes or more) or `FLUID_PII_ENCRYPTION_SECRET_KEY` (base64 of a 16, 24 or 32 byte key) on the runner |
+| `masking_secret_missing` | The salt or key variable the rule names is unset, empty, too short or not decodable | Set `FLUID_PII_HASH_SECRET` (16 bytes or more), `FLUID_PII_TOKENIZATION_KEY` (32 bytes or more) or `FLUID_PII_ENCRYPTION_SECRET_KEY` (base64 of a 16, 24 or 32 byte key) on the runner, or the variable the rule names, which must start with `FLUID_PII_`. *(since 0.49.0, [forge-cli #1279](https://github.com/Agenticstiger/forge-cli/pull/1279))* Set it in the runner's shell or CI environment: a project `.env` is skipped for `FLUID_PII_*`. The text does not say which condition failed.  |
 | `masking_column_missing`, `masking_type_incompatible` | A rule names a column the landed data lacks, or the contract declares a masked column with a type a treated value cannot have | Declare a masked column as a string type |
 | `masking_policy_invalid`, `masking_dependency_missing` | A rule the runner cannot apply, or DuckDB installed without numpy | Read the message, which names columns and variable names, never values |
 | `ObjectStoreEndpointError` | An `AWS_ENDPOINT_URL` override is set, but DuckDB could not be pointed at it, so reads and writes would have gone to AWS | Fix the endpoint value, or unset the override |
@@ -199,6 +199,21 @@ fluid runs diff <product_id> --build <b> --run-a <baseline> --run-b <comparison>
 ```
 
 `--run-id` applies to the `dlq` component only, and `dlq` returns nothing without it. `--grep` is a case-sensitive literal substring, not a regular expression. `runs diff` compares counts and states of two runs; it does not compare columns or schemas, so it cannot show that a column was added. All three verbs accept `--json`; see [`fluid runs`](../cli/runs.md).
+
+### A pre-land hook cannot start, or no hook runs
+
+*(since 0.49.0, [forge-cli #1281](https://github.com/Agenticstiger/forge-cli/pull/1281))* Only an acquisition build on the `duckdb` engine starts the hooks that `properties.preLand` names (`dlp_scan`, `tokenize_pii`). Two refusals keep a build from landing rows without a scan it asked for.
+
+**`pre_land_hook_cannot_start`.** A build that names a hook that cannot start exits `1` and lands nothing. The error names the hook and the reason. Through 0.48.0 the hook was skipped with a debug line, and the build landed with exit `0` and no scan. The two common causes:
+
+- **The key is set only in a project `.env`.** `FLUID_PII_TOKENIZATION_KEY` is protected, so a project `.env` cannot set it. Set it in the shell or CI environment, or in the file named by `FLUID_SECRETS_FILE`. See [What a project's `.env` may set](./project-dotenv-trust.md).
+- **The key is not UTF-8 text.** Use a hex or base64 string.
+
+The `tokenize_pii` hook reads its key once, when it starts, so a hook no longer depends on another hook's key: a missing key stops `tokenize_pii` and no longer takes `dlp_scan` down with it.
+
+**`contract_pre_land_hooks_unsupported`.** `fluid validate`, `fluid plan` and `fluid apply` refuse a build on any engine but `duckdb`, or a `duckdb` build that is not an acquisition build, that names `properties.preLand`. The message names the build, the hooks and the runner. Through 0.48.0 the names were ignored there, so a contract that asked for `dlp_scan` on such a build landed its rows with no scan and said nothing. Run the build on the `duckdb` engine as an acquisition build, or remove `preLand` once no hook should run.
+
+**A scan that fails after landing.** A hook that fails over the landed sample of a stream, or a stream that cannot be read back for it, is a warning with the class of the error. The run record carries `facets.pii_scan_failures`: for each stream, the hook (or null) and the class of the error, with `*` when the whole scan failed. The run still succeeds, because the rows are landed and the scan is a check after landing. A run whose scan did not run no longer looks like a run that found nothing.
 
 ### A local Iceberg publish is refused
 

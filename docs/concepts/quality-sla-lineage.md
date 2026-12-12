@@ -51,6 +51,7 @@ Each rule needs `id`, `type` and `severity` to validate, and a `selector` to run
 | `valid_values` | Values of `selector` are in an allowed list, written in the description as `"<column> valid values: A, B, C."` (the schema has no list field) |
 | `freshness` | The newest value of the `selector` timestamp is no older than `window` |
 | `anomaly_detection` | Row count (`selector: "*"`) against `threshold` and `operator`. *(since 0.47.0, [forge-cli #1244](https://github.com/Agenticstiger/forge-cli/pull/1244))* A list of columns is not executed |
+| `condition` | *(since 0.49.0, [forge-cli #1279](https://github.com/Agenticstiger/forge-cli/pull/1279))* A FLUID SQL/1 `check` that a share of the covered rows satisfies, with an optional `when` and `group`. See [Condition rules](../cli/test.md#condition-rules)  |
 | `schema`, `drift_detection` | Not implemented. The schema accepts them, and `fluid test` reports each as a failed rule at its declared severity, saying the gate is not enforced |
 
 *(since 0.47.0, [forge-cli #1244](https://github.com/Agenticstiger/forge-cli/pull/1244))* A rule that cannot be read as the check it names, such as an `accuracy` bound over a text column, is reported as not executed at its own severity, and `fluid validate` adds a note or a warning by that severity when the contract alone shows it: see [Rules that are not executed](../cli/test.md#rules-that-are-not-executed).

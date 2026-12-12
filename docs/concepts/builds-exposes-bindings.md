@@ -108,6 +108,38 @@ only the first expose (by_region); by_customer is not written by this build
 
 After that run `out/by_region.parquet` held the second build's rows (`customer_id`, `revenue`). Until this changes, give each embedded-SQL build its own contract. An extra expose bound to a cloud store or a warehouse is refused instead of skipped (from the v0.18.1 source).
 
+### Streams written outside forge-cli: `producer`
+
+*(since 0.49.0, [forge-cli #1279](https://github.com/Agenticstiger/forge-cli/pull/1279))* Some streams are written by something this product does not run: a source system, a connector, a simulator, a scanner gateway. Mark such an expose with `producer` (schema 0.7.7, a preview) so that `fluid apply` leaves the stream to its producer instead of stopping the whole product:
+
+```yaml
+exposes:
+  - exposeId: desk_scans
+    kind: stream
+    producer:
+      kind: external
+      system: front-desk scanner
+      description: Written by the scanner gateway, not by a build of this product.
+    binding:
+      platform: kafka
+      format: kafka_topic
+      location:
+        topic: library.desk-scans
+        host: broker.example:9092
+```
+
+`kind: external` is the only value. `system` and `description` are optional and say who writes the records. The marker says who writes the records, not who creates the topic: a Kafka topic can still be created by [`fluid apply --provider kafka`](../providers/kafka.md).
+
+- **`fluid apply`** applies everything forge-cli serves and leaves the stream alone, where it used to stop with `apply_platform_unsupported` unless a Flink build claimed the topic. On the local provider the plan says `expose 'desk_scans' declares an external producer; nothing to land`. `apply_platform_unsupported` now names `producer` as the first fix.
+- **`fluid verify`** and **`fluid diff`** report the stream as skipped and as not checked (`desk_scans [kafka] not_checked`), never as passing. A Kafka topic that names a Confluent registry subject is still read from its registry.
+- **No build is needed.** A build that declares no `outputs` does not count an external expose among the exposes it might write, so such a build beside a table and a marked topic plans the table; `fluid validate` adds a note.
+- **`fluid validate` refuses the marker** on any kind other than `topic` and `stream`, because forge-cli lands the data of every other kind itself and the marker would make apply skip it without a word, and next to a build that names the expose in `outputs`: `builds[0] names 'desk_scans' in outputs, so forge-cli runs a writer for it, and one expose has one writer. Remove producer, or remove 'desk_scans' from the build's outputs.`
+- The ODCS export carries the marker in `fluidExtras`. Until the FLUX simulator and Command Center take the schema, they refuse a contract that uses the field.
+
+::: warning Known limit
+`fluid verify --strict` of a contract whose only streams are marked external exits `1` with `nothing was verified: all 1 expose(s) were skipped (1 with no verifier for the binding: desk_scans)`. The exit code is right, since nothing was checked, but the cause it names is not: the stream is skipped because it has an external producer. A contract that also holds a table that is checked passes `--strict` with exit `0`.
+:::
+
 ### Flink jobs: `engine: flink`
 
 *(since 0.21.0, [forge-cli #731](https://github.com/Agenticstiger/forge-cli/pull/731))* A long-running Flink job, typically Flink SQL from Kafka to Kafka on the [Flink Kubernetes Operator](https://nightlies.apache.org/flink/flink-kubernetes-operator-docs-main/) or on AWS Managed Service for Apache Flink, declares `engine: flink` (schema 0.7.6). On 0.7.6 and earlier, forge-cli validates and plans the build but ships no runner for it: the platform that runs the job executes it.
