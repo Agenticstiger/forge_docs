@@ -19,7 +19,7 @@ fluid apply [CONTRACT] [--env ENV] [--mode MODE] [--yes] [options]
 - A FLUID contract file (e.g. `contract.fluid.yaml`) — plans and applies in one shot. When omitted, `apply` uses `contract.fluid.yaml` in the current directory. The file may be the root of a [fragment layout](../concepts/fragments.md): its `$ref` pointers are resolved first, within the root contract's directory tree ([rules](../concepts/contract-refs.md)), before the contract is planned.
 - A saved plan JSON file (e.g. `runtime/plan.json`) — applies the already-planned actions, with digest verification. See [Plan binding](#plan-binding).
 - A bundle (`.tgz`) written by [`fluid bundle`](./bundle.md). A bundle carries its overlay already applied, so it is never re-overlaid: an `--env` that disagrees with the env the bundle was built for is refused with `bundle_env_mismatch`.
-- *(forge-cli [#1279](https://github.com/Agenticstiger/forge-cli/pull/1279), planned for 0.49.0, not yet in a release)* A sealed release directory, the folder `fluid ship --release-dir` writes, with `--env`. See [Applying from a sealed release](#applying-from-a-sealed-release). <!-- DRAFT(0.49.0): finalise after #1279 merges and 0.49.0 is published; PR number, behaviour and markers to re-check -->
+- *(since 0.49.0, [forge-cli #1279](https://github.com/Agenticstiger/forge-cli/pull/1279))* A sealed release directory, the folder `fluid ship --release-dir` writes, with `--env`. See [Applying from a sealed release](#applying-from-a-sealed-release). 
 
 ## Examples
 
@@ -456,8 +456,7 @@ Relative local paths in a contract (`binding.location.path` on the `local` provi
 
 ### Applying from a sealed release
 
-<!-- DRAFT(0.49.0): finalise after #1279 merges and 0.49.0 is published; PR number, behaviour and markers to re-check -->
-*(forge-cli [#1279](https://github.com/Agenticstiger/forge-cli/pull/1279), planned for 0.49.0, not yet in a release)* `fluid apply RELEASE_DIR --env ENV` applies from a folder that holds `release.json`, the release `fluid ship --release-dir` writes, in a working folder that holds no checkout. The release carries the plan that was approved and the bundle it is bound to, so the run applies exactly what was reviewed, not a plan made again from a contract.
+*(since 0.49.0, [forge-cli #1279](https://github.com/Agenticstiger/forge-cli/pull/1279))* `fluid apply RELEASE_DIR --env ENV` applies from a folder that holds `release.json`, the release `fluid ship --release-dir` writes, in a working folder that holds no checkout. The release carries the plan that was approved and the bundle it is bound to, so the run applies exactly what was reviewed, not a plan made again from a contract.
 
 ```bash
 fluid apply releases/gym-1 --env dev --mode amend-and-build --yes
@@ -488,7 +487,7 @@ releases/gym-1: it is intact, sealed for dev, its builds may run from a release 
 binding holds. Nothing was unpacked or applied.
 ```
 
-**Limits.** The bundle is unpacked as untrusted bytes, with the standard library's `tarfile` `data` filter (Python 3.10.12, 3.11.4, 3.12 or later; there is no fallback). Every member must be a regular file or a folder with an allowed name, with no duplicate or lookalike names, at most as many members as `fluid bundle` writes, 64 MiB for a file and 256 MiB in all. `.fluid`, `.fluid/release` and a reused folder must be your own, must not be links and must not be writable by their group or by others. A stop signal removes the partial folder (exit `143`), and the next run removes those of runs that no longer exist and have not been written to for 15 minutes. A folder that is already there is reused only when it holds the same files, and one that holds a file with a second name elsewhere is refused. A refusal leaves nothing applied and no folder under `.fluid/release/`.
+**Limits.** The bundle is unpacked as untrusted bytes, with the standard library's `tarfile` `data` filter (Python 3.10.12, 3.11.4, 3.12 or later; there is no fallback). Every member must be a regular file or a folder with an allowed name, with no duplicate or lookalike names, at most as many members as `fluid bundle` writes, 64 MiB for a file and 256 MiB in all. `.fluid`, `.fluid/release` and a reused folder must be your own, must not be links and must not be writable by their group or by others. A stop signal removes the partial folder (exit `143`), and the next run removes a partial folder left by a run that was killed: when its process does not run on that machine and nothing was written there for 15 minutes, or whatever its process id says once nothing was written there for a day, since an id means nothing across containers (every run in one is process 1). Two first runs that make `.fluid` or `.fluid/release` at the same moment, as the parallel tasks of one scheduled run on a new volume do, share the folder the first one made, after the checks any folder gets. On Windows there are no owners or mode bits to read, so a folder is checked by its kind and a link is refused, no process is looked for, and only the day rule removes a partial folder: keep the working folder closed to other local accounts through its access list. A folder that is already there is reused only when it holds the same files, and one that holds a file with a second name elsewhere is refused. A refusal leaves nothing applied and no folder under `.fluid/release/`.
 
 **What stays in the working folder.** `runtime/`, `.fluid/` and what the builds write, so a container that applies a release must mount it.
 

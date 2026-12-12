@@ -5,8 +5,7 @@ description: "Create the topics of a contract, and their registry subjects, on a
 
 # Kafka Provider
 
-<!-- DRAFT(0.49.0): finalise after #1279 merges and 0.49.0 is published; PR number, behaviour and markers to re-check -->
-*(forge-cli [#1279](https://github.com/Agenticstiger/forge-cli/pull/1279), planned for 0.49.0, not yet in a release)* Create the topics a contract declares, and their registry subjects, on a Kafka-API broker, using the same contract format and CLI commands as the other providers.
+*(since 0.49.0, [forge-cli #1279](https://github.com/Agenticstiger/forge-cli/pull/1279))* Create the topics a contract declares, and their registry subjects, on a Kafka-API broker, using the same contract format and CLI commands as the other providers.
 
 **Status:** schema `0.7.7` (a preview)
 **Proven on:** Apache Kafka 3.9.1 (KRaft) with a Confluent Schema Registry (`cp-schema-registry` 7.9.10). Redpanda and Karapace are not claimed.
@@ -113,12 +112,12 @@ exposes:
 
 ## The topic block
 
-`binding.properties.topic` is the typed description of the topic. The topic's name is `binding.location.topic`, else the `exposeId`: 1 to 249 characters of letters, digits, `.`, `_` and `-`, and not `.` or `..`.
+`binding.properties.topic` is the typed description of the topic. The topic's name is `binding.location.topic`, else the `exposeId`: 1 to 249 characters of letters, digits, `.`, `_` and `-`, and not `.` or `..`. *(since 0.49.0, [forge-cli #1286](https://github.com/Agenticstiger/forge-cli/pull/1286))* These name rules apply only to an expose that has the block; an expose with no block validates whatever it is called.
 
 | Field | Meaning |
 | --- | --- |
 | `partitions` | **Required, no default.** An integer of at least 1. A topic created with one partition by omission is a production surprise. Raising it updates the topic in place. Lowering it replaces the topic, which the data-loss gate stops unless you pass `--allow-data-loss`. |
-| `replicationFactor` | Replicas per partition, or `-1` (the default) for the broker's own default (Kafka 2.4 and later). |
+| `replicationFactor` | Replicas per partition. Omit it, or write `-1`, and the topic takes the broker's own default when it is created (Kafka 2.4 and later); the count is left alone afterwards, so a broker that changes its default does not change the topic. A count the contract states is managed. |
 | `cleanupPolicy` | `delete`, `compact` or `compact,delete`. Unset leaves the broker's default. |
 | `key` | The columns of the record key, names from `contract.schema`. Checked against the schema. A key subject is not registered in this release. |
 | `config` | Any other topic setting, a name and a string value (`min.insync.replicas`, `segment.ms`). A key must be a setting name. `partitions`, `replication.factor`, `cleanup.policy` and `retention.ms` are refused here because the block types them. |
@@ -153,7 +152,8 @@ fluid --provider kafka verify contract.fluid.yaml --state-drift
 ```
 
 - **`fluid plan`** checks the value schema against the version the apply's state holds, under the subject's mode, before anything is registered. `BACKWARD` refuses a required column added or a type the new schema cannot read, `FORWARD` a required column removed, `FULL` both, and `NONE` allows anything. It reads the state (`tofu show`, no refresh) and the module the contract emits, never the registry, and fails with `plan_schema_registry_failed` naming the column. A transitive mode is checked against the previous version only: the registry judges the older ones when the schema is registered. Without OpenTofu or a state, `fluid plan` goes on and the registry still decides at apply. A JSON Schema subject follows forge-cli's reader rules, which are looser than the registry's for an object that is open to other properties: plan passes the change with a warning.
-- **`fluid apply`** creates the topics and the subject, and a topic removed from the contract goes through the `--allow-data-loss` gate.
+- **`fluid apply`** creates the topics and the subject. *(since 0.49.0, [forge-cli #1286](https://github.com/Agenticstiger/forge-cli/pull/1286))* A saved plan is bound to the brokers it was made for: applying it with another `KAFKA_BOOTSTRAP_SERVERS`, or with none it can read, is refused, as another account, project or host is on the other clouds.
+- **Changes that delete records need `--allow-data-loss`.** *(since 0.49.0, [forge-cli #1286](https://github.com/Agenticstiger/forge-cli/pull/1286))* A topic removed from the contract goes through the gate, and so does a change that makes the broker delete records: a `retention.ms`, `retention.bytes` or `delete.retention.ms` that is lowered, removed, or set where the topic had none (the broker's own default applied then, which the plan cannot read; a first `retention.ms` or `retention.bytes` of `-1`, no limit, is not held), and a `cleanup.policy` that gains `compact` or `delete`, or is set or removed. `fluid plan --tofu` says the apply will need the flag, and the refusal names each topic and what it loses. Other settings that can delete records in narrower cases, such as a lowered `min.compaction.lag.ms`, are not read.
 - **`fluid diff`** compares the topic's settings with the apply's refreshed state, read from the directory `fluid apply` ran in (or named with `--workspace-dir`, `--state-backend` or `FLUID_STATE_BACKEND`), so a setting changed by hand, such as the retention, shows as drift. The broker is not dialled by forge-cli: only `tofu` talks to it. For the registry it compares the subject's columns, types and nullability with `contract.schema`. `fluid diff` has no provider to plan with for these clouds, so it compares the apply's state and the registry subject instead.
 - **`fluid verify`** reads the topic's value subject from its Confluent registry, read only, with no Kafka client as a dependency, and compares its columns, types and nullability with `contract.schema`. A topic with no registry block is reported as skipped, an unregistered subject as absent in `fluid diff` and not checked in `fluid verify`, and an unreachable registry as an error. An expose marked [`producer: {kind: external}`](../concepts/builds-exposes-bindings.md#streams-written-outside-forge-cli-producer) that is not a Kafka topic is not checked.
 - **`fluid generate iac`** needs `KAFKA_BOOTSTRAP_SERVERS` to write the module, since the list is the one setting the provider has no environment default for.
@@ -207,7 +207,7 @@ A project `.env` cannot set `KAFKA_BOOTSTRAP_SERVERS`, `KAFKA_ENABLE_TLS`, `KAFK
 
 ## What `fluid validate` says
 
-- **A grant over a topic fails `--strict`.** `fluid validate` warns when `accessPolicy` grants read access over a Kafka topic, because nothing applies a grant on a topic (`fluid policy-compile` has no Kafka binding), so the grant would read as declared while the broker's own ACLs decide. A warning fails `fluid validate --strict` and so `fluid ship`. Manage the topic's access in the broker and remove the grant from the contract:
+- **A grant over a topic fails `--strict`.** `fluid validate` warns when `accessPolicy` grants read access over a Kafka topic, because nothing applies a grant on a topic (`fluid policy-compile` has no Kafka binding), so the grant would read as declared while the broker's own ACLs decide. *(since 0.49.0, [forge-cli #1285](https://github.com/Agenticstiger/forge-cli/pull/1285))* A grant covers the exposes its `resources` name, or every expose when it names none, so a grant scoped to a table does not warn about a topic beside it. A grant whose `resources` name no expose, such as `$.datasets[0]`, may cover the topic and is warned about by name. A warning fails `fluid validate --strict` and so `fluid ship`. Scope the grant to the exposes forge-cli can apply it to, naming each by id (`$.exposes[?(@.exposeId=='<id>')]`), or remove it, and manage the topic's access in the broker. The `fluid policy-compile` warning for such an expose names the expose and the broker. The `fluid validate` text:
 
 ```text
 exposes[0]: accessPolicy grants read access ('group:readers@library.example.com') over a Kafka topic, and nothing applies it: fluid policy-compile has no Kafka binding, so the grant reads as declared while the broker's own ACLs decide who may read. Manage the topic's access in the broker, and remove the grant from this contract until forge-cli can apply it.
@@ -219,12 +219,10 @@ exposes[0]: accessPolicy grants read access ('group:readers@library.example.com'
 
 ## Known limits
 
-<!-- DRAFT(0.49.0): finalise after #1279 merges and 0.49.0 is published; PR number, behaviour and markers to re-check -->
 - A topic that already exists is not adopted: `tofu apply` says so. Create it with the contract, or remove it from the broker first.
 - Only `plain`, `scram-sha256` and `scram-sha512` are served. The client key passphrase (`KAFKA_CLIENT_KEY_PASSPHRASE`) is not in the list of credential variables forge-cli passes.
 - Avro default semantics in the offline compatibility check follow forge-cli's existing rules, not the registry's, and `fluid diff` compares nested types at the top level only. The registry has the last word when a schema is registered.
 - The `propertyNames` rule on `topic.config` is checked in code, not in the schema.
-- The note about topics a run does not create names the saved plan's path where the command to run needs the contract's.
 - Redpanda, Karapace and brokers other than Apache Kafka are not claimed. A public report says the older Kafka provider's second apply is not a no-op against Redpanda, and the Confluent provider cannot create a schema on Karapace 4.1 or Redpanda 24.2.
 
 ## Next steps

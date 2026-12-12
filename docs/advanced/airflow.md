@@ -447,8 +447,7 @@ Every flag and its rules are in [`fluid generate schedule`](../cli/generate.md#r
 
 ### Naming the runner in the contract
 
-<!-- DRAFT(0.49.0): finalise after #1279 merges and 0.49.0 is published; PR number, behaviour and markers to re-check -->
-*(forge-cli [#1279](https://github.com/Agenticstiger/forge-cli/pull/1279), planned for 0.49.0, not yet in a release)* A build can say where its own scheduled `fluid apply` runs, in `builds[].execution.orchestration.airflow.taskRunner` (schema 0.7.7, a preview), in the contract or in an overlay:
+*(since 0.49.0, [forge-cli #1279](https://github.com/Agenticstiger/forge-cli/pull/1279))* A build can say where its own scheduled `fluid apply` runs, in `builds[].execution.orchestration.airflow.taskRunner` (schema 0.7.7, a preview), in the contract or in an overlay:
 
 ```yaml
 builds:
@@ -485,8 +484,7 @@ With `FLUID_SCHEDULE_IMAGE_ALLOWLIST=registry.example/team` the same command wri
 
 ### Applying a sealed release in the task
 
-<!-- DRAFT(0.49.0): finalise after #1279 merges and 0.49.0 is published; PR number, behaviour and markers to re-check -->
-*(forge-cli [#1279](https://github.com/Agenticstiger/forge-cli/pull/1279), planned for 0.49.0, not yet in a release)* `taskRunner.release`, or `--task-release DIR` (which beats it), names the absolute path of a sealed release inside the image, for the kinds `container` and `kubernetes`. The scheduled task applies with `--mode amend-and-build`, so seal the release with `fluid ship --apply-mode amend-and-build`. A release sealed with the default mode (`amend`) is refused when the task runs, with `apply_plan_mode_mismatch`. The task then applies the release, not a checkout:
+*(since 0.49.0, [forge-cli #1279](https://github.com/Agenticstiger/forge-cli/pull/1279))* `taskRunner.release`, or `--task-release DIR` (which beats it), names the absolute path of a sealed release inside the image, for the kinds `container` and `kubernetes`. The scheduled task applies with `--mode amend-and-build`, so seal the release with `fluid ship --apply-mode amend-and-build`. A release sealed with the default mode (`amend`) is refused when the task runs, with `apply_plan_mode_mismatch`. The task then applies the release, not a checkout:
 
 ```bash
 fluid apply "$TASK_RELEASE" --env "$FLUID_ENV_NAME" \
@@ -501,6 +499,22 @@ One more task, `fluid runs verify-release <release>`, runs before it. How the re
 - **The release path is not covered by the image allowlist.** It is a path, not a secret.
 
 See [`fluid apply RELEASE_DIR`](../cli/apply.md#applying-from-a-sealed-release) for what a release may run.
+
+### Building a runner image
+
+*(since 0.49.0, [forge-cli #1279](https://github.com/Agenticstiger/forge-cli/pull/1279))* The image a `container` or `kubernetes` task runs holds `fluid` and what the apply needs, and nothing else from your workspace. A minimal recipe:
+
+```dockerfile
+FROM python:3.12-slim
+RUN pip install --no-cache-dir "data-product-forge[local]==0.49.0"
+WORKDIR /workspace
+```
+
+- **Install with the `[local]` extra** when a build runs DuckDB or dbt in the task (`fluid apply --mode amend-and-build`). A bare install has no DuckDB.
+- **OpenTofu has two routes.** The apply task passes `--ensure-opentofu`, which installs a pinned, checksum-verified build only when no `tofu` is on `PATH`. A sealed or offline run bakes OpenTofu into the image (at 1.12 or later) and the task never downloads anything; otherwise the task downloads the pinned version at run time.
+- **Pin the image by digest.** Push it, read its digest, and give `name@sha256:<64 hex>` to the contract's `taskRunner.image` or to `--task-image`. An image a contract or overlay names must match an entry of `FLUID_SCHEDULE_IMAGE_ALLOWLIST`.
+- **The working folder must be where the project or the release is.** A pod starts in the image's `WORKDIR` (`/workspace` here, which is the default of `--task-project-dir`). A task that applies a release also needs a writable working folder, which a container must mount: `.fluid/`, `runtime/` and what the builds write stay there.
+- **Bake the release in, or mount it.** `taskRunner.release` names the absolute path of the sealed release inside the image; how it gets there is yours.
 
 ## Writer pools
 

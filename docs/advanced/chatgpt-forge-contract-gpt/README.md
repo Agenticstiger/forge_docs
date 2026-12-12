@@ -32,7 +32,7 @@ Upload these as GPT knowledge:
 
 ## Keeping The Packet Current
 
-A GPT is only as good as the contracts it was taught from. The three example contracts in `knowledge/` pass `fluid validate --strict` on CLI 0.48.0, and the GCP example also passes `fluid plan --check-sovereignty`. None of them carries an owner address or a placeholder value, because `fluid validate` warns about both and `--strict` turns the warning into a failure. Re-run this check whenever the CLI version this site documents changes:
+A GPT is only as good as the contracts it was taught from. The three example contracts in `knowledge/` pass `fluid validate --strict` on CLI 0.49.0, and the GCP example also passes `fluid plan --check-sovereignty`. None of them carries an owner address or a placeholder value, because `fluid validate` warns about both and `--strict` turns the warning into a failure. Re-run this check whenever the CLI version this site documents changes:
 
 ```bash
 for f in docs/advanced/chatgpt-forge-contract-gpt/knowledge/0[567]_*.yaml; do

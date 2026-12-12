@@ -364,6 +364,17 @@ A product inside a FLUID workspace can also read its sibling products' files
 by path, because the workspace is an allowed directory, and a `consumes[]`
 entry resolves to the upstream's landed file.
 
+## Hosts that build or apply contracts
+
+The sandbox keeps contract SQL away from the machine's files. It does not make the machine's network private: a process on the host can still reach the cloud's instance metadata address (`169.254.169.254`). On AWS, require IMDSv2 on every instance that builds or applies contracts, so a request for credentials must carry a session token that a plain, forwarded request cannot get:
+
+```bash
+aws ec2 modify-instance-metadata-options --instance-id i-0123456789abcdef0 \
+  --http-tokens required --http-put-response-hop-limit 1
+```
+
+A hop limit of 1 keeps a container on the host from reaching the metadata service through the host's token. The same applies on other clouds: use their metadata-service protections, and give the host's role only what the applies need.
+
 ## How it works
 
 `fluid_build/providers/_duckdb_sandbox.py` (`secure_duckdb_connect`) is the one
