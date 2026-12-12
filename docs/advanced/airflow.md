@@ -472,7 +472,7 @@ builds:
 - **An image a contract or overlay names must be on the operator's list.** `FLUID_SCHEDULE_IMAGE_ALLOWLIST` holds comma separated `host[:port]/path` entries, set where the schedule is generated. Nothing is allowed when it is unset or malformed, and the run exits `2` with `generate_schedule_task_image_not_allowed`. An image given with `--task-image` is the operator's own and needs no entry. A project `.env` cannot set the variable (every `FLUID_SCHEDULE_*` name is protected).
 - **The match is by whole path components.** `registry.example/team` admits `registry.example/team/runner@sha256:...` and refuses `registry.example/team-evil/x`, `registry.example.com.evil.net/x` and `registry.example:5000/x`. An entry without a registry host, such as `acme/tool`, names `docker.io/acme/tool` as Docker reads it, and a private registry needs a dot, a port or the name `localhost`.
 - **The list matches the registry path, not the digest.** Whoever can push to a listed path can have a contract run that image, so list paths you control.
-- **One runner image per DAG file.** Two runners in one DAG file, a `--task-*` flag that no scheduled build uses and a block on a build that has no task are refused with exit `2` before either command writes or clears anything. A contract that declares a `taskRunner` and is generated for another scheduler is refused with `generate_schedule_task_kind_not_supported`, never ignored.
+- **One runner image per DAG file.** Two runners in one DAG file, a `--task-*` flag that no scheduled build uses and a block on a build that has no task are refused before either command writes or clears anything: `fluid generate schedule` exits `2`, and `fluid generate artifacts` exits `1` for a flag that has no schedule to shape. A contract that declares a `taskRunner` and is generated for another scheduler is refused with `generate_schedule_task_kind_not_supported`, never ignored.
 
 With `FLUID_SCHEDULE_IMAGE_ALLOWLIST` unset, the contract above stops:
 
@@ -487,11 +487,11 @@ With `FLUID_SCHEDULE_IMAGE_ALLOWLIST=registry.example/team` the same command wri
 *(since 0.49.0, [forge-cli #1279](https://github.com/Agenticstiger/forge-cli/pull/1279))* `taskRunner.release`, or `--task-release DIR` (which beats it), names the absolute path of a sealed release inside the image, for the kinds `container` and `kubernetes`. The scheduled task applies with `--mode amend-and-build`, so seal the release with `fluid ship --apply-mode amend-and-build`. A release sealed with the default mode (`amend`) is refused when the task runs, with `apply_plan_mode_mismatch`. The task then applies the release, not a checkout:
 
 ```bash
-fluid apply "$TASK_RELEASE" --env "$FLUID_ENV_NAME" \
+fluid apply "$TASK_RELEASE" [--env "$FLUID_ENV_NAME"] \
     --mode amend-and-build --build-id "$BUILD_ID" --yes --ensure-opentofu
 ```
 
-One more task, `fluid runs verify-release <release>`, runs before it. How the release gets into the image (baked in or mounted) is the operator's. The apply task passes `--ensure-opentofu`: for a sealed or offline run, bake OpenTofu into the image, otherwise the task downloads the pinned, checksum-verified version when it runs.
+`--env` is passed only when the DAGs are made for an environment. One more task, `fluid runs verify-release <release>`, runs before it. How the release gets into the image (baked in or mounted) is the operator's. The apply task passes `--ensure-opentofu`: for a sealed or offline run, bake OpenTofu into the image, otherwise the task downloads the pinned, checksum-verified version when it runs.
 
 - **Every build of a DAG that applies a release runs in the same runner with the same release.** A `bash` build beside one is refused.
 - **`--task-verify-release` alone still only verifies first,** and a verify folder that differs from the release is refused.
@@ -502,7 +502,7 @@ See [`fluid apply RELEASE_DIR`](../cli/apply.md#applying-from-a-sealed-release) 
 
 ### Building a runner image
 
-*(since 0.49.0, [forge-cli #1279](https://github.com/Agenticstiger/forge-cli/pull/1279))* The image a `container` or `kubernetes` task runs holds `fluid` and what the apply needs, and nothing else from your workspace. A minimal recipe:
+*(since 0.49.0, [forge-cli #1279](https://github.com/Agenticstiger/forge-cli/pull/1279))* The image a `container` or `kubernetes` task runs holds `fluid` and what the apply needs. A task that applies a sealed release needs nothing else from your workspace; any other task runs in an image that also holds the checkout. A minimal recipe:
 
 ```dockerfile
 FROM python:3.12-slim
@@ -510,7 +510,7 @@ RUN pip install --no-cache-dir "data-product-forge[local]==0.49.0"
 WORKDIR /workspace
 ```
 
-- **Install with the `[local]` extra** when a build runs DuckDB or dbt in the task (`fluid apply --mode amend-and-build`). A bare install has no DuckDB.
+- **Install with the `[local]` extra** when a build runs DuckDB in the task (`fluid apply --mode amend-and-build`). A bare install has no DuckDB.
 - **OpenTofu has two routes.** The apply task passes `--ensure-opentofu`, which installs a pinned, checksum-verified build only when no `tofu` is on `PATH`. A sealed or offline run bakes OpenTofu into the image (at 1.12 or later) and the task never downloads anything; otherwise the task downloads the pinned version at run time.
 - **Pin the image by digest.** Push it, read its digest, and give `name@sha256:<64 hex>` to the contract's `taskRunner.image` or to `--task-image`. An image a contract or overlay names must match an entry of `FLUID_SCHEDULE_IMAGE_ALLOWLIST`.
 - **The working folder must be where the project or the release is.** A pod starts in the image's `WORKDIR` (`/workspace` here, which is the default of `--task-project-dir`). A task that applies a release also needs a writable working folder, which a container must mount: `.fluid/`, `runtime/` and what the builds write stay there.
