@@ -580,7 +580,7 @@ Fluid Forge can export your data product to industry-standard formats for catalo
 
 ### Export to ODPS (Open Data Product Specification)
 
-The [Open Data Product Specification](https://github.com/Open-Data-Product-Initiative) is a vendor-neutral standard for describing data products. `--spec odps-4.1` writes the LF/ODPI v4.1 JSON document:
+The [Open Data Product Specification](https://github.com/Open-Data-Product-Initiative) is a vendor-neutral standard for describing data products. `--spec odps-4.1` writes the Open Data Product Specification v4.1 JSON document:
 
 ```bash
 fluid odps export contract.fluid.yaml --spec odps-4.1 --out bitcoin-tracker.odps.json

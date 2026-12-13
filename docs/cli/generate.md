@@ -17,7 +17,7 @@ fluid generate flink <contract> --out <dir>
 
 - ODCS (v3.1.0) contract files under `odcs/`
 - ODPS-Bitol (v1.0.0) product files under `odps-bitol/`
-- OPDS (v4.1, LF/ODPI) product file under `opds/`
+- Open Data Product Specification v4.1 product file under `opds/`
 - Airflow DAGs under `schedule/`, when the contract has an `orchestration.engine` or a scheduled build
 - Policy bindings under `policy/bindings.json` (IAM / GRANT)
 - A `MANIFEST.json` (SHA-256 per file and a merkle root) that stage 4 verifies
@@ -1011,48 +1011,73 @@ fluid generate standard --list
 Key options:
 
 - `contract`
-- `--format`, `-f` — **required**. Without it the command prints `Error: --format is required. Use --list to see available formats.` and exits 1. `odps` is the recommended value, not a default.
+- `--format`, `-f` — **required**. Without it the command prints `Error: --format is required. Use --list to see available formats.` and exits 1. The flag has no default.
 - `--out`, `-o` — output file. Without it the file is written under `runtime/exports/`. Write a relative path with a directory part (`./product.odps.yaml`): as of 0.18.1, `--out product.odps.yaml` for the `odps` and `odps-bitol` formats fails with `[Errno 2] No such file or directory: ''`.
 - `--env`
 - `--odcs-version 3.1.0|3.2.0` *(since 0.37.0)* — the ODCS version to write. The default is `3.1.0`. With any format other than `odcs` it is an error. See [ODCS versions](./odcs.md#odcs-versions).
 - `--list`
 
+Two standards share the initials ODPS: Bitol's Open Data Product Standard v1.0.0 and the Open Data Product Specification v4.1 (Linux Foundation). Each has its own `--format` value.
+
 Supported formats:
 
 | `--format` | What it is | Use it when |
 | --- | --- | --- |
-| `odps` | **Bitol ODPS v1.0.0** — Open Data Product Standard (center-stage) | Publishing to Entropy Data / Data Mesh Manager. Rich product metadata, lineage, SLA, governance. Preserves FLUID-specific fields under an `x-fluid` namespace. Default file: `runtime/exports/product.odps.yaml`. |
+| `odps` | Bitol's Open Data Product Standard v1.0.0. A short name for `odps-bitol`: the output is the same. | Publishing to Entropy Data / Data Mesh Manager. Rich product metadata, lineage, SLA, governance. Preserves FLUID-specific fields under an `x-fluid` namespace. Default file: `runtime/exports/product.odps.yaml`. |
+| `odps-bitol` | Bitol's Open Data Product Standard v1.0.0. | The same output as `odps`, byte for byte, with no warning. Use it to say "Bitol" in a CI log. |
 | `odcs` | Open Data Contract Standard (ODCS) v3.1.0 — the Bitol.io standard | Publishing **contract-level** specs (schema, quality, SLA) to Bitol-aligned tooling. Where ODPS describes a whole data product, ODCS focuses on the consumer-facing contract. |
-| `odps-v4.1` | LF/ODPI ODPS v4.1 — Open Data Product Specification (opt-in) | ODPI-aligned catalogs that consume the Linux Foundation / Open Data Product Initiative spec. |
-| `odps-bitol` | An explicit alias of `odps` | Same output as `odps`, byte for byte, with no warning. Use it to say "Bitol" in a CI log. |
-| `opds` | A deprecated alias of `odps-v4.1` | Writes the LF/ODPI v4.1 JSON and prints a deprecation warning. Use `odps-v4.1`. |
+| `odps-v4.1` | The Open Data Product Specification v4.1 (Linux Foundation), as JSON. | Catalogs that consume the Linux Foundation's Open Data Product Specification. Default file: `runtime/exports/product.odps-v4.1.json`. |
+| `opds` | A deprecated alias of `odps-v4.1`. | Writes the same JSON and prints a deprecation warning. Use `odps-v4.1`. |
 
 ### Examples of each format
 
 ```bash
-fluid generate standard contract.fluid.yaml --format odps        # FLUID -> Bitol ODPS v1.0.0 (center-stage)
+fluid generate standard contract.fluid.yaml --format odps        # FLUID -> Bitol's Open Data Product Standard v1.0.0
+fluid generate standard contract.fluid.yaml --format odps-bitol  # the same output as odps
 fluid generate standard contract.fluid.yaml --format odcs        # FLUID -> ODCS v3.1.0
 fluid generate standard contract.fluid.yaml --format odcs --odcs-version 3.2.0   # FLUID -> ODCS v3.2.0
-fluid generate standard contract.fluid.yaml --format odps-v4.1   # FLUID -> LF/ODPI ODPS v4.1 (opt-in)
+fluid generate standard contract.fluid.yaml --format odps-v4.1   # FLUID -> Open Data Product Specification v4.1
 ```
+
+`fluid generate standard --list` prints the same formats with one line each.
+
+### Does the document conform?
+
+*On forge-cli's fix/odps-spec-export branch ([forge-cli #1297](https://github.com/Agenticstiger/forge-cli/pull/1297)), not yet on `main` or in a release.*
+
+For `--format odps-v4.1` the command checks the document it wrote against the specification's own JSON Schema, with format checking on. The checked schema is the file the specification publishes, so a document that passes follows the specification's shapes (for example `dataAccess`, `dataQuality.declarative` and `SLA.declarative` are objects keyed by name, and `dataHolder` has one entry per language).
+
+- A document that conforms ends with `✓ Wrote 1 Open Data Product Specification v4.1 doc to PATH` and exit code 0.
+- A document that does not conform is still written. The command prints one `✗` line on stderr that names the first error (with the number of further errors), and exits 1. A CI step that runs the command fails on it.
+- `fluid export-opds` and `fluid odps export --spec odps-4.1` use the same exporter and write the same document. They write the file and exit 0 for a document that does not conform; only `fluid generate standard` exits 1.
+- `ODPS_VALIDATE_OUTPUT=false` turns the check off, and the command then exits 0.
+
+The `odps` and `odps-bitol` formats are checked by their own exporter and are not part of this behavior.
 
 ### ODPS environment tuning
 
-The ODPS exporter reads a few environment variables for output shape:
+The Open Data Product Specification v4.1 exporter (`--format odps-v4.1`) reads these environment variables for output shape:
 
 | Env var | Default | Purpose |
 | --- | --- | --- |
 | `ODPS_INCLUDE_BUILD_INFO` | `true` | Include build information (engine, pattern) |
 | `ODPS_INCLUDE_EXECUTION_DETAILS` | `false` | Include execution details (triggers, runtime) |
 | `ODPS_TARGET_PLATFORM` | `generic` | Platform-specific tuning (`collibra`, etc.) |
-| `ODPS_VALIDATE_OUTPUT` | `true` | Validate the emitted JSON |
+| `ODPS_VALIDATE_OUTPUT` | `true` | Check the written document against the specification's schema |
+
+Each of these still accepts its older `OPDS_*` spelling (for example `OPDS_VALIDATE_OUTPUT`) and logs a deprecation warning when only that one is set.
+
+The Bitol exporter (`--format odps`, `odps-bitol`) reads this one:
+
+| Env var | Default | Purpose |
+| --- | --- | --- |
 | `ODPS_API_VERSION` | `v1.0.0` | Bitol ODPS `apiVersion` to emit. `v1.1.0` (released by Bitol on 2026-09-08) opts into the RFC 0029 top-level `type` field (see [`fluid odps-bitol`](./odps-bitol.md)); `v1.0.0` stays the default because the emitted `apiVersion` is what every existing consumer parses, so the default moves with a schema bump rather than silently. |
 
 Formats are deterministic: identical input yields byte-identical output, so the result can be checked into version control.
 
 #### Shortcut — `fluid export-opds` (deprecated alias)
 
-For a one-shot file write of the LF/ODPI ODPS v4.1 JSON:
+For a one-shot file write of the Open Data Product Specification v4.1 JSON:
 
 ```bash
 fluid export-opds CONTRACT [--env ENV] [--out PATH]
@@ -1064,7 +1089,7 @@ fluid export-opds CONTRACT [--env ENV] [--out PATH]
 | `--env ENV` | Apply an environment overlay |
 | `--out PATH` | Output file path (default: `runtime/exports/product.odps-v4.1.json`) |
 
-Produces the same output as `fluid generate standard --format odps-v4.1`. The command is a deprecated alias and prints a deprecation warning; prefer `fluid generate standard --format odps-v4.1` in new scripts. (The center-stage `--format odps` emits Bitol ODPS v1.0.0 to `runtime/exports/product.odps.yaml` instead.)
+Produces the same output as `fluid generate standard --format odps-v4.1`. The command is a deprecated alias and prints a deprecation warning; prefer `fluid generate standard --format odps-v4.1` in new scripts. (`--format odps` writes Bitol's Open Data Product Standard v1.0.0 to `runtime/exports/product.odps.yaml` instead.)
 
 ## Examples
 

@@ -37,7 +37,7 @@ dist/artifacts/
 ├── odcs/product.odcs.<exposeId>.yaml                 # ODCS v3.1.0, one per exposed port
 ├── odps-bitol/<product-id>.odps.yaml                 # ODPS-Bitol v1.0.0
 ├── odps-bitol/<product-id>.<exposeId>.odcs.yaml      # one per exposed port, next to the product file
-├── opds/<product-id>.opds.json                       # OPDS v4.1 (LF/ODPI)
+├── opds/<product-id>.opds.json                       # Open Data Product Specification v4.1
 └── policy/bindings.json                              # compiled IAM / GRANT bindings
 ```
 
@@ -71,7 +71,7 @@ fluid generate artifacts CONTRACT [--out PATH] [--emit KEYS] [--manifest PATH] [
 | --- | --- | --- |
 | `odcs` | ODCS v3.1.0 files under `odcs/`, one per exposed port | Schema vendored from `bitol-io/open-data-contract-standard`. |
 | `odps-bitol` | ODPS-Bitol v1.0.0 product file under `odps-bitol/`, with an ODCS file per exposed port beside it | Schema vendored from `bitol-io/open-data-product-standard`. |
-| `opds` | OPDS v4.1 (LF/ODPI) product file under `opds/` (`<product-id>.opds.json`) | `odps` is accepted as a deprecated alias of `opds` and warns. |
+| `opds` | Open Data Product Specification v4.1 product file under `opds/` (`<product-id>.opds.json`) | `odps` is accepted as a deprecated alias of `opds` and warns. |
 | `schedule` | Airflow DAG files under `schedule/` | Emitted when `orchestration.engine` is set, or when a build declares a schedule trigger. *(since 0.33.0, [forge-cli #966](https://github.com/Agenticstiger/forge-cli/pull/966))* A `dataset` or `schedule_and_dataset` trigger counts too. See [Scheduled builds](#scheduled-builds). |
 | `spark` | `spark/<build-id>/job.json` for each forge Spark build | *(since 0.33.0, [forge-cli #979](https://github.com/Agenticstiger/forge-cli/pull/979))* The runner config `fluid apply` uploads. A contract without a Spark build writes nothing. See [Spark job configs](#spark-job-configs). |
 | `policies` | `policy/bindings.json`, the compiled IAM / GRANT bindings | *([forge-cli #710](https://github.com/Agenticstiger/forge-cli/pull/710), since 0.20.0)* A crash inside the policy compiler fails the stage with `policy_compiler_crashed` (exit 1). See [`fluid policy compile`](./policy-compile.md#errors). |

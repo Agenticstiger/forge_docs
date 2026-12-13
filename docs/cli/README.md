@@ -99,11 +99,11 @@ The promoted orchestration path is `fluid generate schedule --scheduler airflow`
 | Command | What it is for |
 | --- | --- |
 | [`fluid exporters`](./exporters.md) | List the spec-export formats (ODCS / ODPS / ODPS-Bitol) a contract can be serialized to |
-| [`fluid odps`](./odps.md) | Export, import, validate and inspect Open Data Product Standard documents: Bitol v1.0.0 by default, LF/ODPI v4.1 with `--spec odps-4.1` |
+| [`fluid odps`](./odps.md) | Export, import, validate and inspect Open Data Product Standard documents: Bitol v1.0.0 by default, the Open Data Product Specification v4.1 with `--spec odps-4.1` |
 | [`fluid odps-bitol`](./odps-bitol.md) | Bitol-only ODPS export, validation and info (Entropy Data marketplace) |
 | [`fluid odcs`](./odcs.md) | Bidirectional FLUID ↔ Open Data Contract Standard (ODCS v3.1.0) |
 | [`fluid export`](./export.md) | Export to executable orchestration code (Airflow, Dagster, Prefect) |
-| [`fluid export-opds`](./export-odps.md) | Deprecated one-shot export to LF/ODPI ODPS v4.1 (the page is named `export-odps`; the command is spelled `export-opds`) |
+| [`fluid export-opds`](./export-odps.md) | Deprecated one-shot export to the Open Data Product Specification v4.1 (the page is named `export-odps`; the command is spelled `export-opds`) |
 
 ODPS and ODCS are **spec exporters**, not cloud providers — they serialize a contract to an open standard and do not deploy infrastructure. List them with [`fluid exporters`](./exporters.md); for deployment targets see [`fluid providers`](./providers.md).
 
