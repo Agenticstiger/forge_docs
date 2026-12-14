@@ -2,8 +2,8 @@
 
 Unified command for the two standards that share the initials ODPS. Dispatches between:
 
-- **Bitol's Open Data Product Standard v1.0.0** — used for Entropy Data / Data Mesh Manager marketplace integrations (`--spec bitol-1.0.0`, which is also the default when `--spec` is omitted).
-- **The Open Data Product Specification v4.1 (Linux Foundation)** — `--spec odps-4.1`.
+- **Bitol's Open Data Product Standard v1.0.0**: used for Entropy Data / Data Mesh Manager marketplace integrations (`--spec bitol-1.0.0`, which is also the default when `--spec` is omitted).
+- **The Open Data Product Specification v4.1 (Linux Foundation)**: `--spec odps-4.1`.
 
 ## Syntax
 
@@ -165,7 +165,7 @@ The old `--spec odpi-4.1` token (note the letter swap) is accepted with a WARNIN
 ## Notes
 
 - The default spec (`bitol-1.0.0`) is the one for Entropy Data and the Data Mesh Manager marketplace. Use it for day-to-day DMM publishing workflows.
-- *On forge-cli's fix/odps-spec-export branch ([forge-cli #1297](https://github.com/Agenticstiger/forge-cli/pull/1297)), not yet on `main` or in a release.* `--spec odps-4.1` writes the same document as `fluid generate standard --format odps-v4.1` (apart from a final line break), and it follows the specification's schema. Unlike `fluid generate standard`, `fluid odps export` exits 0 for a document that does not conform. See [Does the document conform?](./generate.md#does-the-document-conform).
+- *On forge-cli `main`, not yet in a release ([forge-cli #1297](https://github.com/Agenticstiger/forge-cli/pull/1297)).* `--spec odps-4.1` writes the same document as `fluid generate standard --format odps-v4.1` (apart from a final line break), and it follows the specification's schema. Unlike `fluid generate standard`, `fluid odps export` exits 0 for a document that does not conform. See [Does the document conform?](./generate.md#does-the-document-conform).
 - *(since 0.46.0)* A contract on schema 0.7.7 can state its own `version`, which the export writes as the product's `version`. A contract that states none keeps the default `1.0.0`. An import writes the product's `version` back as the contract's root `version` when the schema version the document records has one (0.7.7) and the value is a semantic version; otherwise it stays in the round-trip bucket, as before, and a root `version` you edited wins over the bucket's copy. See [Versioning](../concepts/contract.md#versioning-the-schema-and-the-product-evolve-separately).
 - If the file passed to `validate` is a wrapped render envelope (contains an `artifacts` key), it is unwrapped automatically.
 - `odps import` with a directory bundle resolves sibling ODCS files referenced by `contractId` — useful for round-tripping Bitol bundles produced by `fluid generate standard --format odps`.

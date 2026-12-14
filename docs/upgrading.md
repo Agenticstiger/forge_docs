@@ -2516,9 +2516,9 @@ Each of the other changes of this release carries an upgrade note in forge-cli's
 
 ## Not in a release yet
 
-*On forge-cli's fix/odps-spec-export branch ([forge-cli #1297](https://github.com/Agenticstiger/forge-cli/pull/1297)), not yet on `main` or in a release.*
+*On forge-cli `main`, not yet in a release ([forge-cli #1297](https://github.com/Agenticstiger/forge-cli/pull/1297)).*
 
-These changes are in a forge-cli pull request that is open, and no release has shipped them. When a release ships the change, its note moves under that release's "Changes in" heading.
+These changes are on forge-cli `main`, and no release has shipped them yet. When a release ships the change, its note moves under that release's "Changes in" heading.
 
 - **`fluid generate standard --format odps-v4.1` writes documents that follow the Open Data Product Specification v4.1, and exits 1 when one does not.** ([forge-cli #1297](https://github.com/Agenticstiger/forge-cli/pull/1297)) The export followed an older copy of the schema, so `dataAccess`, `dataQuality.declarative` and `SLA.declarative` were arrays and `dataHolder` was a flat object. They are now objects keyed by name (`dataAccess` is `default` for the first expose and the expose id for each further one) and `dataHolder` has one entry per language. `SLA` is written only from what the contract declares, where it used to state a 99.9% availability for a contract that declared none. When the written document does not conform, the file is still written, one `✗` line on stderr names the first error, and the command exits 1; a CI step that runs it now fails on such a document. Read a consumer of these files against the new shapes before you upgrade. See [Does the document conform?](./cli/generate.md#does-the-document-conform).
 

@@ -1011,10 +1011,10 @@ fluid generate standard --list
 Key options:
 
 - `contract`
-- `--format`, `-f` — **required**. Without it the command prints `Error: --format is required. Use --list to see available formats.` and exits 1. The flag has no default.
-- `--out`, `-o` — output file. Without it the file is written under `runtime/exports/`. Write a relative path with a directory part (`./product.odps.yaml`): as of 0.18.1, `--out product.odps.yaml` for the `odps` and `odps-bitol` formats fails with `[Errno 2] No such file or directory: ''`.
+- `--format`, `-f`: **required**. Without it the command prints `Error: --format is required. Use --list to see available formats.` and exits 1. The flag has no default.
+- `--out`, `-o`: output file. Without it the file is written under `runtime/exports/`. Write a relative path with a directory part (`./product.odps.yaml`): as of 0.18.1, `--out product.odps.yaml` for the `odps` and `odps-bitol` formats fails with `[Errno 2] No such file or directory: ''`.
 - `--env`
-- `--odcs-version 3.1.0|3.2.0` *(since 0.37.0)* — the ODCS version to write. The default is `3.1.0`. With any format other than `odcs` it is an error. See [ODCS versions](./odcs.md#odcs-versions).
+- `--odcs-version 3.1.0|3.2.0` *(since 0.37.0)*: the ODCS version to write. The default is `3.1.0`. With any format other than `odcs` it is an error. See [ODCS versions](./odcs.md#odcs-versions).
 - `--list`
 
 Two standards share the initials ODPS: Bitol's Open Data Product Standard v1.0.0 and the Open Data Product Specification v4.1 (Linux Foundation). Each has its own `--format` value.
@@ -1043,7 +1043,7 @@ fluid generate standard contract.fluid.yaml --format odps-v4.1   # FLUID -> Open
 
 ### Does the document conform?
 
-*On forge-cli's fix/odps-spec-export branch ([forge-cli #1297](https://github.com/Agenticstiger/forge-cli/pull/1297)), not yet on `main` or in a release.*
+*On forge-cli `main`, not yet in a release ([forge-cli #1297](https://github.com/Agenticstiger/forge-cli/pull/1297)).*
 
 For `--format odps-v4.1` the command checks the document it wrote against the specification's own JSON Schema, with format checking on. The checked schema is the file the specification publishes, so a document that passes follows the specification's shapes (for example `dataAccess`, `dataQuality.declarative` and `SLA.declarative` are objects keyed by name, and `dataHolder` has one entry per language).
 

@@ -29,7 +29,7 @@ fluid exporters --json
 
 ## Output (human)
 
-*On forge-cli's fix/odps-spec-export branch ([forge-cli #1297](https://github.com/Agenticstiger/forge-cli/pull/1297)), not yet on `main` or in a release.*
+*On forge-cli `main`, not yet in a release ([forge-cli #1297](https://github.com/Agenticstiger/forge-cli/pull/1297)).*
 
 ```text
 📤 FLUID spec exporters (contract → standard):
