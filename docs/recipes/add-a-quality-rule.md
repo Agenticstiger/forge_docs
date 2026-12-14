@@ -189,7 +189,7 @@ The 0.7.6 schema lists these `type` values. These are executed natively:
 A rule the engine cannot evaluate is reported as a failure, not skipped. Measured on 0.18.1:
 
 - **No `selector`.** A rule without a selector fails (measured for `freshness`) with "missing 'selector' (column name)".
-- **`valid_values` with no list**, or a `freshness` window that is not an ISO 8601 duration, fails with a message naming the problem.
+- **`valid_values` with no list**, or a `freshness` window that does not parse, fails with a message naming the problem.
 - *(since 0.47.0, [forge-cli #1244](https://github.com/Agenticstiger/forge-cli/pull/1244))* **A rule that cannot be read as the check it names** is not a failure on the data. An `anomaly_detection` rule over several columns, and an `accuracy` rule over a column that is not a number, read `not executed` at the rule's own severity, with a message that names columns and types: see [Rules that are not executed](../cli/test.md#rules-that-are-not-executed).
 
 `fluid validate` rejects keys the schema does not define. A `dqRule` takes `id`, `type`, `selector`, `threshold`, `operator`, `window`, `severity`, `description`, `tags` and `labels`; a `validValues:` key fails with "Additional properties are not allowed". The failure message of a `valid_values` rule with no list suggests a `validValues` list as an alternative; as of 0.18.1 only the `description` form passes `fluid validate`. Nor is there a `where:` clause. For a rule that applies to a subset of rows, filter in the build's SQL; see [Quality, SLAs and lineage](../concepts/quality-sla-lineage.md).
