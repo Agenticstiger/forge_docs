@@ -991,6 +991,10 @@ The error/warning split is deliberate, because `fluid validate` runs for contrac
 
 Formats with no `hashicorp/google` resource by design stay silent (`http_api`, `grpc_api`, `kafka_topic`, a store on another platform), and Iceberg exposes are left to the Iceberg gate above, which owns a more specific message for the same input.
 
+### Access grants
+
+*(since 0.50.0, [forge-cli #1296](https://github.com/Agenticstiger/forge-cli/pull/1296))* On a GCP expose, `fluid validate` also refuses a grant that cannot be placed on the exposes its `resources` name, as `ERR_CONTRACT_GOVERNANCE`: a scope the emitter cannot read, an `exposeId` no expose has, a grant with a Cloud Storage permission that names only some of the exposes sharing a bucket, a scoped grant on a table that exposes share, overlapping pool paths, and a control character in a pool path. The kinds, the fixes and the messages are in [Scoping a grant to an expose](../providers/gcp.md#scoping-a-grant-to-an-expose).
+
 ## Schema dialect (since 0.15.0)
 
 Since `0.15.0`, every schema is validated with the dialect it declares instead of with a pinned `Draft7Validator` — and Draft 7 ignores keywords it does not recognise rather than rejecting them, so any constraint expressed in a newer keyword was silently dropped.
@@ -1017,6 +1021,18 @@ Validation completed in 0.007s
 ```
 
 `fluid validate` never raises `ConnectivityProbeError`. In 0.18.1 only [`fluid init --discover`](./init.md) raises it (see [Connectivity and secrets](../advanced/typed-cli-errors.md#connectivity-secrets)), when it cannot reach the source it was asked to introspect. Do not read a passing `fluid validate --probe` as evidence that a source is reachable. Test the connection with the source's own client, or run `fluid init --discover <uri>` against it.
+
+## The composition index cache
+
+*(since 0.50.0, [forge-cli #1292](https://github.com/Agenticstiger/forge-cli/pull/1292))*
+
+The composition rule reads each `*.fluid.yaml` of the workspace for its `id` and product type. It scans the workspace only for a contract that has a `metadata.productType` or `metadata.layer` and a non-empty `consumes` list. Parsing every contract on each call made validating each of N contracts of one workspace parse N files N times, 85 seconds a call at 2,000 contracts. `fluid validate` now keeps what it parsed in `~/.fluid/cache/composition-index`, one owner-only file per workspace, and a later call parses only the files whose bytes changed.
+
+- Each file is keyed by the SHA-256 of its bytes. A contract whose `id` or `metadata` comes from a `$ref` is parsed on every call, since its fragments are not in its digest.
+- Only a workspace keeps a cache: a folder with a marker (`.git`, `.fluid`, `pyproject.toml` and the like), not a scan that stopped at the depth cap.
+- `FLUID_USER_HOME` moves the folder: the cache is then under `$FLUID_USER_HOME/cache/composition-index`. Delete the folder to clear it.
+- The folder keeps at most 256 cache files, one per workspace, and drops the least recently used first. A cache file larger than 16 MiB is ignored.
+- A damaged cache, one that another forge-cli version wrote, or one that another account could have written is ignored. Any error with the cache costs only the cache.
 
 ## Notes
 

@@ -1544,7 +1544,7 @@ With `labels.references: crm.customers_v1.id` on `customer_id`, the test checks 
 
 #### `anomaly_detection` and data quality monitoring
 
-No test runs an `anomaly_detection` rule, because an anomaly is judged against the table's history. Databricks data quality monitoring learns those bounds itself (see [Data quality monitoring](#data-quality-monitoring)), and such a rule is one of the things that turn it on. So `fluid validate` accepts the rule and writes no test for it. Monitoring takes no threshold from the contract, so the rule's `threshold` is not applied.
+No test runs an `anomaly_detection` rule, because an anomaly is judged against the table's history. Databricks data quality monitoring learns those bounds itself (see [Data quality monitoring](#data-quality-monitoring)), and such a rule is one of the things that turn it on. So `fluid validate` accepts the rule and writes no test for it. Monitoring takes no threshold from the contract, so the rule's `threshold` is not applied. *(since 0.50.0, [forge-cli #1291](https://github.com/Agenticstiger/forge-cli/pull/1291))* A rule that names a `window` is left to the monitor in the same way: `fluid validate` does not report the window as not applied on such an expose, because the monitor judges the table against its own history. See [A rule that names a window](../cli/test.md#a-rule-that-names-a-window).
 
 On an expose with `contract.dq.monitoring.enabled: false`, nothing would run the rule, so it is refused. Turn the monitoring back on, check the rule with `fluid test`, or remove it. A rule that monitoring could not read either, one with a bad `severity`, say, is refused like any other rule.
 

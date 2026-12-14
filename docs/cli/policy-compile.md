@@ -52,6 +52,29 @@ fluid policy compile contract.fluid.yaml
 
 A contract with no `accessPolicy` grants gets `No grants found in accessPolicy` in the file only: no grant is left unenforced. [`fluid policy apply`](./policy-apply.md#notes) prints the file's warnings again. Before #710 the warnings were written only to the file.
 
+## Scoping a grant to exposes
+
+*(since 0.50.0, [forge-cli #1293](https://github.com/Agenticstiger/forge-cli/pull/1293))*
+
+A grant is compiled onto the exposes its `resources` name, and only those, in every binding the command writes, a cloud's IAM bindings as well as Lakekeeper's:
+
+| `resources` | The grant covers |
+| --- | --- |
+| None, `$.exposes` or `$.exposes[*]` | Every expose. |
+| `$.exposes[?(@.exposeId=='<id>')]` | That expose. Repeat the entry for several exposes. |
+| One string instead of a list | That one resource (`fluid validate` still refuses it, so write a list). |
+| A blank string, an empty mapping, `false` or any number | No expose, with the same warning as the row below. |
+| Any other path, such as `$.exposes[?(@.kind=='table')]`, the schema's own example | No expose. It could cover any expose, so the grant compiles to nothing, with a warning that names the resource. |
+
+A grant scoped to an `exposeId` that no expose has gets a warning too. The warning that nothing applies a grant on a Kafka topic appears only for a topic the grant covers. For a grant scoped to `'nope'`, and for one scoped by `$.exposes[?(@.kind=='table')]`:
+
+```text
+Grant to group:loan-readers@example.com is scoped to exposeId 'nope', which no expose of this contract has, so no binding was compiled there. Correct the exposeId in resources, or remove that resource.
+Grant to group:loan-readers@example.com names resources ["$.exposes[?(@.kind=='table')]"], which are not $.exposes[*] or $.exposes[?(@.exposeId=='<id>')]. It could cover any expose, so no binding was compiled for it. Scope the grant to exposes by id, or drop resources to grant it on every expose.
+```
+
+The command exits `0` and writes `"bindings": []` when every grant's scope is one it cannot read, and warns on the console, so read the warnings. [`fluid validate --strict`](./validate.md) flags an unreadable scope only for a GCP expose or a Kafka topic. The same scope rules apply to the GCP emitter: see [Scoping a grant to an expose](../providers/gcp.md#scoping-a-grant-to-an-expose).
+
 ## Lakekeeper tables
 
 *(since 0.33.0, [forge-cli #993](https://github.com/Agenticstiger/forge-cli/pull/993))*

@@ -1,6 +1,6 @@
 ---
 title: Upgrading
-description: How to upgrade and pin data-product-forge, the checklist for each step from 0.15.x to 0.48.0, and what moving the local engine from DuckDB 1.x to 2.x changes, including what breaks, what to do, and how to check it.
+description: How to upgrade and pin data-product-forge, the checklist for each step from 0.15.x to 0.50.1, and what moving the local engine from DuckDB 1.x to 2.x changes, including what breaks, what to do, and how to check it.
 ---
 
 # Upgrading
@@ -19,7 +19,7 @@ fluid version
 $ fluid version
 ╭─────────────────────────── 📦 Version Information ───────────────────────────╮
 │ FLUID CLI                                                                    │
-│ Version: 0.49.0                                                              │
+│ Version: 0.50.1                                                              │
 │ API: v1                                                                      │
 │                                                                              │
 │ Supported Specifications:                                                    │
@@ -40,7 +40,7 @@ DuckDB.
 **Pin an exact version in CI and production:**
 
 ```bash
-pip install "data-product-forge[local]==0.49.0"
+pip install "data-product-forge[local]==0.50.1"
 ```
 
 A range such as `>=0.16,<0.17` is not safe for CLI behaviour. Patch releases have changed
@@ -56,7 +56,7 @@ through the checklist below.
 ```console
 $ fluid generate ci contract.fluid.yaml --system jenkins
 ...
-  |- FLUID_PACKAGE_SPEC default: data-product-forge[local]==0.49.0
+  |- FLUID_PACKAGE_SPEC default: data-product-forge[local]==0.50.1
 ```
 
 Upgrading the CLI on your machine does not upgrade that pipeline. Regenerate it, or set
@@ -143,6 +143,10 @@ when they apply.
 | `0.44.x` | [Changes in 0.45.0](#changes-in-0-45-0) |
 | `0.45.x` | [Changes in 0.46.0](#changes-in-0-46-0) |
 | `0.46.x` | [Changes in 0.47.0](#changes-in-0-47-0) |
+| `0.47.x` | [Changes in 0.48.0](#changes-in-0-48-0) |
+| `0.48.x` | [Changes in 0.49.0](#changes-in-0-49-0) |
+| `0.49.x` | [Changes in 0.50.0](#changes-in-0-50-0) and [Changes in 0.50.1](#changes-in-0-50-1) |
+| `0.50.0` | [Changes in 0.50.1](#changes-in-0-50-1) |
 | Anything before `0.24.0`, if you read forge's ODCS or ODPS output | [Read this first if you consume the exported artifacts](#read-this-first-if-you-consume-the-exported-artifacts) (`0.23.0` and `0.24.0`) |
 | Anything before `0.23.0`, and any DuckDB upgrade | [DuckDB 1.x to 2.x](#duckdb-1-x-to-2-x) (`0.22.0` and `0.23.0`) |
 
@@ -2459,6 +2463,56 @@ Each of the other changes of this release carries an upgrade note in forge-cli's
 - **OpenTofu keeps its data directory outside the project, and a local apply keeps its state beside the contract.** See [Environment variables](./advanced/environment-variables.md) and [Local provider](./providers/local.md#where-paths-resolve).
 - **Printed text masks a short credential value only at 6 characters or more.** See [Production troubleshooting](./advanced/production-troubleshooting.md).
 
+## Changes in 0.50.1
+
+`0.50.1` fixes the Open Data Product Specification v4.1 export (`fluid generate standard --format odps-v4.1`, its alias `opds`, `fluid export-opds` and `fluid odps export`) and widens what the redaction layers mask. Breaking: `fluid generate standard --format odps-v4.1` exits 1 when the document it wrote does not conform, and `fluid validate-artifacts` now checks the `opds/` documents against the official schema.
+
+### Upgrade notes
+
+- **`fluid generate standard --format odps-v4.1` writes documents that follow the Open Data Product Specification v4.1, and exits 1 when one does not.** ([forge-cli #1297](https://github.com/Agenticstiger/forge-cli/pull/1297)) The export followed an older copy of the schema, so `dataAccess`, `dataQuality.declarative` and `SLA.declarative` were arrays and `dataHolder` was a flat object. They are now objects keyed by name (`dataAccess` is `default` for the first expose and the expose id for each further one) and `dataHolder` has one entry per language. `SLA` is written only from what the contract declares, where it used to state a 99.9% availability for a contract that declared none. When the written document does not conform, the file is still written, one `✗` line on stderr names the first error, and the command exits 1; a CI step that runs it now fails on such a document. Read a consumer of these files against the new shapes before you upgrade. See [Does the document conform?](./cli/generate.md#does-the-document-conform). `fluid export-opds` and `fluid odps export` write the same document and still exit 0 for one that does not conform.
+- **Regenerate the `opds/` artifacts that 0.49.0 wrote.** ([forge-cli #1297](https://github.com/Agenticstiger/forge-cli/pull/1297)) `fluid validate-artifacts` and `fluid odps validate --spec odps-4.1` now check them against the official schema with format checks (`uri`, `email`, `date`), so the old documents fail (`product.dataAccess ... is not of type 'object'`).
+- **Keep credentials out of contracts and point to them with `secretRef` or an environment placeholder.** ([forge-cli #1297](https://github.com/Agenticstiger/forge-cli/pull/1297)) The export keeps credentials out of every string it writes, but it cannot tell that a value is a secret when it is written as a plain value under a key that does not name one (for example `note: hunter2`).
+- **The redaction layers mask more.** ([forge-cli #1297](https://github.com/Agenticstiger/forge-cli/pull/1297)) An environment variable whose name ends in `MYSQL_PWD` or `DB_PWD` is registered as a secret like `*_PASSWORD`, so a value with commas, brackets or spaces is masked whole; `PWD`, `OLDPWD` and other names that hold a directory are not. A plain-text `Authorization: Basic <credential>` header is masked after the word `Basic`, for a credential of four characters or more. An Azure `AccountKey=` and `SharedAccessKey=`, a signed URL's `sig=` and a Telegram bot token written with its `bot` prefix are masked, and a value after a password or secret key is masked to the end of its token.
+
+### Known issues
+
+- **`fluid generate standard --format odps-v4.1`, `fluid export-opds` and `fluid odps export` exit 1 on the four single-file contracts in `examples/0.7.1`** (`ai-restricted-data.yaml`, `backward-compatible.yaml`, `eu-customer-data-gdpr.yaml` and `provider-actions-workflow.yaml`). ([forge-cli #1297](https://github.com/Agenticstiger/forge-cli/pull/1297)) They write no document and report `AttributeError: 'str' object has no attribute 'get'` for the contract. The contract in `examples/0.7.1/bitcoin-multifile` exports.
+
+### What changed
+
+- **The Open Data Product Specification v4.1 export follows the specification.** See [Does the document conform?](./cli/generate.md#does-the-document-conform) and [`fluid odps`](./cli/odps.md).
+
+## Changes in 0.50.0
+
+`0.50.0` binds each access grant to the exposes its `resources` name, on GCP (`fluid generate iac`, `fluid plan`, `fluid apply` and `fluid validate`) and in `fluid policy compile`, and stops a shared pool bucket's IAM condition at a path boundary. It reports an `anomaly_detection` rule that names a `window` as not executed, keeps a composition index cache for `fluid validate`, and no longer revokes an OWNER entry of a BigQuery dataset on the second apply. Breaking: a GCP grant that cannot be placed stops `fluid validate`, `fluid plan` and `fluid apply`, and an `error` or `critical` `anomaly_detection` rule that names a `window` fails `fluid test` and `fluid validate --strict`.
+
+### Upgrade notes
+
+- **An `error` or `critical` `anomaly_detection` rule that names a `window` now fails `fluid test` and `fluid validate --strict`, and so `fluid ship`.** ([forge-cli #1291](https://github.com/Agenticstiger/forge-cli/pull/1291)) It used to pass without being checked, since forge-cli keeps no record of earlier loads to judge a load against. Remove `window` to check the row count, or the column, against `threshold` and `operator` alone. With a `warn` or `info` severity the native engine reports the rule as not executed without stopping the run; `fluid test --engine soda` exits 1 for it whatever its severity, as it does for any rule it cannot map, and so does `dbt test` on the test `fluid_anomaly_detection_window_<rule id>`. See [A rule that names a window](./cli/test.md#a-rule-that-names-a-window).
+- **`fluid policy compile` lists a grant scoped by `resources` only on the exposes it names.** ([forge-cli #1293](https://github.com/Agenticstiger/forge-cli/pull/1293)) A grant scoped by any other JSONPath compiles to nothing, with a warning that names the resource: name each expose by id, or drop `resources` to grant it on every expose. See [Scoping a grant to exposes](./cli/policy-compile.md#scoping-a-grant-to-exposes).
+- **A grant whose `resources` is one string now reaches the exposes it names in the gateway, in Lakekeeper and on Databricks.** ([forge-cli #1293](https://github.com/Agenticstiger/forge-cli/pull/1293)) `fluid validate` already refuses a `resources` that is not a list of strings, so a contract that validates is unaffected; write `resources` as a list. A `resources` value that is neither a string nor a list of strings (a blank string, an empty mapping, `false` or `0`) names no expose: the Databricks emitter refuses the grant, Lakekeeper grants nothing, and the gateway applies the row filters. A Managed Flink build still refuses any `resources` that is not a list of strings.
+- **The first `fluid apply` after upgrading plans the removal of GCP IAM members that a scoped grant's `resources` do not name.** ([forge-cli #1296](https://github.com/Agenticstiger/forge-cli/pull/1296)) The plan lists them as destroys, and the data-loss gate does not count a member's removal. A dataset member that gives way to table members is a separate resource in the same apply, so the principal's access can lapse briefly while it runs. Run `fluid plan` first.
+- **On a contract with a BigQuery, bucket or Iceberg expose on GCP, a grant that cannot be placed stops `fluid validate`, `fluid plan` and `fluid apply`.** ([forge-cli #1296](https://github.com/Agenticstiger/forge-cli/pull/1296)) That is a grant whose `resources` the emitter cannot read, that names an `exposeId` the contract does not have, that names only some of the exposes sharing a bucket, that names a path in a shared pool that overlaps the path of an expose it does not name, that holds a control character in a shared pool path, or that would be written on a table that several exposes share. Name each expose by id (`$.exposes[?(@.exposeId=='<id>')]`), name every expose that shares the bucket or the table, give the exposes in a pool paths that do not overlap, give each expose its own table, or drop `resources`. The refusal kinds are in [Scoping a grant to an expose](./providers/gcp.md#scoping-a-grant-to-an-expose).
+- **The IAM members of a shared pool bucket are replaced by the next `fluid apply`.** ([forge-cli #1298](https://github.com/Agenticstiger/forge-cli/pull/1298)) Each now carries a condition that stops at a path boundary, with its own title (`fluid-pool-path`), and a key that includes its path, so the plan lists the old member as a destroy and the new one as a create. The two are separate bindings, so removing the old member leaves the new one in place. The data-loss gate does not count a member's removal, and a principal's access can lapse briefly while the apply runs. Run `fluid plan` first.
+- **A grant that names a BigQuery view (a binding that declares `format: bigquery_view`) and not every expose of its dataset is written on the view alone.** ([forge-cli #1296](https://github.com/Agenticstiger/forge-cli/pull/1296)) BigQuery also checks the grantee's access to the tables the view reads, so `fluid validate` warns, which stops `--strict` and `fluid ship`, and the grant should name those tables too. The schemas through 0.7.7 do not list `bigquery_view` as a binding format, so a contract that declares it also fails the schema check.
+- **A column restriction whose only readers are grants scoped to other exposes is refused (`column-restriction-no-readers`), and a table's all-rows policy that loses its last grantee because of a scope is removed.** ([forge-cli #1296](https://github.com/Agenticstiger/forge-cli/pull/1296)) The data-loss gate counts that removal: read the plan before passing `--allow-data-loss`, which also allows a table replacement in the same plan.
+- **A dataset that forge-cli 0.16.6 or earlier wrote, and whose every grant is gone, no longer stops the apply.** ([forge-cli #1299](https://github.com/Agenticstiger/forge-cli/pull/1299)) It used to refuse with `opentofu_dataset_access_unreconciled` and ask you to revoke the entries by hand. The apply now revokes the reader and writer entries and keeps every OWNER entry, since BigQuery needs an owner on the dataset. The notice names the owner entries it kept: remove one by hand if it should go.
+- **A dataset adopted from outside forge-cli, whose access list holds no special group, is read as an old list.** ([forge-cli #1299](https://github.com/Agenticstiger/forge-cli/pull/1299)) Its user, group and domain entries that no grant of the contract names are revoked by the second apply, the owner entries aside. Add them to `accessPolicy` first.
+
+### Known issues
+
+- **A cache write that is killed leaves a temporary file that blocks the cache of a later run with the same process id.** ([forge-cli #1292](https://github.com/Agenticstiger/forge-cli/pull/1292)) `fluid validate` then runs without the composition cache, as it did before 0.50.0, until the file is removed from `~/.fluid/cache/composition-index`. It needs a process killed during the few milliseconds of a write, and a home that outlives it, such as a container that always runs as process 1 with a mounted `~/.fluid`.
+- **`fluid policy compile` exits 0 and writes an empty `bindings.json` when every grant's scope is one it cannot read.** ([forge-cli #1293](https://github.com/Agenticstiger/forge-cli/pull/1293)) It warns on the console. `fluid validate --strict` flags an unreadable scope only for a GCP expose or a Kafka topic.
+- **The GCP emitter writes every expose of a contract whose binding names a resolvable GCP format, whatever its platform.** ([forge-cli #1296](https://github.com/Agenticstiger/forge-cli/pull/1296)) An Iceberg expose on AWS in a contract that also has GCP exposes is written as a Cloud Storage bucket, and a scoped grant that names it is refused with a message about a bucket.
+- **A GCP dataset adopted from outside forge-cli, or one whose project groups were removed by hand, is read as an old access list.** ([forge-cli #1299](https://github.com/Agenticstiger/forge-cli/pull/1299)) See the upgrade note on the second apply.
+
+### What changed
+
+- **A GCP grant is bound to the exposes its `resources` name.** See [Scoping a grant to an expose](./providers/gcp.md#scoping-a-grant-to-an-expose) and [Governance parity](./concepts/governance-parity.md).
+- **`fluid policy compile` compiles a grant onto the exposes it names, for every provider.** See [Scoping a grant to exposes](./cli/policy-compile.md#scoping-a-grant-to-exposes).
+- **An `anomaly_detection` rule that names a `window` is reported as not executed.** See [A rule that names a window](./cli/test.md#a-rule-that-names-a-window).
+- **`fluid validate` keeps a composition index cache.** ([forge-cli #1292](https://github.com/Agenticstiger/forge-cli/pull/1292)) See [The composition index cache](./cli/validate.md#the-composition-index-cache).
+
 ## Changes in 0.49.0
 
 `0.49.0` adds Kafka topics (`fluid apply --provider kafka`), the `producer: {kind: external}` marker for a stream something else writes, `DATE(x)` in FLUID SQL/1, `type: condition` rules, a task runner (an image, or a sealed release) for a scheduled build, `fluid apply RELEASE_DIR`, and a local Iceberg publish for runner builds. Breaking: a masking `saltEnv` or `keyEnv` must name a `FLUID_PII_` variable and a project `.env` cannot set one, `preLand` on a build whose engine runs no hook is refused, and `fluid validate --strict` fails a read grant that covers a Kafka topic. `fluid test` and `fluid contract-validation` judge a local file in UTC.
@@ -2513,14 +2567,6 @@ Each of the other changes of this release carries an upgrade note in forge-cli's
 - **`type: condition` rules, `DATE(x)` and the `fluid test` type comparison.** See [`fluid test`](./cli/test.md#condition-rules) and [Dates](./concepts/data-rules.md#dates).
 - **A scheduled build can name its runner, and apply from a sealed release.** See [Airflow](./advanced/airflow.md#naming-the-runner-in-the-contract) and [`fluid apply`](./cli/apply.md#applying-from-a-sealed-release).
 - **A runner build's local Iceberg expose is published.** See [Builds that land a file through a runner](./providers/local.md#builds-that-land-a-file-through-a-runner).
-
-## Not in a release yet
-
-*On forge-cli's fix/odps-spec-export branch ([forge-cli #1297](https://github.com/Agenticstiger/forge-cli/pull/1297)), not yet on `main` or in a release.*
-
-These changes are in a forge-cli pull request that is open, and no release has shipped them. When a release ships the change, its note moves under that release's "Changes in" heading.
-
-- **`fluid generate standard --format odps-v4.1` writes documents that follow the Open Data Product Specification v4.1, and exits 1 when one does not.** ([forge-cli #1297](https://github.com/Agenticstiger/forge-cli/pull/1297)) The export followed an older copy of the schema, so `dataAccess`, `dataQuality.declarative` and `SLA.declarative` were arrays and `dataHolder` was a flat object. They are now objects keyed by name (`dataAccess` is `default` for the first expose and the expose id for each further one) and `dataHolder` has one entry per language. `SLA` is written only from what the contract declares, where it used to state a 99.9% availability for a contract that declared none. When the written document does not conform, the file is still written, one `✗` line on stderr names the first error, and the command exits 1; a CI step that runs it now fails on such a document. Read a consumer of these files against the new shapes before you upgrade. See [Does the document conform?](./cli/generate.md#does-the-document-conform).
 
 ## Older releases
 

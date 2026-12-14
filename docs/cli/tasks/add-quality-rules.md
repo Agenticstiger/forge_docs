@@ -45,7 +45,7 @@ The contract schema accepts these types. The native engine of `fluid test` runs 
 | `valid_values` | Every value is in an allowed list written in the rule's `description` | ISO codes, status enums |
 | `accuracy` | Column values compared with `threshold` using `operator`. *(since 0.47.0, [forge-cli #1244](https://github.com/Agenticstiger/forge-cli/pull/1244))* The columns must be numbers | Amounts that must not be negative |
 | `schema` | Accepted by the schema, **not implemented**: reported as failing | Not enforced by any engine |
-| `anomaly_detection` | Row count: `selector: '*'` means `COUNT(*)`, compared with `threshold`. *(since 0.47.0, [forge-cli #1244](https://github.com/Agenticstiger/forge-cli/pull/1244))* A list of columns is not executed | Empty or truncated loads |
+| `anomaly_detection` | Row count: `selector: '*'` means `COUNT(*)`, compared with `threshold`. *(since 0.47.0, [forge-cli #1244](https://github.com/Agenticstiger/forge-cli/pull/1244))* A list of columns is not executed. *(since 0.50.0, [forge-cli #1291](https://github.com/Agenticstiger/forge-cli/pull/1291))* A rule that names a `window` is not executed (see [A rule that names a window](../test.md#a-rule-that-names-a-window)) | Empty or truncated loads |
 | `condition` | *(since 0.49.0, [forge-cli #1279](https://github.com/Agenticstiger/forge-cli/pull/1279))* A FLUID SQL/1 `check` that a share of the covered rows satisfies, over a group of rows if needed. See [Condition rules](../test.md#condition-rules)  |
 | `drift_detection` | Accepted by the schema, **not implemented**: reported as failing | Not enforced by any engine |
 
