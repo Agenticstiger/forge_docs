@@ -1,9 +1,9 @@
 # `fluid odps`
 
-Unified command for the Open Data Product Standard (ODPS). Dispatches between:
+Unified command for the two standards that share the initials ODPS. Dispatches between:
 
-- **Bitol ODPS v1.0.0** — the center-stage format for Entropy Data / Data Mesh Manager marketplace integrations (`--spec bitol-1.0.0` or omit for the default).
-- **LF/ODPI ODPS v4.1** — the Linux Foundation / Open Data Product Initiative specification, opt-in via `--spec odps-4.1`.
+- **Bitol's Open Data Product Standard v1.0.0** — used for Entropy Data / Data Mesh Manager marketplace integrations (`--spec bitol-1.0.0`, which is also the default when `--spec` is omitted).
+- **The Open Data Product Specification v4.1 (Linux Foundation)** — `--spec odps-4.1`.
 
 ## Syntax
 
@@ -21,7 +21,7 @@ fluid odps info              [--spec SPEC] [--json]
 | Option | Description |
 | --- | --- |
 | `CONTRACT` | Path to FLUID contract file (YAML/JSON). |
-| `--spec` | `bitol-1.0.0` (default, center-stage) or `odps-4.1` (LF/ODPI, opt-in). `odpi-4.1` is still accepted as a deprecated alias that warns. Note: `fluid generate standard` spells the same spec `--format odps-v4.1`. |
+| `--spec` | `bitol-1.0.0` (the default) or `odps-4.1` (the Open Data Product Specification v4.1). `odpi-4.1` is still accepted as a deprecated alias that warns. Note: `fluid generate standard` spells the same spec `--format odps-v4.1`. |
 | `--out` | Output file path, or `-` for stdout. Default stdout. With `bitol-1.0.0`, `--out FILE` writes the product document only; the sibling ODCS contracts are written only with `--out-dir`. |
 | `--out-dir` | `bitol-1.0.0` only. Write the product document plus one ODCS contract per output port into this directory. Mutually exclusive with `--out`. |
 | `--format`, `-f` | `yaml` (default) or `json`. Sets the format of files written with `--out` or `--out-dir`. Stdout always uses JSON. |
@@ -60,12 +60,12 @@ Accepts three entry shapes: a single ODPS doc, a directory bundle (ODPS product 
 ## Examples
 
 ```bash
-# Bitol ODPS v1.0.0 (default — center-stage)
+# Bitol's Open Data Product Standard v1.0.0 (the default)
 fluid odps export contract.yaml
 fluid odps export contract.yaml --out product.odps.yaml
 fluid odps export contract.yaml --out-dir ./dist/odps-bundle/
 
-# LF/ODPI v4.1 (opt-in)
+# The Open Data Product Specification v4.1
 fluid odps export contract.yaml --spec odps-4.1 --out product.odps.json
 
 # Import a Bitol ODPS bundle (product + sibling ODCS files) back to FLUID
@@ -156,7 +156,7 @@ Fix or remove the file the error names. An unreadable file next to a readable pr
 | `--spec` | Standard | Governed by | Typical use |
 | --- | --- | --- | --- |
 | `bitol-1.0.0` *(default)* | Open Data Product Standard v1.0.0 | [Bitol.io](https://bitol.io) | Entropy Data / DMM marketplace |
-| `odps-4.1` | Open Data Product Specification v4.1 | LF / Open Data Product Initiative | ODPI-aligned catalogs |
+| `odps-4.1` | Open Data Product Specification v4.1 | Linux Foundation | Catalogs that consume the Open Data Product Specification |
 
 ::: warning Deprecation — `--spec odpi-4.1`
 The old `--spec odpi-4.1` token (note the letter swap) is accepted with a WARNING and redirected to `odps-4.1`. Update any scripts that use `--spec odpi-4.1`.
@@ -164,7 +164,8 @@ The old `--spec odpi-4.1` token (note the letter swap) is accepted with a WARNIN
 
 ## Notes
 
-- The default spec (`bitol-1.0.0`) is the **center-stage** format for Entropy Data and the Data Mesh Manager marketplace. Use it for day-to-day DMM publishing workflows.
+- The default spec (`bitol-1.0.0`) is the one for Entropy Data and the Data Mesh Manager marketplace. Use it for day-to-day DMM publishing workflows.
+- *On forge-cli's fix/odps-spec-export branch ([forge-cli #1297](https://github.com/Agenticstiger/forge-cli/pull/1297)), not yet on `main` or in a release.* `--spec odps-4.1` writes the same document as `fluid generate standard --format odps-v4.1` (apart from a final line break), and it follows the specification's schema. Unlike `fluid generate standard`, `fluid odps export` exits 0 for a document that does not conform. See [Does the document conform?](./generate.md#does-the-document-conform).
 - *(since 0.46.0)* A contract on schema 0.7.7 can state its own `version`, which the export writes as the product's `version`. A contract that states none keeps the default `1.0.0`. An import writes the product's `version` back as the contract's root `version` when the schema version the document records has one (0.7.7) and the value is a semantic version; otherwise it stays in the round-trip bucket, as before, and a root `version` you edited wins over the bucket's copy. See [Versioning](../concepts/contract.md#versioning-the-schema-and-the-product-evolve-separately).
 - If the file passed to `validate` is a wrapped render envelope (contains an `artifacts` key), it is unwrapped automatically.
 - `odps import` with a directory bundle resolves sibling ODCS files referenced by `contractId` — useful for round-tripping Bitol bundles produced by `fluid generate standard --format odps`.
