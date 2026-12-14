@@ -176,6 +176,8 @@ The resource name ends in a hash of the role and the member, so principals that 
 
 On a bucket only `read`, `view`, `list`, `write`, `create`, `delete`, `admin` and `owner` map to a role; `select`, `query`, `insert` and `update` apply to BigQuery only.
 
+*(since 0.50.0, [forge-cli #1296](https://github.com/Agenticstiger/forge-cli/pull/1296))* A grant with `resources` is bound to the exposes it names: table members where it names some of the exposes sharing a dataset, and a refusal where it cannot be placed. See [Scoping a grant to an expose](../providers/gcp.md#scoping-a-grant-to-an-expose).
+
 What changed against an authoritative `access` list:
 
 - BigQuery's default entries on a dataset (the project's owners, writers and readers, and the creator) stay.
@@ -248,7 +250,7 @@ These kinds stay out of the packaging summary `plan.json` carries, so the plan d
 | Provider | Referenced (shared) behaviour |
 | --- | --- |
 | `aws` | The bucket becomes `data.aws_s3_bucket` with **no `force_destroy`**. A referenced Glue database is addressed by literal name (`hashicorp/aws` ships `aws_glue_catalog_database` as a resource only — no data source). Lake Formation `registerLocation` scopes to `location.path`, and registers **nothing** when a pooled bucket has no prefix; the bucket policy's `ListBucket` statement gains an `s3:prefix` condition. |
-| `gcp` | Dataset and bucket become data sources. A shared dataset gets no dataset-level grants (they would change the pool's ACL for other tenants), and its `accessPolicy` grants become per-table `google_bigquery_table_iam_member`. A shared bucket's IAM members gain an object-prefix CEL condition. |
+| `gcp` | Dataset and bucket become data sources. A shared dataset gets no dataset-level grants (they would change the pool's ACL for other tenants), and its `accessPolicy` grants become per-table `google_bigquery_table_iam_member`. A shared bucket's IAM members gain a condition limited to the paths the grant names. |
 | `snowflake` | A referenced database/schema emits **neither a resource nor a data source** (Snowflake's data sources are thin), so consumers inline the literal name. An `isolated` warehouse gets a dedicated `snowflake_warehouse`. |
 
 ### Ownership transitions

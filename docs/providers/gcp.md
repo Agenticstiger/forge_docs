@@ -654,7 +654,7 @@ accessPolicy:
       permissions: [write, insert]
 ```
 
-Each grant becomes one non-authoritative `google_bigquery_dataset_iam_member` per role and member, on every dataset the contract creates:
+Each grant becomes one non-authoritative `google_bigquery_dataset_iam_member` per role and member, on every dataset the contract creates. A grant with `resources` goes only where it names (see [Scoping a grant to an expose](#scoping-a-grant-to-an-expose)):
 
 ```text
 google_bigquery_dataset_iam_member  ..._roles_bigquery_dataViewer_group_data_analysts_company_example_com_4451af44f1
@@ -686,6 +686,78 @@ accessPolicy:
       permissions: [read, select, query]
 ```
 
+#### Scoping a grant to an expose
+
+*(since 0.50.0, [forge-cli #1296](https://github.com/Agenticstiger/forge-cli/pull/1296))*
+
+A grant binds to the exposes its `resources` name. `fluid generate iac`, `fluid plan`, `fluid apply` and `fluid validate` read the scope as [`fluid policy compile`](../cli/policy-compile.md#scoping-a-grant-to-exposes) and the [Databricks emitter](./databricks.md#scoping-a-grant-to-an-expose) do:
+
+```yaml
+accessPolicy:
+  grants:
+    - principal: "group:loan-readers@example.com"
+      permissions: [read]
+      resources:
+        - "$.exposes[?(@.exposeId=='loans')]"
+```
+
+| `resources` entry | Grant goes on |
+| --- | --- |
+| `$.exposes[?(@.exposeId=='<id>')]` (either quote, spaces allowed) | That expose. Repeat the entry for several exposes. |
+| `$.exposes[*]` or `$.exposes` | Every expose. |
+| No `resources` | Every expose. |
+
+A scope written as one string is that one resource, though `fluid validate` still refuses it: write a list. Where the grant lands depends on what the named exposes share:
+
+- **A BigQuery dataset.** A dataset member reaches every table of its dataset. A grant that names only some of the exposes sharing a dataset is written as `google_bigquery_table_iam_member` resources on the tables it names, and no dataset member. An Iceberg expose counts as sharing every dataset of the contract, since its table is built into one of them.
+- **A Cloud Storage bucket.** A bucket member reaches every object of its bucket, so a grant that names only some of the exposes sharing a bucket is refused, when its permissions map to a Cloud Storage role (`read`, `write` and so on; a grant of `select` alone writes nothing on a bucket).
+- **A shared pool bucket.** In a [shared pool](../cli/generate-iac.md#packaging-modes) the exposes share one bucket, and each member carries an IAM condition titled `fluid-pool-path`, so a grant that names an expose reaches the objects at that expose's `location.path` and nowhere else in the bucket. A path that ends with `/` is a folder: the condition holds for every object whose name starts with it. Any other path is that object and what is below `<path>/`, so `t1` matches `t1` and `t1/x` and not `t10/x` or `t1.csv`. Each path of a pool has its own member, so two exposes of one principal and role keep both. A path that is empty once its control characters are dropped counts as no path: a grant that covers such an expose stops `fluid generate iac` and `fluid apply` with a "no usable `location.path`" error, and `fluid validate` and `fluid plan` without `--tofu` do not report it.
+
+For a grant on the expose with the path `books/`, `fluid generate iac` writes:
+
+```json
+"google_storage_bucket_iam_member": {
+  "library_scans_v1_library_shared_roles_storage_objectViewer_group_scan_readers_library_org_63f1403c1c": {
+    "bucket": "${data.google_storage_bucket.library_scans_v1_library_shared.name}",
+    "condition": {
+      "description": "Limit access to objects under books/",
+      "expression": "resource.name.startsWith(\"projects/_/buckets/library-shared/objects/books/\")",
+      "title": "fluid-pool-path"
+    },
+    "member": "group:scan-readers@example.com",
+    "role": "roles/storage.objectViewer"
+  }
+}
+```
+
+A row access policy and a column restriction count only the grants that cover their expose. A principal that one expose's `binding.principals` does not map stops only the grants that cover that expose. A column restriction whose only readers are grants scoped to other exposes is refused (`column-restriction-no-readers`).
+
+**What is refused.** A grant that cannot be placed on the exposes it names is refused, rather than written on more resources than the contract names. `fluid validate` reports each as `ERR_CONTRACT_GOVERNANCE`, and `fluid generate iac`, `fluid plan` and `fluid apply` stop with an `unsupported_binding` error of the kind in the first column. These are kinds of that error, not entries of the [error catalog](../advanced/error-codes.md):
+
+| Kind | When | Fix |
+| --- | --- | --- |
+| `gcp-grant-scope-unmapped` | A `resources` entry the emitter cannot read, such as `$.exposes[?(@.kind=='table')]`, the schema's own example, or an `exposeId` that no expose has. | Name each expose by id, or drop `resources`. |
+| `gcp-grant-scope-shared-bucket` | A grant with a Cloud Storage permission names only some of the exposes that share a bucket. In a shared pool: its path overlaps the path of an expose it does not name, whichever of the two the grant names. `t1` overlaps another `t1`, `t1/` and `t1/sub`; `t1` beside `t10` or `t1.csv` is not refused. | Name every expose that shares the bucket, give the exposes in a pool paths that do not overlap (a folder path can end with `/`), or give each expose its own bucket. |
+| `gcp-grant-scope-shared-table` | A scoped grant that would be written as a member of a BigQuery table that several exposes share: table names that fold to one table, such as `loans-x` and `loans_x`, or one table that the grant does not name every expose of. | Give each expose its own table, name every expose of the table, or drop `resources`. |
+| `gcp-pool-path-control-character` | A grant covers an expose whose shared pool path holds a control character. | Remove the control character from the path. |
+
+Two of them as they print. `fluid validate` for a grant scoped to an `exposeId` that no expose has, and `fluid generate iac` for a grant that names `books` in a bucket that also holds `maps`:
+
+```text
+ 1. accessPolicy grant to 'group:loan-readers@example.com' is scoped to exposeId 'nope', which no expose of this contract has. forge-cli refuses a grant it cannot place on the exposes it names. Correct the exposeId in resources, or remove that resource. ...
+```
+
+```text
+❌ unsupported_binding  [ERR_UNSUPPORTED_BINDING]
+  kind: gcp-grant-scope-shared-bucket
+  error: accessPolicy grant to 'group:scan-readers@example.com' names 'books' but bucket 'library-shared' also holds 'maps', which it does not name. A Cloud Storage grant is made on the bucket, so it would reach the objects of the exposes it does not name too.
+  remediation: ["Name every expose that shares the bucket in the grant's resources, or drop resources to grant it on every expose.", 'Or give each expose its own bucket.']
+```
+
+#### First apply after upgrading to 0.50.0
+
+*(since 0.50.0, [forge-cli #1296](https://github.com/Agenticstiger/forge-cli/pull/1296))* The first `fluid apply` plans the removal of the IAM members that a scoped grant's `resources` do not name. The plan lists them as destroys, and the [data-loss gate](../cli/apply.md#opentofu-data-loss-gate) does not count a member's removal. A dataset member that gives way to table members is a separate resource in the same apply, so the principal's access can lapse briefly while it runs. *(since 0.50.0, [forge-cli #1298](https://github.com/Agenticstiger/forge-cli/pull/1298))* The members of a shared pool bucket are replaced too: each now has its own condition title and a key that includes its path, so the plan lists the old member as a destroy and the new one as a create. Run [`fluid plan`](../cli/plan.md) first. A table's all-rows policy that loses its last grantee because of a scope is removed, and the data-loss gate counts that removal.
+
 #### Placeholder principals are refused
 
 On GCP, a principal in a reserved top-level domain (`.example`, `.test`, `.invalid`, `.localhost`) or one that is not an IAM member at all (`group:data-platform` with no domain, a bare `analysts`, `role:analyst`) is refused by `fluid validate`, `fluid generate iac` and `fluid apply`:
@@ -700,7 +772,15 @@ Map such a logical principal to a real identity in [`binding.principals`](#logic
 
 #### First apply after upgrading from 0.16.x or earlier
 
-Before 0.17.0 the grants were the dataset's authoritative `access` list. The first `fluid apply` on a dataset whose state still holds that list sets `access`, for that one apply, to the list minus the entries no member resource covers, which revokes them; the apply prints the dataset and the revoked entries. Entries added to the dataset by hand since the last apply are removed too, as the old module removed them. Special groups, views and routines are kept. `fluid diff` shows the same change, so run it first to preview the revocation. A dataset whose every entry would be revoked is refused, naming the entries to revoke by hand. Later applies leave `access` alone.
+Before 0.17.0 the grants were the dataset's authoritative `access` list. The first `fluid apply` on a dataset whose state still holds that list sets `access`, for that one apply, to the list minus the entries no member resource covers, which revokes them; the apply prints the dataset and the revoked entries. Entries added to the dataset by hand since the last apply are removed too, as the old module removed them. Special groups, views and routines are kept. `fluid diff` shows the same change, so run it first to preview the revocation. Later applies leave `access` alone.
+
+*(since 0.50.0, [forge-cli #1299](https://github.com/Agenticstiger/forge-cli/pull/1299))* The revocation never removes an OWNER entry: the state does not say which one belongs to the identity that applies, and BigQuery refuses a dataset access list with no owner. It revokes the reader and writer entries that no grant of the contract makes on the whole dataset, and, when it revokes a reader or writer entry, the notice names the stale owner entries it kept:
+
+```text
+  dataset circulation: its access list was written by an older forge-cli; this apply revokes the entries no grant of the contract gives on the whole dataset: <entries>; it keeps <owner entry>, because a dataset needs an owner (remove it by hand if it should go)
+```
+
+A dataset whose access list holds a special group (the project owners, writers and readers that BigQuery puts on every dataset it creates) is left alone, since the old emitter never wrote one: it is a dataset created with BigQuery's default list, or one adopted with entries granted by hand. A dataset adopted from outside forge-cli whose list holds no special group cannot be told from an old list, and is read as one: its user, group and domain entries that no grant names are revoked by the second apply, the owner entries aside, so add them to `accessPolicy` first. A list that holds no owner entry is refused with `opentofu_dataset_access_unreconciled`. Through 0.49.0 that refusal also stopped a dataset whose every entry was a grant the contract no longer makes.
 
 Revoking a grant deletes no data, so it applies without `--allow-data-loss`; the [OpenTofu data-loss gate](../cli/apply.md#opentofu-data-loss-gate) lists what that flag does cover. The role table is also in [`fluid generate iac`](../cli/generate-iac.md#access-grants-on-gcp-0-17-0). For the AWS side of the same fields, see [`accessPolicy` on AWS](./aws.md#accesspolicy-on-aws).
 
@@ -726,7 +806,7 @@ By default the product **owns** the BigQuery dataset and GCS bucket it creates. 
 can declare them `shared` instead: a pre-existing, platform-owned pool the product
 writes into but cannot destroy. A shared dataset and bucket become OpenTofu data
 sources, the grants become per-table `google_bigquery_table_iam_member` resources,
-and a shared bucket's IAM members gain an object-prefix CEL condition.
+and a shared bucket's IAM members gain a condition limited to the paths the grant names (see [Scoping a grant to an expose](#scoping-a-grant-to-an-expose)).
 
 ### Column restrictions (policy tags)
 

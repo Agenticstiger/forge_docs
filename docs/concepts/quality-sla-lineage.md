@@ -50,7 +50,7 @@ Each rule needs `id`, `type` and `severity` to validate, and a `selector` to run
 | `accuracy` | Values of `selector` against `threshold` and `operator`. *(since 0.47.0, [forge-cli #1244](https://github.com/Agenticstiger/forge-cli/pull/1244))* The columns must be numbers |
 | `valid_values` | Values of `selector` are in an allowed list, written in the description as `"<column> valid values: A, B, C."` (the schema has no list field) |
 | `freshness` | The newest value of the `selector` timestamp is no older than `window` |
-| `anomaly_detection` | Row count (`selector: "*"`) against `threshold` and `operator`. *(since 0.47.0, [forge-cli #1244](https://github.com/Agenticstiger/forge-cli/pull/1244))* A list of columns is not executed |
+| `anomaly_detection` | Row count (`selector: "*"`) against `threshold` and `operator`. *(since 0.47.0, [forge-cli #1244](https://github.com/Agenticstiger/forge-cli/pull/1244))* A list of columns is not executed. *(since 0.50.0, [forge-cli #1291](https://github.com/Agenticstiger/forge-cli/pull/1291))* A rule that names a `window` is not executed (see [A rule that names a window](../cli/test.md#a-rule-that-names-a-window)) |
 | `condition` | *(since 0.49.0, [forge-cli #1279](https://github.com/Agenticstiger/forge-cli/pull/1279))* A FLUID SQL/1 `check` that a share of the covered rows satisfies, with an optional `when` and `group`. See [Condition rules](../cli/test.md#condition-rules)  |
 | `schema`, `drift_detection` | Not implemented. The schema accepts them, and `fluid test` reports each as a failed rule at its declared severity, saying the gate is not enforced |
 

@@ -41,7 +41,7 @@ $ fluid validate contract.fluid.yaml          # fluidVersion: "0.7.5"
 | **Retention**: `exposes[].lifecycle {retention, expire: true}` | One rule per expose in the bucket's `aws_s3_bucket_lifecycle_configuration`, filtered to the binding's prefix, expiring objects `retention` after they are written. | Daily partitions that expire `retention` after their day ends (`time_partitioning {type: DAY, expiration_ms}`), by ingestion time, or on `binding.location.partitionBy` when it names a date or timestamp column. Never a table expiration. | AWS: an enabled rule covering the prefix expires after exactly the period, and none expires sooner. GCP: partition type, field and `expirationMs`, and no table `expirationTime`. |
 | **Encryption at rest**: `binding.encryption.kms` | `product`: a KMS key per bucket (`aws_kms_key`, rotation on, alias `alias/fluid/<id>/<bucket>`) as the bucket's default SSE-KMS. `alias/...` or an ARN: that key. `none`: SSE-S3. | `product`: a key ring and key per dataset (`google_kms_key_ring` `fluid-<id>-<dataset>`, `google_kms_crypto_key` `bigquery`, 90-day rotation), granted to the BigQuery service agent, used as the dataset's and the table's key. `projects/.../cryptoKeys/...`: that key. `none`: Google-managed keys. | AWS: the key is `Enabled`, and the objects under the prefix are SSE-KMS with it. GCP: `kmsKeyName` of the table, and of the dataset when the product owns it. |
 | **Column restrictions**: `exposes[].policy.authz.columnRestrictions` | Each Lake Formation `SELECT` grant excludes the columns its principal may not read (`aws_lakeformation_permissions` `table_with_columns.excluded_column_names`). | A Data Catalog taxonomy with fine-grained access control, a policy tag per set of restricted columns, attached in the table schema, and `roles/datacatalog.categoryFineGrainedReader` for exactly the allowed readers. | AWS: no `SELECT` of a denied principal, a read grantee or `IAM_ALLOWED_PRINCIPALS` reaches a column it may not read, including grants made outside the contract. GCP: every restricted column carries a tag, the tag's readers are exactly the derived set, and the taxonomy enforces fine-grained access control. |
-| **Access grants**: `accessPolicy.grants[]` | Not emitted. On AWS, who reads is the binding's `governance.lakeFormation.grants`. | One `google_bigquery_dataset_iam_member` per role and member, with the logical principal mapped to its GCP identity. | Not checked on either cloud. |
+| **Access grants**: `accessPolicy.grants[]` | Not emitted. On AWS, who reads is the binding's `governance.lakeFormation.grants`. | One `google_bigquery_dataset_iam_member` per role and member, with the logical principal mapped to its GCP identity. *(since 0.50.0, [forge-cli #1296](https://github.com/Agenticstiger/forge-cli/pull/1296))* A grant with `resources` is bound to the exposes it names: table members when it names some of the exposes sharing a dataset, and, in a shared pool bucket, a member whose condition stops at a path boundary. See [Scoping a grant to an expose](../providers/gcp.md#scoping-a-grant-to-an-expose). | Not checked on either cloud. |
 
 `fluid verify` also checks, on both clouds, the row count against the build's
 run records and that columns declared in `policy.privacy.masking` did not land
@@ -60,7 +60,17 @@ On an `aws` or `gcp` binding, a policy the binding cannot apply is refused at
 - a column restriction on GCP with no reader (`column-restriction-no-readers`);
 - an AWS key reference on GCP, and a Cloud KMS key name on AWS;
 - tables of one BigQuery dataset declaring different keys
-  (`encryption-kms-mixed-dataset`).
+  (`encryption-kms-mixed-dataset`);
+- *(since 0.50.0, [forge-cli #1296](https://github.com/Agenticstiger/forge-cli/pull/1296))* a GCP grant that cannot be placed on the exposes its `resources`
+  name: a scope the emitter cannot read or an `exposeId` no expose has
+  (`gcp-grant-scope-unmapped`), a grant that names only some of the exposes
+  that share a bucket or whose pool path overlaps the path of an expose it does
+  not name (`gcp-grant-scope-shared-bucket`), a grant that would be written on
+  a table that several exposes share (`gcp-grant-scope-shared-table`), and a
+  grant that covers an expose whose shared pool path holds a control
+  character (`gcp-pool-path-control-character`). These are kinds of the
+  `unsupported_binding` error, and `fluid validate` reports each of them. See
+  [Scoping a grant to an expose](../providers/gcp.md#scoping-a-grant-to-an-expose).
 
 An `aws` binding whose contract carries `accessPolicy.grants` but no
 `governance.lakeFormation.grants` gets a validate warning: "accessPolicy.grants

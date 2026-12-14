@@ -85,7 +85,7 @@ The native engine evaluates each expose's `contract.dq.rules[]` against the data
 | `accuracy` | Compares the column's values with `threshold` using `operator`. *(since 0.47.0, [forge-cli #1244](https://github.com/Agenticstiger/forge-cli/pull/1244))* It is a numeric bound: a column that is not a number makes the rule not executed, see [Rules that are not executed](#rules-that-are-not-executed). |
 | `valid_values` (alias `validity`) | Every non-null value must be allowed. The schema has no field for the list, so the rule's `description` holds it, as `status valid values: paid, refunded.`; a list there wins. Without one, every declaration the column makes must hold: its `enum`, `regex` and `range` validationRules, and its `labels.references` (resolved on Databricks, *(since 0.46.0, [forge-cli #1240](https://github.com/Agenticstiger/forge-cli/pull/1240))* and on the local provider, see [Reference rules on the local provider](#reference-rules-on-the-local-provider); elsewhere the rule fails and says nothing was checked). A rule that finds no list and no column declaration fails at its severity and says nothing was checked. See [what a `valid_values` rule allows](../providers/databricks.md#what-a-valid-values-rule-allows). |
 | `freshness` | Age of the newest timestamp in the `selector` column, compared with `window`. |
-| `anomaly_detection` | Row-count check: `selector: '*'` means `COUNT(*)`, compared with `threshold`. One numeric column gives the bound `accuracy` computes. *(since 0.47.0, [forge-cli #1244](https://github.com/Agenticstiger/forge-cli/pull/1244))* A `selector` that lists several columns is not executed: see [Rules that are not executed](#rules-that-are-not-executed). |
+| `anomaly_detection` | Row-count check: `selector: '*'` means `COUNT(*)`, compared with `threshold`. One numeric column gives the bound `accuracy` computes. *(since 0.47.0, [forge-cli #1244](https://github.com/Agenticstiger/forge-cli/pull/1244))* A `selector` that lists several columns is not executed: see [Rules that are not executed](#rules-that-are-not-executed). *(since 0.50.0, [forge-cli #1291](https://github.com/Agenticstiger/forge-cli/pull/1291))* A rule that names a `window` is not executed either: see [A rule that names a window](#a-rule-that-names-a-window). |
 | `condition` | *(since 0.49.0, [forge-cli #1279](https://github.com/Agenticstiger/forge-cli/pull/1279))* A FLUID SQL/1 `check` that each covered row satisfies, with `when`, `group` and a share: see [Condition rules](#condition-rules). Needs `fluidVersion: 0.7.7`.  |
 
 `schema` and `drift_detection` are valid in the contract and are not implemented. The engine reports them as failures at the rule's own severity, with the message `this gate is NOT being enforced`, so a gate nobody runs cannot read as green. `--engine soda` does not map them either.
@@ -353,6 +353,30 @@ What is not executed:
 One column that is not a number makes the whole rule not executed, so a verdict over the numeric columns never hides the others. A rule over numeric columns or over `*` reads as before, and so does a column with no values: it still fails with `No data to check accuracy for 'empty'`. A check of a sequence, such as a value that never falls between consecutive readings of one key, needs an order column and a group that no rule field can state: run it in your own engine.
 
 Some rules that passed through 0.46.0 are now not executed, so an `error` or `critical` one now exits `1`: an `accuracy` rule, or a one-column `anomaly_detection` rule, over numeric-looking text or a boolean column, which passed when the one value compared (the smallest or largest, in text order for text) converted to a number that met the bound; and an `anomaly_detection` rule over several numeric columns, which passed when each column met the bound.
+
+#### A rule that names a window
+
+*(since 0.50.0, [forge-cli #1291](https://github.com/Agenticstiger/forge-cli/pull/1291))*
+
+A `window` (an ISO 8601 duration such as `P30D`) asks for this load to be judged against earlier loads, such as a row count against its 30-day average. forge-cli keeps no record of earlier loads, so nothing applies the window. An `anomaly_detection` rule that names one is reported as not executed, at its own severity, whatever its `threshold` and `operator` say. Through 0.49.0 `fluid test` read the rule without its window: over `*` as a row count above 0 or against a fixed `threshold`, and over a column as a bound, so it passed on any non-empty table whose count met the threshold (or that had none) and said "Anomaly detection OK".
+
+```yaml
+- id: loans_volume
+  type: anomaly_detection
+  selector: "*"
+  threshold: 100
+  operator: ">="
+  severity: error
+  window: P30D
+```
+
+The rule's `passed` is false and its `actual` is `not executed`. An `error` or `critical` rule exits `1`, and a `warn` or `info` rule leaves the exit code at `0` (`--strict` makes a `warn` rule exit `1`). Each engine and command reports it as follows:
+
+- `fluid validate` says that the window is not applied: a warning for an `error` or `critical` rule, so `--strict` and `fluid ship` stop, and a note for `warn` and `info` ([Validation notes](./validate.md#validation-notes)). On an expose that [Databricks data quality monitoring](../providers/databricks.md#data-quality-monitoring) watches, it leaves the rule to the monitor, which judges the table against its own history.
+- `fluid test --engine soda` lists the rule as having no SodaCL equivalent, instead of rendering `row_count > 0`, and exits `1` whatever its severity.
+- The tests that [`fluid generate dbt-tests`](./generate.md) writes carry a test named `fluid_anomaly_detection_window_<rule id>` that fails, in place of a row-count or bound test. A Databricks dbt job writes no test for the rule: the monitor judges it, or, with monitoring turned off, the job is refused (`databricks-job-dq-rule`).
+
+To check the row count, or a column, against `threshold` and `operator` alone, remove `window`. A rule without a window reads as before.
 
 `fluid validate` reports the same rule before any data is read, when the contract alone shows it, by the rule's severity: a warning for `error` and `critical`, a note for `warn` and `info` ([Validation notes](./validate.md#validation-notes)). With `class` declared as a string, an `error` rule and a `warn` rule over it give:
 

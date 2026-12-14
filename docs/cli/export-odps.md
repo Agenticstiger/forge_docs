@@ -50,7 +50,7 @@ fluid generate standard contract.fluid.yaml --format odps-v4.1 --out my-product.
 
 ## Notes
 
-- *On forge-cli `main`, not yet in a release ([forge-cli #1297](https://github.com/Agenticstiger/forge-cli/pull/1297)).* The document follows the specification's schema, as it does for `fluid generate standard --format odps-v4.1`. This command does not exit 1 for a document that does not conform; `fluid generate standard` does. See [Does the document conform?](./generate.md#does-the-document-conform).
+- *(since 0.50.1, [forge-cli #1297](https://github.com/Agenticstiger/forge-cli/pull/1297))* The document follows the specification's schema, as it does for `fluid generate standard --format odps-v4.1`. This command does not exit 1 for a document that does not conform; `fluid generate standard` does. See [Does the document conform?](./generate.md#does-the-document-conform).
 - This is a thin convenience wrapper that always writes to a file. For interactive workflows, validation, spec selection, or stdout output use [`fluid odps`](./odps.md) instead.
 - Internally invokes the ODPS exporter's `render()` and writes the first artifact from the returned envelope.
 - The output directory is created automatically.
