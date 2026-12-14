@@ -716,16 +716,18 @@ A scope written as one string is that one resource, though `fluid validate` stil
 For a grant on the expose with the path `books/`, `fluid generate iac` writes:
 
 ```json
-"google_storage_bucket_iam_member": {
-  "library_scans_v1_library_shared_roles_storage_objectViewer_group_scan_readers_library_org_63f1403c1c": {
-    "bucket": "${data.google_storage_bucket.library_scans_v1_library_shared.name}",
-    "condition": {
-      "description": "Limit access to objects under books/",
-      "expression": "resource.name.startsWith(\"projects/_/buckets/library-shared/objects/books/\")",
-      "title": "fluid-pool-path"
-    },
-    "member": "group:scan-readers@example.com",
-    "role": "roles/storage.objectViewer"
+{
+  "google_storage_bucket_iam_member": {
+    "library_scans_v1_library_shared_roles_storage_objectViewer_group_scan_readers_example_com_efd4422833": {
+      "bucket": "${data.google_storage_bucket.library_scans_v1_library_shared.name}",
+      "condition": {
+        "description": "Limit access to objects under books/",
+        "expression": "resource.name.startsWith(\"projects/_/buckets/library-shared/objects/books/\")",
+        "title": "fluid-pool-path"
+      },
+      "member": "group:scan-readers@example.com",
+      "role": "roles/storage.objectViewer"
+    }
   }
 }
 ```
@@ -744,7 +746,7 @@ A row access policy and a column restriction count only the grants that cover th
 Two of them as they print. `fluid validate` for a grant scoped to an `exposeId` that no expose has, and `fluid generate iac` for a grant that names `books` in a bucket that also holds `maps`:
 
 ```text
- 1. accessPolicy grant to 'group:loan-readers@example.com' is scoped to exposeId 'nope', which no expose of this contract has. forge-cli refuses a grant it cannot place on the exposes it names. Correct the exposeId in resources, or remove that resource. ...
+ 1. accessPolicy grant to 'group:loan-readers@example.com' is scoped to exposeId 'nope', which no expose of this contract has. forge-cli refuses a grant it cannot place on the exposes it names. Correct the exposeId in resources, or remove that resource. Scope the grant with $.exposes[?(@.exposeId=='<id>')] for one expose (repeat it for several) or $.exposes[*] for every expose, or drop resources (every expose of the product).
 ```
 
 ```text

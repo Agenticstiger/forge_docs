@@ -56,7 +56,7 @@ A contract with no `accessPolicy` grants gets `No grants found in accessPolicy` 
 
 *(since 0.50.0, [forge-cli #1293](https://github.com/Agenticstiger/forge-cli/pull/1293))*
 
-A grant is compiled onto the exposes its `resources` name, and only those, in every binding the command writes, a cloud's IAM bindings as well as Lakekeeper's, not only Lakekeeper's:
+A grant is compiled onto the exposes its `resources` name, and only those, in every binding the command writes, a cloud's IAM bindings as well as Lakekeeper's:
 
 | `resources` | The grant covers |
 | --- | --- |
