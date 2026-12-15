@@ -34,7 +34,7 @@ For what `fluid version`, `fluidVersion` and the schema versions mean, see [Unde
 | [`0.34.0`](./upgrading.md#changes-in-0-34-0) | 2026-11-19 | A Spark stream that died starts again on its checkpoint, a keepalive DAG keeps it running, and an Iceberg table on Glue plans no change after an engine commits to it. |
 | [`0.33.0`](./upgrading.md#changes-in-0-33-0) | 2026-11-19 | `fluid ship` keeps a stage journal, a Spark build can run on the machine that applies it, a Glue table is partitioned as its binding declares, and `fluid policy apply` grants a Lakekeeper table. |
 | [`0.32.0`](./upgrading.md#changes-in-0-32-0) | 2026-11-18 | A 0.7.7 `enum` level may hold any character, generated job scripts keep contract values as data, and `fluid_build.testing` is a test kit for plugins. |
-| [`0.31.0`](./upgrading.md#changes-in-0-31-0) | 2026-11-17 | Scheduled Spark builds run through `fluid apply`, schema 0.7.7 previews rules about valid data, and OpenTofu state encryption is opt-in. |
+| [`0.31.0`](./upgrading.md#changes-in-0-31-0) | 2026-11-17 | Scheduled Spark builds run through `fluid apply`, schema 0.7.7 previews rules about valid data, OpenTofu state encryption is opt-in, and `fluid verify --strict` fails a run that checked nothing. |
 | [`0.30.1`](./upgrading.md#changes-in-0-30-1) | 2026-11-13 | `fluid validate --strict` no longer fails a dbt-built Databricks product. |
 | [`0.30.0`](./upgrading.md#changes-in-0-30-0) | 2026-11-13 | Databricks Genie spaces for a data product or an estate, Unity Catalog keys, and quality monitoring. |
 | [`0.29.0`](./upgrading.md#changes-in-0-29-0) | 2026-11-12 | Agent Skills for coding agents, plus an eval harness for them. |

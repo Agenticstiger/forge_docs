@@ -58,13 +58,66 @@ Without `--strict` the same run reports the drift and exits `0`. Remove the extr
 
 *(since 0.47.0, [forge-cli #1254](https://github.com/Agenticstiger/forge-cli/pull/1254))* An output a local contract declares is read only where the local provider may write it: the contract's directory (unless that is a home or temp directory or `/`), its workspace with the roots `FLUID_UPSTREAM_CONTRACTS` names, and `FLUID_DUCKDB_ALLOWED_DIRS`. A declared path outside them is an error, and it reads the same whether the file exists or not. For an output on an object store the line about what is not checked reads `Data types, constraints: not checked (column names, row count and masked-value shapes of the object read through the store only)`, and for a local Iceberg expose the `Target:` line names the table. See [What `fluid verify` checks on a local file](../providers/local.md#what-fluid-verify-checks-on-a-local-file).
 
+### When nothing was checked
+
+*(since 0.31.0, [forge-cli #890](https://github.com/Agenticstiger/forge-cli/pull/890))* A `--strict` run that checked nothing fails. When every expose was skipped, because no verifier covers its binding or because it is a [reference-only](#reference-only-contracts) table that its external pipeline has not built yet, the summary reads `Match: 0`, `Mismatch: 0` and `Error: 0`. An exit `0` there would tell a CI gate that something was checked when nothing was. So `fluid verify` exits `1`, names the exposes it skipped (five at most, then a count) and why, and says how to relax the gate.
+
+A contract whose only expose is a Pub/Sub topic (`platform: gcp`, `format: pubsub_topic`), which no verifier covers:
+
+```bash
+fluid verify contract.fluid.yaml --strict
+echo $?
+```
+
+```text
+📋 Verifying: events_stream
+   Format: pubsub_topic
+...
+   ⏭️  Skipped: No verifier for this GCP binding (format: pubsub_topic); `fluid apply` provisions it, stage 9 does not reconcile it
+
+================================================================================
+📊 Verification Summary
+================================================================================
+Total exposes: 1
+✅ Match: 0
+⚠️  Mismatch: 0
+❌ Error: 0
+⏭️  Skipped (no verifier for the format): 1
+================================================================================
+❌ --strict: nothing was verified: all 1 expose(s) were skipped (1 with no verifier for the binding: events_stream). forge-cli has no verifier for these bindings yet; pass --warn-only (in a generated
+Jenkins pipeline, set VERIFY_STRICT=false) if the skip is expected.
+1
+```
+
+A reference-only contract whose table does not exist yet fails the same way. Its last line asks for a re-run once the external pipeline has built the table:
+
+```text
+❌ --strict: nothing was verified: all 1 expose(s) were skipped (1 reference-only, not built yet: orders). Re-run once the external pipeline has built orders (the INFO line above each gives its
+error), or pass --warn-only (in a generated Jenkins pipeline, set VERIFY_STRICT=false) if the skip is expected.
+```
+
+What a run that did check something does:
+
+- **One verified expose is enough.** A contract with a local CSV that verifies beside the Pub/Sub topic exits `0` and lists the topic as skipped. A build's post-apply probe that read a run record counts as a check too. To fail on every skipped expose, use [`--require-every-port`](#requiring-every-port). It runs first, so a run that fails both prints only its message.
+- **`--fail-on-warning` fails the same way.** The line starts with `--fail-on-warning:` in place of `--strict:`.
+- **Without `--strict` or `--fail-on-warning`, nothing changes.** The skipped exposes are listed and the run exits `0`.
+
+When the skip is expected, there are two ways to relax the gate:
+
+| Switch | What happens |
+| --- | --- |
+| `--warn-only` | The failure becomes a warning and the run exits `0`: `⚠️  --warn-only: nothing was verified: all 1 expose(s) were skipped (1 with no verifier for the binding: events_stream). Not failing the build.` The switch also relaxes the other failures listed under it in [Key options](#key-options). |
+| `VERIFY_STRICT=false` | In a generated pipeline, or in `fluid ship`, stage 9 runs `fluid verify` without `--strict`, so this failure and CRITICAL drift no longer fail it. See [Stage 9 on a fresh deploy](./ship.md#stage-9-on-a-fresh-deploy). |
+
+A gate that skips every expose checks nothing. Relax it only while the skip is expected, for example until an external pipeline has built its first table.
+
 ## Key options
 
 | Option | Description |
 | --- | --- |
 | `--expose`, `--expose-id` | Verify only a specific expose |
 | `--streaming-timeout SECONDS` | *(since 0.27.0, [forge-cli #784](https://github.com/Agenticstiger/forge-cli/pull/784))* For a [managed Flink](../advanced/managed-flink-iceberg.md) contract: how long to wait for a fresh Iceberg snapshot and a recent checkpoint before the run fails. Default `120`. `0` checks once and does not wait; a negative or non-finite value is refused. It has no effect on any other contract. |
-| `--strict` | Exit non-zero on CRITICAL drift (see [Severity](#severity)). Non-critical drift (nullable-vs-required constraints, extra columns in a warehouse table) is reported and downgraded to a warning. Verification errors fail with or without `--strict`. *(since 0.46.0)* It also fails an expose that carries a `scale`, `shift` or `permute` masking rule, which the data cannot show was applied; see [Masking rules that cannot be checked](#masking-rules-that-cannot-be-checked). *(since 0.48.0, [forge-cli #1275](https://github.com/Agenticstiger/forge-cli/pull/1275))* It passes one that a run record written on this machine vouches for. |
+| `--strict` | Exit non-zero on CRITICAL drift (see [Severity](#severity)). Non-critical drift (nullable-vs-required constraints, extra columns in a warehouse table) is reported and downgraded to a warning. Verification errors fail with or without `--strict`. *(since 0.31.0, [forge-cli #890](https://github.com/Agenticstiger/forge-cli/pull/890))* It also fails a run that verified nothing: see [When nothing was checked](#when-nothing-was-checked). *(since 0.46.0)* It also fails an expose that carries a `scale`, `shift` or `permute` masking rule, which the data cannot show was applied; see [Masking rules that cannot be checked](#masking-rules-that-cannot-be-checked). *(since 0.48.0, [forge-cli #1275](https://github.com/Agenticstiger/forge-cli/pull/1275))* It passes one that a run record written on this machine vouches for. |
 | `--fail-on-warning` | Exit non-zero on any mismatch, including the non-critical drift `--strict` downgrades. Use it for a CI gate that must not let a required-to-nullable change through. Works with or without `--strict`. *(since 0.46.0)* It fails an expose with a `scale`, `shift` or `permute` rule the same way. |
 | `--out` | Write the JSON verification report to this path. No default: omit it and no report file is written. |
 | `--release SRC` | *(since 0.42.0, [forge-cli #1122](https://github.com/Agenticstiger/forge-cli/pull/1122))* The sealed release this run checks: a release directory or its `s3://` prefix. It is verified first and must be a release of the contract's product. *(since 0.42.0, [forge-cli #1128](https://github.com/Agenticstiger/forge-cli/pull/1128))* It must also be the release this run checks: verify rebuilds the contract's bundle digest the way `fluid bundle --format tgz` builds it, under `--env`, and refuses before any check (exit `2`, `verify_release_refused`) when `--env` is not the release's environment (no `--env` against a release that has one included) or the digest is not the one the release sealed (a contract edited since the seal, or another overlay). A stage-1 bundle given as the contract is compared by its own MANIFEST digest, and a bundle built for another `--env` is refused the same way (exit `2`, `verify_release_refused`), not with the loader's `bundle_env_mismatch` (exit `1`). The `--out` report (required with it) gains `release: {source, product, environment, identity_digest, code_digest, contract_digest, expose}`, where `environment` and `contract_digest` are what this run used, which [`fluid runs receipt record`](./runs.md#fluid-runs-receipt-record) requires. Not for a managed Flink contract. |
@@ -74,7 +127,7 @@ Without `--strict` the same run reports the drift and exits `0`. Remove the extr
 | `--state-drift` | Also refresh the OpenTofu state that `fluid apply` keeps for a cloud contract, and fail on resources changed outside the apply, as [`fluid diff`](./diff.md) does. Skipped, with a note, when no state is reachable. |
 | `--state-backend` | With `--state-drift`: the remote state `fluid apply` used. Defaults to `$FLUID_STATE_BACKEND`, else local; `""` forces local. |
 | `--workspace-dir DIR` | With `--state-drift`: the directory `fluid apply` ran in. Default `.`. |
-| `--warn-only` | Downgrade `--reconcile-dbt`, `--reconcile-lineage` and `--state-drift` drift to a warning (exit `0`). *(since 0.46.0)* It also downgrades the failure for a masking rule the data cannot show, the nothing-verified failure, and a missed freshness objective. |
+| `--warn-only` | Downgrade `--reconcile-dbt`, `--reconcile-lineage` and `--state-drift` drift to a warning (exit `0`). *(since 0.31.0, [forge-cli #890](https://github.com/Agenticstiger/forge-cli/pull/890))* It also downgrades the nothing-verified failure to a warning. *(since 0.46.0)* It also downgrades the failure for a masking rule the data cannot show, and a missed freshness objective. |
 | `--require-every-port` | *(since 0.33.0, [forge-cli #986](https://github.com/Agenticstiger/forge-cli/pull/986))* Exit `1` unless every expose was verified: each one that was skipped fails the run and is named. `--warn-only` does not downgrade it, and `--expose` beside it exits `2`. See [Requiring every port](#requiring-every-port). |
 | `--athena-output-location S3_URI` | Where Athena writes the row-count query result. Env `FLUID_ATHENA_OUTPUT_LOCATION`. See [S3 and Glue](#s3-and-glue-athena). |
 | `--athena-workgroup NAME` | Athena workgroup for the row-count query. Env `FLUID_ATHENA_WORKGROUP`, default `primary`. |
@@ -118,7 +171,7 @@ Flink <build>: <status>; snapshot <snapshot id>; checkpoint <checkpoint id>; row
 
 Dataset and table access grants (`accessPolicy.grants`) are not checked on any platform as of 0.18.1. [Governance parity](../concepts/governance-parity.md) sets what each cloud emits beside what verify reads back.
 
-An `unsupported` expose prints `Skipped`, is counted separately in the summary and does not fail the run by itself. The exceptions are [`--require-every-port`](#requiring-every-port), and `--strict` when no other expose was checked. It means `fluid verify` did not check it, not that the check passed:
+An `unsupported` expose prints `Skipped`, is counted separately in the summary and does not fail the run by itself. The exceptions are [`--require-every-port`](#requiring-every-port), and `--strict` or `--fail-on-warning` when no other expose was checked: see [When nothing was checked](#when-nothing-was-checked). It means `fluid verify` did not check it, not that the check passed:
 
 ```text
 📋 Verifying: events
@@ -224,6 +277,7 @@ When `verify` finds a record it cannot use, it says so once per run: `A run reco
 | An expose could not be verified: authentication failure, unreachable target, missing object, a failed Athena or BigQuery query, or a governance check that could not run | `1`, always |
 | CRITICAL drift | `1` with `--strict`, otherwise `0` |
 | Any non-critical mismatch | `1` with `--fail-on-warning`, otherwise `0` |
+| Every expose was skipped and nothing else was checked, with `--strict` or `--fail-on-warning`. *(since 0.31.0, [forge-cli #890](https://github.com/Agenticstiger/forge-cli/pull/890))* | `1`, unless `--warn-only` |
 | An expose with a `scale`, `shift` or `permute` masking rule, with `--strict` or `--fail-on-warning`. *(since 0.48.0, [forge-cli #1275](https://github.com/Agenticstiger/forge-cli/pull/1275))* Unless a run record this machine wrote vouches for the file | `1`, unless `--warn-only` |
 | `--reconcile-dbt` drift | `1`, unless `--warn-only` |
 | `--reconcile-lineage` critical drift | `1` with `--strict`, unless `--warn-only` |
@@ -240,6 +294,7 @@ A contract file that cannot be read, or an unknown `--expose`, exits `1` before 
 - A BigQuery table gets the row count and masking checks from 0.17.0, and that query needs `bigquery.jobs.create`.
 - A local file whose columns differ from the contract, an extra column or the one-column placeholder an `amend` apply lands, is CRITICAL since 0.16.3, so `--strict` fails on it.
 - A relative local output path resolves against the contract's directory since 0.16.3, and `{{ env.NAME }}` in a local path resolves as the build writes it since 0.16.4. Verify no longer reads from the working directory.
+- `--strict` fails a run that verified nothing since 0.31.0. A stage 9 that passed because every expose was skipped, a fresh reference-only deploy among them, now exits `1`. See [When nothing was checked](#when-nothing-was-checked).
 :::
 
 ### Local files
@@ -512,6 +567,7 @@ The downgrade is narrow:
 
 - Only a target that does not exist (`result["exists"] is False`) is downgraded, along with an empty table that has no run of its own to compare with.
 - Authentication, configuration and connection errors still fail the run, whether or not `--strict` is set.
+- *(since 0.31.0, [forge-cli #890](https://github.com/Agenticstiger/forge-cli/pull/890))* Under `--strict` or `--fail-on-warning`, a run whose every expose is such a missing table fails, because nothing was checked. A missing table beside an expose that was checked still passes. See [When nothing was checked](#when-nothing-was-checked).
 - Contracts with another pattern (imperative, declarative) keep the original behaviour: a missing table is an error.
 
 ## Reconcile: contract and dbt schema (`--reconcile-dbt`)

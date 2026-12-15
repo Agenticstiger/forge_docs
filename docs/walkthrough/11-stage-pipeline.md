@@ -465,7 +465,7 @@ On 0.18.1 the command provisions nothing on any provider, in either mode. For a 
 
 ### Stage 9: verify
 
-[`fluid verify`](../cli/verify.md) reconciles the bundle with what is deployed. The Jenkins stage is skipped after a dry-run apply, because nothing was applied.
+[`fluid verify`](../cli/verify.md) reconciles the bundle with what is deployed. The Jenkins stage is skipped after a dry-run apply, because nothing was applied. The stage runs with `--strict`, and *(since 0.31.0, [forge-cli #890](https://github.com/Agenticstiger/forge-cli/pull/890))* that fails a run that checked nothing, a first deploy of a reference-only contract included: see [Stage 9 on a fresh deploy](../cli/ship.md#stage-9-on-a-fresh-deploy).
 
 ```bash
 fluid verify runtime/bundle.tgz --env dev --out runtime/verify-report.json --strict

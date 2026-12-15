@@ -468,6 +468,32 @@ Each stage option takes the flag, then the variable the Jenkins pipeline already
 
 Stages 2 and 4 also write `runtime/validate-report.json` and `runtime/validate-artifacts-report.json`. *(since 0.31.0, [forge-cli #942](https://github.com/Agenticstiger/forge-cli/pull/942))* When stage 11 runs (a scheduler is set, stage 3 wrote DAGs, and apply was not a dry run), it passes `--report runtime/schedule-sync-report.json` to `fluid schedule-sync`.
 
+### Stage 9 on a fresh deploy
+
+Stage 9 runs `fluid verify --strict`, and *(since 0.31.0, [forge-cli #890](https://github.com/Agenticstiger/forge-cli/pull/890))* a deploy where nothing could be checked fails it. That is a product none of whose exposes forge-cli can verify, and a first deploy of a [reference-only](./verify.md#reference-only-contracts) contract, whose tables an external dbt or Airflow run has not built yet. The stage stays red until a table exists, and `fluid ship` stops there with exit `1`:
+
+```bash
+fluid ship contract.fluid.yaml --stage bundle,verify
+echo $?
+```
+
+```text
+── stage 9/11 · verify ────────────────────────────────────────
+$ fluid verify runtime/bundle.tgz --strict --env dev --out runtime/verify-report.json
+...
+🔵 Not built yet (reference-only): 1
+================================================================================
+
+📄 Report saved: .../runtime/verify-report.json
+❌ --strict: nothing was verified: all 1 expose(s) were skipped (1 reference-only, not built yet: orders). Re-run once the external pipeline has built orders (the INFO line above each gives its
+error), or pass --warn-only (in a generated Jenkins pipeline, set VERIFY_STRICT=false) if the skip is expected.
+ERROR: stage 9 verify failed (exit 1)
+Ship aborted at stage 9 verify (exit 1). After the fix, run the same command again; to go on from that stage with this bundle, use --stage 9.
+1
+```
+
+To let the pipeline pass until the first table exists, set `VERIFY_STRICT=false` or pass `--no-verify-strict`. Stage 9 then runs `fluid verify` without `--strict` and exits `0`, and it also stops failing on CRITICAL drift, so turn it back on once the table is built. In a generated Jenkinsfile `VERIFY_STRICT` is a boolean parameter that defaults to true (`--no-verify-strict-default` generates it as false). In a generated GitHub Actions workflow it is the repository variable `VERIFY_STRICT`, empty by default. See [When nothing was checked](./verify.md#when-nothing-was-checked).
+
 ### Required artifacts and change-request builds
 
 *(since 0.37.0)* `--require-artifacts` also accepts `custom-scaffold` and `pyspark-schema`. On a build its CI marks as a change request, `fluid ship` leaves `custom-scaffold` out of stage 3 and says so in the stage's notes. A run that would seal a release (`--release-dir`) or publish while `--require-artifacts` names `custom-scaffold` is refused with exit 2. `--adopt-tables` is passed to the apply stage. See [Custom scaffold](./generate-artifacts.md) and [Adopting existing Glue tables](./apply.md).
