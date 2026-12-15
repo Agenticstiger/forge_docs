@@ -32,6 +32,8 @@ Deploy data products to Databricks Unity Catalog (a schema, a managed Delta tabl
 
 ## Prerequisites
 
+On Azure, give the [Azure Databricks setup checklist](../getting-started/azure-databricks-setup.md) to the team that prepares the workspace.
+
 | You need | Why |
 | --- | --- |
 | OpenTofu `1.6.0` or newer on `PATH` | `fluid apply` runs `tofu`. An older one stops the run. *(since 0.31.0, [forge-cli #899](https://github.com/Agenticstiger/forge-cli/pull/899))* The floor is `1.12.0`. |
