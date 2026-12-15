@@ -87,11 +87,11 @@ Provider defaults by platform:
   - Required location fields: `database`, `table`, `bucket`, `path`, `region`
 - `snowflake`
   - Common format: `snowflake_table`
-  - Required location fields: `account`, `database`, `schema`, `table`
+  - Required location fields: `account`, `database`, `schema`, `table`, and `region` when the contract has a `sovereignty` block (the cloud's code, such as `eu-central-1`, or the Snowflake region id)
 
 If the provider is missing or the location shape is incomplete, ask before drafting.
 
-When the contract has a `sovereignty` block, `region` is required on every `aws`, `gcp` and `azure` binding, and `fluid validate` fails without it. Ask for the region when the user gave a residency rule but no region.
+When the contract has a `sovereignty` block, `region` is required on every `aws`, `gcp`, `azure` and `snowflake` binding, and `fluid validate` fails without it. Ask for the region when the user gave a residency rule but no region.
 
 ## 6. Governance Rules
 

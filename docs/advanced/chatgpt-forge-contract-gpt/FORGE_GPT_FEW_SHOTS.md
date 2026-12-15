@@ -366,7 +366,7 @@ exposes:
 
 Reason:
 
-- With a `sovereignty` block, every `aws`, `gcp` or `azure` binding must name `location.region`
+- With a `sovereignty` block, every `aws`, `gcp`, `azure` or `snowflake` binding must name `location.region`
 - `fluid validate` fails the bad draft with `Binding declares no region, so where its data lives cannot be checked against the sovereignty policy`
 - The region must be one the policy allows: listed in `allowedRegions`, or in the declared jurisdiction
 - The `project` and `dataset` values are examples; ask for the real ones
