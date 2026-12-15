@@ -954,7 +954,7 @@ Options:
 | `--fluid-env-default ENV` | Default of `FLUID_ENV`, the overlay the stages pass to `--env`, and the fallback the stages read, so a build with no parameters runs in `ENV`. Letters, digits, `.`, `_` and `-`, starting with a letter. Default `dev`. |
 | `--apply-mode-default MODE` | Default of `APPLY_MODE`, the mode stage 6 plans and stage 7 applies: `dry-run`, `create-only`, `amend`, `amend-and-build`, `replace` or `replace-and-build`. Default `dry-run` for Jenkins, `amend` for Tekton. |
 | `--default-publish-target TARGET` | Default of `PUBLISH_TARGETS`, and the fallback stage 10 reads when a build has no parameters. Default `datamesh-manager`. Pick the catalog your team publishes to, for example `fluid-command-center`, `horizon`, `datahub` or `collibra`. |
-| `--[no-]verify-strict-default` | Jenkins only. Default of `VERIFY_STRICT`. Default `true`. |
+| `--[no-]verify-strict-default` | Jenkins only. Default of `VERIFY_STRICT`. Default `true`. With `false`, stage 9 does not fail a run that verified nothing: see [Stage 9 on a fresh deploy](./ship.md#stage-9-on-a-fresh-deploy). |
 | `--[no-]publish-stage-default` | Default of `RUN_STAGE_10_PUBLISH`. Default `false`. |
 | `--[no-]publish-include-env` | 0.30.1, Jenkins only. Whether stage 10 appends `--env "${FLUID_ENV:-dev}"` to `fluid publish`. Default `true` since 0.16.3. *(since 0.31.0, [forge-cli #942](https://github.com/Agenticstiger/forge-cli/pull/942))* Removed: `fluid ship` always passes `--env` to `fluid publish`. |
 | `--[no-]schedule-sync-default` | Default of `RUN_STAGE_11_SCHEDULE_SYNC`. Default `false`. |
