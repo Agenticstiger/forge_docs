@@ -1458,13 +1458,15 @@ retention:
 
 These four values are also the defaults.
 
-[`fluid retention sweep`](../cli/retention.md) deletes records older than a horizon. As of 0.18.1 it does not read the contract:
+[`fluid retention sweep`](../cli/retention.md) deletes records older than a horizon.
 
 ```bash
 fluid retention sweep --state-root .fluid --json
 ```
 
-The command takes only `--state-root` and `--json`. It applies the four defaults above to every product under the state root. A product that declares `runState: P365D` still has its run records deleted after 30 days, and a key you leave out gets its default, not "never sweep". Declaring a longer horizon does not protect a run record today.
+*(since 0.50.2, [forge-cli #1315](https://github.com/Agenticstiger/forge-cli/pull/1315))* The command reads the `retention` block of each contract you pass, or of `./contract.fluid.yaml` when you pass none, and the policy file `policies/<product>/retention.json` under the state root. Each product is kept to its own horizons. A key you leave out gets its default, not "never sweep". A declaration the command cannot read leaves that product alone and makes the command exit `1`: see [Where retention is declared](../cli/retention.md#where-retention-is-declared).
+
+Through 0.50.1 the command took only `--state-root` and `--json` and did not read the contract. It applied the four defaults above to every product under the state root. A product that declared `runState: P365D` still had its run records deleted after 30 days.
 
 ## Authoring an acquisition contract
 

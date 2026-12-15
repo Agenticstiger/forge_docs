@@ -124,7 +124,7 @@ exposes:
 A few things worth noting:
 
 - **Both `metadata.layer` and `metadata.productType` are set.** Either one alone would also validate. Bronze ↔ SDP is the canonical pairing — see [Product Types](/forge_docs/data-products/product-type.html) for the full mapping.
-- **`retention:` is at the top level**, not inside the build. The schema accepts the four horizons, and each value must be an ISO 8601 duration (`P30D`, not `30d`). As of 0.18.1, `fluid retention sweep` does not read this block: see [Retention in 0.18.1](#retention-in-0-18-1) below.
+- **`retention:` is at the top level**, not inside the build. The schema accepts the four horizons, and each value must be an ISO 8601 duration (`P30D`, not `30d`). Through 0.50.1, `fluid retention sweep` did not read this block. *(since 0.50.2, [forge-cli #1315](https://github.com/Agenticstiger/forge-cli/pull/1315))* It reads it: see [Retention in 0.18.1](#retention-in-0-18-1) below.
 - **`{{ env.PGHOST }}` placeholders** resolve from environment variables at apply time; the contract is safe to commit.
 - **`pattern: acquisition` + `engine: duckdb`** triggers the embedded DuckDB runner — no external service needed.
 
@@ -313,9 +313,21 @@ by_category:
   run_logs: 0
   lineage: 0
   dlq: 0
+policies:
+  bronze.crm_orders:
+    runState: P30D
+    runLogs: P90D
+    lineage: P365D
+    dlq: P180D
+policy_sources:
+  bronze.crm_orders: /work/contract.fluid.yaml
+problems: {}
+swept_at_defaults: []
 ```
 
-As of 0.18.1, `fluid retention sweep` does not read the contract's `retention:` block, and it does not read `.fluid/policies/<product>/retention.json`. It sweeps every product under the state root with fixed horizons: run state `P30D`, run logs `P90D`, lineage `P365D` and DLQ `P180D`. A product that declares `runState: P365D` still has its run records swept after 30 days, and a key you leave out gets the fixed value, not "never". The [`fluid retention`](/forge_docs/cli/retention.html) reference describes the command.
+*(since 0.50.2, [forge-cli #1315](https://github.com/Agenticstiger/forge-cli/pull/1315))* The command reads the contract's `retention:` block (the `contract.fluid.yaml` in the folder you run it from, or the contracts you pass) and `.fluid/policies/<product>/retention.json`. A product that declares `runState: P365D` keeps its run records for 365 days. A key you leave out gets its default (`P30D`, `P90D`, `P365D` and `P180D`), not "never", and a product with no declaration is swept at the defaults. The four lines after `by_category` are new, and a declaration the command cannot read makes it exit `1`: see [Where retention is declared](/forge_docs/cli/retention.html#where-retention-is-declared).
+
+Through 0.50.1 the command read neither the contract nor that file. It swept every product under the state root at the four defaults, so a product that declared `runState: P365D` still lost its run records after 30 days, and the output ended after `by_category`. The [`fluid retention`](/forge_docs/cli/retention.html) reference describes the command.
 
 See [`fluid runs`](/forge_docs/cli/runs.html) and [`fluid secrets`](/forge_docs/cli/secrets.html) for the rest of the operator commands.
 

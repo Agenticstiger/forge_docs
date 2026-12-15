@@ -467,6 +467,8 @@ fluid retention sweep                     # sweep ./.fluid with a structured sum
 fluid retention sweep --state-root /data/pipelines/.fluid --json
 ```
 
+*(since 0.50.2, [forge-cli #1315](https://github.com/Agenticstiger/forge-cli/pull/1315))* The sweep keeps each product to the retention its contract and policy file declare, so run it where `contract.fluid.yaml` is. It exits `1` for a declaration it cannot read: see [Where retention is declared](../cli/retention.md#where-retention-is-declared). Through 0.50.1 it swept every product at the defaults.
+
 A replay requested past the swept horizon fails with `StaleReplayError` because its manifest is gone; see [Typed CLI Errors](./typed-cli-errors.md#pipeline-operations). Balance the sweep cadence against how far back you replay.
 
 ## See also

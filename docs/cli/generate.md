@@ -902,6 +902,27 @@ The DAG's contents, its worker requirements and the environment it passes to flu
 - A cycle, a dependency on the build itself or on no build, and the other graph errors stop generation with `generate_schedule_invalid_schedule` and exit 2.
 - A contract whose only builds are streams that `fluid apply` keeps running prints `No build needs a DAG` and writes no files. In 0.32.0 and earlier it printed `No scheduler engine specified` when the contract set no engine. *(since 0.34.0, [forge-cli #1018](https://github.com/Agenticstiger/forge-cli/pull/1018))* A stream that declares `execution.retries` is the exception on Airflow: `generate schedule` writes it a keepalive DAG, whose one task runs `fluid apply --mode reconcile --build-id <stream> --yes` every 5 minutes. Prefect, Dagster and `fluid scaffold-composer` write nothing for it. See [Keeping a stream running](../advanced/airflow.md#keeping-a-stream-running).
 - With `--overwrite`, DAG files an earlier run wrote into `-o` for the same product and env that the contract no longer makes are removed.
+- *(since 0.50.2, [forge-cli #1315](https://github.com/Agenticstiger/forge-cli/pull/1315))* A build whose `execution.trigger.type` is `manual`, `event` or `timetable` gets no task, because nothing in a DAG could start it. When every build is of that kind, or runs outside a scheduler, the command writes no file and exits `0`, with `--scheduler` omitted too and with an `orchestration` block that names only an engine. This is the output for the `customer-360` template, whose one build is `manual`:
+
+  ```text
+  No build needs a DAG, so there is nothing to schedule: customer_360_pipeline has trigger.type: manual, so nothing schedules it. No files written. To get a DAG, give a build trigger.type: schedule with
+  a cron, or declare orchestration.tasks.
+  ```
+
+  Through 0.50.1 such a build got a synthesized nightly task when it was the only kind of build in the contract. With a scheduled build beside it, 0.50.1 already left the manual build out of the DAG, without a note. On that template `--scheduler airflow` stopped with exit `1` (`1 task(s) name an action 'no provider' cannot render`), and with no engine or `--scheduler` the command printed `Set orchestration.engine in your contract, or use --scheduler.` and exited `1`.
+- *(since 0.50.2, [forge-cli #1315](https://github.com/Agenticstiger/forge-cli/pull/1315))* When other builds do get a DAG, the command says which build is not in it, then writes the DAG and exits `0`:
+
+  ```text
+  Note: cleanup_by_hand is not in the DAG: its trigger.type is manual, so nothing schedules it.
+  ```
+- *(since 0.50.2, [forge-cli #1315](https://github.com/Agenticstiger/forge-cli/pull/1315))* The Airflow renderer makes operators of `provider_action` tasks only. A contract whose `orchestration.tasks` holds any other type, such as `bash` or `python`, is refused with exit `1` and no file. Each message names the task id and its type:
+
+  ```text
+  {"time": "...", "level": "ERROR", "name": "fluid.cli", "message": "[orchestration.tasks[say_hello].type] error: Task 'say_hello' has type 'bash', which the Airflow scheduler cannot render: it makes operators of provider_action tasks only, so the DAG would leave this task out and still run green"}
+  {"time": "...", "level": "ERROR", "name": "fluid.cli", "message": "[orchestration.tasks[score].type] error: Task 'score' has type 'python', which the Airflow scheduler cannot render: it makes operators of provider_action tasks only, so the DAG would leave this task out and still run green"}
+  ```
+
+  Through 0.50.1 the renderer dropped a task of another type when the section also had a `provider_action` task, and wrote a DAG with no operator for it. `fluid validate` still passes such a contract, so the refusal comes only when you generate. Render a `bash` or `python` task outside the DAG, or remove it.
 
 The [Airflow integration](../advanced/airflow.md#build-graphs-and-dataset-triggers) has a worked example, the asset URI of each platform and the errors.
 

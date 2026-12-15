@@ -71,6 +71,7 @@ On an `aws` or `gcp` binding, a policy the binding cannot apply is refused at
   character (`gcp-pool-path-control-character`). These are kinds of the
   `unsupported_binding` error, and `fluid validate` reports each of them. See
   [Scoping a grant to an expose](../providers/gcp.md#scoping-a-grant-to-an-expose).
+  *(since 0.50.2, [forge-cli #1316](https://github.com/Agenticstiger/forge-cli/pull/1316))* A grant with an empty `resources` list is refused the same way, as `gcp-grant-scope-unmapped`.
 
 An `aws` binding whose contract carries `accessPolicy.grants` but no
 `governance.lakeFormation.grants` gets a validate warning: "accessPolicy.grants

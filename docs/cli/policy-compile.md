@@ -64,8 +64,17 @@ A grant is compiled onto the exposes its `resources` name, and only those, in ev
 | An empty list, `[]`. *(forge-cli [#1316](https://github.com/Agenticstiger/forge-cli/pull/1316), planned for 0.50.2, not yet in a release)* | No expose, with a warning that names the grant. The GCP and Databricks emitters refuse it instead, and the MCP gateway does not count it as a reader. Through 0.50.1 an empty list covered every expose. Drop `resources` to cover every expose. |
 | `$.exposes[?(@.exposeId=='<id>')]` | That expose. Repeat the entry for several exposes. |
 | One string instead of a list | That one resource (`fluid validate` still refuses it, so write a list). |
+| An empty list, `resources: []` | *(since 0.50.2, [forge-cli #1316](https://github.com/Agenticstiger/forge-cli/pull/1316))* No expose, with a warning that names the grant. Through 0.50.1 it covered every expose, with no warning. |
 | A blank string, an empty mapping, `false` or any number | No expose, with the same warning as the row below. |
 | Any other path, such as `$.exposes[?(@.kind=='table')]`, the schema's own example | No expose. It could cover any expose, so the grant compiles to nothing, with a warning that names the resource. |
+
+For a contract whose only grant has `resources: []`, the command prints two warnings, this one and `No IAM bindings generated from contract`, writes `"bindings": []` and exits `0`:
+
+```text
+Grant to group:loan-readers@example.com has an empty resources list, which names no expose, so no binding was compiled for it. Name the exposes it is for, or drop resources to grant it on every expose.
+```
+
+`fluid policy compile` only warns. On GCP and Databricks, `fluid validate`, `fluid plan` and `fluid generate iac` refuse such a contract: see [Scoping a grant to an expose](../providers/gcp.md#scoping-a-grant-to-an-expose) and [the Databricks page](../providers/databricks.md#scoping-a-grant-to-an-expose).
 
 A grant scoped to an `exposeId` that no expose has gets a warning too. The warning that nothing applies a grant on a Kafka topic appears only for a topic the grant covers. For a grant scoped to `'nope'`, and for one scoped by `$.exposes[?(@.kind=='table')]`:
 

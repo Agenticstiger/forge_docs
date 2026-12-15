@@ -209,6 +209,17 @@ accessPolicy:
 
 Anything else is refused as `databricks-grant-scope-unmapped`, rather than placed on more tables than the contract names: a path forge-cli cannot evaluate, a blank entry, or an `exposeId` the contract does not have. `fluid verify` checks `USE CATALOG` per table, so a scoped principal is checked only on the tables it was granted. A reader named in `policy.authz.readers` or `writers` is for that expose alone, as before.
 
+With `resources: []` and `DATABRICKS_WAREHOUSE_ID` set (without it the first error is `databricks-warehouse-unset`), `fluid generate iac` prints:
+
+```text
+❌ unsupported_binding  [ERR_UNSUPPORTED_BINDING]
+  kind: databricks-grant-scope-unmapped
+  error: accessPolicy grant to 'group:loan-readers' is scoped by '[]', which the Databricks emitter cannot evaluate, so it cannot tell which tables the grant is for. It is refused rather than placed on more tables than it names.
+  remediation: ["Scope the grant with $.exposes[?(@.exposeId=='<id>')] for one expose (repeat it for several) or $.exposes[*] for every expose, or drop resources (every table of the product)."]
+```
+
+*(since 0.50.2, [forge-cli #1320](https://github.com/Agenticstiger/forge-cli/pull/1320))* `fluid validate` also warns about such a grant, as it does on every platform: see [Governance binding checks](../cli/validate.md#governance-binding-checks-since-0-17-0).
+
 ### `USE CATALOG` is the owner's to grant
 
 A reader needs `USE CATALOG` on the catalog as well. The catalog is not the product's, so forge-cli never grants it: a grant is authoritative, and it would revoke that principal's other privileges on the catalog for every product in it. `fluid apply` prints the statement the catalog's owner runs, and `fluid verify` checks it:
@@ -1544,6 +1555,8 @@ sources:
 ```
 
 With `labels.references: crm.customers_v1.id` on `customer_id`, the test checks that every non-null `customer_id` of the model exists in `id` of `source('crm', 'customers')`.
+
+*(since 0.50.2, [forge-cli #1314](https://github.com/Agenticstiger/forge-cli/pull/1314))* [`fluid test`](../cli/test.md) on a Databricks table reads a referenced product's table only when the product is in the contract's scope. That is the contract's own product, a product its `consumes[]` lists, or one the operator names in `FLUID_QUALITY_REFERENCE_ALLOWLIST` (comma-separated product ids, set in the shell, never in a project `.env`). It takes the whole text before the column name as the product id and checks it before any query. For any other product the rule fails at its own severity and says nothing was checked, and `fluid validate` warns (`contract_reference_outside_scope`). See [Reference rules on the local provider](../cli/test.md#reference-rules-on-the-local-provider) for the message and the exit codes. Through 0.50.1 `fluid test` looked up any product's table that its identity could see.
 
 #### `anomaly_detection` and data quality monitoring
 

@@ -739,10 +739,23 @@ A row access policy and a column restriction count only the grants that cover th
 
 | Kind | When | Fix |
 | --- | --- | --- |
-| `gcp-grant-scope-unmapped` | A `resources` entry the emitter cannot read, such as `$.exposes[?(@.kind=='table')]`, the schema's own example, or an `exposeId` that no expose has. | Name each expose by id, or drop `resources`. |
+| `gcp-grant-scope-unmapped` | A `resources` entry the emitter cannot read, such as `$.exposes[?(@.kind=='table')]`, the schema's own example, or an `exposeId` that no expose has. *(since 0.50.2, [forge-cli #1316](https://github.com/Agenticstiger/forge-cli/pull/1316))* Also an empty `resources` list. | Name each expose by id, or drop `resources`. |
 | `gcp-grant-scope-shared-bucket` | A grant with a Cloud Storage permission names only some of the exposes that share a bucket. In a shared pool: its path overlaps the path of an expose it does not name, whichever of the two the grant names. `t1` overlaps another `t1`, `t1/` and `t1/sub`; `t1` beside `t10` or `t1.csv` is not refused. | Name every expose that shares the bucket, give the exposes in a pool paths that do not overlap (a folder path can end with `/`), or give each expose its own bucket. |
 | `gcp-grant-scope-shared-table` | A scoped grant that would be written as a member of a BigQuery table that several exposes share: table names that fold to one table, such as `loans-x` and `loans_x`, or one table that the grant does not name every expose of. | Give each expose its own table, name every expose of the table, or drop `resources`. |
 | `gcp-pool-path-control-character` | A grant covers an expose whose shared pool path holds a control character. | Remove the control character from the path. |
+
+*(since 0.50.2, [forge-cli #1316](https://github.com/Agenticstiger/forge-cli/pull/1316))* A grant with `resources: []` prints this from `fluid generate iac`, and the same text from `fluid validate`:
+
+```text
+❌ unsupported_binding  [ERR_UNSUPPORTED_BINDING]
+  kind: gcp-grant-scope-unmapped
+  error: accessPolicy grant to 'group:loan-readers@example.com' is scoped by '[]', which the GCP emitter cannot evaluate, so it cannot tell which datasets and buckets the grant is for. forge-cli refuses a grant it cannot place on the exposes it names.
+  remediation: ["Scope the grant with $.exposes[?(@.exposeId=='<id>')] for one expose (repeat it for several) or $.exposes[*] for every expose, or drop resources (every expose of the product)."]
+```
+
+*(since 0.50.2, [forge-cli #1320](https://github.com/Agenticstiger/forge-cli/pull/1320))* `fluid validate` prints the warning that every platform gets for such a grant beside this error: see [Governance binding checks](../cli/validate.md#governance-binding-checks-since-0-17-0).
+
+[`fluid policy compile`](../cli/policy-compile.md#scoping-a-grant-to-exposes) compiles no binding for it and warns, naming the grant.
 
 Two of them as they print. `fluid validate` for a grant scoped to an `exposeId` that no expose has, and `fluid generate iac` for a grant that names `books` in a bucket that also holds `maps`:
 
@@ -880,6 +893,29 @@ For each filter, `fluid apply` emits a `google_bigquery_row_access_policy` whose
 - **The predicate is parsed**, not trusted. A statement separator, a comment, a subquery, or a column the expose's schema does not declare is refused with kind `row-filter`, so the text written into the policy is the predicate and nothing else.
 - **A filter on a view is refused** (`row-filter-view`): row access policies attach to tables, so filter the table the view reads. A filter on a GCP binding that is not a BigQuery table is refused too, as `gcp-governance-unsupported-target`. A principal filtered twice in one expose is refused as `row-filter`: combine the two predicates with `AND`.
 - **Builds keep the policies.** A full-refresh load into BigQuery is `WRITE_TRUNCATE_DATA`, which replaces the rows and keeps the table's row access policies, policy tags and partitioning. `WRITE_TRUNCATE` would remove every row access policy of the table.
+
+#### Governance after a dbt build
+
+dbt-bigquery builds a `table` model, and an `incremental` model under `--full-refresh`, with `CREATE OR REPLACE TABLE`. BigQuery drops every row access policy of a replaced table, and the new table takes its schema from the `SELECT`, so its policy tags go too. Through 0.50.1 a filtered or restricted reader then read every row and column of that table until the next `fluid apply`.
+
+*(since 0.50.2, [forge-cli #1323](https://github.com/Agenticstiger/forge-cli/pull/1323))* After the builds, `fluid apply --mode amend-and-build` and `--mode replace-and-build` apply the module a second time. `tofu` finds the policies gone, creates them and puts the policy tags back on the schema. It runs when all three hold:
+
+- The run uses the OpenTofu engine with the GCP module.
+- The selected builds include a dbt project that the run builds itself.
+- The contract governs a BigQuery table with [row filters](#row-filters) or [column restrictions](#column-restrictions-policy-tags).
+
+The second apply also runs after a failed build, because a build that failed part way may already have rebuilt a table. A dry run, a `--build-id` that names another build, inline `properties.sql` and a dbt job that runs in a Databricks workspace apply nothing again. Inline SQL runs as forge's own build, whose load keeps the policies.
+
+You see it as a second `tofu` run. `fluid apply` prints this line before it:
+
+```text
+  A dbt build can recreate a governed BigQuery table, which drops its row access policies and policy tags: applying them again.
+```
+
+- **The data-loss gate stays on.** The second apply ignores `--allow-data-loss`. A change that would replace the table is refused, not run, and the run fails with `apply_governance_after_build_refused`. It says the governed table the build rebuilt stays without its policies and that `--allow-data-loss` does not apply to this step.
+- **What to change.** The dbt model does not build the contract's schema, for example a `NULLABLE` column where the contract marks it required. Make the model build the same column types and modes, then run `fluid apply` again.
+- **A saved plan.** With a plan from `fluid plan --tofu`, the second apply plans afresh from the plan's verified contract, because the saved plan was made before the build.
+- **A window remains.** Between the build and the second apply the table is readable without its policies. An `incremental` model with the `merge` or `insert_overwrite` strategy, run without `--full-refresh`, keeps them throughout.
 
 ### Data Masking
 
@@ -1048,6 +1084,14 @@ fluid verify contract.fluid.yaml --env gcp --strict
 | Each restricted column carries a tag whose fine-grained readers are exactly the derived set | CRITICAL |
 
 The table is addressed as the load addresses it, with `{{ env.* }}` resolved. A GCS bucket, Pub/Sub topic or Iceberg warehouse reports `unsupported`. See [`fluid verify`](../cli/verify.md).
+
+### What `fluid test` finds on BigQuery
+
+*(since 0.50.2, [forge-cli #1318](https://github.com/Agenticstiger/forge-cli/pull/1318))* `fluid test` reads the table at the flat `binding.location` that the 0.7 schemas define (`project`, `dataset`, `table`), as `fluid verify` and `fluid apply` read it. `{{ env.* }}` is resolved.
+
+Through 0.50.1 `fluid test` read only a `location.properties` block, which the schemas forbid. No schema-valid BigQuery contract reached its live check.
+
+Two more changes arrive with it. A column's `required` is compared with the table's mode. With `BIGQUERY_EMULATOR_HOST` set, the check sends no credentials, as `fluid verify` does. When no table is reached, the `Resource exists`, `Schema fields` and `Row count / SLA` rows read `not checked`: see [When no live table was reached](../cli/test.md#when-no-live-table-was-reached).
 
 ::: tip Proven against real BigQuery
 forge-cli's own tests prove the governed module against `tofu validate` and an in-process BigQuery stand-in. Measured against real Google Cloud on 4 October 2026, on 0.18.0: two lineage chains of eleven products were applied from shared base contracts with `fluid apply --env gcp`, each apply created its dataset, key ring and key, its table with daily partitions that expire after the retention, its dataset IAM members and a policy tag on each restricted column, and every `fluid verify` passed against the live platform. Querying as each persona, a denied column was refused by its policy tag. See [Governance parity](../concepts/governance-parity.md#what-has-been-proven).

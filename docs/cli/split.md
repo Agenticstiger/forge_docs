@@ -276,6 +276,22 @@ each build a file of its own (`sql/summarise.sql`, `sql/second.sql`). In
 0.25.0 this case failed with `write() argument must be str, not dict` and left
 an empty file.
 
+*(since 0.50.2, [forge-cli #1322](https://github.com/Agenticstiger/forge-cli/pull/1322))* A mapping with two `<<` keys, or a merge that brings the same mapping twice, is not split. Through 0.50.1 it was read, and the winner depended on the PyYAML release. The command exits 1:
+
+```console
+$ fluid split contract.fluid.yaml --parts sql --out out1
+❌ Failed to load contract: Failed to parse contract.fluid.yaml: while constructing a mapping
+  in "<unicode string>", line 8, column 5:
+      - <<: *a
+        ^
+found a second merge key in this mapping; PyYAML releases merge two merge keys differently, so merge one list, the mapping that should win first: <<: *a then <<: *b becomes <<: [*b, *a]
+  in "<unicode string>", line 9, column 5:
+        <<: *b
+        ^
+```
+
+Write `<<: [*b, *a]` instead: the first mapping in the list wins. The contract then splits as before. See [YAML anchors and `<<` merges](../concepts/contract-refs.md#yaml-anchors-and-merges).
+
 ## Exit codes
 
 | Code | When |

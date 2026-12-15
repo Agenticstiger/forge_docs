@@ -186,7 +186,7 @@ The file is read strictly:
 
 - No code in it runs.
 - A key that is not listed below is refused, and the refusal names the key and the line.
-- A key given twice, anywhere in the file, is refused. (The YAML merge key `<<` may repeat.)
+- A key given twice, anywhere in the file, is refused. *(since 0.50.2, [forge-cli #1322](https://github.com/Agenticstiger/forge-cli/pull/1322))* The YAML merge key `<<` may not repeat in one mapping, and a merge may not bring the same mapping twice. The refusal reads `the conventions file NAME is not valid YAML`, with the reason `ConstructorError`. Write one list instead: `<<: [*b, *a]`, where the first mapping wins. Through 0.50.1 the merge key `<<` could repeat. A job list that a `drivers` entry names is read the same way, and is reported as `is not valid YAML`.
 - A text value with a control or invisible character is refused.
 - The file is at most 256 KB, with at most 500 entries in one mapping or list. A text value is at most 500 characters and a regular expression at most 200.
 - A refusal message is at most 400 characters. The key is cut, and the reason stays.
