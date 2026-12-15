@@ -461,6 +461,22 @@ The two errors in the example at the top of this page come from this check. A pr
 
 AWS has one warning of its own: `accessPolicy.grants` on a contract whose AWS binding declares no `governance.lakeFormation.grants`, where the access intent is not enforced.
 
+*(forge-cli [#1320](https://github.com/Agenticstiger/forge-cli/pull/1320), planned for 0.50.2, not yet in a release)* Every platform has one more warning, for a grant whose `resources` is not `$.exposes[*]` or an expose by id, an empty list included. [`fluid policy compile`](./policy-compile.md#scoping-a-grant-to-exposes) binds such a grant to no expose, so nothing grants what it declares, and the warning names the grant. On GCP and Databricks it stands beside the emitter's refusal of the same scope. Through 0.50.1 a Snowflake, AWS or local contract with such a scope passed. For a Snowflake grant with `resources: []`, under `--strict`:
+
+```text
+✅ Valid FLUID contract (schema v0.7.6)
+⚠️  1 warning(s)
+Validation completed in 0.097s
+
+Validation Warnings:
+====================
+ 1. accessPolicy.grants[0] ('role:VISITOR') is scoped with an empty resources list, which does not name an expose by id or $.exposes[*], so fluid policy compile binds it to no expose and nothing grants what it declares. Name each expose it is for in resources (for example $.exposes[?(@.exposeId=='<id>')]), use $.exposes[*] for every expose, or drop resources to grant it on every expose.
+
+❌ Validation failed: warnings treated as errors (--strict)
+```
+
+Without `--strict` it exits `0`; with it, `1`, so `fluid ship` stops on it. With `--format json`, the finding in `issues` has the code `ERR_CONTRACT_GRANT_SCOPE_UNREADABLE`.
+
 Each message names its remedy. How the fields work, and what `fluid apply` emits for them on each cloud, is in [Governance](../advanced/governance.md), the [GCP provider](../providers/gcp.md) and the [AWS provider](../providers/aws.md).
 
 ## A continuous trigger on a batch build

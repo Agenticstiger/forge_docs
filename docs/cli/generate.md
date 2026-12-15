@@ -491,6 +491,70 @@ A `profiles.yml` the project supplies (steps 2 and 4) must resolve to a file ins
 
 Through 0.44.0 a profile that linked out of the project was used.
 
+#### Secrets in the profile forge writes
+
+*(forge-cli [#1317](https://github.com/Agenticstiger/forge-cli/pull/1317), planned for 0.50.2, not yet in a release)* For Snowflake, Redshift, PostgreSQL and Databricks, the profile forge writes (step 3 above) holds no secret. It names each one with dbt's `env_var()`, and dbt reads the variable when it runs, in the environment the build runs in. That covers the Snowflake password, key passphrase and OAuth token, the Redshift and PostgreSQL passwords and the Databricks token. A dbt that runs in a container gets the `SNOWFLAKE_*`, `REDSHIFT_*` and `DATABRICKS_*` variables, and `PGPASSWORD`, by name, so each reference resolves there too. Through 0.50.1 the profile held the value itself, in a temporary file.
+
+For Snowflake the profile signs in one way, chosen as the provider's own connection chooses. The first row whose variable is set in the environment applies, and a blank variable counts as unset:
+
+| | Set in the environment | The profile holds |
+| --- | --- | --- |
+| 1 | `SNOWFLAKE_AUTHENTICATOR=WORKLOAD_IDENTITY` | `authenticator: workload_identity`, and `workload_identity_provider` when `SNOWFLAKE_WORKLOAD_IDENTITY_PROVIDER` is set. No secret. |
+| 2 | `SNOWFLAKE_PRIVATE_KEY_PATH` | `private_key_path`, and `private_key_passphrase` as an `env_var()` when `SNOWFLAKE_PRIVATE_KEY_PASSPHRASE` is set. |
+| 3 | `SNOWFLAKE_OAUTH_TOKEN` | `authenticator: oauth`, and `token` as an `env_var()`. |
+| 4 | `SNOWFLAKE_AUTHENTICATOR` set to another value than `snowflake` | That `authenticator`, and `password` as an `env_var()` when `SNOWFLAKE_PASSWORD` is set. |
+| 5 | `SNOWFLAKE_PASSWORD` | `password` as an `env_var()`. |
+
+With a password and no other sign-in set, and a dbt project that names no profile, the profile `fluid apply` builds is:
+
+```yaml
+default:
+  target: dev
+  outputs:
+    dev:
+      type: snowflake
+      account: myorg-myaccount
+      user: SVC_LOANS
+      database: LIBRARY
+      warehouse: LIBRARY_WH
+      schema: LENDING
+      threads: 4
+      role: LIBRARY_LOADER
+      password: '{{ env_var(''SNOWFLAKE_PASSWORD'') }}'
+```
+
+Through 0.50.1 the last line held the password itself. With a key file, `private_key_path` is the path, and the passphrase is `private_key_passphrase: '{{ env_var(''SNOWFLAKE_PRIVATE_KEY_PASSPHRASE'') }}'`. A key file is a path on this machine, so a dbt that runs in a container cannot read it. There the same key goes in by its text, as PEM or as base64 of the DER key: set `SNOWFLAKE_PRIVATE_KEY`, and the profile holds `private_key: '{{ env_var(''SNOWFLAKE_PRIVATE_KEY'') }}'` in place of the path. In a container, with a key file and no `SNOWFLAKE_PRIVATE_KEY`, the build is refused before dbt starts:
+
+```text
+❌ build 'loans_model' signs in to Snowflake with the key file SNOWFLAKE_PRIVATE_KEY_PATH names, and dbt runs in a container
+   why: No dbt with the Snowflake adapter answered on this machine, so dbt runs in a container, which receives the environment by name but not the files of this machine: the key file is not there.
+   fix: Set SNOWFLAKE_PRIVATE_KEY to the key's text (PEM, or base64 of the DER key); it reaches the container as a variable and the profile names it, never writes it. Or install dbt-snowflake here (pip install dbt-snowflake) so dbt runs on this machine.
+```
+
+*(forge-cli [#1317](https://github.com/Agenticstiger/forge-cli/pull/1317), planned for 0.50.2, not yet in a release)* The `profiles.yml` that `fluid generate transformation` writes takes the password and the key-pair variables of the table above, side by side, and none of the OAuth, authenticator or workload identity ones. Each is an `env_var()` with an empty default, so whichever of the two sign-ins the environment holds is the one dbt uses. dbt refuses a key file and a key text together, so `private_key` stays empty while `SNOWFLAKE_PRIVATE_KEY_PATH` is set. Through 0.50.1 the file held a password reference with no default and no key-pair field, so a key-pair user had to edit it:
+
+```yaml
+...
+loans:
+  target: dev
+  outputs:
+    dev:
+      type: snowflake
+      account: '{{ env_var(''SNOWFLAKE_ACCOUNT'') }}'
+      user: '{{ env_var(''SNOWFLAKE_USER'') }}'
+      password: '{{ env_var(''SNOWFLAKE_PASSWORD'', '''') }}'
+      private_key_path: '{{ env_var(''SNOWFLAKE_PRIVATE_KEY_PATH'', '''') }}'
+      private_key: '{{ '''' if env_var(''SNOWFLAKE_PRIVATE_KEY_PATH'', '''') else
+        env_var(''SNOWFLAKE_PRIVATE_KEY'', '''') }}'
+      private_key_passphrase: '{{ env_var(''SNOWFLAKE_PRIVATE_KEY_PASSPHRASE'', '''')
+        }}'
+      role: '{{ env_var(''SNOWFLAKE_ROLE'') }}'
+      database: '{{ env_var(''SNOWFLAKE_DATABASE'') }}'
+      warehouse: '{{ env_var(''SNOWFLAKE_WAREHOUSE'') }}'
+      schema: LENDING
+      threads: 4
+```
+
 #### The DuckDB database path
 
 *(since 0.46.0, [forge-cli #1237](https://github.com/Agenticstiger/forge-cli/pull/1237))* A `dbt-duckdb` build on the local platform names its database in `execution.runtime.resources.path`. With no path, the profile forge writes (step 3 above) uses `<dbt project>/target/dev.duckdb`, and forge makes that `target/` directory before dbt starts. A dry run makes nothing. A build that runs in a container keeps the relative `target/dev.duckdb`, because its working directory is the mounted project.

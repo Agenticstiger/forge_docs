@@ -263,6 +263,8 @@ fluid policy-compile contract.fluid.yaml --out runtime/policy/bindings.json
 | `role:ANALYST_READWRITE` | `INSERT`, `UPDATE`, `DELETE`, `SELECT` |
 | `role:DATA_ENGINEER` | `INSERT`, `UPDATE`, `DELETE`, `SELECT` |
 
+*(forge-cli [#1316](https://github.com/Agenticstiger/forge-cli/pull/1316), planned for 0.50.2, not yet in a release)* The table is what 0.18.1 through 0.50.1 compile. `role:ANALYST_READWRITE` is granted `read`, `select`, `insert` and `update`, and its grant now has no `DELETE`: `INSERT`, `UPDATE`, `SELECT`. `role:DATA_ENGINEER`, which is granted `delete`, keeps all four. See [Snowflake grants](../cli/policy-compile.md#snowflake-grants).
+
 ::: warning Compiled bindings are not applied to Snowflake in 0.18.1
 `fluid policy-compile` produces the file the platform engineer reviews. Neither `fluid policy-apply` nor `fluid apply` turns `accessPolicy.grants` into Snowflake grants as of 0.18.1: `fluid policy-apply runtime/policy/bindings.json --mode check` prints `No policy bindings were enforced — the 'snowflake' provider has no standalone policy applier`, and the OpenTofu module `fluid apply` writes for this contract holds a database, a schema and the table, with no grant resources. Apply the grants your review approved through your own Snowflake RBAC process.
 :::

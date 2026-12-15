@@ -85,6 +85,10 @@ cleanly, and `fluid generate iac --env snowflake` wrote three resources
 (`snowflake_database`, `snowflake_schema`, `snowflake_table`) and nothing for
 the retention, the restriction or the grants. See
 [Snowflake](../providers/snowflake.md) for what the Snowflake provider manages.
+*(forge-cli [#1313](https://github.com/Agenticstiger/forge-cli/pull/1313), planned for 0.50.2, not yet in a release)*
+`fluid verify` does read a Snowflake table's grants, masking policies and row
+access policy back, for what the contract declares:
+[Grants, policies and tags](../cli/verify.md#grants-policies-and-tags).
 :::
 
 ## Databricks

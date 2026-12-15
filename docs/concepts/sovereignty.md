@@ -26,7 +26,7 @@ sovereignty:
 
 Three different kinds of statement live in that block, and it is worth keeping them apart:
 
-- **`jurisdiction`** is a *legal* claim — `EU`, `US`, `UK`, `CA`, `AU`, `JP`, `CN`, `IN`, `BR`, or the two catch-alls below. Forge resolves each expose's `binding.location.region` to a jurisdiction and compares (on GCP, `binding.location.location` is read the same way). The region table is derived from botocore's endpoint data for AWS and a vendored open dataset for GCP and Azure, plus a short hand-kept GCP supplement for the regions and dual-regions that dataset lacks. A region the table cannot place resolves to `Unknown`, which the strict mode refuses on a cloud binding (see [below](#a-cloud-binding-must-name-a-region-it-can-place)).
+- **`jurisdiction`** is a *legal* claim: `EU`, `US`, `UK`, `CA`, `AU`, `JP`, `CN`, `IN`, `BR`, or the two catch-alls below. Forge resolves each expose's `binding.location.region` to a jurisdiction and compares (on GCP, `binding.location.location` is read the same way). The region table is derived from botocore's endpoint data for AWS and a vendored open dataset for GCP and Azure, plus a short hand-kept GCP supplement for the regions and dual-regions that dataset lacks. *(forge-cli [#1316](https://github.com/Agenticstiger/forge-cli/pull/1316), planned for 0.50.2, not yet in a release)* A Snowflake binding's region id, such as `AWS_EU_CENTRAL_1`, is first read as the cloud's own code, `eu-central-1`, and that is looked up. A region the table cannot place resolves to `Unknown`, which the strict mode refuses on a cloud binding (see [below](#a-cloud-binding-must-name-a-region-it-can-place)).
 - **`allowedRegions` / `deniedRegions`** are *operational* lists, named region strings, evaluated without any jurisdiction lookup.
 - **`dataResidency` and `crossBorderTransfer`** describe *movement* — whether the product's exposes may straddle more than one jurisdiction at all.
 
@@ -55,7 +55,7 @@ Which is why the defaults matter more than they look. Declaring the block is the
 
 ## A cloud binding must name a region it can place
 
-Since 0.17.0 the checker fails closed on AWS, GCP and Azure bindings, and *(since 0.27.0, [forge-cli #778](https://github.com/Agenticstiger/forge-cli/pull/778))* on Databricks ones. A binding with no region used to pass and land wherever the platform chose; a BigQuery dataset with no location lands in the `US` multi-region. Now, with a `sovereignty` block:
+Since 0.17.0 the checker fails closed on AWS, GCP and Azure bindings, and *(since 0.27.0, [forge-cli #778](https://github.com/Agenticstiger/forge-cli/pull/778))* on Databricks ones, and *(forge-cli [#1316](https://github.com/Agenticstiger/forge-cli/pull/1316), planned for 0.50.2, not yet in a release)* on Snowflake ones. A Snowflake binding names its account's region in `location.region`, as the region id `SELECT CURRENT_REGION()` returns or as the cloud's own code: see [The binding's region](../providers/snowflake.md#the-binding-s-region). A binding with no region used to pass and land wherever the platform chose; a BigQuery dataset with no location lands in the `US` multi-region. Now, with a `sovereignty` block:
 
 ```bash
 # jurisdiction: EU, allowedRegions: [europe-west1], gcp binding with no region
@@ -81,7 +81,7 @@ fluid validate contract.fluid.yaml
 # exit 1
 ```
 
-Under `advisory` and `audit`, and on other platforms, an unresolvable region stays a warning.
+Under `advisory` and `audit`, and on a platform with no region-placed check, such as `local`, an unresolvable region stays a warning.
 
 How GCP locations resolve on 0.18.1:
 

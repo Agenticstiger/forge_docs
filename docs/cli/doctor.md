@@ -232,7 +232,7 @@ The report lists the `lossy` and `unsupported` findings, and counts the `exact` 
 
 **Verdict and exit codes.** The summary line ends in a verdict. `not-ready` means a capability is `unsupported`, and exits `1`. `ready` exits `0`, with its `lossy` findings listed. `needs-live-proof` means nothing is `unsupported` and something still needs `--live` to prove, and exits `0`. `--strict` also exits `1` on `lossy`.
 
-**`--live`.** For `apply` and `ship`, `--live` adds read-only checks, one attempt each: the identity (AWS `GetCallerIdentity`, a GCP token refresh, and a Databricks `current_user.me()`, see [The Databricks identity](#the-databricks-identity)) and whether the state bucket is reachable. It prints no identity. A check that passes makes its capability `exact`, and one that fails makes it `unsupported`, so the run exits `1`. For `validate`, `generate` and `plan` it says that no live check applies. Without `--live` the preflight makes no network call. A failed check names the cloud's status code and never its message, because the message can name the identity or the bucket. A check it cannot run, because the SDK is not installed, is listed as skipped, for example `live gcp-identity: skipped (google is not installed)`.
+**`--live`.** For `apply` and `ship`, `--live` adds read-only checks, one attempt each: the identity (AWS `GetCallerIdentity`, a GCP token refresh, a Databricks `current_user.me()`, see [The Databricks identity](#the-databricks-identity), and *(forge-cli [#1313](https://github.com/Agenticstiger/forge-cli/pull/1313), planned for 0.50.2, not yet in a release)* a Snowflake `SELECT CURRENT_USER(), CURRENT_ROLE()`, whose connector retries a refused sign-in until its 10 second cap, see [The Snowflake identity](#the-snowflake-identity)) and whether the state bucket is reachable. It prints no identity. A check that passes makes its capability `exact`, and one that fails makes it `unsupported`, so the run exits `1`. For `validate`, `generate` and `plan` it says that no live check applies. Without `--live` the preflight makes no network call. A failed check names the cloud's status code and never its message, because the message can name the identity or the bucket. A check it cannot run, because the SDK is not installed, is listed as skipped, for example `live gcp-identity: skipped (google is not installed)`.
 
 ##### The Databricks identity
 
@@ -256,7 +256,51 @@ The report lists the `lossy` and `unsupported` findings, and counts the `exact` 
 - **Timeout.** Each HTTP attempt has a 10 second connect and read timeout, and no retry starts after 10 seconds, so a runner with no route out fails instead of waiting. The SDK makes more than one request (a probe of the host's metadata, then the `Me` read), each with its own limit, so a host that never answers took about 26 seconds to fail in a test. That is not a cap on the whole call: a server can send its answer slowly or ask for a long `Retry-After`, and the SDK sends its OAuth token requests without a timeout.
 - **What the SDK writes.** `databricks-sdk` writes its own log lines to standard error, and forge's report does not carry them. At the default level it prints a line about its host-metadata probe when the probe fails. Through 0.44.0 that line was `Failed to automatically resolve config from host metadata: ... Falling back to explicit user provided configuration.`, and held the host and any text the server sent back. *(since 0.45.0, [forge-cli #1190](https://github.com/Agenticstiger/forge-cli/pull/1190))* The line keeps its first part and drops the reason: `Failed to automatically resolve config from host metadata; using the explicit configuration.` The SDK's other warnings have each character that is not printable replaced by `?`. At its debug level (`FLUID_LOG_LEVEL=DEBUG`) it also prints the `Me` response, which names the identity.
 
-Snowflake and Confluent contracts still have no live identity check: their rows say `no read-only identity check for this cloud yet`.
+##### The Snowflake identity
+
+*(forge-cli [#1313](https://github.com/Agenticstiger/forge-cli/pull/1313), planned for 0.50.2, not yet in a release)* With `--live`, a contract on Snowflake gets a `snowflake-identity` check. It signs in with the credential that the provider's resolver finds in your environment, in the project's `.env` files and in the credential stores ([Credential resolver](../advanced/credential-resolver.md)), and asks Snowflake `SELECT CURRENT_USER(), CURRENT_ROLE()`, which changes nothing. The sign-in sets no warehouse, database or schema, so no warehouse runs. A project `.env` counts as a source, under the rules in [What a project's `.env` may set](../advanced/project-dotenv-trust.md): its account is used only beside a credential from the same file. Unlike `fluid verify`, the check reads no account or role that only the contract names, and it does not load `FLUID_SECRETS_FILE`: set what it needs in your environment. Without `--live` the identity stays `requires-live-proof`:
+
+```text
+  [identity] snowflake snowflake identity: apply calls snowflake as the identity its provider resolves. An offline preflight cannot prove it
+      fix: Run fluid doctor --contract ... --live for a read-only check.
+```
+
+With some of the provider's credential variables set, such as `SNOWFLAKE_USER` or `SNOWFLAKE_PASSWORD`, the first sentence names them after `; set here:`, never their values.
+
+- **Snowflake answers.** The identity capability becomes `exact`, and the live row says `live snowflake-identity: ok (CURRENT_USER answered)`. In the `--json` report the capability's `detail` is `live: CURRENT_USER answered`. The row shows neither the user nor the role.
+- **It fails.** The capability becomes `unsupported`, and the run exits `1`. With no `SNOWFLAKE_ACCOUNT` anywhere:
+
+  ```text
+  ...
+  fluid doctor --contract: apply (live)
+  ...
+  ✗ unsupported (1)
+    [identity] snowflake snowflake identity: live check failed (SnowflakeSignInRefused snowflake-account-unset)
+        fix: Check what this runner resolves: its credentials, or the bucket.
+  ...
+    live snowflake-identity: failed (SnowflakeSignInRefused snowflake-account-unset)
+  not-ready: exact 2 · lossy 1 · unsupported 1 · requires live proof 1
+  ```
+
+  The row names the failure by a refusal kind, when forge refuses to sign in before any request, or by the connector's error number, when Snowflake or the network answers with an error. It never shows the account, the user or the server's message.
+
+  | Row ends in | Meaning |
+  | --- | --- |
+  | `snowflake-account-unset` | No account is set. |
+  | `snowflake-user-unset` | An account is set and no user. A [workload identity](../providers/snowflake.md#workload-identity-federation) needs no user. |
+  | `snowflake-credential-unset` | Account and user are set, and there is no password, key file, OAuth token or authenticator, in a run with no terminal, such as a CI job. At a terminal, the same environment would sign in through the browser, which the check does not start. |
+  | `snowflake-private-key-unreadable` | The key file `SNOWFLAKE_PRIVATE_KEY_PATH` names is missing, its passphrase is wrong, or it holds no private key. |
+  | `snowflake-sign-in-refused` | forge refuses to build the sign-in for another reason, such as a `SNOWFLAKE_ACCOUNT` value that is not a Snowflake account identifier. |
+  | `DatabaseError 390189` | The role you set is not one of the user's roles. |
+  | `DatabaseError 250001` | The connector could not reach Snowflake. |
+
+  forge reads and decrypts a key file before it connects, so a bad key reads `snowflake-private-key-unreadable` and not a connector error.
+- **A browser sign-in is not started.** With `SNOWFLAKE_AUTHENTICATOR=externalbrowser` or `oauth_authorization_code` and no key file or OAuth token (each outranks an authenticator), or with no credential at all at a terminal, the check is skipped, and the identity stays `requires-live-proof`: `live snowflake-identity: skipped (the credential is a browser sign-in, which a read-only check does not start)`.
+- **The connector must be installed.** Without the `[snowflake]` extra (`pip install 'data-product-forge[snowflake]'`) the check is skipped: `live snowflake-identity: skipped (snowflake is not installed)`.
+- **Timeout.** The sign-in and each request are capped at 10 seconds, so a runner with no route out fails with `250001` and does not wait for the connector's own defaults.
+- **The connector's platform probe is off.** On sign-in, the connector (snowflake-connector-python 5) probes the cloud the machine runs on for its telemetry: instance metadata endpoints, and an AWS `GetCallerIdentity` with this machine's credentials. While this check signs in, forge sets `SNOWFLAKE_DISABLE_PLATFORM_DETECTION=true`, unless you have set the variable yourself, so the check talks to Snowflake and to nothing else.
+
+Confluent contracts have no live identity check yet, and Snowflake had none through 0.50.1: such a row says `no read-only identity check for this cloud yet`.
 
 **`--json`.** `--json` writes the report as one document in the format `fluid-preflight/1`, with the keys `version`, `operation`, `mode`, `forge`, `schema_revision`, `contract`, `env`, `needs`, `extras`, `plugins`, `tools`, `adapters`, `state_backend`, `capabilities`, `validation` and `summary`, and `live_checks` with `--live`. Each capability has an `area`, a `class`, a `subject`, a `target`, a `detail` and a `fix`. A report holds no environment value, so no path, account, bucket or variable value, and it goes through both redaction layers.
 
