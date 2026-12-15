@@ -126,7 +126,7 @@ The access resources that enforce the policy reach the cloud through [`fluid app
 | Platform | What `fluid apply` emits for the policy |
 |---|---|
 | **AWS / Lake Formation** | LF grants from `binding.governance.lakeFormation.grants`, and `policy.authz.columnRestrictions` as Lake Formation excluded columns. `accessPolicy` itself is not emitted on AWS: `fluid validate` warns about it, and `--strict` fails, when the contract has no LF grants. |
-| **Snowflake** | Masking / row-access **policy objects** are emitted, but on the default OpenTofu apply path they're created and **not yet auto-attached** (Beta — see [Snowflake provider](../../providers/snowflake.md)); RBAC grants are applied. |
+| **Snowflake** | `fluid apply` creates no grant, masking policy or row access policy from `accessPolicy` or `policy.authz` (see [Snowflake-Native Security](../../providers/snowflake.md#snowflake-native-security)); `fluid policy compile` lists the grants the contract asks for. *(forge-cli [#1313](https://github.com/Agenticstiger/forge-cli/pull/1313), planned for 0.50.2, not yet in a release)* `fluid verify` reads the grants, masking policies and row access policy back from the table. |
 | **GCP / BigQuery** | `accessPolicy` becomes non-authoritative dataset IAM members. `policy.authz.columnRestrictions` becomes Data Catalog policy tags with fine-grained readers, and `fluid verify` checks them. Row-level security, dynamic masking and VPC Service Controls are not emitted. The forge-cli release notes describe the policy-tag path as proven against an emulator and a stand-in, with the live GCP apply still to come; one run against real BigQuery on 4 Oct 2026 showed an analyst refused a column protected by its policy tag. See the [GCP provider](../../providers/gcp.md). |
 | **Local (DuckDB)** | No-op (single-user, no IAM model) — `policy-check` still validates the rules. |
 
@@ -148,7 +148,7 @@ This is the cleanest mode. Use it whenever your agent infrastructure can speak M
 
 ### Option B — Side-car interceptor (for existing agents)
 
-If your agents read directly via SQL/HTTP (not MCP), enforcement depends on what your target platform actually compiled (see the table above): **AWS Lake Formation grants and excluded columns enforce at the platform layer**; Snowflake masking/row-access is **Beta** (policy objects created, attachment on the native path); BigQuery row-level security is **not emitted** (column policy tags are). Where native enforcement isn't available, route reads through the MCP output-port gate (Option A) instead — and verify what deployed with `fluid verify`.
+If your agents read directly via SQL/HTTP (not MCP), enforcement depends on what your target platform actually compiled (see the table above): **AWS Lake Formation grants and excluded columns enforce at the platform layer**; Snowflake grants, masking and row access policies are **not emitted** from `accessPolicy` or `policy.authz` (set them up with your own tooling); BigQuery row-level security is **not emitted** (column policy tags are). Where native enforcement isn't available, route reads through the MCP output-port gate (Option A) instead, and verify what deployed with `fluid verify`.
 
 Example (BigQuery column policy tag). A principal that holds neither the fine-grained reader role nor masked-read access is refused the protected column:
 

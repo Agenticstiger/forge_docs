@@ -205,6 +205,7 @@ accessPolicy:
 | `$.exposes[?(@.exposeId=='<id>')]` (either quote, spaces allowed) | The table of that expose. Repeat the entry for several exposes. |
 | `$.exposes[*]` or `$.exposes` | Every expose's table. |
 | No `resources` | Every expose's table. |
+| An empty list, `[]`. *(forge-cli [#1316](https://github.com/Agenticstiger/forge-cli/pull/1316), planned for 0.50.2, not yet in a release)* | None: it is refused as `databricks-grant-scope-unmapped`, by `fluid validate` too. Through 0.50.1 it went on every expose. Drop `resources` to cover every expose. |
 
 Anything else is refused as `databricks-grant-scope-unmapped`, rather than placed on more tables than the contract names: a path forge-cli cannot evaluate, a blank entry, or an `exposeId` the contract does not have. `fluid verify` checks `USE CATALOG` per table, so a scoped principal is checked only on the tables it was granted. A reader named in `policy.authz.readers` or `writers` is for that expose alone, as before.
 
