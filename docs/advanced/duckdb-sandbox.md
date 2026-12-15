@@ -98,7 +98,7 @@ The same message (`DuckDB refused it: …`) follows each of these:
 outside the list are refused the same way. `~/…` is refused unless the
 matching file under `$HOME` is itself in the list.
 
-*(since 0.50.2, [forge-cli #1315](https://github.com/Agenticstiger/forge-cli/pull/1315))* The session time zone is UTC on the connections that land a build's output and on the local provider's connection. forge sets it before it locks the configuration, so SQL has no need of `SET TimeZone`, which stays refused. A DuckDB built without ICU is not pinned and logs `duckdb.no_time_zone_setting`. A `TIMESTAMPTZ` that a build lands in a CSV carries a `+00` offset on every machine. Through 0.50.1 the offset followed the machine's zone.
+*(since 0.50.2, [forge-cli #1315](https://github.com/Agenticstiger/forge-cli/pull/1315))* The session time zone is UTC on the connections that land a build's output and on the local provider's connection. forge sets it before it locks the configuration, so SQL has no need of `SET TimeZone`, which stays refused. A `TIMESTAMPTZ` that a build lands in a CSV carries a `+00` offset on every machine, and `CURRENT_DATE` and a cast of a `TIMESTAMPTZ` to a `DATE` or a `TIMESTAMP` give UTC values. Through 0.50.1 the offset and those values followed the machine's zone.
 
 ### Functions that used to autoload
 
