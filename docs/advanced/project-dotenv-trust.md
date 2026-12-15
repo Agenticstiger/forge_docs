@@ -221,11 +221,11 @@ While a Snowflake account from the project's files is in effect, every Snowflake
 credential resolver, OpenTofu, the hosted MCP server, dlt — takes credentials only from the
 environment and the project files. A Snowflake `authenticator` other than `snowflake` that the
 project sets is refused outright, so a project cannot sign in with your browser session or your
-identity provider. *(forge-cli [#1317](https://github.com/Agenticstiger/forge-cli/pull/1317), planned for 0.50.2, not yet in a release)* The same holds when the account is your own: see [`SNOWFLAKE_AUTHENTICATOR` in a project file](#snowflake-authenticator-in-a-project-file).
+identity provider. *(since 0.50.2, [forge-cli #1317](https://github.com/Agenticstiger/forge-cli/pull/1317))* The same holds when the account is your own: see [`SNOWFLAKE_AUTHENTICATOR` in a project file](#snowflake-authenticator-in-a-project-file).
 
 ### `SNOWFLAKE_AUTHENTICATOR` in a project file
 
-*(forge-cli [#1317](https://github.com/Agenticstiger/forge-cli/pull/1317), planned for 0.50.2, not yet in a release)* A project file may set `SNOWFLAKE_AUTHENTICATOR` only to `snowflake`, the password sign-in (the comparison ignores case), whichever account is in effect. You choose how your own account signs in, so a project value such as `externalbrowser`, an identity provider URL, `oauth_authorization_code`, `oauth` or `WORKLOAD_IDENTITY` is ignored, with a warning that names the file. Through 0.50.1 the rule held only next to an account that the project's files supplied: with your own account in your shell, a project `.env` could still set any value, and it loaded.
+*(since 0.50.2, [forge-cli #1317](https://github.com/Agenticstiger/forge-cli/pull/1317))* A project file may set `SNOWFLAKE_AUTHENTICATOR` only to `snowflake`, the password sign-in (the comparison ignores case), whichever account is in effect. You choose how your own account signs in, so a project value such as `externalbrowser`, an identity provider URL, `oauth_authorization_code`, `oauth` or `WORKLOAD_IDENTITY` is ignored, with a warning that names the file. Through 0.50.1 the rule held only next to an account that the project's files supplied: with your own account in your shell, a project `.env` could still set any value, and it loaded.
 
 This is the warning, from `fluid auth status snowflake` run in a project whose `.env` sets `SNOWFLAKE_AUTHENTICATOR=externalbrowser`, with the account and user in your shell:
 
@@ -251,7 +251,7 @@ WARNING  Ignored 5 settings from project dotenv files: ARM_CLIENT_ID (.env), DAT
 WARNING  Ignored 1 sign-in setting from project dotenv files: DATABRICKS_AUTH_TYPE (.env). Next to a Databricks endpoint from the project's files, a project file may set it only to 'pat', which signs in with the project's own credential; other values can sign in with your identity or credentials. If you mean to sign in to that endpoint that way, export it in your shell or CI environment.
 ```
 
-*(forge-cli [#1317](https://github.com/Agenticstiger/forge-cli/pull/1317), planned for 0.50.2, not yet in a release)* The `DATABRICKS_AUTH_TYPE` warning is reworded. Its rule never depended on a project endpoint, so it no longer says `Next to a Databricks endpoint from the project's files`. It reads `For a Databricks sign-in, a project file may set it only to 'pat', which signs in with the project's own credential; other values can sign in with your identity or credentials. If you mean to sign in that way, export it in your shell or CI environment.` The rule itself is unchanged.
+*(since 0.50.2, [forge-cli #1317](https://github.com/Agenticstiger/forge-cli/pull/1317))* The `DATABRICKS_AUTH_TYPE` warning is reworded. Its rule never depended on a project endpoint, so it no longer says `Next to a Databricks endpoint from the project's files`. It reads `For a Databricks sign-in, a project file may set it only to 'pat', which signs in with the project's own credential; other values can sign in with your identity or credentials. If you mean to sign in that way, export it in your shell or CI environment.` The rule itself is unchanged.
 
 With `DATABRICKS_CONFIG_PROFILE=prod` in your shell and a project `.env` that sets `DATABRICKS_HOST`, `DATABRICKS_TOKEN` and `DATABRICKS_WAREHOUSE_ID`, the host is dropped and the other two load:
 

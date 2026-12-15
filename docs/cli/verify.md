@@ -166,10 +166,10 @@ Flink <build>: <status>; snapshot <snapshot id>; checkpoint <checkpoint id>; row
 | Local file | Columns (`schema_structure`); masked columns hold treated values. The row count is reported, not compared. |
 | BigQuery | Structure, types, constraints and location; `row_count`; masking; retention, encryption and `columnRestrictions` (policy tags) when the expose declares them. |
 | S3 and Glue (Athena) | Table, columns, prefix and an Athena read; row count; masking; retention, encryption and Lake Formation column restrictions when the expose declares them. An Iceberg table also gets [`freshness`](#freshness-of-an-iceberg-table) when the expose declares `qos.freshnessSLO`. |
-| Snowflake | Structure, types and constraints. *(forge-cli [#1313](https://github.com/Agenticstiger/forge-cli/pull/1313) and [#1324](https://github.com/Agenticstiger/forge-cli/pull/1324), planned for 0.50.2, not yet in a release)* Also `grants`, `masking_policies` and `row_access_policy`, each when the expose declares what it checks, and `tags`, on an expose that declares a grant, a masking rule or a row filter: see [Snowflake](#snowflake). |
+| Snowflake | Structure, types and constraints. *(since 0.50.2, [forge-cli #1313](https://github.com/Agenticstiger/forge-cli/pull/1313), [forge-cli #1324](https://github.com/Agenticstiger/forge-cli/pull/1324))* Also `grants`, `masking_policies` and `row_access_policy`, each when the expose declares what it checks, and `tags`, on an expose that declares a grant, a masking rule or a row filter: see [Snowflake](#snowflake). |
 | Databricks | Structure, types and constraints; `USE CATALOG` for every reader; each dbt job exists exactly once. Since 0.27.0: the workspace's region against `binding.location.region`, the governance tags, and the bound column masks and row filter; with [forge-cli #801](https://github.com/Agenticstiger/forge-cli/pull/801), the Delta history against `lifecycle.expire`. |
 
-Dataset and table access grants (`accessPolicy.grants`) are not checked on any platform as of 0.18.1, except *(forge-cli [#1313](https://github.com/Agenticstiger/forge-cli/pull/1313), planned for 0.50.2, not yet in a release)* a Snowflake table's, which `fluid verify` reads: see [Snowflake](#snowflake). [Governance parity](../concepts/governance-parity.md) sets what each cloud emits beside what verify reads back.
+Dataset and table access grants (`accessPolicy.grants`) are not checked on any platform as of 0.18.1, except *(since 0.50.2, [forge-cli #1313](https://github.com/Agenticstiger/forge-cli/pull/1313))* a Snowflake table's, which `fluid verify` reads: see [Snowflake](#snowflake). [Governance parity](../concepts/governance-parity.md) sets what each cloud emits beside what verify reads back.
 
 An `unsupported` expose prints `Skipped`, is counted separately in the summary and does not fail the run by itself. The exceptions are [`--require-every-port`](#requiring-every-port), and `--strict` or `--fail-on-warning` when no other expose was checked: see [When nothing was checked](#when-nothing-was-checked). It means `fluid verify` did not check it, not that the check passed:
 
@@ -195,9 +195,9 @@ This table lists the dimensions each verifier reports. A blank cell means the di
 | `encryption` | | yes | yes | |
 | `columnRestrictions` | | yes | yes | |
 | `freshness` (Iceberg on AWS, with `qos.freshnessSLO`) | | | yes | |
-| `grants`, `masking_policies`, `row_access_policy`, `tags` *(forge-cli [#1313](https://github.com/Agenticstiger/forge-cli/pull/1313) and [#1324](https://github.com/Agenticstiger/forge-cli/pull/1324), planned for 0.50.2, not yet in a release)* | | | | when declared |
+| `grants`, `masking_policies`, `row_access_policy`, `tags` *(since 0.50.2, [forge-cli #1313](https://github.com/Agenticstiger/forge-cli/pull/1313), [forge-cli #1324](https://github.com/Agenticstiger/forge-cli/pull/1324))* | | | | when declared |
 
-`retention`, `encryption` and `columnRestrictions` run only when the expose declares the matching field. Each one reads the live platform, so a check that cannot run is an error: it fails `fluid verify` with or without `--strict`. *(forge-cli [#1313](https://github.com/Agenticstiger/forge-cli/pull/1313) and [#1324](https://github.com/Agenticstiger/forge-cli/pull/1324), planned for 0.50.2, not yet in a release)* The Snowflake dimensions follow the same rule, except `tags`: a tag read that cannot run leaves that row not checked and fails nothing.
+`retention`, `encryption` and `columnRestrictions` run only when the expose declares the matching field. Each one reads the live platform, so a check that cannot run is an error: it fails `fluid verify` with or without `--strict`. *(since 0.50.2, [forge-cli #1313](https://github.com/Agenticstiger/forge-cli/pull/1313), [forge-cli #1324](https://github.com/Agenticstiger/forge-cli/pull/1324))* The Snowflake dimensions follow the same rule, except `tags`: a tag read that cannot run leaves that row not checked and fails nothing.
 
 ### Severity
 
@@ -205,7 +205,7 @@ Each mismatch is scored:
 
 | Severity | When it fires | Remediation |
 | --- | --- | --- |
-| CRITICAL | A missing column, a type mismatch, a region or location mismatch, an empty table, a row count that breaks the build's rule, a cleartext value in a masked column, a retention, encryption or column-restriction mismatch. *(forge-cli [#1313](https://github.com/Agenticstiger/forge-cli/pull/1313) and [#1324](https://github.com/Agenticstiger/forge-cli/pull/1324), planned for 0.50.2, not yet in a release)* On Snowflake, also a declared grant, masking policy or row access policy that is missing, and, on an expose that declares one of those, a missing or different attribution tag. For a local file, any column mismatch, extra columns included. | Manual intervention (table recreation, migration, or a rebuild of the output). |
+| CRITICAL | A missing column, a type mismatch, a region or location mismatch, an empty table, a row count that breaks the build's rule, a cleartext value in a masked column, a retention, encryption or column-restriction mismatch. *(since 0.50.2, [forge-cli #1313](https://github.com/Agenticstiger/forge-cli/pull/1313), [forge-cli #1324](https://github.com/Agenticstiger/forge-cli/pull/1324))* On Snowflake, also a declared grant, masking policy or row access policy that is missing, and, on an expose that declares one of those, a missing or different attribution tag. For a local file, any column mismatch, extra columns included. | Manual intervention (table recreation, migration, or a rebuild of the output). |
 | WARNING | `nullable` vs `required` mismatch (BigQuery and Snowflake). | Manual recommended; non-breaking but worth addressing. |
 | INFO | A column in a warehouse or Glue table that the contract does not declare. An empty table in a reference-only contract with no run of its own. | Update the contract if the column is intentional. |
 | SUCCESS | Everything matches. | No action. |
@@ -277,7 +277,7 @@ When `verify` finds a record it cannot use, it says so once per run: `A run reco
 | --- | --- |
 | An expose could not be verified: authentication failure, unreachable target, missing object, a failed Athena or BigQuery query, or a governance check that could not run | `1`, always |
 | CRITICAL drift | `1` with `--strict`, otherwise `0` |
-| A Snowflake `tags` read that could not run. *(forge-cli [#1324](https://github.com/Agenticstiger/forge-cli/pull/1324), planned for 0.50.2, not yet in a release)* | Adds nothing: the row is not checked, and the exit code is the one the other checks give |
+| A Snowflake `tags` read that could not run. *(since 0.50.2, [forge-cli #1324](https://github.com/Agenticstiger/forge-cli/pull/1324))* | Adds nothing: the row is not checked, and the exit code is the one the other checks give |
 | Any non-critical mismatch | `1` with `--fail-on-warning`, otherwise `0` |
 | Every expose was skipped and nothing else was checked, with `--strict` or `--fail-on-warning`. *(since 0.31.0, [forge-cli #890](https://github.com/Agenticstiger/forge-cli/pull/890))* | `1`, unless `--warn-only` |
 | An expose with a `scale`, `shift` or `permute` masking rule, with `--strict` or `--fail-on-warning`. *(since 0.48.0, [forge-cli #1275](https://github.com/Agenticstiger/forge-cli/pull/1275))* Unless a run record this machine wrote vouches for the file | `1`, unless `--warn-only` |
@@ -452,11 +452,11 @@ The count is reported, and only an empty table fails, in cases such as: there is
 
 ### Snowflake
 
-A Snowflake table is checked for structure, types and constraints. The count of rows is reported in the metadata and is not compared with the build. *(forge-cli [#1313](https://github.com/Agenticstiger/forge-cli/pull/1313) and [#1324](https://github.com/Agenticstiger/forge-cli/pull/1324), planned for 0.50.2, not yet in a release)* When the contract declares grants, masking rules or row filters, those are checked too, with the attribution tags: see [Grants, policies and tags](#grants-policies-and-tags).
+A Snowflake table is checked for structure, types and constraints. The count of rows is reported in the metadata and is not compared with the build. *(since 0.50.2, [forge-cli #1313](https://github.com/Agenticstiger/forge-cli/pull/1313), [forge-cli #1324](https://github.com/Agenticstiger/forge-cli/pull/1324))* When the contract declares grants, masking rules or row filters, those are checked too, with the attribution tags: see [Grants, policies and tags](#grants-policies-and-tags).
 
 #### Grants, policies and tags
 
-*(forge-cli [#1313](https://github.com/Agenticstiger/forge-cli/pull/1313) and [#1324](https://github.com/Agenticstiger/forge-cli/pull/1324), planned for 0.50.2, not yet in a release)* A contract can say who may read a table, which columns are masked and which rows a reader sees. `fluid verify` reads the live table's grants, policies and tags and adds one dimension for each thing the expose declares. An expose that declares none of them gets none of these dimensions.
+*(since 0.50.2, [forge-cli #1313](https://github.com/Agenticstiger/forge-cli/pull/1313), [forge-cli #1324](https://github.com/Agenticstiger/forge-cli/pull/1324))* A contract can say who may read a table, which columns are masked and which rows a reader sees. `fluid verify` reads the live table's grants, policies and tags and adds one dimension for each thing the expose declares. An expose that declares none of them gets none of these dimensions.
 
 | Dimension | Declared by | What it checks |
 | --- | --- | --- |
@@ -577,13 +577,13 @@ In the JSON report (`--out`), each dimension sits under `results.<expose>.dimens
 
 #### What `fluid apply` sets
 
-*(forge-cli [#1313](https://github.com/Agenticstiger/forge-cli/pull/1313), planned for 0.50.2, not yet in a release)* Verify reads what is on the table and does not say who put it there. `fluid apply` creates the attribution tags and no grant, masking policy or row access policy: `accessPolicy.grants`, `columnRestrictions` and `rowFilters` are not applied on Snowflake (see [Snowflake-Native Security](../providers/snowflake.md#snowflake-native-security)). So a contract that declares them fails the `grants`, `masking_policies` and `row_access_policy` dimensions until you, or your own tooling, have set them up on the table, and each finding carries the statement that does it.
+*(since 0.50.2, [forge-cli #1313](https://github.com/Agenticstiger/forge-cli/pull/1313))* Verify reads what is on the table and does not say who put it there. `fluid apply` creates the attribution tags and no grant, masking policy or row access policy: `accessPolicy.grants`, `columnRestrictions` and `rowFilters` are not applied on Snowflake (see [Snowflake-Native Security](../providers/snowflake.md#snowflake-native-security)). So a contract that declares them fails the `grants`, `masking_policies` and `row_access_policy` dimensions until you, or your own tooling, have set them up on the table, and each finding carries the statement that does it.
 
 A dbt table build replaces the table (`CREATE OR REPLACE`), which drops the grants and tags the old table carried unless the statement copies them (`COPY GRANTS`, `COPY TAGS`). Run `fluid apply` after the build to set the tags again, and the `GRANT` a finding carries to restore a grant.
 
 #### The `tags` row
 
-*(forge-cli [#1324](https://github.com/Agenticstiger/forge-cli/pull/1324), planned for 0.50.2, not yet in a release)* The attribution tags are cost keys, not access control, so this row is narrower than the other three:
+*(since 0.50.2, [forge-cli #1324](https://github.com/Agenticstiger/forge-cli/pull/1324))* The attribution tags are cost keys, not access control, so this row is narrower than the other three:
 
 - **It runs only on an expose that declares a grant, a masking rule or a row filter.** A contract that declares none of them gets no `tags` row, and the result and exit code it had before these dimensions existed, whatever tags the table carries. A grant whose principal cannot be mapped to a role still counts as declared.
 - **A declared expose that lacks a tag fails.** The finding says which tag is missing or differs, and `--strict` exits `1`. The fix is `fluid apply` after the last build (its default mode runs none), or a build that replaces the table with `COPY TAGS`.
@@ -597,7 +597,7 @@ A dbt table build replaces the table (`CREATE OR REPLACE`), which drops the gran
 
 #### When a read fails
 
-*(forge-cli [#1313](https://github.com/Agenticstiger/forge-cli/pull/1313), planned for 0.50.2, not yet in a release)* The grants and the policies are the access control, so a read of them that cannot run is not a pass:
+*(since 0.50.2, [forge-cli #1313](https://github.com/Agenticstiger/forge-cli/pull/1313))* The grants and the policies are the access control, so a read of them that cannot run is not a pass:
 
 - **A read Snowflake refuses** makes the dimension an error. The row reads `NOT CHECKED`, the expose is an error, and the run exits `1` with or without `--strict`. The row names Snowflake's error number and never its message. The dimensions that could be read are still printed:
 

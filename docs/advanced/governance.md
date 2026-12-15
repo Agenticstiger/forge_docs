@@ -235,7 +235,7 @@ Two carve-outs are deliberate:
 
 ### Every cloud binding names its region
 
-Under a `sovereignty` block, an `aws`, `gcp`, `azure`, *(since 0.27.0, [forge-cli #778](https://github.com/Agenticstiger/forge-cli/pull/778))* `databricks` or *(forge-cli [#1316](https://github.com/Agenticstiger/forge-cli/pull/1316), planned for 0.50.2, not yet in a release)* `snowflake` binding with no `location.region` cannot be checked, because the platform would choose where the data goes. The check follows the mode: `strict` refuses, `advisory` warns, `audit` logs. A Snowflake binding names its account's region, as the region id `SELECT CURRENT_REGION()` returns or as the cloud's own code: [The binding's region](../providers/snowflake.md#the-binding-s-region).
+Under a `sovereignty` block, an `aws`, `gcp`, `azure`, *(since 0.27.0, [forge-cli #778](https://github.com/Agenticstiger/forge-cli/pull/778))* `databricks` or *(since 0.50.2, [forge-cli #1316](https://github.com/Agenticstiger/forge-cli/pull/1316))* `snowflake` binding with no `location.region` cannot be checked, because the platform would choose where the data goes. The check follows the mode: `strict` refuses, `advisory` warns, `audit` logs. A Snowflake binding names its account's region, as the region id `SELECT CURRENT_REGION()` returns or as the cloud's own code: [The binding's region](../providers/snowflake.md#the-binding-s-region).
 
 ```text
 ❌ Invalid FLUID contract (1 error(s)) (schema v0.7.5)
@@ -275,7 +275,7 @@ Verdicts can change on a contract nobody edited, because the table they are comp
 
 - **AWS** regions resolve through botocore's shipped `endpoints.json`, the vendor's own table, including GovCloud and the EU Sovereign Cloud. New AWS regions arrive by upgrading `boto3`, not by waiting for a FLUID release.
 - **GCP and Azure** regions resolve through CSVs vendored from `dgl/cloud-regions` (ODbL-1.0, recorded in `NOTICE`), with a corrections map for rows upstream ships empty.
-- *(forge-cli [#1316](https://github.com/Agenticstiger/forge-cli/pull/1316), planned for 0.50.2, not yet in a release)* **Snowflake** region ids (`AWS_EU_CENTRAL_1`, `AZURE_WESTEUROPE`, `GCP_EUROPE_WEST2`) are first read as the cloud's own code (`eu-central-1`, `westeurope`, `europe-west2`), which then resolves through the tables above.
+- *(since 0.50.2, [forge-cli #1316](https://github.com/Agenticstiger/forge-cli/pull/1316))* **Snowflake** region ids (`AWS_EU_CENTRAL_1`, `AZURE_WESTEUROPE`, `GCP_EUROPE_WEST2`) are first read as the cloud's own code (`eu-central-1`, `westeurope`, `europe-west2`), which then resolves through the tables above.
 
 This is identity, not adequacy. London is not in the EU: a product declaring EU-only residency and deploying to `eu-west-2` or `europe-west2` fails. The UK and Switzerland hold GDPR adequacy decisions, but a contract asking for `jurisdiction: EU` has not asked for the UK. Adequacy belongs in `transferMechanisms`, which the schema already carries.
 

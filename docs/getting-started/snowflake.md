@@ -36,7 +36,7 @@ For production and CI, prefer non-password auth in this order:
 
 - key-pair auth via `SNOWFLAKE_PRIVATE_KEY_PATH`
 - OAuth via `SNOWFLAKE_OAUTH_TOKEN`
-- SSO via `SNOWFLAKE_AUTHENTICATOR` for interactive local use. *(forge-cli [#1317](https://github.com/Agenticstiger/forge-cli/pull/1317), planned for 0.50.2, not yet in a release)* Set it in your shell, not in a project `.env`, which may set it only to `snowflake`: see [`SNOWFLAKE_AUTHENTICATOR` in a project file](../advanced/project-dotenv-trust.md#snowflake-authenticator-in-a-project-file)
+- SSO via `SNOWFLAKE_AUTHENTICATOR` for interactive local use. *(since 0.50.2, [forge-cli #1317](https://github.com/Agenticstiger/forge-cli/pull/1317))* Set it in your shell, not in a project `.env`, which may set it only to `snowflake`: see [`SNOWFLAKE_AUTHENTICATOR` in a project file](../advanced/project-dotenv-trust.md#snowflake-authenticator-in-a-project-file)
 
 Password auth is still supported as a fallback, but it should not be the default automation path.
 
@@ -114,7 +114,7 @@ What each command does with a Snowflake contract on 0.18.1:
 - `fluid policy-compile` lists the grants that `accessPolicy.grants` asks for, as Snowflake RBAC bindings.
 - `fluid policy-apply` applies nothing on Snowflake: it exits 0 and says the provider has no standalone policy applier.
 - `fluid apply` creates the database, schema and table and writes the table COMMENT. It does not grant the roles in `accessPolicy.grants`, and it does not create masking or row-access policies from `policy.authz.columnRestrictions`, `policy.privacy.masking` or `policy.privacy.rowLevelPolicy`; those fields validate and produce nothing on Snowflake.
-- `fluid verify` checks the deployed schema and drift. Through 0.50.1 it does not audit grants. *(forge-cli [#1313](https://github.com/Agenticstiger/forge-cli/pull/1313) and [#1324](https://github.com/Agenticstiger/forge-cli/pull/1324), planned for 0.50.2, not yet in a release)* It now also reads back the grants, masking policies and row access policy the contract declares, and the attribution tags of a table that declares one of those: see [Grants, policies and tags](../cli/verify.md#grants-policies-and-tags).
+- `fluid verify` checks the deployed schema and drift. Through 0.50.1 it does not audit grants. *(since 0.50.2, [forge-cli #1313](https://github.com/Agenticstiger/forge-cli/pull/1313), [forge-cli #1324](https://github.com/Agenticstiger/forge-cli/pull/1324))* It now also reads back the grants, masking policies and row access policy the contract declares, and the attribution tags of a table that declares one of those: see [Grants, policies and tags](../cli/verify.md#grants-policies-and-tags).
 
 Grant the roles with your own tooling, using the compiled bindings as the list. The field-by-field table is in [Snowflake-native security](../providers/snowflake.md#snowflake-native-security), and the team review flow that runs into this is in the [Snowflake walkthrough](../walkthrough/snowflake.md#step-4-platform-engineer-reviews-the-snowflake-details).
 

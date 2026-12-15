@@ -706,7 +706,7 @@ accessPolicy:
 | `$.exposes[?(@.exposeId=='<id>')]` (either quote, spaces allowed) | That expose. Repeat the entry for several exposes. |
 | `$.exposes[*]` or `$.exposes` | Every expose. |
 | No `resources` | Every expose. |
-| An empty list, `[]`. *(forge-cli [#1316](https://github.com/Agenticstiger/forge-cli/pull/1316), planned for 0.50.2, not yet in a release)* | None: it is refused as `gcp-grant-scope-unmapped`, by `fluid validate` too. Through 0.50.1 it went on every expose. Drop `resources` to cover every expose. |
+| An empty list, `[]`. *(since 0.50.2, [forge-cli #1316](https://github.com/Agenticstiger/forge-cli/pull/1316))* | None: it is refused as `gcp-grant-scope-unmapped`, by `fluid validate` too. Through 0.50.1 it went on every expose. Drop `resources` to cover every expose. |
 
 A scope written as one string is that one resource, though `fluid validate` still refuses it: write a list. Where the grant lands depends on what the named exposes share:
 

@@ -61,7 +61,7 @@ A grant is compiled onto the exposes its `resources` name, and only those, in ev
 | `resources` | The grant covers |
 | --- | --- |
 | None, `$.exposes` or `$.exposes[*]` | Every expose. |
-| An empty list, `[]`. *(forge-cli [#1316](https://github.com/Agenticstiger/forge-cli/pull/1316), planned for 0.50.2, not yet in a release)* | No expose, with a warning that names the grant. The GCP and Databricks emitters refuse it instead, and the MCP gateway does not count it as a reader. Through 0.50.1 an empty list covered every expose. Drop `resources` to cover every expose. |
+| An empty list, `[]`. *(since 0.50.2, [forge-cli #1316](https://github.com/Agenticstiger/forge-cli/pull/1316))* | No expose, with a warning that names the grant. The GCP and Databricks emitters refuse it instead, and the MCP gateway does not count it as a reader. Through 0.50.1 an empty list covered every expose. Drop `resources` to cover every expose. |
 | `$.exposes[?(@.exposeId=='<id>')]` | That expose. Repeat the entry for several exposes. |
 | One string instead of a list | That one resource (`fluid validate` still refuses it, so write a list). |
 | An empty list, `resources: []` | *(since 0.50.2, [forge-cli #1316](https://github.com/Agenticstiger/forge-cli/pull/1316))* No expose, with a warning that names the grant. Through 0.50.1 it covered every expose, with no warning. |
@@ -83,17 +83,17 @@ Grant to group:loan-readers@example.com is scoped to exposeId 'nope', which no e
 Grant to group:loan-readers@example.com names resources ["$.exposes[?(@.kind=='table')]"], which are not $.exposes[*] or $.exposes[?(@.exposeId=='<id>')]. It could cover any expose, so no binding was compiled for it. Scope the grant to exposes by id, or drop resources to grant it on every expose.
 ```
 
-*(forge-cli [#1316](https://github.com/Agenticstiger/forge-cli/pull/1316), planned for 0.50.2, not yet in a release)* An empty list reads as an emptied scope more often than as a request for every expose, for example a template that rendered no ids, so it is not read as one. A grant scoped by `resources: []` gets this warning:
+*(since 0.50.2, [forge-cli #1316](https://github.com/Agenticstiger/forge-cli/pull/1316))* An empty list reads as an emptied scope more often than as a request for every expose, for example a template that rendered no ids, so it is not read as one. A grant scoped by `resources: []` gets this warning:
 
 ```text
 Grant to role:VISITOR has an empty resources list, which names no expose, so no binding was compiled for it. Name the exposes it is for, or drop resources to grant it on every expose.
 ```
 
-The command exits `0` and writes `"bindings": []` when every grant's scope is one it cannot read, and warns on the console, so read the warnings. Through 0.50.1, [`fluid validate --strict`](./validate.md) flagged an unreadable scope only for a GCP or Databricks expose or a Kafka topic. *(forge-cli [#1320](https://github.com/Agenticstiger/forge-cli/pull/1320), planned for 0.50.2, not yet in a release)* It flags one on every platform now: a scope that is not `$.exposes[*]` or an expose by id, an empty list included, gets a warning that names the grant, so `--strict` and `fluid ship` stop on it (see [Governance binding checks](./validate.md#governance-binding-checks-since-0-17-0)). The same scope rules apply to the GCP emitter: see [Scoping a grant to an expose](../providers/gcp.md#scoping-a-grant-to-an-expose). *(forge-cli [#1316](https://github.com/Agenticstiger/forge-cli/pull/1316), planned for 0.50.2, not yet in a release)* They differ for `resources: []`: this command warns, and the GCP and [Databricks](../providers/databricks.md#scoping-a-grant-to-an-expose) emitters refuse it as `gcp-grant-scope-unmapped` and `databricks-grant-scope-unmapped`, `fluid validate` included.
+The command exits `0` and writes `"bindings": []` when every grant's scope is one it cannot read, and warns on the console, so read the warnings. Through 0.50.1, [`fluid validate --strict`](./validate.md) flagged an unreadable scope only for a GCP or Databricks expose or a Kafka topic. *(since 0.50.2, [forge-cli #1320](https://github.com/Agenticstiger/forge-cli/pull/1320))* It flags one on every platform now: a scope that is not `$.exposes[*]` or an expose by id, an empty list included, gets a warning that names the grant, so `--strict` and `fluid ship` stop on it (see [Governance binding checks](./validate.md#governance-binding-checks-since-0-17-0)). The same scope rules apply to the GCP emitter: see [Scoping a grant to an expose](../providers/gcp.md#scoping-a-grant-to-an-expose). *(since 0.50.2, [forge-cli #1316](https://github.com/Agenticstiger/forge-cli/pull/1316))* They differ for `resources: []`: this command warns, and the GCP and [Databricks](../providers/databricks.md#scoping-a-grant-to-an-expose) emitters refuse it as `gcp-grant-scope-unmapped` and `databricks-grant-scope-unmapped`, `fluid validate` included.
 
 ## Snowflake grants
 
-*(forge-cli [#1316](https://github.com/Agenticstiger/forge-cli/pull/1316), planned for 0.50.2, not yet in a release)* A grant on a Snowflake table compiles to the table privileges its permissions name, plus `SELECT`, which every Snowflake grant carries. Snowflake grants each privilege on its own, so the command writes `INSERT`, `UPDATE` and `DELETE` only for a permission that names them:
+*(since 0.50.2, [forge-cli #1316](https://github.com/Agenticstiger/forge-cli/pull/1316))* A grant on a Snowflake table compiles to the table privileges its permissions name, plus `SELECT`, which every Snowflake grant carries. Snowflake grants each privilege on its own, so the command writes `INSERT`, `UPDATE` and `DELETE` only for a permission that names them:
 
 | Permission | Privileges in the binding |
 | --- | --- |
@@ -104,7 +104,7 @@ The command exits `0` and writes `"bindings": []` when every grant's scope is on
 | `write` | `INSERT`, `UPDATE`, `DELETE`, `SELECT` |
 | `create`, `admin`, `manage` | `SELECT` |
 
-*(forge-cli [#1316](https://github.com/Agenticstiger/forge-cli/pull/1316), planned for 0.50.2, not yet in a release)* A grant that lists several permissions gets the privileges of each, in the order `INSERT`, `UPDATE`, `DELETE`, then `SELECT`: `[read, insert, update]` is `INSERT`, `UPDATE`, `SELECT`. `SELECT` is in every Snowflake grant, as it always has been. No `USAGE` on the database or the schema is compiled. Through 0.50.1 any of `write`, `insert`, `update` or `delete` brought all three of `INSERT`, `UPDATE` and `DELETE`, so a grant to read, insert and update could also delete.
+*(since 0.50.2, [forge-cli #1316](https://github.com/Agenticstiger/forge-cli/pull/1316))* A grant that lists several permissions gets the privileges of each, in the order `INSERT`, `UPDATE`, `DELETE`, then `SELECT`: `[read, insert, update]` is `INSERT`, `UPDATE`, `SELECT`. `SELECT` is in every Snowflake grant, as it always has been. No `USAGE` on the database or the schema is compiled. Through 0.50.1 any of `write`, `insert`, `update` or `delete` brought all three of `INSERT`, `UPDATE` and `DELETE`, so a grant to read, insert and update could also delete.
 
 Two Snowflake tables and three grants, one of them with an empty `resources` list. The rest of the contract is left out:
 
@@ -149,7 +149,7 @@ fluid policy compile contract.fluid.yaml
 {"time": "...", "level": "WARNING", "name": "fluid.cli", "message": "policy_compile_warning", "warning": "Grant to role:VISITOR has an empty resources list, which names no expose, so no binding was compiled for it. Name the exposes it is for, or drop resources to grant it on every expose.", "out": "runtime/policy/bindings.json"}
 ```
 
-*(forge-cli [#1316](https://github.com/Agenticstiger/forge-cli/pull/1316), planned for 0.50.2, not yet in a release)* The file holds one binding for each of the first two grants, and the warning. The grant to `LIBRARIAN` has no `DELETE`:
+*(since 0.50.2, [forge-cli #1316](https://github.com/Agenticstiger/forge-cli/pull/1316))* The file holds one binding for each of the first two grants, and the warning. The grant to `LIBRARIAN` has no `DELETE`:
 
 ```json
 {
@@ -186,11 +186,11 @@ fluid policy compile contract.fluid.yaml
 }
 ```
 
-*(forge-cli [#1313](https://github.com/Agenticstiger/forge-cli/pull/1313), planned for 0.50.2, not yet in a release)* [`fluid verify`](./verify.md#grants-policies-and-tags) reads the same privileges from the live table. For how the bindings reach Snowflake, see [Snowflake-Native Security](../providers/snowflake.md#snowflake-native-security).
+*(since 0.50.2, [forge-cli #1313](https://github.com/Agenticstiger/forge-cli/pull/1313))* [`fluid verify`](./verify.md#grants-policies-and-tags) reads the same privileges from the live table. For how the bindings reach Snowflake, see [Snowflake-Native Security](../providers/snowflake.md#snowflake-native-security).
 
 ### A Snowflake Iceberg table in Glue
 
-*(forge-cli [#1316](https://github.com/Agenticstiger/forge-cli/pull/1316), planned for 0.50.2, not yet in a release)* An Iceberg expose on `platform: snowflake` with `location.catalog: glue` is read by Snowflake through its catalog integration, and by other engines through Glue. A grant on it compiles to the Snowflake grant, a grant on the Glue table and, when the binding names a `bucket`, a grant on that S3 bucket. Snowflake readers need no Glue grant, since Snowflake reaches Glue through the catalog integration's own role. The Glue table is in the database `location.glue_database` names, else in `location.database`, as the generated dbt `catalogs.yml` names it. Through 0.50.1 the command wrote only the AWS bindings, with the Glue table named after the Snowflake database, and no Snowflake grant.
+*(since 0.50.2, [forge-cli #1316](https://github.com/Agenticstiger/forge-cli/pull/1316))* An Iceberg expose on `platform: snowflake` with `location.catalog: glue` is read by Snowflake through its catalog integration, and by other engines through Glue. A grant on it compiles to the Snowflake grant, a grant on the Glue table and, when the binding names a `bucket`, a grant on that S3 bucket. Snowflake readers need no Glue grant, since Snowflake reaches Glue through the catalog integration's own role. The Glue table is in the database `location.glue_database` names, else in `location.database`, as the generated dbt `catalogs.yml` names it. Through 0.50.1 the command wrote only the AWS bindings, with the Glue table named after the Snowflake database, and no Snowflake grant.
 
 ```yaml
 accessPolicy:
@@ -264,9 +264,9 @@ The file holds three bindings:
 }
 ```
 
-*(forge-cli [#1316](https://github.com/Agenticstiger/forge-cli/pull/1316), planned for 0.50.2, not yet in a release)* The two AWS bindings carry no region: the binding's region is the Snowflake account's, not the Glue catalog's. A table that Snowflake manages (no `location.catalog`, or `snowflake`) gets no grant on its bucket, because that grant would reach its files around Snowflake's own access control, row access and masking.
+*(since 0.50.2, [forge-cli #1316](https://github.com/Agenticstiger/forge-cli/pull/1316))* The two AWS bindings carry no region: the binding's region is the Snowflake account's, not the Glue catalog's. A table that Snowflake manages (no `location.catalog`, or `snowflake`) gets no grant on its bucket, because that grant would reach its files around Snowflake's own access control, row access and masking.
 
-*(forge-cli [#1316](https://github.com/Agenticstiger/forge-cli/pull/1316), planned for 0.50.2, not yet in a release)* A Snowflake grant that compiles to nothing says so in two Iceberg cases: an expose on `platform: snowflake` whose binding names no `location.database`, and an expose that Snowflake manages but that is bound to another platform, whose location names no Snowflake table. The warning names the expose:
+*(since 0.50.2, [forge-cli #1316](https://github.com/Agenticstiger/forge-cli/pull/1316))* A Snowflake grant that compiles to nothing says so in two Iceberg cases: an expose on `platform: snowflake` whose binding names no `location.database`, and an expose that Snowflake manages but that is bound to another platform, whose location names no Snowflake table. The warning names the expose:
 
 ```text
 Iceberg expose 'holdings' names no binding.location.database, so no Snowflake grant was compiled for role:LIBRARIAN ['read']. Set location.database, schema and table to the table's place in Snowflake.
@@ -281,7 +281,7 @@ An Iceberg expose whose `binding.location.catalog` is `lakekeeper` lives in Lake
 
 The command reads the access a contract declares in three places:
 
-- `accessPolicy.grants`, for the exposes a grant's `resources` names. A grant with no `resources` covers every expose, and so do `$.exposes[*]` and `$.exposes`. `$.exposes[?(@.exposeId=='<id>')]` names one. Any other `resources` value cannot be evaluated: it could cover any table, so no Lakekeeper binding is written at all and the command warns, naming the grant. *(forge-cli [#1316](https://github.com/Agenticstiger/forge-cli/pull/1316), planned for 0.50.2, not yet in a release)* An empty list `[]` is one of them: it names no table, so no Lakekeeper binding is written, and the warning says the list is empty (`Lakekeeper: the grant to role:LIBRARIAN has an empty resources list, which names no table, so no Lakekeeper grant was compiled, and policy-apply leaves every Lakekeeper table's grants as they are. ...`). Through 0.50.1 it covered every table.
+- `accessPolicy.grants`, for the exposes a grant's `resources` names. A grant with no `resources` covers every expose, and so do `$.exposes[*]` and `$.exposes`. `$.exposes[?(@.exposeId=='<id>')]` names one. Any other `resources` value cannot be evaluated: it could cover any table, so no Lakekeeper binding is written at all and the command warns, naming the grant. *(since 0.50.2, [forge-cli #1316](https://github.com/Agenticstiger/forge-cli/pull/1316))* An empty list `[]` is one of them: it names no table, so no Lakekeeper binding is written, and the warning says the list is empty (`Lakekeeper: the grant to role:LIBRARIAN has an empty resources list, which names no table, so no Lakekeeper grant was compiled, and policy-apply leaves every Lakekeeper table's grants as they are. ...`). Through 0.50.1 it covered every table.
 - The deprecated `metadata.policies`.
 - The expose's own `policy.authz.readers` and `policy.authz.writers`. A contract that declares access only there, with no `accessPolicy` grants, still compiles these.
 

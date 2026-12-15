@@ -461,7 +461,7 @@ The two errors in the example at the top of this page come from this check. A pr
 
 AWS has one warning of its own: `accessPolicy.grants` on a contract whose AWS binding declares no `governance.lakeFormation.grants`, where the access intent is not enforced.
 
-*(forge-cli [#1320](https://github.com/Agenticstiger/forge-cli/pull/1320), planned for 0.50.2, not yet in a release)* Every platform has one more warning, for a grant whose `resources` is not `$.exposes[*]` or an expose by id, an empty list included. [`fluid policy compile`](./policy-compile.md#scoping-a-grant-to-exposes) binds such a grant to no expose, so nothing grants what it declares, and the warning names the grant. On GCP and Databricks it stands beside the emitter's refusal of the same scope. Through 0.50.1 a Snowflake, AWS or local contract with such a scope passed. For a Snowflake grant with `resources: []`, under `--strict`:
+*(since 0.50.2, [forge-cli #1320](https://github.com/Agenticstiger/forge-cli/pull/1320))* Every platform has one more warning, for a grant whose `resources` is not `$.exposes[*]` or an expose by id, an empty list included. [`fluid policy compile`](./policy-compile.md#scoping-a-grant-to-exposes) binds such a grant to no expose, so nothing grants what it declares, and the warning names the grant. On GCP and Databricks it stands beside the emitter's refusal of the same scope. Through 0.50.1 a Snowflake, AWS or local contract with such a scope passed. For a Snowflake grant with `resources: []`, under `--strict`:
 
 ```text
 ✅ Valid FLUID contract (schema v0.7.6)
