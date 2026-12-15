@@ -73,7 +73,7 @@ problems:
   gold.orders_v1: /work/contract.fluid.yaml retention runState is not an ISO-8601 duration
 swept_at_defaults:
   - gold.garden_v1
-Not swept: 1 product(s) whose retention policy cannot be read (see 'problems'). Fix the file or run `fluid policy-apply` again.
+Not swept: 1 item(s) (see 'problems'): a retention policy that cannot be read, or a state folder that is a link. Fix the file, run `fluid policy-apply` again, or pass --state-root (then name the contracts to read as arguments).
 ```
 
 The command exits `1`. The orders record is still on disk. The garden record, which declares nothing, was swept at the defaults.
@@ -86,15 +86,15 @@ Walk the state root and delete files older than each product's retention. Emits 
 
 | Option | Description |
 |---|---|
-| `CONTRACT` | *(since 0.50.2, [forge-cli #1315](https://github.com/Agenticstiger/forge-cli/pull/1315))* Contracts whose `retention` block sets the retention of their product. Zero or more. With none, the command reads `./contract.fluid.yaml` when there is one. |
-| `--state-root <path>` | State directory to sweep. Default `./.fluid`. |
+| `CONTRACT` | *(since 0.50.2, [forge-cli #1315](https://github.com/Agenticstiger/forge-cli/pull/1315))* Contracts whose `retention` block sets the retention of their product. Zero or more. With none, the command reads `./contract.fluid.yaml` when there is one, unless you pass `--state-root`: it then reads no contract, and only the ones you name count. |
+| `--state-root <path>` | State directory to sweep. Default `./.fluid`. *(since 0.50.2, [forge-cli #1328](https://github.com/Agenticstiger/forge-cli/pull/1328))* Naming it follows a link inside it, as before, and the contract in the working folder is not read. Without it, the sweep stays inside `./.fluid`: see [A bare command stays inside its state folder](#a-bare-command-stays-inside-its-state-folder). |
 | `--json` | Emit a JSON summary instead of the human-readable one. |
 
 ## Where retention is declared
 
 *(since 0.50.2, [forge-cli #1315](https://github.com/Agenticstiger/forge-cli/pull/1315))* Each product is kept to the retention it declares. A declaration is one of two things:
 
-- The `retention` block of the product's contract: a `CONTRACT` argument, or `./contract.fluid.yaml` when you name none. A `contract.fluid.yaml` that is a link stops the sweep unless you pass it as an argument.
+- The `retention` block of the product's contract: a `CONTRACT` argument, or `./contract.fluid.yaml` when you name none and no `--state-root` (with `--state-root`, the contract in the working folder is not read). A `contract.fluid.yaml` that is a link stops the sweep unless you pass it as an argument.
 - The policy file `<state-root>/policies/<product>/retention.json`, a JSON object with the same four keys.
 
 The rules:
@@ -111,18 +111,66 @@ Nothing falls back to the defaults for a declaration the sweep cannot read, beca
 - a policy file that is not a regular file, is too big, or sits in a folder the sweep may not open;
 - a product folder whose name matches a declared product only up to case.
 
-Four cases stop the whole sweep, so nothing is deleted and the command exits `1`:
+Five cases stop the whole sweep, so nothing is deleted and the command exits `1`:
 
 - a contract that cannot be read (one named on the command line, or the working folder's `contract.fluid.yaml`, for example a file that is not valid YAML);
 - a contract with no product id: `problems` says `<file> has no product id`, with the file's path in place of `<file>`;
 - a `contract.fluid.yaml` in the working folder that is a link and that you did not pass as an argument;
-- a `policies/` folder that cannot be listed.
+- a `policies/` folder that cannot be listed;
+- *(since 0.50.2, [forge-cli #1328](https://github.com/Agenticstiger/forge-cli/pull/1328))* for a bare command, a `.fluid` folder or a `policies/` folder that is a link: see [A bare command stays inside its state folder](#a-bare-command-stays-inside-its-state-folder).
 
 For a contract that cannot be read, `problems` is keyed by the contract's path, for example `bad.yaml cannot be read (RuntimeError)`.
 
 The bindings file that `fluid policy compile` writes and `fluid policy-apply` reads holds no contract, so that route never writes the policy file. Pass the contract to the sweep instead of relying on the file.
 
 Through 0.50.1, nothing in the CLI reads `.fluid/policies/<id>/retention.json`.
+
+## A bare command stays inside its state folder
+
+*(since 0.50.2, [forge-cli #1328](https://github.com/Agenticstiger/forge-cli/pull/1328))* Without `--state-root`, the state root is the `.fluid` folder of the working folder. A checkout controls that folder, and the files that set the periods sit in the same checkout: the contract and the policy files under `.fluid/policies`. So the sweep stays inside it:
+
+- A `.fluid` folder that is a link is not swept. A `runs`, `logs`, `lineage` or `dlq` folder under it that is a link is not followed, whether it leads out of the state root or into another folder of it, and that folder is not swept. A `policies` folder that is a link is not read, so the declarations are unknown and nothing is swept.
+- Each of these is listed under `problems`, keyed by the folder and a `/` (`.fluid/`, `runs/`, `policies/`). The message says to pass `--state-root`, and the command exits `1`.
+- Every deletion is held to a file whose folder resolves inside the state root.
+
+A state folder that is a link is often your own arrangement, such as run state kept on another volume. Naming the root says so: `--state-root` follows such a link as before. The contract in the working folder is then not read, so pass the contracts to read as arguments.
+
+Here `.fluid/runs` is a link to a folder outside `.fluid`. The bare command sweeps what is under `.fluid` and leaves that folder alone:
+
+```bash
+fluid retention sweep --json
+```
+
+```json
+{
+  "by_category": {
+    "dlq": 0,
+    "lineage": 0,
+    "run_logs": 1,
+    "run_state": 0
+  },
+  "bytes_freed": 0,
+  "deleted_paths": [
+    "/work/.fluid/logs/gold.garden_v1/old.log"
+  ],
+  "policies": {},
+  "policy_sources": {},
+  "problems": {
+    "runs/": "runs is a link to /work/other/runs: not swept, because a bare command does not follow a link in its own state folder. Pass --state-root /work/.fluid to sweep it as it is; the contract in the working folder is then not read, so name it as an argument"
+  },
+  "swept_at_defaults": [
+    "gold.garden_v1"
+  ]
+}
+```
+
+The command exits `1`. To sweep what the link leads to, name the root and the contract:
+
+```bash
+fluid retention sweep --state-root .fluid contract.fluid.yaml
+```
+
+Through 0.50.1 the command followed a link in the state folder wherever it led.
 
 ## What gets swept
 
@@ -155,7 +203,7 @@ Nothing else in the state root is touched. The contract's own `retention:` block
 - `by_category`: per-category count of deleted files.
 - `policies`: *(since 0.50.2, [forge-cli #1315](https://github.com/Agenticstiger/forge-cli/pull/1315))* for each product with a readable declaration, the four periods it was swept at, as ISO 8601 text. A product with no declaration at all is not listed. The object is empty when the sweep was stopped.
 - `policy_sources`: *(since 0.50.2, [forge-cli #1315](https://github.com/Agenticstiger/forge-cli/pull/1315))* for each product in `policies`, where it was declared: the path of its contract, or `policies/<product>/retention.json`.
-- `problems`: *(since 0.50.2, [forge-cli #1315](https://github.com/Agenticstiger/forge-cli/pull/1315))* a product (or the contract or folder that could not be read) mapped to why. Nothing of these products was swept.
+- `problems`: *(since 0.50.2, [forge-cli #1315](https://github.com/Agenticstiger/forge-cli/pull/1315))* a product (or the contract or folder that could not be read) mapped to why. Nothing of these products was swept. *(since 0.50.2, [forge-cli #1328](https://github.com/Agenticstiger/forge-cli/pull/1328))* For a bare command, a state folder that is a link is listed by its name and a `/`: `.fluid/`, `runs/`, `logs/`, `lineage/`, `dlq/` or `policies/`.
 - `swept_at_defaults`: *(since 0.50.2, [forge-cli #1315](https://github.com/Agenticstiger/forge-cli/pull/1315))* the products that have files and no declaration. They were swept at the defaults.
 
 Each deletion is also logged as `retention.delete path=<path>`.
@@ -165,7 +213,7 @@ Each deletion is also logged as `retention.delete path=<path>`.
 | Code | Meaning |
 |---|---|
 | `0` | The sweep ran to the end, with or without deletions. |
-| `1` | *(since 0.50.2, [forge-cli #1315](https://github.com/Agenticstiger/forge-cli/pull/1315))* `problems` is not empty: a declaration could not be read, so that product (or, for an unreadable contract, every product) was not swept. |
+| `1` | *(since 0.50.2, [forge-cli #1315](https://github.com/Agenticstiger/forge-cli/pull/1315))* `problems` is not empty: a declaration could not be read, so that product (or, for an unreadable contract, every product) was not swept. *(since 0.50.2, [forge-cli #1328](https://github.com/Agenticstiger/forge-cli/pull/1328))* A bare command also exits `1` when it did not follow a state folder that is a link. |
 
 Through 0.50.1 the command returned `0` whenever it completed. A CI step cannot use the exit code to learn whether anything was deleted: read `by_category` from the JSON.
 
@@ -179,7 +227,7 @@ Three things carry the word retention:
 
 ## Scheduling the sweeper
 
-`fluid retention sweep` is a one-shot command. Schedule it with your own cron, CI scheduler or Kubernetes `CronJob`, running in the directory that holds the `.fluid/` state root or with `--state-root`. *(since 0.50.2, [forge-cli #1315](https://github.com/Agenticstiger/forge-cli/pull/1315))* Run it where the contract is, or pass the contract, so the sweep reads the declaration. Check its exit code: `1` means a product was not swept.
+`fluid retention sweep` is a one-shot command. Schedule it with your own cron, CI scheduler or Kubernetes `CronJob`, running in the directory that holds the `.fluid/` state root or with `--state-root`. *(since 0.50.2, [forge-cli #1315](https://github.com/Agenticstiger/forge-cli/pull/1315))* Run it where the contract is, or pass the contract, so the sweep reads the declaration. Check its exit code: `1` means a product or a state folder was not swept. *(since 0.50.2, [forge-cli #1328](https://github.com/Agenticstiger/forge-cli/pull/1328))* In a checkout whose `.fluid` folder, or a folder under it, is a link, name the root and the contracts: `fluid retention sweep --state-root .fluid contract.fluid.yaml`.
 
 ## See also
 

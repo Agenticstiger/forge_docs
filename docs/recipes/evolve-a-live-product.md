@@ -368,7 +368,7 @@ The horizons below are the defaults:
 declares a `retention` block is swept at its own horizons, and a declaration the
 command cannot read makes it exit `1`: see
 [Where retention is declared](../cli/retention.md#where-retention-is-declared).
-Run it where `contract.fluid.yaml` is. Through 0.50.1 the command read no
+Run it where `contract.fluid.yaml` is: with `--state-root` it reads only the contracts you pass. Through 0.50.1 the command read no
 contract, and these horizons applied to every product.
 
 With nothing past its horizon it reports zero. The sample comes from a folder whose `contract.fluid.yaml` declares the product `bronze.crm_orders` with the four default periods:

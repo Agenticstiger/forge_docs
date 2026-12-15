@@ -1461,10 +1461,10 @@ These four values are also the defaults.
 [`fluid retention sweep`](../cli/retention.md) deletes records older than a horizon.
 
 ```bash
-fluid retention sweep --state-root .fluid --json
+fluid retention sweep --state-root .fluid contract.fluid.yaml --json
 ```
 
-*(since 0.50.2, [forge-cli #1315](https://github.com/Agenticstiger/forge-cli/pull/1315))* The command reads the `retention` block of each contract you pass, or of `./contract.fluid.yaml` when you pass none, and the policy file `policies/<product>/retention.json` under the state root. Each product is kept to its own horizons. A key you leave out gets its default, not "never sweep". A declaration the command cannot read leaves that product alone and makes the command exit `1`: see [Where retention is declared](../cli/retention.md#where-retention-is-declared).
+*(since 0.50.2, [forge-cli #1315](https://github.com/Agenticstiger/forge-cli/pull/1315))* The command reads the `retention` block of each contract you pass, or, when you pass none and no `--state-root`, of `./contract.fluid.yaml`, and the policy file `policies/<product>/retention.json` under the state root. Each product is kept to its own horizons. A key you leave out gets its default, not "never sweep". A declaration the command cannot read leaves that product alone and makes the command exit `1`: see [Where retention is declared](../cli/retention.md#where-retention-is-declared). *(since 0.50.2, [forge-cli #1328](https://github.com/Agenticstiger/forge-cli/pull/1328))* Without `--state-root` the sweep stays inside `./.fluid` and does not follow a state folder that is a link; with it, the contract in the working folder is not read, so pass the contracts, as above. See [A bare command stays inside its state folder](../cli/retention.md#a-bare-command-stays-inside-its-state-folder).
 
 Through 0.50.1 the command took only `--state-root` and `--json` and did not read the contract. It applied the four defaults above to every product under the state root. A product that declared `runState: P365D` still had its run records deleted after 30 days.
 
