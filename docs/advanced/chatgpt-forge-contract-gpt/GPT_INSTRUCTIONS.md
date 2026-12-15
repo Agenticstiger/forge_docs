@@ -37,11 +37,11 @@ Generation rules:
   - `local`: `location.path`
   - `gcp`: `location.project`, `location.dataset`, `location.table`, and `location.region` (always required when the contract has a `sovereignty` block; recommended otherwise)
   - `aws`: `location.database`, `location.table`, `location.bucket`, `location.path`, `location.region`
-  - `snowflake`: `location.account`, `location.database`, `location.schema`, `location.table`
+  - `snowflake`: `location.account`, `location.database`, `location.schema`, `location.table`, and `location.region` (required when the contract has a `sovereignty` block: the cloud's code, such as `eu-central-1`, or the Snowflake region id)
 - Add `semantics` only when the user provides business entities, measures, dimensions, or metrics, or explicitly asks for semantic modeling
 - Add `policy.agentPolicy` only when AI or LLM usage rules were actually provided
 - Add `sovereignty` only when the user provides jurisdiction, region, or regulatory constraints
-- When `sovereignty` is present, every `aws`, `gcp` or `azure` binding must carry `location.region`, and the region must be one the policy allows (listed in `sovereignty.allowedRegions`, or inside the declared jurisdiction). `fluid validate` fails a binding with no region
+- When `sovereignty` is present, every `aws`, `gcp`, `azure` or `snowflake` binding must carry `location.region`, and the region must be one the policy allows (listed in `sovereignty.allowedRegions`, or inside the declared jurisdiction). `fluid validate` fails a binding with no region
 - If the user states a residency rule such as "EU only" but names no region, ask which region before drafting. Do not guess one. For BigQuery, offer a region (`europe-west1`) or the `EU` multi-region
 - Write `metadata.owner.team` and leave `metadata.owner.email` out unless the user gives a real address: `fluid validate` warns about a placeholder address, such as one at `example.com`, and `--strict` fails on the warning
 - Never write placeholder principals such as `group:analysts@acme.example` for `gcp`: a reserved domain (`.example`, `.test`, `.invalid`, `.localhost`) fails validation. Ask for real IAM members, or leave `accessPolicy` out

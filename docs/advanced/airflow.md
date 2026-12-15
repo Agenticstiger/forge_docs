@@ -34,6 +34,10 @@ Tip: To regenerate after editing the contract: fluid generate schedule
 
 *(since 0.33.0, [forge-cli #966](https://github.com/Agenticstiger/forge-cli/pull/966))* A build with a `dataset` or `schedule_and_dataset` trigger gets a DAG too, and a contract with no `orchestration.engine` and such a build defaults to Airflow. Builds that `builds[].dependencies` link run in one DAG. [Build graphs and dataset triggers](#build-graphs-and-dataset-triggers) covers both. A build with a trigger of type `event`, `manual` or `timetable` still gets no DAG, because a DAG on a cron or on datasets would silently drop what those types mean. In 0.32.0 and earlier, `dataset` and `schedule_and_dataset` were left out too, and a contract with no `orchestration.engine` whose only trigger was `dataset` stopped with `No scheduler engine specified`. *(since 0.22.0, [forge-cli #734](https://github.com/Agenticstiger/forge-cli/pull/734))* A `continuous` build gets no DAG either: its platform keeps it running (see [Continuous builds](../concepts/builds-exposes-bindings.md#continuous-builds-trigger-type-continuous)). `--env` is the overlay for the generation and the `--env` every scheduled run passes to `fluid apply`; leave it out for a contract with no overlays.
 
+*(since 0.50.2, [forge-cli #1315](https://github.com/Agenticstiger/forge-cli/pull/1315))* A contract whose builds all have such a trigger, or run outside a scheduler, writes no DAG. `fluid generate schedule` prints `No build needs a DAG, so there is nothing to schedule` with the reason for each build, writes no file and exits `0`, also when `--scheduler` is omitted or `orchestration` names only an engine. Through 0.50.1 a `manual`, `event` or `timetable` build got a synthesized nightly task when it was the only kind of build in the contract. With a scheduled build beside it, 0.50.1 already left that build out, without a note. When other builds do get a DAG, the command prints a `Note:` for each build it leaves out. See [`fluid generate schedule`](../cli/generate.md#fluid-generate-schedule) for the output.
+
+*(since 0.50.2, [forge-cli #1315](https://github.com/Agenticstiger/forge-cli/pull/1315))* The renderer makes operators of `provider_action` tasks only. A contract that hand-declares an `orchestration.tasks` entry of another type, such as `bash` or `python`, stops with exit `1`, and the message names the task id and its type. Through 0.50.1 the renderer left such a task out of a DAG that had other tasks, and the command still exited `0`. `fluid validate` passes such a contract, so you see the refusal when you generate the DAG.
+
 ## What the DAG does
 
 The generated file says it in its own docstring (real output, trimmed):
@@ -506,7 +510,7 @@ See [`fluid apply RELEASE_DIR`](../cli/apply.md#applying-from-a-sealed-release) 
 
 ```dockerfile
 FROM python:3.12-slim
-RUN pip install --no-cache-dir "data-product-forge[local]==0.50.1"
+RUN pip install --no-cache-dir "data-product-forge[local]==0.50.2"
 WORKDIR /workspace
 ```
 

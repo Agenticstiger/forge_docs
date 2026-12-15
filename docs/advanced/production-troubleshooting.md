@@ -464,8 +464,10 @@ Run state accumulates under the state root; sweep it on a schedule:
 
 ```bash
 fluid retention sweep                     # sweep ./.fluid with a structured summary
-fluid retention sweep --state-root /data/pipelines/.fluid --json
+fluid retention sweep --state-root /data/pipelines/.fluid --json /data/pipelines/contract.fluid.yaml
 ```
+
+*(since 0.50.2, [forge-cli #1315](https://github.com/Agenticstiger/forge-cli/pull/1315))* The sweep keeps each product to the retention its contract and policy file declare, so run it where `contract.fluid.yaml` is. It exits `1` for a declaration it cannot read: see [Where retention is declared](../cli/retention.md#where-retention-is-declared). Through 0.50.1 it swept every product at the defaults. *(since 0.50.2, [forge-cli #1328](https://github.com/Agenticstiger/forge-cli/pull/1328))* With `--state-root` the contract in the working folder is not read, so pass the contracts as arguments. Without it, a state folder that is a link is not followed and the command exits `1`.
 
 A replay requested past the swept horizon fails with `StaleReplayError` because its manifest is gone; see [Typed CLI Errors](./typed-cli-errors.md#pipeline-operations). Balance the sweep cadence against how far back you replay.
 

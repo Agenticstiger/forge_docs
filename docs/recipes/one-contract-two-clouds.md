@@ -352,7 +352,7 @@ as a Lake Formation administrator.
   [Environments and overlays](../concepts/environments-and-overlays.md#how-an-overlay-merges).
 - **Snowflake and local bindings ignore these governance fields.** A
   `snowflake` overlay validates and emits no retention, key, restriction or
-  grant resources. *(forge-cli [#1313](https://github.com/Agenticstiger/forge-cli/pull/1313), planned for 0.50.2, not yet in a release)*
+  grant resources. *(since 0.50.2, [forge-cli #1313](https://github.com/Agenticstiger/forge-cli/pull/1313))*
   `fluid verify` does read `accessPolicy.grants` and the column and row
   restrictions back from a Snowflake table:
   [Grants, policies and tags](../cli/verify.md#grants-policies-and-tags).

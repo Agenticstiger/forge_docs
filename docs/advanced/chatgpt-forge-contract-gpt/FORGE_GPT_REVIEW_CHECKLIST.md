@@ -17,7 +17,7 @@ Use this checklist when reviewing or self-checking a draft. Report each item as 
   - `local`: `path`
   - `gcp`: `project`, `dataset`, `table`, `region`
   - `aws`: `database`, `table`, `bucket`, `path`, `region`
-  - `snowflake`: `account`, `database`, `schema`, `table`
+  - `snowflake`: `account`, `database`, `schema`, `table`, and `region` under a `sovereignty` block
 - The draft does not mix provider shapes inside one expose
 
 ## 3. Governance And Compliance
@@ -26,7 +26,7 @@ Use this checklist when reviewing or self-checking a draft. Report each item as 
 - If the user stated governance requirements, they appear in the correct block
 - `policy.agentPolicy` appears only when AI usage rules were provided
 - `sovereignty` appears only when jurisdiction or region constraints were provided
-- When `sovereignty` is present, every `aws`, `gcp` and `azure` binding names `location.region`, and each region is allowed by the policy
+- When `sovereignty` is present, every `aws`, `gcp`, `azure` and `snowflake` binding names `location.region`, and each region is allowed by the policy
 - No placeholder principals (`.example`, `.test`, `.invalid`, `.localhost`) appear on a `gcp` binding
 - `metadata.owner.email` appears only when the user gave a real address: a placeholder one, such as an `example.com` address, fails `fluid validate --strict`
 

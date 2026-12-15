@@ -354,9 +354,8 @@ so you can re-apply it.
 ## Housekeeping
 
 [`fluid retention sweep`](../cli/retention.md) deletes files under the state
-directory (`./.fluid`, or `--state-root`) by age. As of 0.18.1 it does not read
-any contract; it applies fixed horizons to each subdirectory, by file
-modification time:
+directory (`./.fluid`, or `--state-root`) by age, by file modification time.
+The horizons below are the defaults:
 
 | Directory | Deleted after |
 |---|---|
@@ -365,7 +364,14 @@ modification time:
 | `dlq/` | 180 days |
 | `lineage/` | 365 days |
 
-With nothing past its horizon it reports zero:
+*(since 0.50.2, [forge-cli #1315](https://github.com/Agenticstiger/forge-cli/pull/1315))* A product whose contract (or `policies/<product>/retention.json`)
+declares a `retention` block is swept at its own horizons, and a declaration the
+command cannot read makes it exit `1`: see
+[Where retention is declared](../cli/retention.md#where-retention-is-declared).
+Run it where `contract.fluid.yaml` is: with `--state-root` it reads only the contracts you pass. Through 0.50.1 the command read no
+contract, and these horizons applied to every product.
+
+With nothing past its horizon it reports zero. The sample comes from a folder whose `contract.fluid.yaml` declares the product `bronze.crm_orders` with the four default periods:
 
 ```console
 $ fluid retention sweep
@@ -376,6 +382,16 @@ by_category:
   run_logs: 0
   lineage: 0
   dlq: 0
+policies:
+  bronze.crm_orders:
+    runState: P30D
+    runLogs: P90D
+    lineage: P365D
+    dlq: P180D
+policy_sources:
+  bronze.crm_orders: /work/contract.fluid.yaml
+problems: {}
+swept_at_defaults: []
 ```
 
 ## The sequence, for a pipeline

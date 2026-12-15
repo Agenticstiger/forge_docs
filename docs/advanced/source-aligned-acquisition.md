@@ -1143,7 +1143,7 @@ If the table belongs in Snowflake's own catalog, remove `location.catalog` (or s
 
 - **dbt-bigquery.** An expose that names a catalog other than `bigquery` is left out of `catalogs.yml`, with a warning, instead of becoming a BigLake table. On `platform: gcp`, `fluid validate` accepts such a catalog's warehouse name and refuses a warehouse in another object store (`s3://`, `abfss://`).
 - **Confluent Tableflow.** A `platform: confluent` expose publishes only to AWS Glue. A `location.catalog` other than `glue` is a `fluid validate` error, and the module creates no catalog integration for it. *([forge-cli #710](https://github.com/Agenticstiger/forge-cli/pull/710), since 0.20.0)* With no `location.catalog` the expose reads as `glue`, so dbt-snowflake's `catalogs.yml` writes `catalog_linked_database_type: glue` for it.
-- **`fluid policy compile`.** A Snowflake-managed Iceberg table compiles to Snowflake grants. A table in another catalog gets no Glue grant, and a warning to enforce access in that catalog. *(forge-cli [#1316](https://github.com/Agenticstiger/forge-cli/pull/1316), planned for 0.50.2, not yet in a release)* A Snowflake table cataloged in Glue compiles to the Snowflake grant, a grant on the Glue table and, when the binding names a bucket, a bucket grant: see [A Snowflake Iceberg table in Glue](../cli/policy-compile.md#a-snowflake-iceberg-table-in-glue). *([forge-cli #710](https://github.com/Agenticstiger/forge-cli/pull/710), since 0.20.0)* A Confluent Tableflow expose compiles to its S3 bucket and the Glue table Tableflow publishes. The Tableflow module names that table for the topic (`location.topic`, else `location.table`, else the expose id) and publishes it into `location.database`, or, with none, into the database Tableflow names after the Kafka cluster id. For this binding, which sets no `database` (`fluid validate` warns about that):
+- **`fluid policy compile`.** A Snowflake-managed Iceberg table compiles to Snowflake grants. A table in another catalog gets no Glue grant, and a warning to enforce access in that catalog. *(since 0.50.2, [forge-cli #1316](https://github.com/Agenticstiger/forge-cli/pull/1316))* A Snowflake table cataloged in Glue compiles to the Snowflake grant, a grant on the Glue table and, when the binding names a bucket, a bucket grant: see [A Snowflake Iceberg table in Glue](../cli/policy-compile.md#a-snowflake-iceberg-table-in-glue). *([forge-cli #710](https://github.com/Agenticstiger/forge-cli/pull/710), since 0.20.0)* A Confluent Tableflow expose compiles to its S3 bucket and the Glue table Tableflow publishes. The Tableflow module names that table for the topic (`location.topic`, else `location.table`, else the expose id) and publishes it into `location.database`, or, with none, into the database Tableflow names after the Kafka cluster id. For this binding, which sets no `database` (`fluid validate` warns about that):
 
   ```yaml
   binding:
@@ -1458,13 +1458,15 @@ retention:
 
 These four values are also the defaults.
 
-[`fluid retention sweep`](../cli/retention.md) deletes records older than a horizon. As of 0.18.1 it does not read the contract:
+[`fluid retention sweep`](../cli/retention.md) deletes records older than a horizon.
 
 ```bash
-fluid retention sweep --state-root .fluid --json
+fluid retention sweep --state-root .fluid contract.fluid.yaml --json
 ```
 
-The command takes only `--state-root` and `--json`. It applies the four defaults above to every product under the state root. A product that declares `runState: P365D` still has its run records deleted after 30 days, and a key you leave out gets its default, not "never sweep". Declaring a longer horizon does not protect a run record today.
+*(since 0.50.2, [forge-cli #1315](https://github.com/Agenticstiger/forge-cli/pull/1315))* The command reads the `retention` block of each contract you pass, or, when you pass none and no `--state-root`, of `./contract.fluid.yaml`, and the policy file `policies/<product>/retention.json` under the state root. Each product is kept to its own horizons. A key you leave out gets its default, not "never sweep". A declaration the command cannot read leaves that product alone and makes the command exit `1`: see [Where retention is declared](../cli/retention.md#where-retention-is-declared). *(since 0.50.2, [forge-cli #1328](https://github.com/Agenticstiger/forge-cli/pull/1328))* Without `--state-root` the sweep stays inside `./.fluid` and does not follow a state folder that is a link; with it, the contract in the working folder is not read, so pass the contracts, as above. See [A bare command stays inside its state folder](../cli/retention.md#a-bare-command-stays-inside-its-state-folder).
+
+Through 0.50.1 the command took only `--state-root` and `--json` and did not read the contract. It applied the four defaults above to every product under the state root. A product that declared `runState: P365D` still had its run records deleted after 30 days.
 
 ## Authoring an acquisition contract
 

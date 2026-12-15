@@ -461,7 +461,7 @@ The two errors in the example at the top of this page come from this check. A pr
 
 AWS has one warning of its own: `accessPolicy.grants` on a contract whose AWS binding declares no `governance.lakeFormation.grants`, where the access intent is not enforced.
 
-*(forge-cli [#1320](https://github.com/Agenticstiger/forge-cli/pull/1320), planned for 0.50.2, not yet in a release)* Every platform has one more warning, for a grant whose `resources` is not `$.exposes[*]` or an expose by id, an empty list included. [`fluid policy compile`](./policy-compile.md#scoping-a-grant-to-exposes) binds such a grant to no expose, so nothing grants what it declares, and the warning names the grant. On GCP and Databricks it stands beside the emitter's refusal of the same scope. Through 0.50.1 a Snowflake, AWS or local contract with such a scope passed. For a Snowflake grant with `resources: []`, under `--strict`:
+*(since 0.50.2, [forge-cli #1320](https://github.com/Agenticstiger/forge-cli/pull/1320))* Every platform has one more warning, for a grant whose `resources` is not `$.exposes[*]` or an expose by id, an empty list included. [`fluid policy compile`](./policy-compile.md#scoping-a-grant-to-exposes) binds such a grant to no expose, so nothing grants what it declares, and the warning names the grant. On GCP and Databricks it stands beside the emitter's refusal of the same scope. Through 0.50.1 a Snowflake, AWS or local contract with such a scope passed. For a Snowflake grant with `resources: []`, under `--strict`:
 
 ```text
 ✅ Valid FLUID contract (schema v0.7.6)
@@ -795,6 +795,8 @@ Each of the other checks has one code, whatever its message says:
 | `ERR_CONTRACT_PRODUCT_TYPE_INCONSISTENT` | `metadata.productType` and `metadata.layer`: values that disagree, or a value that is neither |
 | `ERR_CONTRACT_DUPLICATE_ID` | Two exposes with one `contract.id` |
 | `ERR_CONTRACT_DUPLICATE_BUILD_ID`, `ERR_CONTRACT_DUPLICATE_EXPOSE_ID` | *(since 0.46.0, [forge-cli #1240](https://github.com/Agenticstiger/forge-cli/pull/1240))* Two builds with one `builds[].id`, or two exposes with one `exposeId` ([A repeated build or expose id](#a-repeated-build-or-expose-id)) |
+| `ERR_CONTRACT_REFERENCE_OUTSIDE_SCOPE` | *(since 0.50.2, [forge-cli #1314](https://github.com/Agenticstiger/forge-cli/pull/1314))* A warning (event `contract_reference_outside_scope`) for a `labels.references` that a rule reads on the local or Databricks platform, naming a product that is not this contract's own, not in its `consumes[]` and not in the operator's `FLUID_QUALITY_REFERENCE_ALLOWLIST`: `fluid test` reports the rule as not executed ([Reference rules on the local provider](./test.md#reference-rules-on-the-local-provider)) |
+| `ERR_CONTRACT_GRANT_SCOPE_UNREADABLE` | *(since 0.50.2, [forge-cli #1320](https://github.com/Agenticstiger/forge-cli/pull/1320))* A warning (event `contract_grant_scope_unreadable`) for an `accessPolicy.grants[]` entry whose `resources` names no expose it can read ([Governance binding checks](#governance-binding-checks-since-0-17-0)) |
 | `ERR_CONTRACT_SOVEREIGNTY` | `sovereignty` against the regions the bindings resolve to |
 | `ERR_CONTRACT_AGENT_POLICY` | `exposes[].policy.agentPolicy` |
 | `ERR_CONTRACT_GOVERNANCE` | [Governance binding checks](#governance-binding-checks-since-0-17-0) |
@@ -816,6 +818,18 @@ Each of the other checks has one code, whatever its message says:
 | `ERR_CONTRACT_OVERLAY` | An overlay patch that lands on another entry ([`--env` and environment overlays](#env-and-environment-overlays)) |
 | `ERR_CONTRACT_EXTENSION` | A validator a plugin registered for a `contract.extensions` key |
 | `ERR_CONTRACT_VALIDATOR_FINDING` | A `Validator` plugin ([custom validators](#extension-point-custom-validators)) |
+
+*(since 0.50.2, [forge-cli #1314](https://github.com/Agenticstiger/forge-cli/pull/1314))* A reference to a product outside the contract's scope passes validation and draws a warning, so `--strict` exits `1` on it. It warns with or without a workspace:
+
+```text
+✅ Valid FLUID contract (schema v0.7.6)
+⚠️  1 warning(s)
+Validation completed in ...
+
+Validation Warnings:
+====================
+ 1. exposes[0] column 'book_id': the reference 'library.books_v1.book_id' reads a product outside this contract's scope, so `fluid test` reports its rule as not executed: library.books_v1 is not this product and consumes[] does not list it (list it in consumes[], or, as the operator, in FLUID_QUALITY_REFERENCE_ALLOWLIST)
+```
 
 ### Other codes
 

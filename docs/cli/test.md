@@ -83,7 +83,7 @@ The native engine evaluates each expose's `contract.dq.rules[]` against the data
 | `completeness` | Share of non-null values in the `selector` column, compared with `threshold` using `operator`. |
 | `uniqueness` | Share of distinct values in the column. *(since 0.46.0, [forge-cli #1240](https://github.com/Agenticstiger/forge-cli/pull/1240))* A `selector` that lists several columns is one composite key: see [Uniqueness over several columns](#uniqueness-over-several-columns). |
 | `accuracy` | Compares the column's values with `threshold` using `operator`. *(since 0.47.0, [forge-cli #1244](https://github.com/Agenticstiger/forge-cli/pull/1244))* It is a numeric bound: a column that is not a number makes the rule not executed, see [Rules that are not executed](#rules-that-are-not-executed). |
-| `valid_values` (alias `validity`) | Every non-null value must be allowed. The schema has no field for the list, so the rule's `description` holds it, as `status valid values: paid, refunded.`; a list there wins. Without one, every declaration the column makes must hold: its `enum`, `regex` and `range` validationRules, and its `labels.references` (resolved on Databricks, *(since 0.46.0, [forge-cli #1240](https://github.com/Agenticstiger/forge-cli/pull/1240))* and on the local provider, see [Reference rules on the local provider](#reference-rules-on-the-local-provider); elsewhere the rule fails and says nothing was checked). A rule that finds no list and no column declaration fails at its severity and says nothing was checked. See [what a `valid_values` rule allows](../providers/databricks.md#what-a-valid-values-rule-allows). |
+| `valid_values` (alias `validity`) | Every non-null value must be allowed. The schema has no field for the list, so the rule's `description` holds it, as `status valid values: paid, refunded.`; a list there wins. Without one, every declaration the column makes must hold: its `enum`, `regex` and `range` validationRules, and its `labels.references` (resolved on Databricks, *(since 0.46.0, [forge-cli #1240](https://github.com/Agenticstiger/forge-cli/pull/1240))* and on the local provider, see [Reference rules on the local provider](#reference-rules-on-the-local-provider); *(since 0.50.2, [forge-cli #1314](https://github.com/Agenticstiger/forge-cli/pull/1314))* a product outside the contract's scope is not read; elsewhere the rule fails and says nothing was checked). A rule that finds no list and no column declaration fails at its severity and says nothing was checked. See [what a `valid_values` rule allows](../providers/databricks.md#what-a-valid-values-rule-allows). |
 | `freshness` | Age of the newest timestamp in the `selector` column, compared with `window`. |
 | `anomaly_detection` | Row-count check: `selector: '*'` means `COUNT(*)`, compared with `threshold`. One numeric column gives the bound `accuracy` computes. *(since 0.47.0, [forge-cli #1244](https://github.com/Agenticstiger/forge-cli/pull/1244))* A `selector` that lists several columns is not executed: see [Rules that are not executed](#rules-that-are-not-executed). *(since 0.50.0, [forge-cli #1291](https://github.com/Agenticstiger/forge-cli/pull/1291))* A rule that names a `window` is not executed either: see [A rule that names a window](#a-rule-that-names-a-window). |
 | `condition` | *(since 0.49.0, [forge-cli #1279](https://github.com/Agenticstiger/forge-cli/pull/1279))* A FLUID SQL/1 `check` that each covered row satisfies, with `when`, `group` and a share: see [Condition rules](#condition-rules). Needs `fluidVersion: 0.7.7`.  |
@@ -131,6 +131,19 @@ Without the loan `12,9` the rule passes (`1 rule(s) passed`). How the product's 
 - **The expose.** The product's one expose that has the column. None, or several, is refused, naming them.
 - **The file.** The expose's `location.path`, read as parquet, CSV or JSON. A glob or a folder works. A binding on another platform, or a DuckDB database file, is refused.
 - **The grant.** The file is granted to the check's SQL before the connection locks, and only inside the contract's directory, its workspace, the roots in `FLUID_UPSTREAM_CONTRACTS` and the directories in `FLUID_DUCKDB_ALLOWED_DIRS` (see [the DuckDB sandbox](../advanced/duckdb-sandbox.md#what-each-kind-of-sql-can-reach)).
+
+*(since 0.50.2, [forge-cli #1314](https://github.com/Agenticstiger/forge-cli/pull/1314))* A reference reads only a product in the contract's scope: the contract's own product, a product its `consumes[]` lists, or a product the operator names in `FLUID_QUALITY_REFERENCE_ALLOWLIST` (comma-separated product ids). Here `loans` lists no `consumes[]` entry for `library.books_v1`, so the rule reads no file and the run fails:
+
+```text
+Rule 'loan_book_exists' checks 'book_id' against library.books_v1.book_id, but library.books_v1 is not this product and consumes[] does not list it (list it in consumes[], or, as the operator, in FLUID_QUALITY_REFERENCE_ALLOWLIST), so nothing was checked
+```
+
+The answer does not depend on the data: good loans fail the same way. A rule of severity `error` or `critical` exits `1`; a `warn` rule shows as a warning and exits `0`. [`fluid validate`](./validate.md#contract-rules) warns about it beforehand (`contract_reference_outside_scope`). To bring the product into scope, pick one:
+
+- List the product in `consumes[]`: `- productId: library.books_v1` with `exposeId: books`.
+- For a product that consumes nothing, such as a source-aligned one, the operator sets `FLUID_QUALITY_REFERENCE_ALLOWLIST=library.books_v1` in the shell or CI environment that runs `fluid test`. A project's `.env` file cannot set it: a value there is ignored, and the rule is refused as above.
+
+The product id must match whole: `library.books` does not bring in `library.books_v1`, and `library.books_v1_extra` does not either. Through 0.50.1 the local provider read the product's file whatever `consumes[]` said, as long as the workspace held the product.
 
 A reference that cannot be read is never reported as passed. The rule fails at its own severity and says why, ending in `so nothing was checked`, naming the path or the id:
 
@@ -421,6 +434,35 @@ Field 'amount' has incorrect precision or scale
 ```
 
 A contract that declares a decimal over a CSV or JSON file, or a string length, therefore passes now where it exited `1`. A BigQuery `NUMERIC` column with no precision against a declared `decimal(p,s)` is a warning, so `--strict` fails on it until the column or the contract states the same precision.
+
+## When no live table was reached
+
+*(since 0.50.2, [forge-cli #1318](https://github.com/Agenticstiger/forge-cli/pull/1318))* When a run reaches no live table, the `Resource exists`, `Schema fields` and `Row count / SLA` rows read `not checked (no live table was reached)` and count as skipped. That happens on any platform, for an incomplete location, a failed connection, or a platform with no live check. This run is on a BigQuery contract whose location names a project and a dataset but no table, on a machine without the BigQuery client package:
+
+```text
+╭───────────────────────────────────────────────────── fluid test ─────────────────────────────────────────────────────╮
+│ ❌ Data Contract Test: library.books_v1                                                                              │
+│ Version 0.0.0  |  Provider: gcp (BigQuery)                                                                           │
+│ Duration: ...  |  ...                                                                                                │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+┏━━━━━━┳━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
+┃ #    ┃ Result ┃ Check                  ┃ Details                                                                     ┃
+┡━━━━━━╇━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┩
+│ 1    │ ✅     │ Schema syntax          │ Valid                                                                       │
+│ 2    │ ✅     │ Provider connection    │ OK                                                                          │
+│ 3    │ ❌     │ Binding configuration  │ google-cloud-bigquery package is required for GCP validation; Missing       │
+│      │        │                        │ required property 'table' for GCP binding                                   │
+│ 4    │ -      │ Resource exists        │ not checked (no live table was reached)                                     │
+│ 5    │ -      │ Schema fields          │ not checked (no live table was reached)                                     │
+│ 6    │ -      │ Row count / SLA        │ not checked (no live table was reached)                                     │
+│ 7    │ -      │ Quality tests          │ No data-quality rules declared on any expose                                │
+│ 8    │ ⚠️     │ Metadata / governance  │ 1 info/warning(s)                                                           │
+└──────┴────────┴────────────────────────┴─────────────────────────────────────────────────────────────────────────────┘
+
+❌ 2 passed  |  1 warned  |  1 failed  |  4 skipped  |  2 error(s)  |  1 warning(s)  |...
+```
+
+Through 0.50.1 the same run printed `1 exposed resource(s) found`, `All fields match` and `OK` for rows 4 to 6, and counted them as passed (`5 passed`), although no table had been read. The exit code is unchanged: this run exits `1` because of row 3. A `--no-data` run still prints `not checked (--no-data)` on these rows.
 
 ## Soda quality engine
 

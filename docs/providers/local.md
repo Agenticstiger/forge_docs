@@ -106,6 +106,8 @@ fluid verify contract.fluid.yaml
 
 On the local provider a plain `fluid apply` runs the build's SQL; no `--mode amend-and-build` is needed. The result lands at `runtime/out/customers.parquet`. `--provider local` is optional: the provider comes from `binding.platform`.
 
+*(since 0.50.2, [forge-cli #1315](https://github.com/Agenticstiger/forge-cli/pull/1315))* The session time zone of the connections that land a build's output and of the local provider's connection is UTC. `fluid verify` reads a landed file with a connection that is not pinned. A `TIMESTAMPTZ` column reaches a CSV as text with a `+00` offset on every machine: `2026-06-01 09:30:00+00`. `CURRENT_DATE` and a cast of a `TIMESTAMPTZ` to a `DATE` or a `TIMESTAMP` give UTC values too: `TIMESTAMPTZ '2026-12-15 23:30:00+00'` cast to a `DATE` is `2026-12-15` on every machine, where it was `2026-12-16` on a machine in UTC+14. Through 0.50.1 the offset followed the machine's zone, so the same build wrote `2026-06-01 05:30:00-04` under `TZ=America/New_York`.
+
 ---
 
 ## Inputs: `parameters.inputs`

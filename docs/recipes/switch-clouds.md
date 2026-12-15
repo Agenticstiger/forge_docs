@@ -187,7 +187,7 @@ still depend on the target:
 - **Region under `sovereignty`.** A strict `sovereignty` block requires
   `location.region` (or `location.location`) to be in an allowed region of the
   target cloud; a binding with no region is refused on GCP and on AWS, and
-  *(forge-cli [#1316](https://github.com/Agenticstiger/forge-cli/pull/1316), planned for 0.50.2, not yet in a release)*
+  *(since 0.50.2, [forge-cli #1316](https://github.com/Agenticstiger/forge-cli/pull/1316))*
   on Snowflake, where the region is the account's: add `region: eu-central-1`,
   or the id that `SELECT CURRENT_REGION()` returns, under the Snowflake
   `location` ([The binding's region](../providers/snowflake.md#the-binding-s-region)).

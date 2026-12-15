@@ -279,6 +279,37 @@ fragment's `pattern`, `engine` and `properties`. For how `fluid split` treats
 a root with aliases, see
 [YAML aliases and merge keys](../cli/split.md#yaml-aliases-and-merge-keys).
 
+*(since 0.50.2, [forge-cli #1322](https://github.com/Agenticstiger/forge-cli/pull/1322))* A mapping with two `<<` keys is refused, and so is a merge that brings the same mapping twice. Through 0.50.1 the two keys loaded, and which one won depended on the installed PyYAML release. This mapping merges two keys:
+
+```yaml
+metadata:
+  owner:
+    <<: *team
+    <<: *contact
+```
+
+`fluid bundle` stops, names the file and both lines, and gives the fix:
+
+```text
+❌ Compilation failed: Failed to parse /work/p/contract.fluid.yaml: while constructing a mapping
+  in "<unicode string>", line 10, column 5:
+        <<: *team
+        ^
+found a second merge key in this mapping; PyYAML releases merge two merge keys differently, so merge one list, the mapping that should win first: <<: *a then <<: *b becomes <<: [*b, *a]
+  in "<unicode string>", line 11, column 5:
+        <<: *contact
+        ^
+```
+
+Write one `<<` with a list. In a list the first mapping wins, so the old `<<: *a` then `<<: *b` (where `b` won) becomes `<<: [*b, *a]`. Here `contact` wins any key it shares with `team`:
+
+```yaml
+  owner:
+    <<: [*contact, *team]
+```
+
+`fluid bundle` then keeps every key of both mappings: `metadata.owner` holds `team: books` and `email: desk@example.org`. A list that names one mapping twice (`<<: [*team, *contact, *team]`) is refused too, with `found a mapping this merge brings twice`. Name each mapping once.
+
 ### Limits
 
 - A ref that leads back to itself fails with `Circular $ref detected`:
