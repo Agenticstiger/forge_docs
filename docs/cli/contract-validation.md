@@ -21,9 +21,9 @@ fluid contract-validation CONTRACT [--env ENV] [--provider NAME] [--project ID] 
 | `--no-data` | Skip data validation checks (structure only). |
 | `--output-format {text,json}` | Output format for the validation report (default `text`). |
 | `--output-file PATH` | Write the validation report to a file. |
-| `--cache` / `--no-cache` | Enable or disable result caching (default: enabled). |
-| `--cache-ttl SECONDS` | Cache time-to-live in seconds (default: 3600). |
-| `--cache-clear` | Clear the validation cache before running. |
+| `--cache` / `--no-cache` | *(since 0.50.3, [forge-cli #1339](https://github.com/Agenticstiger/forge-cli/pull/1339))* `--cache` reuses a resource schema read in the last `--cache-ttl` seconds, and the report says which checks a cached schema answered. `--no-cache` reads every schema live. Reading live is the default, and `--no-cache` is still accepted. Through 0.50.2 the cache was on by default. |
+| `--cache-ttl SECONDS` | With `--cache`, how old a cached schema may be, in seconds (default: 3600). |
+| `--cache-clear` | Clear the validation cache before running. It empties the cache whether or not the run uses it. |
 | `--cache-stats` | Show cache statistics and exit. |
 | `--track-history` | Track validation history for drift detection (default: enabled). |
 | `--check-drift` | Check for validation drift compared to historical results. |
@@ -43,7 +43,7 @@ fluid contract-validation contract.fluid.yaml --output-format json --output-file
 - Returns exit code `1` if any errors are found, or if `--strict` is set and any warnings are present. *(since 0.22.0, [forge-cli #734](https://github.com/Agenticstiger/forge-cli/pull/734))* With `--env`, an overlay patch that lands on another entry is such a warning (category `overlay`); see [`fluid validate`](./validate.md#env-and-environment-overlays).
 - *(since 0.46.0)* The report names the contract's own `version` (a root `version` on schema 0.7.7, see [Versioning](../concepts/contract.md#versioning-the-schema-and-the-product-evolve-separately)). A contract that states none is reported as `0.0.0`.
 - Provider is auto-detected from `exposes[].binding.platform` (or `builds[].execution.runtime.platform`) — the `--provider`, `--project`, and `--region` flags only override the detected values.
-- Schema lookups are cached per `(table, provider)` for `--cache-ttl` seconds; use `--cache-clear` to force a refresh.
+- Each table's schema is read live. With `--cache`, a schema read in the last `--cache-ttl` seconds is reused (cached per `(table, provider)`), and `--cache-clear` empties the cache. *(since 0.50.3, [forge-cli #1339](https://github.com/Agenticstiger/forge-cli/pull/1339))* Through 0.50.2 the cache was used unless you passed `--no-cache`, so a column dropped after a passing run still matched. A schema the cache answered is reported with its age, and a Databricks table is always read live.
 - *(since 0.49.0, [forge-cli #1286](https://github.com/Agenticstiger/forge-cli/pull/1286))* On the local provider the cache keys a file by the file it resolves to (with its size, inode and times), so two projects that bind the same relative name do not read each other's columns, and a rewritten file is read again. The command judges time in UTC, as [`fluid test`](./test.md#quality-rules-the-native-engine-runs) does.
 - With `--check-drift`, results are compared against the recorded validation history for the same contract and resource.
 - *(since 0.46.0, [forge-cli #1240](https://github.com/Agenticstiger/forge-cli/pull/1240))* On the local provider a reference rule (`valid_values` on a column with `labels.references`) reads the referenced product's file, where through 0.45.0 it always reported that nothing was checked: see [Reference rules on the local provider](./test.md#reference-rules-on-the-local-provider).

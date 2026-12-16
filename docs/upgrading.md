@@ -1,6 +1,6 @@
 ---
 title: Upgrading
-description: How to upgrade and pin data-product-forge, the checklist for each step from 0.15.x to 0.50.1, and what moving the local engine from DuckDB 1.x to 2.x changes, including what breaks, what to do, and how to check it.
+description: How to upgrade and pin data-product-forge, the checklist for each step from 0.15.x to 0.50.3, and what moving the local engine from DuckDB 1.x to 2.x changes, including what breaks, what to do, and how to check it.
 ---
 
 # Upgrading
@@ -19,7 +19,7 @@ fluid version
 $ fluid version
 ╭─────────────────────────── 📦 Version Information ───────────────────────────╮
 │ FLUID CLI                                                                    │
-│ Version: 0.50.2                                                              │
+│ Version: 0.50.3                                                              │
 │ API: v1                                                                      │
 │                                                                              │
 │ Supported Specifications:                                                    │
@@ -40,7 +40,7 @@ DuckDB.
 **Pin an exact version in CI and production:**
 
 ```bash
-pip install "data-product-forge[local]==0.50.2"
+pip install "data-product-forge[local]==0.50.3"
 ```
 
 A range such as `>=0.16,<0.17` is not safe for CLI behaviour. Patch releases have changed
@@ -56,7 +56,7 @@ through the checklist below.
 ```console
 $ fluid generate ci contract.fluid.yaml --system jenkins
 ...
-  |- FLUID_PACKAGE_SPEC default: data-product-forge[local]==0.50.2
+  |- FLUID_PACKAGE_SPEC default: data-product-forge[local]==0.50.3
 ```
 
 Upgrading the CLI on your machine does not upgrade that pipeline. Regenerate it, or set
@@ -2466,6 +2466,41 @@ Each of the other changes of this release carries an upgrade note in forge-cli's
 - **`fluid privacy-audit` states an interval and a verdict and joins the privacy unit across related tables.** See [`fluid privacy-audit`](./cli/privacy-audit.md).
 - **OpenTofu keeps its data directory outside the project, and a local apply keeps its state beside the contract.** See [Environment variables](./advanced/environment-variables.md) and [Local provider](./providers/local.md#where-paths-resolve).
 - **Printed text masks a short credential value only at 6 characters or more.** See [Production troubleshooting](./advanced/production-troubleshooting.md).
+
+## Changes in 0.50.3
+
+`0.50.3` moves Snowflake products to the `snowflakedb/snowflake` OpenTofu provider 2.25, stops `fluid retention sweep` from deleting a build's cursors and watermarks, and makes `fluid test` and `fluid contract-validation` read each table's schema live. It also turns off the Snowflake connector's cloud platform probe, writes files where they are named and never where a symbolic link leads, and writes contract text into generated dbt, Dataform, Dagster and Prefect files as text. Breaking: the first `fluid plan` or `fluid apply` of a Snowflake product applied with an earlier release upgrades its OpenTofu state, which an earlier release cannot read afterwards; `retention.runState` covers run records only; a task of another type than `provider_action` in `orchestration.tasks` is a `fluid validate` warning, so `--strict` fails on it; a GCP contract with a Composer environment and a task the renderer refuses fails the plan; a `dependencies` entry that names no task is an error; `fluid test` and `fluid contract-validation` read each table's schema live unless you pass `--cache`; the operating system's login name is no longer taken for the Snowflake user; a project `.env` no longer sets `SNOWFLAKE_WORKLOAD_IDENTITY_PROVIDER`; a Databricks Lakeflow check that references a product `consumes[]` does not list stops the plan; a folder link that leads outside the working folder stops a write; a merge-queue build no longer renders `custom-scaffold` templates; a dbt model that builds a governed BigQuery table gets an enforced model contract; `fluid generate transformation` refuses a name that dbt or Dataform would read as code; and Jinja a contract writes into the generated dbt profile is written as text.
+
+### Upgrade notes
+
+- **The first `fluid plan` or `fluid apply` of a Snowflake product applied with an earlier release upgrades its OpenTofu state.** The provider's own state upgrade moves each table's id and `nullable`; nothing in Snowflake is recreated. An earlier release cannot read that state afterwards. To be able to go back, keep a copy of the state before the first run with this release (a local `terraform.tfstate`, or the S3 object's previous version). A saved plan made by an earlier release also holds the earlier provider's lock, so `tofu init` refuses it: run `fluid plan` again.
+- **The retention sweep keeps cursors and watermarks.** `retention.runState` now covers run records only. A product that is retired keeps a few hundred bytes of state per stream. See [`fluid retention`](./cli/retention.md).
+- **A non-`provider_action` task in `orchestration.tasks` is a validate warning.** `--strict` (the default of `fluid ship` stage 1) fails on it. Remove the task or run it outside the DAG.
+- **A GCP contract with a Composer environment and a task the renderer refuses fails the plan.** `fluid plan`, `generate iac` and `apply` now fail instead of planning a deployment with no content.
+- **A `dependencies` entry that names no task is an error.** It gets the "depends on non-existent task" error that a `dependsOn` entry always got.
+- **`fluid test` and `fluid contract-validation` read each table's schema live.** ([forge-cli #1339](https://github.com/Agenticstiger/forge-cli/pull/1339)) To reuse a schema read in the last `--cache-ttl` seconds, as before, add `--cache`. `--no-cache` is the default now and is still accepted. See [The schema cache](./cli/test.md#the-schema-cache) and [`fluid contract-validation`](./cli/contract-validation.md).
+- The operating system's login name (`USER`, `LOGNAME`, `LOGIN` or `USERNAME`) is no longer taken for the Snowflake user, or for any other setting forge reads under a bare name. A setup that signed in with no `SNOWFLAKE_USER` set, because the login name matched the Snowflake user, now stops with "Snowflake user not specified": set `SNOWFLAKE_USER`.
+- A project `.env` no longer sets `SNOWFLAKE_WORKLOAD_IDENTITY_PROVIDER`: `fluid` warns and leaves it out. Set it in the shell or CI environment that runs `fluid`, under that name: the bare `WORKLOAD_IDENTITY_PROVIDER` is no longer read for Snowflake.
+- `fluid` now turns the Snowflake connector's cloud platform probe off. To keep it, set `SNOWFLAKE_DISABLE_PLATFORM_DETECTION=false` in the shell or CI environment; a project `.env` may not set it.
+- A symbolic link at a report's or generated file's name is replaced by the file, unless it leads to a file in the same folder or below it. The local run's log is made owner-only (`0600`) when it is new. A folder link below the working folder that leads outside it (a `runtime` that points elsewhere, say) now stops the write with an error that names it: point the output flag (`--out`, `--report`) at the folder you want, or make the link lead inside the project.
+- A Databricks Lakeflow check that references a product `consumes[]` does not list now stops the plan. List the product in `consumes[]`, or, for a product that consumes nothing, have the operator name it in `FLUID_QUALITY_REFERENCE_ALLOWLIST`.
+- On Windows, the reports and files that forge now writes where they are named end their lines with LF, as on other systems. They were written in text mode, which turned each line ending into CRLF.
+- **A merge-queue build no longer renders `custom-scaffold` templates.** On a GitHub build with `GITHUB_EVENT_NAME=merge_group`, `fluid ship` leaves `custom-scaffold` out of `--emit`, and `fluid generate artifacts --emit custom-scaffold` stops with `custom_scaffold_change_request`, as on a pull-request build. Pass `--allow-scaffold-on-change-request` only when the queued changes are trusted.
+- **A dbt model that builds a governed BigQuery table gets an enforced model contract, and its table name is checked.** `fluid generate` writes `config: {contract: {enforced: true}}` for such a model without `--model-contracts`, so `dbt build` fails when the model's output does not match the contract's columns, a required column is held by a `not_null` constraint in place of a `not_null` test, and a column type dbt on BigQuery does not map is refused. Generation is also refused, naming the expose, for a governed table that no generated model is named after (embedded SQL, a multi-stage build, the dimensional and Data Vault layouts) and for a table name dbt cannot be given. Name the model that builds the table after it, and write the table name plainly or as `{{ env.NAME }}`.
+- **`fluid generate transformation` refuses a name that dbt or Dataform would read as code.** A stage name, `dependsOn` id, expose id, build id or column name with a single quote, a backslash, a brace or a control character is refused, naming the field (Dataform also refuses a double quote, a backtick and a dollar sign, and a dbt column name a double quote, a backtick or a square bracket). Rename it in the contract. A column name that is not one plain identifier is now written quoted, not bare.
+- **Jinja a contract writes into the generated dbt profile, `dbt_project.yml` or `catalogs.yml` is written as text, and a credential placeholder in a profile field is refused.** `fluid apply` writes `schema: "{{ env_var('USER') }}_dev"` as that text: write `{{ env.USER }}_dev`, which forge fills in. A `{{ env.NAME }}` placeholder in a field the profile writes stops `fluid apply` before dbt starts, on every platform, naming the field and the variable, when the variable's name looks like a credential: a name ending in `_KEY`, `_PAT` or `_PASS`, the BigQuery service account key variable, or a name the redactor matches in part (`AUTHOR_SCHEMA`, `TOKEN_SCHEMA`, `SNOWFLAKE_PRIVATE_KEY_PATH` and `GOOGLE_APPLICATION_CREDENTIALS` all count). A profile value that holds `DBT_ENV_SECRET` stops it too. Rename a variable that holds no secret, or leave the field out and set it in the environment that runs the build.
+- **The local provider's `copy` step writes where its output path names it.** A relative output path whose folder is a link leading outside the working folder (`data` pointing at another disk, say) now stops the apply with an error that names the link, as forge's reports do. Give the output an absolute path, or make the link lead inside the project.
+
+### What changed
+
+- **`fluid validate` warns about an orchestration task the Airflow scheduler cannot render.** It warns for each such task (`ERR_CONTRACT_UNRENDERED_ORCHESTRATION_TASK`, pointing at the task's `type`), as `fluid generate schedule` already refused it.
+- **`fluid viz-graph <contract> --provider-actions` renders the contract's `providerActions` as a dependency graph** (`svg`, `png`, `dot` or `html`). A contract with no `providerActions` exits `1`. See [`fluid viz-graph`](./cli/viz-graph.md).
+- `fluid retention sweep --state-root` names the state folders that are links, and where each points, as `followed_links` in its report, and says under `notes` when a `contract.fluid.yaml` sits in the working folder and is not read.
+- **Snowflake products apply with the `snowflakedb/snowflake` OpenTofu provider 2.25 (was 2.23),** and forge-cli ships the provider's lock file, so `tofu init` installs exactly the tested release.
+- A dead letter is swept at the period of the product that wrote it, and the DuckDB and Meltano runners leave `dlq/<run-id>/.owner` naming the product.
+- An orchestration task's `dependencies` are read as well as `dependsOn`, by the Airflow renderer, the Dagster scheduler and the provider generators. A single id written without a list counts as one edge.
+- `fluid generate schedule --scheduler dagster` and `--scheduler prefect` write a contract's text into the generated file as data, and a dbt model's table name, `fluid apply`'s dbt profile and the Dataform files keep a contract's text as text.
+- The live OpenTofu test tiers no longer drop each other's objects, and the BigQuery load pins the DuckDB session zone to UTC once connected.
 
 ## Changes in 0.50.2
 
