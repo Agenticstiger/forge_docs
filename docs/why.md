@@ -79,7 +79,7 @@ A single `contract.fluid.yaml` carries the schema, `exposes` / `binding` (the in
 > **Why it matters**
 > Trust becomes something you *ship*, not an audit you pass. A breaking change surfaces at `fluid validate` in code review — not after a pipeline fails at 2am.
 
-The `validate → plan → apply` lifecycle is bound by cryptographic digests (`bundleDigest` + `planDigest`), re-verified before any DDL runs; a tampered `plan.json` is rejected outright. It's a tamper-evident version of the shift-left "catch it before production" promise. → [The 11-stage production pipeline](/forge_docs/walkthrough/11-stage-pipeline.html)
+The `validate → plan → apply` lifecycle is bound by digests (`bundleDigest` + `planDigest`), re-verified before any DDL runs; a `plan.json` edited after it was made is refused. The digests are unkeyed SHA-256: they catch an accidental edit or a stale plan, not a deliberate one, and do not show who made the plan. That makes the shift-left "catch it before production" promise hold against mistakes. → [The 11-stage production pipeline](/forge_docs/walkthrough/11-stage-pipeline.html)
 
 ### Multi-cloud by default, not as a migration
 

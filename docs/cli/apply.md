@@ -2,11 +2,11 @@
 
 Stage 7 of the 11-stage pipeline. Execute a FLUID contract (or a saved plan) end-to-end: provision infrastructure, run transformations, apply governance, and publish to configured destinations.
 
-`0.8.0` adds a 6-mode apply matrix (`--mode`) with explicit destruction gating (`--allow-data-loss`) and cryptographic plan-binding (`bundleDigest` / `planDigest` verification).
+`0.8.0` adds a 6-mode apply matrix (`--mode`) with explicit destruction gating (`--allow-data-loss`) and plan binding (`bundleDigest` / `planDigest` verification).
 
 > **Why it matters**
 > A saved plan is applied only if its digests and its mode still match what was reviewed, and a plan that destroys data-bearing resources is refused unless you pass `--allow-data-loss`.
-> `fluid apply` re-verifies the `bundleDigest` + `planDigest` before any DDL and refuses a tampered plan.
+> `fluid apply` re-verifies the `bundleDigest` + `planDigest` before any DDL and refuses a plan that was changed or is stale. The digests are unkeyed SHA-256: they catch an accidental edit, not a deliberate one, and do not show who made the plan.
 
 ## Syntax
 
@@ -345,7 +345,7 @@ When you pass a saved plan (`runtime/plan.json`) instead of a contract, `apply` 
 | Saved OpenTofu plan | `apply_plan_digest_tofu_plan_invalid`, `_missing`, `_mismatch`, `_target`, `_stale` | *(since 0.31.0, [forge-cli #898](https://github.com/Agenticstiger/forge-cli/pull/898))* The `opentofuPlan` record of a plan made with `fluid plan --tofu`. *(since 0.33.0, [forge-cli #999](https://github.com/Agenticstiger/forge-cli/pull/999))* It also covers `_target_mismatch`, `_target_unverified`, `_target_missing`, `_toolchain`, `_lock_missing`, `_lock_mismatch` and `_state_missing`. See [Applying a saved OpenTofu plan](#applying-a-saved-opentofu-plan). |
 | Environment | `apply_env_differs_from_plan` | *(since 0.45.0)* The `contract_metadata.env` recorded in `plan.json` against `--env`, in every mode. The plan digest covers the environment, so another one would write keys the approved plan never held. See [The plan's environment](#the-plan-s-environment). |
 
-This is the Terraform-style "apply consumes exact plan" guarantee, enforced cryptographically. A tampered plan stops here:
+This is the Terraform-style "apply consumes exact plan" check. The digests are unkeyed SHA-256, so they guard against an accidental edit or a stale plan, not against someone who can write `plan.json` and recompute them. An edited plan stops here:
 
 ```text
 ❌ apply_plan_digest_plan_tamper  [ERR_APPLY_PLAN_DIGEST_PLAN_TAMPER]

@@ -1,9 +1,9 @@
 # `fluid plan`
 
-Stage 6 of the 11-stage pipeline. Generate an execution plan without applying changes, and emit the cryptographic digests (`bundleDigest` / `planDigest`) that stage 7 apply verifies before executing any DDL.
+Stage 6 of the 11-stage pipeline. Generate an execution plan without applying changes, and emit the digests (`bundleDigest` / `planDigest`) that stage 7 apply verifies before executing any DDL.
 
 > **Why it matters**
-> See exactly what will change — and prove it's what gets applied — before you touch production.
+> See exactly what will change, and check that it is what gets applied, before you touch production.
 > `fluid plan` emits the action list plus a `planDigest` that `fluid apply` re-verifies, and records the `--mode` and `--env` it was made for, so the plan you reviewed is the plan that runs.
 
 ## Plan, then apply
@@ -60,10 +60,10 @@ fluid plan CONTRACT [--env ENV] [--mode MODE] [--out PATH]
 
 ## Plan binding
 
-`0.8.0` plans embed two cryptographic digests:
+`0.8.0` plans embed two digests:
 
 - `bundleDigest` — SHA-256 of the tgz bundle the plan was derived from (matches `MANIFEST.json`'s merkle root). An empty string when planning from a raw YAML contract.
-- `planDigest` — SHA-256 of the plan's action list itself (internal consistency check).
+- `planDigest`: SHA-256 of the plan's action list itself. It is an unkeyed hash: it catches an accidental edit or a stale plan, not a deliberate one, and it does not show who made the plan.
 - `packetDigest` — *(since 0.33.0, [forge-cli #985](https://github.com/Agenticstiger/forge-cli/pull/985))* SHA-256 of the bundle file's bytes, for a plan made from a bundle. `bundleDigest` names the resolved contract and the files it packs; `packetDigest` names the exact archive, so the plan applies only with the bytes it was made from. It sits under `planDigest`. See [The packet digest](./bundle.md#the-packet-digest).
 
 `fluid apply` re-verifies both before executing any DDL. Helpers live in `fluid_build/forge/core/plan_digest.py`:
