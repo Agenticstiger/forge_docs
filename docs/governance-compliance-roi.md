@@ -18,9 +18,9 @@ This mirrors the dual-audience framing in [why.md](/forge_docs/why.html).
 
 ## The trust story in one line
 
-`fluid validate → fluid plan → fluid apply`, bound by cryptographic digests.
+`fluid validate → fluid plan → fluid apply`, bound by digests.
 
-`fluid plan` emits a `bundleDigest` and a `planDigest` into `plan.json`. `fluid apply` re-verifies *both* before it runs a single line of DDL. A `plan.json` that was tampered with between review and deploy is rejected outright — the apply never starts. That is the difference between governance that is *shift-left* (the breaking change or the unauthorized grant surfaces at `fluid validate` in code review) and governance that is an *after-the-fact audit* (you discover the drift weeks later, in production, at 3am).
+`fluid plan` emits a `bundleDigest` and a `planDigest` into `plan.json`. `fluid apply` re-verifies *both* before it runs a single line of DDL. A `plan.json` that was edited between review and deploy is refused, and the apply never starts. The digests are unkeyed SHA-256, so they catch an accidental edit or a stale plan. They do not show who made the plan: anyone who can write `plan.json` can recompute them, so keep the plan where only the plan job can write it. That is the difference between governance that is *shift-left* (the breaking change or the unauthorized grant surfaces at `fluid validate` in code review) and governance that is an *after-the-fact audit* (you discover the drift weeks later, in production, at 3am).
 
 The same contract that earns *human* trust — schema, sensitivity, freshness SLOs, lineage, access rules — is exactly what an AI agent needs to consume the product safely. One artifact, two consumers, the same declared rules. (See the consumer companion page, [Consume a data product](/forge_docs/data-products/consume.html).)
 

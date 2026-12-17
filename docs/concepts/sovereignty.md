@@ -225,7 +225,7 @@ fluid generate iac contract.fluid.yaml --out infra/
 
 No module is written. Under `advisory` the same run writes the module and logs each finding as a warning. An embedded-SQL build that reads from or loads into BigQuery checks those placements too, and fails with `EmbeddedSqlSovereigntyError`.
 
-Separately, `fluid apply` guarantees that what runs is what was reviewed. Before any DDL executes it recomputes the plan's `planDigest` (and re-verifies `bundleDigest` when the plan carries one) and fails closed on a mismatch:
+Separately, `fluid apply` checks that what runs is what was reviewed. Before any DDL executes it recomputes the plan's `planDigest` (and re-verifies `bundleDigest` when the plan carries one) and fails closed on a mismatch:
 
 ```bash
 fluid apply plan.json --yes        # after editing plan.json by hand
@@ -237,7 +237,7 @@ fluid apply plan.json --yes        # after editing plan.json by hand
 
 The two digests it prints are yours, not ours. A `planDigest` is a function of your plan, so the property to rely on is *stable across re-runs, different after an edit*, never a particular hex string.
 
-So the division of labour is: `validate` (and `plan`, which checks by default since 0.30.0) decides whether the contract's residency claim is consistent; on AWS and GCP the provider refuses to create a resource outside the policy, including where it fills in a default; and the digest guarantees the artifact reaching your cloud is the one that decision was made about.
+So the division of labour is: `validate` (and `plan`, which checks by default since 0.30.0) decides whether the contract's residency claim is consistent; on AWS and GCP the provider refuses to create a resource outside the policy, including where it fills in a default; and the digest catches a plan edited or replaced by accident after that decision was made. It is an unkeyed hash, not a signature, so it does not stop someone who can write `plan.json`.
 
 ## When `policy-compile` or `policy-apply` fails
 

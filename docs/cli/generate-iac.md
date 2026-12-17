@@ -281,7 +281,7 @@ Detection is deliberately conservative: over-flagging asks a human to look, unde
 
 ### Plan-binding integrity
 
-The plan-binding gate from the native engine is replicated for OpenTofu — `_apply_opentofu_engine.py::_verify_plan_binding_for_opentofu` re-computes the `bundleDigest` and `planDigest` before any `tofu apply`. A tampered `plan.json` is rejected.
+The plan-binding gate from the native engine is replicated for OpenTofu: `_apply_opentofu_engine.py::_verify_plan_binding_for_opentofu` re-computes the `bundleDigest` and `planDigest` before any `tofu apply`. A `plan.json` edited after it was made is refused. The digests are unkeyed SHA-256, so they catch an accidental edit, not a deliberate one.
 
 The emergency escape hatch is `--no-verify-plan-binding`; the apply logs at `WARNING` whenever it's used.
 
