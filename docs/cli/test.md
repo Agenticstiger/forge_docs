@@ -56,9 +56,10 @@ The local provider reads the data with DuckDB. If the `duckdb` package is missin
 | `--no-data` | Skip live data validation: structure-only checks. Checks 4 to 7 print `not checked (--no-data)`. |
 | `--output` | `text` (default), `json`, or `junit`. |
 | `--output-file` | Write the report to a file instead of stdout. |
-| `--no-cache` | Read the resource schema live instead of from the cache. |
-| `--cache-ttl SECONDS` | Schema cache lifetime. Default `3600`. |
-| `--cache-clear` | Clear the schema cache before running. |
+| `--cache` | *(since 0.50.3, [forge-cli #1339](https://github.com/Agenticstiger/forge-cli/pull/1339))* Reuse a schema read in the last `--cache-ttl` seconds instead of reading each table live. The report says which checks a cached schema answered. |
+| `--no-cache` | Read every resource schema live. This is the default, and the flag is still accepted. |
+| `--cache-ttl SECONDS` | With `--cache`, how old a cached schema may be. Default `3600`. |
+| `--cache-clear` | Clear the schema cache before running. It empties the cache whether or not the run uses it. |
 | `--check-drift` | Compare against historical results. |
 | `--publish URL` | Publish the results to a Data Mesh Manager / Entropy Data test-results endpoint, for example `https://api.entropy-data.com/api/test-results`. |
 | `--results-table CATALOG.SCHEMA.TABLE` | Append the run's results to a Unity Catalog table. Databricks only, native engine only. *(since 0.30.0, [forge-cli #867](https://github.com/Agenticstiger/forge-cli/pull/867))* See [Results table and dashboard on Databricks](#results-table-and-dashboard-on-databricks). |
@@ -70,7 +71,9 @@ The local provider reads the data with DuckDB. If the `duckdb` package is missin
 
 ## The schema cache
 
-`fluid test` reuses a cached copy of the resource's schema for up to `--cache-ttl` seconds (3600 by default). As of 0.18.1, a column you drop from the data can stay in the cache. In a measured run, a product was rebuilt without its `order_date` column, and `fluid test` reported no problem until `--cache-clear` (or `--no-cache`) made it read the file again and fail with `Field 'order_date' is missing from actual schema`. After you change the data or the contract's schema, run `fluid test ... --no-cache`.
+Through 0.50.2, `fluid test` reused a cached copy of the resource's schema for up to `--cache-ttl` seconds (3600 by default), so a column you dropped from the data could stay in the cache. In a measured run on 0.18.1, a product was rebuilt without its `order_date` column, and `fluid test` reported no problem until `--cache-clear` (or `--no-cache`) made it read the file again and fail with `Field 'order_date' is missing from actual schema`.
+
+*(since 0.50.3, [forge-cli #1339](https://github.com/Agenticstiger/forge-cli/pull/1339))* `fluid test` reads each table's schema live, so a column dropped after a passing run fails the next run. `--no-cache` is the default and is still accepted. Add `--cache` to reuse a schema read in the last `--cache-ttl` seconds. The checks a cached schema answered (`Resource exists`, `Schema fields`, `Row count / SLA` and a `schema` data-quality rule) then say so, with the cache's age. The JSON report carries it as a `cache` info issue, and the JUnit report as a passing `cache` case that prints it. `--cache-clear` empties the cache whether or not the run uses it. A Databricks table was already read live.
 
 *(since 0.49.0, [forge-cli #1286](https://github.com/Agenticstiger/forge-cli/pull/1286))* A local file is keyed by the file it resolves to, with its size, inode and times, so two projects on one machine that bind the same relative file name no longer read each other's cached columns, and a file that was rewritten no longer keeps its old schema for the hour. A binding that no single file answers (a pattern, a folder, a file that is not there) is read each time. An expired entry is removed when the next one is written. The keys of warehouse, cloud and streaming resources are unchanged.
 

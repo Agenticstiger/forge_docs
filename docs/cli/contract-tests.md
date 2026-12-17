@@ -87,7 +87,7 @@ The contract is loaded the way `fluid plan` loads it, with `$ref` fragments and 
 ```yaml
 - name: Schema gate
   run: |
-    pip install data-product-forge==0.50.2
+    pip install data-product-forge==0.50.3
     fluid contract-tests contract.fluid.yaml --baseline baseline.schema.json
 ```
 
