@@ -653,7 +653,15 @@ These fields validate on a Snowflake expose and produce nothing on Snowflake as 
 
 Neither the Snowflake OpenTofu module nor the Snowflake provider reads them, so no masking policy, row access policy or grant comes from them. Do not rely on them to protect a Snowflake column. *(since 0.50.2, [forge-cli #1313](https://github.com/Agenticstiger/forge-cli/pull/1313))* `fluid verify` does read `policy.authz.columnRestrictions` and `policy.authz.rowFilters`: it fails a column that carries no masking policy and a table with no row access policy. It checks that the protection is on the table. It does not put it there. See [Grants, policies and tags](../cli/verify.md#grants-policies-and-tags). On GCP, `columnRestrictions` becomes [policy tags](./gcp.md#column-restrictions-policy-tags); masking at landing is applied by the DuckDB acquisition runner when it writes a local file, an S3 object or a BigQuery load file.
 
-*(since 0.47.0, [forge-cli #1255](https://github.com/Agenticstiger/forge-cli/pull/1255))* `fluid validate` notes, and `fluid plan` prints, a Snowflake expose that declares `policy.privacy.masking`, since nothing applies it. When a build writes the expose, the note says: `exposes[members]: snowflake does not apply the declared policy.privacy.masking (phone). The build that writes this expose must treat these columns; fluid verify checks the landed values.` When no build in the contract writes it, it says that whatever lands the rows must treat the columns. Snowflake has no acquisition build that applies it at landing, so the note names none. It is a note, so `--strict` and `fluid ship` still pass. Both variants and their fixes are in [Validation notes](../cli/validate.md#masking-that-nothing-applies).
+*(since 0.51.0)* `fluid validate`, `fluid plan` and `fluid apply` refuse a Snowflake expose that declares `policy.privacy.masking`, since nothing applies it on Snowflake (from 0.47.0 to 0.50.x it was a note). Declare `policy.authz.columnRestrictions` with `access: mask` instead (fluidVersion 0.7.6); each becomes a Snowflake masking policy on the column. Or remove `policy.privacy.masking` and treat the columns in the build that writes the table.
+
+### Governance after a build
+
+::: warning Known gap in 0.51.0: a build that recreates a governed table drops its masks, row filter, grants and tags
+*(since 0.51.0)* `fluid apply` attaches grants, column masks, row filters and tags to a Snowflake table. A dbt build, or a build that runs embedded SQL, writes a Snowflake table with `CREATE OR REPLACE TABLE`, which removes what `fluid apply` attached to the old table. Until the next `fluid apply`, a role that still reaches the new table, such as its owner or a role with grants on the schema's future tables, reads it without the masks and the row filter. forge does not put them back after a build yet. For now, run `fluid apply` again after each build; `fluid verify --strict` reports the lapse.
+
+This differs from [BigQuery](./gcp.md#governance-after-a-dbt-build), where `fluid apply --mode amend-and-build` applies the module a second time after the builds.
+:::
 
 ### Snowflake-Native Security
 

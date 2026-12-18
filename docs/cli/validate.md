@@ -77,7 +77,7 @@ Validation Notes:
 
 *(since 0.47.0, [forge-cli #1255](https://github.com/Agenticstiger/forge-cli/pull/1255))* An expose that declares `policy.privacy.masking` on a platform that does not apply it draws a note, not a warning. A note does not fail `--strict` and does not stop `fluid ship`: the run exits `0`. In `--format json` the finding is in `issues` with `severity` `note`, the `pointer` `/exposes/0` (the index of the expose) and a `fix` of its own.
 
-**AWS, GCP and Snowflake.** The note names the platform, the columns, and who must treat them: the build that writes the expose, or, when no build in the contract writes it, whatever lands its rows. `fluid verify` checks the landed values. On AWS and GCP only an acquisition build on DuckDB applies the rule, at landing; Snowflake has no such build, so its note does not mention one. Databricks keeps refusing the declaration. The examples name an expose `members` and a column `phone`; each note names the contract's own ids.
+**AWS and GCP.** The note names the platform, the columns, and who must treat them: the build that writes the expose, or, when no build in the contract writes it, whatever lands its rows. `fluid verify` checks the landed values. Only an acquisition build on DuckDB applies the rule, at landing. *(since 0.51.0)* Snowflake no longer draws this note: `fluid validate`, `fluid plan` and `fluid apply` refuse a Snowflake expose that declares `policy.privacy.masking` (`masking-unapplied`); see [Snowflake](../providers/snowflake.md). Databricks keeps refusing the declaration. The examples name an expose `members` and a column `phone`; each note names the contract's own ids.
 
 | Platform | Who writes the expose | Note | Fix |
 | --- | --- | --- | --- |
@@ -85,15 +85,13 @@ Validation Notes:
 | `aws` | No build | exposes[members]: aws does not apply the declared policy.privacy.masking (phone). No build in this contract writes this expose: whatever lands its rows must treat these columns; fluid verify checks the landed values. An acquisition build on DuckDB applies it at landing. | Treat these columns in whatever lands its rows, or land it with an acquisition build on DuckDB where the platform has one; fluid verify checks the landed values. |
 | `gcp` | A build | exposes[members]: gcp does not apply the declared policy.privacy.masking (phone). The build that writes this expose must treat these columns; fluid verify checks the landed values. An acquisition build on DuckDB applies it at landing. | Treat these columns in the build that writes this expose, or land it with an acquisition build on DuckDB where the platform has one; fluid verify checks the landed values. |
 | `gcp` | No build | exposes[members]: gcp does not apply the declared policy.privacy.masking (phone). No build in this contract writes this expose: whatever lands its rows must treat these columns; fluid verify checks the landed values. An acquisition build on DuckDB applies it at landing. | Treat these columns in whatever lands its rows, or land it with an acquisition build on DuckDB where the platform has one; fluid verify checks the landed values. |
-| `snowflake` | A build | exposes[members]: snowflake does not apply the declared policy.privacy.masking (phone). The build that writes this expose must treat these columns; fluid verify checks the landed values. | Treat these columns in the build that writes this expose; fluid verify checks the landed values. |
-| `snowflake` | No build | exposes[members]: snowflake does not apply the declared policy.privacy.masking (phone). No build in this contract writes this expose: whatever lands its rows must treat these columns; fluid verify checks the landed values. | Treat these columns in whatever lands its rows; fluid verify checks the landed values. |
 
-The text output lists the note under `Validation Notes:`, and `fluid plan` prints it on a line that starts `Note: ` and writes the plan unchanged. The JSON issue of a Snowflake expose that no build writes:
+The text output lists the note under `Validation Notes:`, and `fluid plan` prints it on a line that starts `Note: ` and writes the plan unchanged. The JSON issue of a GCP expose that no build writes:
 
 ```json
 {"severity": "note", "code": "ERR_CONTRACT_GOVERNANCE", "pointer": "/exposes/0",
- "message": "exposes[members]: snowflake does not apply ... fluid verify checks the landed values.",
- "fix": "Treat these columns in whatever lands its rows; fluid verify checks the landed values."}
+ "message": "exposes[members]: gcp does not apply ... An acquisition build on DuckDB applies it at landing.",
+ "fix": "Treat these columns in whatever lands its rows, or land it with an acquisition build on DuckDB where the platform has one; fluid verify checks the landed values."}
 ```
 
 **The local provider.** The default `fluid apply` on a local expose checks each masked column against the shape its strategy produces: see [Masked columns the local apply writes](../providers/local.md#masked-columns-the-local-apply-writes). Beside a `mask`, `hash`, `tokenize` or `encrypt` rule, and any other strategy that leaves a shape to check, `fluid validate` prints a note, and `fluid plan` prints it after `Note: `. The text output, for an expose `members` with a `mask` rule on `email`:
