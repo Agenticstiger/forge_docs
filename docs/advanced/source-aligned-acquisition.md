@@ -1010,7 +1010,7 @@ builds:
 
 ### Change events: `sink.changes`
 
-*On forge-cli `main`, not yet in a release ([forge-cli #1370](https://github.com/Agenticstiger/forge-cli/pull/1370)).* A change-data-capture build can keep the source's current rows in its Iceberg table, instead of one row per change event. `sink.changes` needs `fluidVersion: 0.7.7`, the opt-in preview schema.
+*(since 0.51.0, [forge-cli #1370](https://github.com/Agenticstiger/forge-cli/pull/1370))* A change-data-capture build can keep the source's current rows in its Iceberg table, instead of one row per change event. `sink.changes` needs `fluidVersion: 0.7.7`, the opt-in preview schema.
 
 | Value | The table |
 | --- | --- |
