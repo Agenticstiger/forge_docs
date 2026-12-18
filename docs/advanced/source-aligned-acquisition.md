@@ -1008,6 +1008,89 @@ builds:
 
 - **A config that names its own tables.** A hand-written `sink_connector_config` or `server.sink.config` that forge-cli does not derive from, and an override that sets `iceberg.tables` (Kafka Connect) or `table-namespace` (Debezium Server), behave as before: the config is checked against the first Iceberg expose, and outputs that name no Iceberg expose draw the warning that the join is implicit.
 
+### Change events: `sink.changes`
+
+*On forge-cli's feat/streaming-cdc-upsert branch ([forge-cli #1370](https://github.com/Agenticstiger/forge-cli/pull/1370)), not yet on `main` or in a release.* A change-data-capture build can keep the source's current rows in its Iceberg table, instead of one row per change event. `sink.changes` needs `fluidVersion: 0.7.7`, the opt-in preview schema.
+
+| Value | The table |
+| --- | --- |
+| `apply` | Inserts, updates and deletes are applied by the table's key, so it holds the source's current rows; deleted rows are removed. |
+| `append` | Every change event is a row. |
+
+`apply` works on the embedded Debezium Server sink that forge-cli derives. Apache Iceberg's Kafka Connect sink appends every record, so `apply` is refused there, on a bring-your-own Debezium build and on every other engine. `streamingSink.upsertMode` on Kafka Connect is refused for the same reason.
+
+This contract streams a Postgres table into an Iceberg table and keeps the two equal. It is valid as written: run it with `fluid validate contract.fluid.yaml --offline`.
+
+```yaml
+fluidVersion: "0.7.7"
+kind: DataProduct
+id: bronze.garden_plots
+name: Garden plots
+metadata:
+  layer: Bronze
+  owner:
+    team: garden
+exposes:
+  - exposeId: plots
+    kind: table
+    binding:
+      platform: aws
+      format: iceberg
+      location: {bucket: garden-lake, database: garden, table: plots, region: eu-west-1}
+    contract:
+      schema:
+        - {name: plot_id, type: integer, semanticType: primary_key}
+        - {name: crop, type: string}
+        - {name: rows_planted, type: integer}
+builds:
+  - id: plots_cdc
+    pattern: acquisition
+    engine: debezium
+    capabilities: [cdc, streaming]
+    outputs: [plots]
+    properties:
+      source:
+        kind: postgres
+        mode: cdc
+        connection: {host: garden-db, port: 5432, database: garden, user: cdc_reader}
+        streams: [public.plots]
+      sink:
+        format: iceberg
+        changes: apply
+      debezium:
+        deployment: {mode: embedded}
+```
+
+#### The key
+
+The sink applies each change by the source table's primary key, which it reads from each change event. Mark the same columns in each expose the sink writes, with `semanticType: primary_key` or `identifier`, or `labels.constraint: primary_key`; a `unique` column is not the key. forge-cli cannot read the source's key before the run, so it does not check that the two match. If they differ, the sink still applies each change by the source's key. A source table without a primary key gives events with no key, and the sink appends them even under `apply`.
+
+#### What `fluid validate` refuses on `sink.changes`
+
+`fluid validate` refuses these on a 0.7.7 contract, and `fluid plan`, `apply`, `genie` and `generate flink` refuse them with `sink_changes_refused` before they read further (`fluid diff` does too, but only on a contract that has a managed Flink build):
+
+- a derived embedded Debezium Server Iceberg sink that writes a table with a key column and declares no `sink.changes`, since appending changes to a keyed table duplicates every changed row without a word;
+- `apply` when a table it writes has no key column;
+- `apply` on an engine or deployment that would not read it;
+- `sink.changes` beside a `debezium.server.sink.config` that forge-cli does not derive (set `iceberg_sink_enabled: true` to derive it);
+- a key in that config that `sink.changes` decides: `upsert` and `upsert-keep-deletes`, and under `apply` also `create-identifier-fields`, `nested-as-variant`, `allow-field-addition` and `upsert-op-field`, each of which can leave the table without identifier fields, and the sink then appends without an error.
+
+Without `sink.changes`, the example above is refused:
+
+```text
+build 'plots_cdc': the embedded Debezium Server Iceberg sink writes a table with a key (plot_id) and must say what it does with each change: declare sink.changes: apply (inserts, updates and deletes applied by the key; deleted rows are removed) or sink.changes: append (every change event a row). On 0.7.7 a key no longer turns on, by itself, the upsert that kept deleted rows as soft deletes
+```
+
+A contract older than 0.7.7 cannot declare `sink.changes` and keeps what it had.
+
+#### Reading the table
+
+The sink commits an equality delete for every key it writes. A reader of the table must support equality deletes: Spark, Trino, Flink and DuckDB do, PyIceberg does not yet. Compaction folds them into the data files. The local provider's Iceberg publish writes through PyIceberg, so it refuses a table that holds equality deletes before it writes anything: publish to another table, or compact this one first.
+
+#### Replays
+
+Debezium Server delivers at least once: after a crash it sends a batch again. With `apply` each change is applied by its key, so a replayed batch leaves the table as it was. With `append` a replay duplicates rows.
+
 ### Kafka Connect: `catalog-impl` or `type`, never both
 
 Apache Iceberg refuses a catalog configured with both `type` and `catalog-impl`. On 0.19.0 and earlier the Kafka Connect sink config for a Glue table carried both, and the sink failed at startup with:
