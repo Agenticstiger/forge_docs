@@ -655,6 +655,14 @@ Neither the Snowflake OpenTofu module nor the Snowflake provider reads them, so 
 
 *(since 0.47.0, [forge-cli #1255](https://github.com/Agenticstiger/forge-cli/pull/1255))* `fluid validate` notes, and `fluid plan` prints, a Snowflake expose that declares `policy.privacy.masking`, since nothing applies it. When a build writes the expose, the note says: `exposes[members]: snowflake does not apply the declared policy.privacy.masking (phone). The build that writes this expose must treat these columns; fluid verify checks the landed values.` When no build in the contract writes it, it says that whatever lands the rows must treat the columns. Snowflake has no acquisition build that applies it at landing, so the note names none. It is a note, so `--strict` and `fluid ship` still pass. Both variants and their fixes are in [Validation notes](../cli/validate.md#masking-that-nothing-applies).
 
+### Governance after a build
+
+::: warning Known gap in 0.51.0: a build that recreates a governed table drops its masks, row filter, grants and tags
+*(since 0.51.0)* `fluid apply` attaches grants, column masks, row filters and tags to a Snowflake table. A dbt build, or a build that runs embedded SQL, writes a Snowflake table with `CREATE OR REPLACE TABLE`, which removes what `fluid apply` attached to the old table. Until the next `fluid apply`, a role that still reaches the new table, such as its owner or a role with grants on the schema's future tables, reads it without the masks and the row filter. forge does not put them back after a build yet. For now, run `fluid apply` again after each build; `fluid verify --strict` reports the lapse.
+
+This differs from [BigQuery](./gcp.md#governance-after-a-dbt-build), where `fluid apply --mode amend-and-build` applies the module a second time after the builds.
+:::
+
 ### Snowflake-Native Security
 
 What 0.18.1 does with each governance field on a Snowflake binding:
