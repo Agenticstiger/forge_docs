@@ -5,7 +5,7 @@ description: "Declare kind: data_profile, an output port that will publish aggre
 
 # Data profile output port
 
-*On forge-cli `main`, not yet in a release ([forge-cli #1366](https://github.com/Agenticstiger/forge-cli/pull/1366)).*
+*(since 0.51.0, [forge-cli #1366](https://github.com/Agenticstiger/forge-cli/pull/1366))*
 
 A data profile is an output port that publishes aggregate statistics about another expose of the same product: counts per bucket, moments, quantile positions, distinct counts and, for event data, transition and dwell counts. It never publishes a row. Consumers that need the shape of a dataset and may not read its records, such as a simulation calibrated against observed behaviour, a drift monitor or a synthetic data generator, read the profile instead of the source.
 
