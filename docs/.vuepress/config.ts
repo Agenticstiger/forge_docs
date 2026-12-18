@@ -446,6 +446,7 @@ export default defineUserConfig({
             '/concepts/agent-policy.md',
             '/concepts/semantic-layer.md',
             '/concepts/data-rules.md',
+            '/concepts/data-profile-port.md',
             '/data-products/product-type.md',
             '/concepts/federation.md',
             '/concepts/command-center.md',
