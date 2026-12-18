@@ -69,7 +69,7 @@ Python: 3.11.15 (darwin)
 System: Darwin arm64
 ```
 
-`fluid --version` is the top-level flag and prints one line, `FLUID Forge CLI v0.50.3`.
+`fluid --version` is the top-level flag and prints one line, `FLUID Forge CLI v0.51.0`.
 
 ## Options
 
