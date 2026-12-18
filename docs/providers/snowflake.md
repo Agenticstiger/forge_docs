@@ -23,9 +23,9 @@ The Snowflake provider turns a FLUID contract into real Snowflake infrastructure
 - ✅ **Plan & Apply**: databases, schemas and tables (with `cluster_by`) through OpenTofu
 - ✅ **Sovereignty validation**: region constraints checked before deployment
 - ✅ **Orchestration generation**: `fluid generate schedule --scheduler airflow`
-- ⚠️ **Access grants**: `fluid policy-compile` turns `accessPolicy.grants` into Snowflake grant bindings, but as of 0.18.1 nothing applies them (see [Snowflake-Native Security](#snowflake-native-security))
-- ❌ **Masking, row access and column restrictions**: `fluid apply` does not read the contract's `policy.privacy` and `policy.authz.columnRestrictions` fields on Snowflake (see [Governance Features](#governance-features)). *(since 0.50.2, [forge-cli #1313](https://github.com/Agenticstiger/forge-cli/pull/1313))* `fluid verify` reads `policy.authz.columnRestrictions` and `policy.authz.rowFilters` back from the table
-- ✅ **Read-only checks** *(since 0.50.2, [forge-cli #1313](https://github.com/Agenticstiger/forge-cli/pull/1313), [forge-cli #1324](https://github.com/Agenticstiger/forge-cli/pull/1324))*: `fluid doctor --live` signs in with the credential in your environment and asks who you are, and `fluid verify` reads the table's grants, masking policies and row access policy back against the contract, and its attribution tags when the contract declares one of those. `fluid apply` creates none of the grants and policies, and sets the attribution tags
+- ✅ **Access grants** *(since 0.51.0, [forge-cli #1345](https://github.com/Agenticstiger/forge-cli/pull/1345))*: `fluid apply` grants each role of `accessPolicy.grants` the table privileges that `fluid policy-compile` lists for its permissions, and `USAGE` on the database and schema the product creates. Through 0.50.x nothing applied them (see [Snowflake-Native Security](#snowflake-native-security))
+- ✅ **Column masks and row filters** *(since 0.51.0, [forge-cli #1345](https://github.com/Agenticstiger/forge-cli/pull/1345))*: `fluid apply` writes `policy.authz.columnRestrictions` as one masking policy per restricted column and `policy.authz.rowFilters` as one row access policy per table (see [Column restrictions, masking and row filters](#column-restrictions-masking-and-row-filters)). A Snowflake expose that declares `policy.privacy.masking` is refused, since nothing applies it. `policy.privacy.rowLevelPolicy` and `sensitivity` on a column are still not read. Through 0.50.x `fluid apply` read none of these fields, and `fluid verify` has read `columnRestrictions` and `rowFilters` back since 0.50.2
+- ✅ **Read-only checks** *(since 0.50.2, [forge-cli #1313](https://github.com/Agenticstiger/forge-cli/pull/1313), [forge-cli #1324](https://github.com/Agenticstiger/forge-cli/pull/1324))*: `fluid doctor --live` signs in with the credential in your environment and asks who you are, and `fluid verify` reads the table's grants, masking policies and row access policy back against the contract, and its attribution tags when the contract declares one of those. `fluid apply` creates none of the grants and policies through 0.50.x, and sets the attribution tags. *(since 0.51.0)* It creates the grants, masking policies and row access policy that `fluid verify` reads back, and tags every table and view it creates (see [Check grants, policies and tags after an apply](#check-grants-policies-and-tags-after-an-apply))
 - ✅ **Universal Pipeline**: the same Jenkinsfile as GCP and AWS
 
 ## Choose Your Starting Path
@@ -123,7 +123,7 @@ accessPolicy:
     - principal: "role:DATA_ENGINEER"
       permissions: [write, insert, update, delete, create]
 
-    - principal: "user:looker_service@company.example.com"
+    - principal: "role:LOOKER_SERVICE"
       permissions: [read, select]
 
 # ── Expose: Snowflake Table ───────────────────────────────────
@@ -296,7 +296,7 @@ fluid test contract.fluid.yaml
 # Validate governance declarations
 fluid policy-check contract.fluid.yaml
 
-# Compile access bindings from accessPolicy grants (see the caveat below)
+# Compile access bindings from accessPolicy grants
 fluid policy-compile contract.fluid.yaml --env dev --out runtime/policy/bindings.json
 
 # Generate Airflow DAG
@@ -312,7 +312,7 @@ Recommended deployment gate for enterprise teams:
 5. `fluid verify --strict`
 6. optional `fluid test`
 
-Grant the contract's roles with your own Snowflake tooling until the grants are applied (see [Snowflake-Native Security](#snowflake-native-security)).
+*(since 0.51.0, [forge-cli #1345](https://github.com/Agenticstiger/forge-cli/pull/1345))* `fluid apply` grants the contract's roles. Through 0.50.x, grant them with your own Snowflake tooling (see [Snowflake-Native Security](#snowflake-native-security)).
 
 Every Snowflake session opened through the provider carries a `QUERY_TAG` so statements can be attributed in Snowflake `QUERY_HISTORY`. In practice this means plan/apply/verify traffic can be traced back to the contract and environment that issued it.
 
@@ -322,7 +322,9 @@ Every Snowflake session opened through the provider carries a `QUERY_TAG` so sta
 
 ### Check grants, policies and tags after an apply
 
-*(since 0.50.2, [forge-cli #1313](https://github.com/Agenticstiger/forge-cli/pull/1313), [forge-cli #1324](https://github.com/Agenticstiger/forge-cli/pull/1324))* `fluid verify` reads the table's grants, masking policies, row access policy and attribution tags back against the contract, for what the expose declares. `fluid apply` creates the attribution tags and none of the grants and policies, so a declared grant or policy that nothing else put on the table fails its row, and the finding carries the statement that fixes it. The tags row is narrower: it runs only on an expose that declares a grant, a masking rule or a row filter, and a tag read that cannot run fails nothing. See [Grants, policies and tags](../cli/verify.md#grants-policies-and-tags).
+*(since 0.50.2, [forge-cli #1313](https://github.com/Agenticstiger/forge-cli/pull/1313), [forge-cli #1324](https://github.com/Agenticstiger/forge-cli/pull/1324))* `fluid verify` reads the table's grants, masking policies, row access policy and attribution tags back against the contract, for what the expose declares. Through 0.50.1 `fluid apply` created the attribution tags and none of the grants and policies, so a declared grant or policy that nothing else put on the table failed its row, and the finding carried the statement that fixes it.
+
+*(since 0.51.0, [forge-cli #1345](https://github.com/Agenticstiger/forge-cli/pull/1345))* `fluid apply` creates the grants, masking policies and row access policy. A row now fails when something removed what apply set, such as a build that recreated the table (see [Governance after a build](#governance-after-a-build)), and the finding still carries the statement that fixes it. *(since 0.51.0, [forge-cli #1351](https://github.com/Agenticstiger/forge-cli/pull/1351))* `fluid verify` checks every tag apply sets on a table or view, not only the cost-attribution tags, and the tags row also runs on an expose that declares only labels, a classification or the like. A tag read that cannot run fails nothing. To get the new tags on a product that is already applied, run `fluid apply` once: `fluid verify` reports them as missing until then, and fails on it only under `--strict`. See [Grants, policies and tags](../cli/verify.md#grants-policies-and-tags).
 
 ## RBAC Policy Compilation
 
@@ -364,14 +366,16 @@ The permission mapping through 0.50.1:
 | any of `write`, `insert`, `update`, `delete` | `INSERT`, `UPDATE`, `DELETE`, `SELECT` on the table |
 | otherwise (`read`, `select`, `query`) | `SELECT` on the table |
 
-No `USAGE` on the database or schema is compiled.
+No `USAGE` on the database or schema is compiled. *(since 0.51.0, [forge-cli #1345](https://github.com/Agenticstiger/forge-cli/pull/1345))* `fluid apply` adds `USAGE` on the database and schema the product creates, so a granted role can reach the table. A database or schema that the product only references keeps the grants its owner made.
 
 *(since 0.50.2, [forge-cli #1316](https://github.com/Agenticstiger/forge-cli/pull/1316))* Each permission now adds only the privileges it names: `insert` adds `INSERT`, `update` adds `UPDATE`, `delete` adds `DELETE`, and `write` adds all three, each beside `SELECT`, which every Snowflake grant carries. Through 0.50.1 any of them added all three, as the table above shows, so a grant to read, insert and update could also delete. A grant with an empty `resources` list now compiles to no binding and warns, where through 0.50.1 it covered every expose. *(since 0.50.2, [forge-cli #1320](https://github.com/Agenticstiger/forge-cli/pull/1320))* `fluid validate` warns on it too, and on any scope that is not `$.exposes[*]` or an expose by id, so `--strict` and `fluid ship` stop on the grant. [`fluid policy compile`](../cli/policy-compile.md#snowflake-grants) has the full table and an example.
 
 An Iceberg expose on `platform: snowflake` compiles to the same Snowflake grant, except with `location.catalog: glue`, which compiles to AWS Glue bindings. When the expose names another catalog outside Snowflake (`lakekeeper`, say), the output also carries a warning that the grant covers Snowflake readers only, and that every other engine needs the grant in that catalog. *(forge-cli [#707](https://github.com/Agenticstiger/forge-cli/pull/707), since 0.20.0)* On 0.19.0 and earlier, an Iceberg expose compiled to AWS S3 and Glue bindings, whatever its platform. *(since 0.50.2, [forge-cli #1316](https://github.com/Agenticstiger/forge-cli/pull/1316))* A Glue-cataloged one now compiles to the Snowflake grant too, beside the grant on the Glue table (in `location.glue_database`, else `location.database`) and, when the binding names a `bucket`, on that bucket: see [A Snowflake Iceberg table in Glue](../cli/policy-compile.md#a-snowflake-iceberg-table-in-glue).
 
-::: warning As of 0.18.1, Snowflake grants are compiled but not applied
-`fluid policy-apply` on these bindings exits 0 and prints that the Snowflake provider has no standalone policy applier and that grants are applied during `fluid apply`. The Snowflake module `fluid apply` runs emits no grant from `accessPolicy`: its only grant source is a top-level `security.access_control` block, which the schema rejects. So `accessPolicy.grants` reaches no Snowflake role, and `fluid validate` does not warn. Grant the roles with your own tooling (for example a Terraform module or a SQL migration that runs `GRANT SELECT ON TABLE ... TO ROLE ...`), using the compiled bindings as the list.
+::: tip Since 0.51.0, `fluid apply` applies Snowflake grants
+*(since 0.51.0, [forge-cli #1345](https://github.com/Agenticstiger/forge-cli/pull/1345))* Each role of `accessPolicy.grants` holds the table privileges that `fluid policy-compile` gives its permissions: `read` is `SELECT`, and `insert`, `update`, `delete` and `write` add the matching privileges. A grant is a resource the provider owns, so a later apply finds nothing to do, and a grant that leaves the contract is removed on the next apply without `--allow-data-loss`, since a grant holds no rows. The roles must already exist: `fluid apply` creates none. A view with a body gets `SELECT` only, and an expose with no table or view for the module to create (a view with no body, or no database and schema) gets no grant while apply logs a warning. A principal maps to a role through `binding.principals` (see [Column restrictions, masking and row filters](#column-restrictions-masking-and-row-filters)), and a principal that the binding does not map to a role is refused by `fluid validate`, `fluid plan` and `fluid apply`.
+
+`fluid policy-apply` still applies nothing on Snowflake: it exits 0 and prints that the Snowflake provider has no standalone policy applier and that grants are applied during `fluid apply`. Through 0.50.x the Snowflake module emitted no grant from `accessPolicy` (its only grant source was a top-level `security.access_control` block, which the schema rejects), so `accessPolicy.grants` reached no Snowflake role and `fluid validate` did not warn. On those releases, grant the roles with your own tooling, for example a SQL migration that runs `GRANT SELECT ON TABLE ... TO ROLE ...`, using the compiled bindings as the list.
 :::
 
 ## Governance Scope
@@ -379,9 +383,9 @@ An Iceberg expose on `platform: snowflake` compiles to the same Snowflake grant,
 Use the governance commands this way:
 
 - `fluid policy-check` validates governance declarations in the contract.
-- `fluid policy-compile` lists the grants `accessPolicy` asks for; as of 0.18.1 neither `fluid policy-apply` nor `fluid apply` applies them on Snowflake.
-- `fluid apply` writes the table's COMMENT: the contract description, a `FLUID classification` section (`fluid_layer`, `fluid_product_type`, `fluid_domain`, `fluid_version`) and the contract YAML.
-- `fluid verify` checks deployed schema and drift. Through 0.50.1 it does not audit grants. *(since 0.50.2, [forge-cli #1313](https://github.com/Agenticstiger/forge-cli/pull/1313), [forge-cli #1324](https://github.com/Agenticstiger/forge-cli/pull/1324))* It now also reads back the grants, masking policies and row access policy the contract declares, and the attribution tags of a table that declares one of those: see [Grants, policies and tags](../cli/verify.md#grants-policies-and-tags).
+- `fluid policy-compile` lists the grants `accessPolicy` asks for. `fluid policy-apply` applies none of them on Snowflake. *(since 0.51.0, [forge-cli #1345](https://github.com/Agenticstiger/forge-cli/pull/1345))* `fluid apply` applies the grants, the column masks and the row filters; through 0.50.x it applied none of them.
+- `fluid apply` writes the table's COMMENT: the contract description, a `FLUID classification` section (`fluid_layer`, `fluid_product_type`, `fluid_domain`, `fluid_version`) and the contract YAML. *(since 0.51.0, [forge-cli #1351](https://github.com/Agenticstiger/forge-cli/pull/1351))* It also tags every table, view, task, stream and isolated warehouse it creates in a schema of the product's own (a product with no schema of its own gets no tags), with the product's name, layer, type, owner team, FLUID version and contract version, the contract's labels, classification, jurisdiction, regulation and residency, and its `tags`. An expose's own labels, classification, version and tags go on its table or view only.
+- `fluid verify` checks deployed schema and drift. Through 0.50.1 it does not audit grants. *(since 0.50.2, [forge-cli #1313](https://github.com/Agenticstiger/forge-cli/pull/1313), [forge-cli #1324](https://github.com/Agenticstiger/forge-cli/pull/1324))* It now also reads back the grants, masking policies and row access policy the contract declares, and the attribution tags of a table that declares one of those. *(since 0.51.0)* It checks every tag apply sets, on any expose: see [Grants, policies and tags](../cli/verify.md#grants-policies-and-tags).
 
 ## Credentials Setup
 
@@ -546,7 +550,7 @@ This keeps runtime behavior aligned with the contract and credential settings ac
 
 ## Infrastructure Created
 
-When you run `fluid apply` on the contract above, the OpenTofu module creates three resources (`fluid generate iac` shows the same module). The warehouse named in `execution.runtime.resources` must already exist; it is used, not created.
+When you run `fluid apply` on the contract above, the OpenTofu module creates three resources (`fluid generate iac` shows the same module). *(since 0.51.0)* `fluid apply` also grants the five roles of `accessPolicy` the table privileges and `USAGE` on the database and schema, and tags the objects it creates (see [Governance Features](#governance-features)). The warehouse named in `execution.runtime.resources` must already exist; it is used, not created.
 
 | Resource | Details |
 |----------|---------|
@@ -642,16 +646,27 @@ A letter suffix after the region's number that names a deployment in that region
 
 The mode decides, as it does for every other platform: `strict` refuses, `advisory` warns and `fluid validate` exits `0`, `audit` logs. A region in `deniedRegions` refuses in every mode. Through 0.50.1 a Snowflake binding with no region passed without a word, a Snowflake region id resolved to no jurisdiction and only warned, and a region denied in one spelling passed when the binding wrote it in the other.
 
-### Column restrictions, masking and row filters are not read
+### Column restrictions, masking and row filters
 
-These fields validate on a Snowflake expose and produce nothing on Snowflake as of 0.18.1:
+*(since 0.51.0, [forge-cli #1345](https://github.com/Agenticstiger/forge-cli/pull/1345))* `fluid apply` writes the contract's access intent to Snowflake as resources the provider owns, so a later apply finds nothing to do and removes what the contract no longer declares:
 
-- `policy.authz.columnRestrictions`
-- `policy.privacy.masking`
+- `policy.authz.columnRestrictions` becomes one masking policy per restricted column. `access: deny` shows the column as `NULL` to the named roles. `access: mask` (contract `0.7.6`) shows the value masked by the rule `last_four`, `first_four` or `nullify`; the first two need a string column, and a column of another type takes `nullify`.
+- `policy.authz.rowFilters` becomes one row access policy per table, attached to the table. A role that no filter names reads every row, and a role in several filtered principals reads the union of their rows.
+- The policies are named `FLUID_MASK_<TABLE>_<COLUMN>_<hash>` and `FLUID_RF_<TABLE>_<hash>`.
+- A masking policy or row access policy that leaves the contract is dropped on the next apply, and the data-loss gate does not stop it, since neither holds rows.
+
+A principal becomes a Snowflake role through `binding.principals`, for example `group:analysts: ANALYST`. A binding with no `binding.principals` takes a principal written `role:<NAME>` as that role. A principal that the binding does not map to a role is refused with its fix; map it to `[]` for no role. A contract older than `0.7.6` has no `binding.principals`, so write each principal as `role:<NAME>`, or move the contract to `0.7.6`. Do not write `role:` into a contract that also binds to GCP or AWS, since those providers refuse a `role:` principal; move such a contract to `0.7.6` and map its principals per cloud.
+
+A restriction covers the roles it names and no others, so the role that owns the table and the build that writes it keep reading what they wrote, as long as neither holds a covered role. Membership is `IS_ROLE_IN_SESSION`: a role that holds a covered role through the role hierarchy, such as `SYSADMIN` when the covered role is granted to it, and is active in the session is covered too. A build that runs as such a role reads and writes the masked or filtered values. Before the first apply of a contract that already declares restrictions or filters, exempt the build role, or run builds as a role the policy allows.
+
+Refused with the fix named: `access: allow` (a masking policy names the roles it covers, so a role it does not know would read the column; use `deny` or `mask`), a row filter that reads a column a restriction masks (Snowflake rejects that combination), a mask or filter on a view or an Iceberg table, and two exposes that write one table when either declares grants, restrictions or filters, since each would replace the other's policies. Masking by tag is not set by this release.
+
+These fields still validate on a Snowflake expose and produce nothing on Snowflake:
+
 - `policy.privacy.rowLevelPolicy`
 - `sensitivity: pii` on a column
 
-Neither the Snowflake OpenTofu module nor the Snowflake provider reads them, so no masking policy, row access policy or grant comes from them. Do not rely on them to protect a Snowflake column. *(since 0.50.2, [forge-cli #1313](https://github.com/Agenticstiger/forge-cli/pull/1313))* `fluid verify` does read `policy.authz.columnRestrictions` and `policy.authz.rowFilters`: it fails a column that carries no masking policy and a table with no row access policy. It checks that the protection is on the table. It does not put it there. See [Grants, policies and tags](../cli/verify.md#grants-policies-and-tags). On GCP, `columnRestrictions` becomes [policy tags](./gcp.md#column-restrictions-policy-tags); masking at landing is applied by the DuckDB acquisition runner when it writes a local file, an S3 object or a BigQuery load file.
+Neither the Snowflake OpenTofu module nor the Snowflake provider reads them, so no masking policy, row access policy or grant comes from them. Do not rely on them to protect a Snowflake column; declare `policy.authz.columnRestrictions` and `policy.authz.rowFilters` instead. `fluid verify` reads those two back and fails a column that carries no masking policy and a table with no row access policy: see [Grants, policies and tags](../cli/verify.md#grants-policies-and-tags). On GCP, `columnRestrictions` becomes [policy tags](./gcp.md#column-restrictions-policy-tags); masking at landing is applied by the DuckDB acquisition runner when it writes a local file, an S3 object or a BigQuery load file.
 
 *(since 0.51.0)* `fluid validate`, `fluid plan` and `fluid apply` refuse a Snowflake expose that declares `policy.privacy.masking`, since nothing applies it on Snowflake (from 0.47.0 to 0.50.x it was a note). Declare `policy.authz.columnRestrictions` with `access: mask` instead (fluidVersion 0.7.6); each becomes a Snowflake masking policy on the column. Or remove `policy.privacy.masking` and treat the columns in the build that writes the table.
 
@@ -665,20 +680,22 @@ This differs from [BigQuery](./gcp.md#governance-after-a-dbt-build), where `flui
 
 ### Snowflake-Native Security
 
-What 0.18.1 does with each governance field on a Snowflake binding:
+What 0.51.0 does with each governance field on a Snowflake binding. Through 0.50.x every row marked since 0.51.0 read "not applied" or "not read":
 
 | Contract field | On Snowflake |
 |-----------------|-------------------------|
-| `accessPolicy.grants` | compiled by `fluid policy-compile`; not applied by `fluid policy-apply` or `fluid apply` |
-| `policy.authz.columnRestrictions` | not read |
-| `policy.privacy.masking` | not read |
+| `accessPolicy.grants` | compiled by `fluid policy-compile`; applied by `fluid apply` since 0.51.0, never by `fluid policy-apply` |
+| `policy.authz.columnRestrictions` | one masking policy per column, applied by `fluid apply` since 0.51.0 |
+| `policy.authz.rowFilters` | one row access policy per table, applied by `fluid apply` since 0.51.0 |
+| `policy.privacy.masking` | refused since 0.51.0 (a note from 0.47.0 to 0.50.x) |
 | `policy.privacy.rowLevelPolicy` | not read |
 | `sovereignty` | checked against the binding's region before deployment |
 | `metadata.layer`, `productType`, `domain`, `fluidVersion` | written into the table COMMENT |
+| `labels`, classification, jurisdiction, regulation, residency and `tags` | object tags on the tables, views, tasks, streams and isolated warehouse that apply creates in a schema of the product's own, since 0.51.0 |
 
-*(since 0.50.2, [forge-cli #1313](https://github.com/Agenticstiger/forge-cli/pull/1313), [forge-cli #1324](https://github.com/Agenticstiger/forge-cli/pull/1324))* `fluid verify` reads `accessPolicy.grants`, `policy.authz.columnRestrictions` and `policy.authz.rowFilters` back from the table, and the attribution tags `fluid apply` sets. It reports a declared grant, masking policy or row access policy that is not on the table, and creates none of them: [Grants, policies and tags](../cli/verify.md#grants-policies-and-tags).
+*(since 0.50.2, [forge-cli #1313](https://github.com/Agenticstiger/forge-cli/pull/1313), [forge-cli #1324](https://github.com/Agenticstiger/forge-cli/pull/1324))* `fluid verify` reads `accessPolicy.grants`, `policy.authz.columnRestrictions` and `policy.authz.rowFilters` back from the table, and the attribution tags `fluid apply` sets. It reports a declared grant, masking policy or row access policy that is not on the table, and creates none of them: run `fluid apply` to put them there. See [Grants, policies and tags](../cli/verify.md#grants-policies-and-tags).
 
-The Snowflake module can emit `snowflake_masking_policy`, `snowflake_row_access_policy` and `snowflake_grant_privileges_to_account_role` objects, but only from a top-level `security:` block (`security.policies`, `security.access_control.grants`). The contract schema rejects that block, so a contract carrying it fails `fluid validate`, and even then the policies are created without being attached to a column or table. *([forge-cli #714](https://github.com/Agenticstiger/forge-cli/pull/714), since 0.20.0)* `fluid apply` now validates the contract before it plans and stops on that block with `apply_contract_invalid`, so only `fluid generate iac`, which does not validate, still emits these objects. See [Contract validation](../cli/apply.md#contract-validation).
+Through 0.50.x the Snowflake module emitted `snowflake_masking_policy`, `snowflake_row_access_policy` and `snowflake_grant_privileges_to_account_role` objects only from a top-level `security:` block (`security.policies`, `security.access_control.grants`). *(since 0.51.0)* It also emits them from `accessPolicy`, `policy.authz.columnRestrictions` and `policy.authz.rowFilters`, attached to the table. The top-level `security:` block works as before: the contract schema rejects it, so a contract carrying it fails `fluid validate`, and even then the policies are created without being attached to a column or table. *([forge-cli #714](https://github.com/Agenticstiger/forge-cli/pull/714), since 0.20.0)* `fluid apply` now validates the contract before it plans and stops on that block with `apply_contract_invalid`, so only `fluid generate iac`, which does not validate, still emits these objects. See [Contract validation](../cli/apply.md#contract-validation).
 
 ## CI/CD Pipeline
 
@@ -690,8 +707,8 @@ The Snowflake example uses the exact same Jenkinsfile as GCP and AWS — the [Un
 | Export | `fluid odps export` / `fluid odcs export` | Standards files generated |
 | Compile RBAC | `fluid policy-compile` | `accessPolicy` → Snowflake grant bindings |
 | Plan | `fluid plan` | Execution plan generated |
-| Apply | `fluid apply` | Database + schema + table created |
-| Apply RBAC | `fluid policy-apply` | No-op on Snowflake as of 0.18.1 (see above) |
+| Apply | `fluid apply` | Database + schema + table created; since 0.51.0 also the grants, masks, row filters and tags |
+| Apply RBAC | `fluid policy-apply` | No-op on Snowflake: `fluid apply` applies the grants since 0.51.0 (see above) |
 | Execute | `fluid apply --mode amend-and-build` | Runs the contract's build (`ingest` in `./runtime`) after provisioning |
 | Airflow DAG | `fluid generate-airflow` | Production DAG generated |
 

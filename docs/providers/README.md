@@ -25,7 +25,7 @@ Fluid Forge uses one contract format across local and provider-backed execution 
 | [Local](./local.md) | Yes (native DuckDB) | Local-first onboarding | Production |
 | [Kafka](./kafka.md) | *(since 0.49.0, [forge-cli #1279](https://github.com/Agenticstiger/forge-cli/pull/1279))* Topics and registry subjects, a companion pass (OpenTofu) | Not a scheduler target | Preview, Apache Kafka proven  |
 
-"Production" covers provisioning and builds. Governance differs by cloud: on GCP, `fluid apply` emits dataset grants, column policy tags and, on `0.7.6`, retention and Cloud KMS keys; on Snowflake, as of 0.18.1, `accessPolicy` grants, column restrictions and masking are not applied. Each provider page lists what its module emits.
+"Production" covers provisioning and builds. Governance differs by cloud: on GCP, `fluid apply` emits dataset grants, column policy tags and, on `0.7.6`, retention and Cloud KMS keys; on Snowflake, `fluid apply` grants the roles of `accessPolicy`, masks the columns of `columnRestrictions` and filters the rows of `rowFilters` since 0.51.0, and refuses `policy.privacy.masking`, which nothing applies. Each provider page lists what its module emits.
 
 > **ODCS / ODPS are spec exporters, not providers.** As of `v0.10.0` the open-standards exports (ODCS, ODPS, ODPS-Bitol) are surfaced by [`fluid exporters`](/forge_docs/cli/exporters.html) — they serialize a contract to a spec and do **not** deploy infrastructure, so they no longer appear in the `fluid providers` roster.
 
