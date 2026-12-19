@@ -38,10 +38,10 @@ The route table sends an event to one of these pages, and the entries below name
 |---|---|
 | [`fluid providers`](../cli/providers.md) | The provider events |
 | [`fluid secrets`](../cli/secrets.md) | `copilot_missing_llm_api_key`, and *(since 0.45.0, [forge-cli #1190](https://github.com/Agenticstiger/forge-cli/pull/1190))* `copilot_llm_key_withheld` |
-| [Sovereignty](../concepts/sovereignty.md) | The policy and sovereignty events, except `policy_compiler_crashed` |
+| [Sovereignty](../concepts/sovereignty.md) | The policy and sovereignty events, except `policy_compiler_crashed` and `policy_compile_refused` |
 | [`fluid apply`, Iceberg catalog move guard](../cli/apply.md#iceberg-catalog-move-guard) | `iceberg_catalog_move_blocked` |
-| [`fluid policy compile`, Errors](../cli/policy-compile.md#errors) | `policy_compiler_crashed` *(since 0.20.0, [forge-cli #710](https://github.com/Agenticstiger/forge-cli/pull/710))* |
-| [`fluid verify-signature`](../cli/verify-signature.md) | The signing events |
+| [`fluid policy compile`, Errors](../cli/policy-compile.md#errors) | `policy_compiler_crashed` *(since 0.20.0, [forge-cli #710](https://github.com/Agenticstiger/forge-cli/pull/710))*, and `policy_compile_refused` *(since 0.52.0, [forge-cli #1399](https://github.com/Agenticstiger/forge-cli/pull/1399))* |
+| [`fluid verify-signature`](../cli/verify-signature.md) | The signing events, except `signing_config_not_file` and `signing_cosign_version_unknown` *(since 0.52.0, [forge-cli #1394](https://github.com/Agenticstiger/forge-cli/pull/1394))*, which land on Production troubleshooting |
 | [Getting started](../getting-started/README.md) | `opentofu_engine_install_failed` |
 | [Typed CLI errors](./typed-cli-errors.md) | The schema-version events and the connectivity events |
 | [`fluid validate`](../cli/validate.md) | *(since 0.31.0, [forge-cli #880](https://github.com/Agenticstiger/forge-cli/pull/880))* The [contract findings](#contract-findings), except `ERR_CONTRACT_SOVEREIGNTY` |
@@ -443,6 +443,13 @@ The `fluid generate iac` and `fluid apply` runs print the refusal and exit befor
 - Run 'fluid validate &lt;contract&gt;': policy compile reads accessPolicy and exposes without validating them against the contract schema
 - If the contract validates, re-run with 'fluid --log-level DEBUG policy compile &lt;contract&gt;' to see the compiler's traceback
 
+### policy_compile_refused
+
+*(since 0.52.0, [forge-cli #1399](https://github.com/Agenticstiger/forge-cli/pull/1399))* `ERR_POLICY_COMPILE_REFUSED`. The documentation link lands on [`fluid policy compile`, Errors](../cli/policy-compile.md#errors).
+
+- List in permissions what the role needs (read, insert, update, delete or write); grant ownership, schema privileges and administration in Snowflake itself
+- Run 'fluid validate &lt;contract&gt;' to see the refusal with the grant's place
+
 ### policy_apply_failed
 
 `ERR_POLICY_APPLY_FAILED`. The documentation link lands on [Sovereignty](../concepts/sovereignty.md).
@@ -520,6 +527,62 @@ The suggestion names `FLUID_MARKET_URL`, which the CLI does not read as of 0.18.
 
 - Provide a signing key reference (e.g. a cosign key or KMS key URI)
 - See the signing setup in the supply-chain docs
+
+### signing_config_not_file
+
+*(since 0.52.0, [forge-cli #1394](https://github.com/Agenticstiger/forge-cli/pull/1394))* `ERR_SIGNING_CONFIG_NOT_FILE`. The documentation link lands on [Production troubleshooting](./production-troubleshooting.md).
+
+- --signing-config (fluid ship) and --trusted-root (fluid apply) take the path of a file: the signing config or the trusted root of a Sigstore of your own
+- Check the path, or leave the flag out to use the public Sigstore (keyless) or no service at all (a key)
+
+### signing_cosign_version_unknown
+
+*(since 0.52.0, [forge-cli #1394](https://github.com/Agenticstiger/forge-cli/pull/1394))* `ERR_SIGNING_COSIGN_VERSION_UNKNOWN`. The documentation link lands on [Production troubleshooting](./production-troubleshooting.md).
+
+- Signing with a key tells cosign 2 and cosign 3 to publish nothing in different ways, and 'cosign version' did not say which this is, so nothing was signed
+- Check that 'cosign version' prints a GitVersion line, or install cosign 3
+
+### apply_release_unsigned
+
+*(since 0.52.0, [forge-cli #1394](https://github.com/Agenticstiger/forge-cli/pull/1394))* `ERR_APPLY_RELEASE_UNSIGNED`. The documentation link lands on [Production troubleshooting](./production-troubleshooting.md).
+
+- --require-signed wants release.json.sigstore.json beside release.json, a regular file; this release has none that can be read
+- Seal the release with 'fluid ship --release-dir &lt;dir&gt; --sign', or apply without --require-signed
+
+### apply_release_signature_invalid
+
+*(since 0.52.0, [forge-cli #1394](https://github.com/Agenticstiger/forge-cli/pull/1394))* `ERR_APPLY_RELEASE_SIGNATURE_INVALID`. The documentation link lands on [Production troubleshooting](./production-troubleshooting.md).
+
+- release.json does not verify for the signer named: it changed after it was signed, another signer signed it, or another cosign major version wrote the bundle
+- Run 'cosign verify-blob' on release.json with its bundle for cosign's own reason
+
+### apply_release_signature_undecided
+
+*(since 0.52.0, [forge-cli #1394](https://github.com/Agenticstiger/forge-cli/pull/1394))* `ERR_APPLY_RELEASE_SIGNATURE_UNDECIDED`. The documentation link lands on [Production troubleshooting](./production-troubleshooting.md).
+
+- cosign is not on PATH, did not answer in time, or cannot read the signer's key, so the signature could not be checked and nothing was applied
+- Install cosign (https://docs.sigstore.dev), check the signer flags and run again
+
+### apply_release_signature_changed
+
+*(since 0.52.0, [forge-cli #1394](https://github.com/Agenticstiger/forge-cli/pull/1394))* `ERR_APPLY_RELEASE_SIGNATURE_CHANGED`. The documentation link lands on [Production troubleshooting](./production-troubleshooting.md).
+
+- release.json changed between the check of its signature and the check of the release, so the file that was signed is not the file that was verified
+- Run again on a release nobody is writing to
+
+### apply_require_signed_signer
+
+*(since 0.52.0, [forge-cli #1394](https://github.com/Agenticstiger/forge-cli/pull/1394))* `ERR_APPLY_REQUIRE_SIGNED_SIGNER`. The documentation link lands on [Production troubleshooting](./production-troubleshooting.md).
+
+- A keyless signer is named by its identity and its issuer together, each exact (--certificate-identity, --certificate-oidc-issuer) or an expression (--identity-regexp, --oidc-issuer-regexp); a key is named by --verify-key
+- The signer flags need --require-signed, and a key and a keyless signer cannot be named together
+
+### apply_require_signed_input
+
+*(since 0.52.0, [forge-cli #1394](https://github.com/Agenticstiger/forge-cli/pull/1394))* `ERR_APPLY_REQUIRE_SIGNED_INPUT`. The documentation link lands on [Production troubleshooting](./production-troubleshooting.md).
+
+- --require-signed checks the signature of a sealed release folder; a contract, a plan or a bundle carries none
+- Apply the release folder 'fluid ship --release-dir &lt;dir&gt; --sign' wrote, or leave out --require-signed and the flags that name its signer
 
 ## Schedule sync
 
