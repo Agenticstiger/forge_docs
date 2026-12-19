@@ -93,18 +93,18 @@ The command exits `0` and writes `"bindings": []` when every grant's scope is on
 
 ## Snowflake grants
 
-*(since 0.50.2, [forge-cli #1316](https://github.com/Agenticstiger/forge-cli/pull/1316))* A grant on a Snowflake table compiles to the table privileges its permissions name, plus `SELECT`, which every Snowflake grant carries. Snowflake grants each privilege on its own, so the command writes `INSERT`, `UPDATE` and `DELETE` only for a permission that names them:
+*(since 0.50.2, [forge-cli #1316](https://github.com/Agenticstiger/forge-cli/pull/1316))* A grant on a Snowflake table compiles to the table privileges its permissions name. Snowflake grants each privilege on its own, so the command writes `INSERT`, `UPDATE` and `DELETE` only for a permission that names them. *(since 0.52.0, [forge-cli #1378](https://github.com/Agenticstiger/forge-cli/pull/1378))* It adds `SELECT` only where Snowflake needs it: an `insert` grant is `INSERT` alone, and `update` and `delete` keep `SELECT`, which Snowflake refuses them without. Through 0.51.x every grant carried `SELECT`.
 
 | Permission | Privileges in the binding |
 | --- | --- |
 | `read`, `select`, `query` | `SELECT` |
-| `insert` | `INSERT`, `SELECT` |
+| `insert` | `INSERT` (through 0.51.x: `INSERT`, `SELECT`) |
 | `update` | `UPDATE`, `SELECT` |
 | `delete` | `DELETE`, `SELECT` |
 | `write` | `INSERT`, `UPDATE`, `DELETE`, `SELECT` |
-| `create`, `admin`, `manage` | `SELECT` |
+| `create`, `admin`, `manage` | refused since 0.52.0, and `fluid policy compile` exits `1` (through 0.51.x: `SELECT`) |
 
-*(since 0.50.2, [forge-cli #1316](https://github.com/Agenticstiger/forge-cli/pull/1316))* A grant that lists several permissions gets the privileges of each, in the order `INSERT`, `UPDATE`, `DELETE`, then `SELECT`: `[read, insert, update]` is `INSERT`, `UPDATE`, `SELECT`. `SELECT` is in every Snowflake grant, as it always has been. No `USAGE` on the database or the schema is compiled. Through 0.50.1 any of `write`, `insert`, `update` or `delete` brought all three of `INSERT`, `UPDATE` and `DELETE`, so a grant to read, insert and update could also delete.
+*(since 0.50.2, [forge-cli #1316](https://github.com/Agenticstiger/forge-cli/pull/1316))* A grant that lists several permissions gets the privileges of each, in the order `INSERT`, `UPDATE`, `DELETE`, then `SELECT`: `[read, insert, update]` is `INSERT`, `UPDATE`, `SELECT`. Through 0.51.x `SELECT` was in every Snowflake grant; since 0.52.0 it is there for `read`, `select`, `query`, `update`, `delete` and `write`. No `USAGE` on the database or the schema is compiled. *(since 0.52.0, [forge-cli #1378](https://github.com/Agenticstiger/forge-cli/pull/1378))* A grant that lists no permissions, or a permission word the table above does not hold, is refused where it compiled as `read` or `SELECT`. `fluid validate`, `fluid plan`, `fluid generate iac` and `fluid apply` also refuse `conditions` on a grant and an `exposeId` the contract does not have. *(since 0.52.0, [forge-cli #1399](https://github.com/Agenticstiger/forge-cli/pull/1399))* `fluid policy compile` reports a grant it refuses as `policy_compile_refused` (`ERR_POLICY_COMPILE_REFUSED`) with the fix, not as a crash. [What each permission grants](../providers/snowflake.md#what-each-permission-grants) lists every refusal. Through 0.50.1 any of `write`, `insert`, `update` or `delete` brought all three of `INSERT`, `UPDATE` and `DELETE`, so a grant to read, insert and update could also delete.
 
 Two Snowflake tables and three grants, one of them with an empty `resources` list. The rest of the contract is left out:
 

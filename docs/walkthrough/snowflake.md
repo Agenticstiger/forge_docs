@@ -142,7 +142,7 @@ accessPolicy:
     - principal: "role:ANALYST_READWRITE"
       permissions: [read, select, insert, update]
     - principal: "role:DATA_ENGINEER"
-      permissions: [read, select, insert, update, delete, create]
+      permissions: [read, select, insert, update, delete]
 
 builds:
   - id: weekly_revenue
@@ -329,7 +329,7 @@ With the revisions below, `fluid policy-check` reports no advisory (`Compliance 
 | `role:BI_READER` | `SELECT` |
 | `role:DATA_ENGINEER` | `INSERT`, `UPDATE`, `DELETE`, `SELECT` |
 
-`create` in `DATA_ENGINEER`'s permission list does not compile to a grant. The `{{ env.SNOWFLAKE_DATABASE }}` and `{{ env.SNOWFLAKE_SCHEMA }}` placeholders stay as written in each binding's `resource_id`; they are resolved when `fluid apply` runs.
+*(since 0.52.0, [forge-cli #1378](https://github.com/Agenticstiger/forge-cli/pull/1378))* The contracts in this walkthrough no longer list `create` for `DATA_ENGINEER`: no Snowflake table privilege expresses it, so `fluid validate`, `fluid policy-compile`, `fluid plan` and `fluid apply` refuse it, where through 0.51.x it compiled to nothing more than `SELECT`. See [What each permission grants](../providers/snowflake.md#what-each-permission-grants). The `{{ env.SNOWFLAKE_DATABASE }}` and `{{ env.SNOWFLAKE_SCHEMA }}` placeholders stay as written in each binding's `resource_id`; they are resolved when `fluid apply` runs.
 
 ### Revised Contract Excerpt
 
@@ -343,7 +343,7 @@ accessPolicy:
     - principal: "role:BI_READER"
       permissions: [read, select]
     - principal: "role:DATA_ENGINEER"
-      permissions: [read, select, insert, update, delete, create]
+      permissions: [read, select, insert, update, delete]
 
 builds:
   - id: weekly_revenue
