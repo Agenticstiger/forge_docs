@@ -5,7 +5,7 @@
 <CliCast
   src="/forge_docs/demos/snowflake-real.svg"
   title="validate → plan → apply --mode dry-run → policy-apply --mode check"
-  caption="The flow at full fidelity: live env credentials sourced, validate --strict, plan against the live account, apply --mode dry-run rendering DDL without firing it, and policy-apply --mode check over the compiled bindings. No DDL fires, no RBAC mutates — exactly what you'd run in a PR review before approving the merge. (As of 0.18.1 policy-apply has no Snowflake applier; see Step 4.)"
+  caption="The flow at full fidelity: live env credentials sourced, validate --strict, plan against the live account, apply --mode dry-run rendering DDL without firing it, and policy-apply --mode check over the compiled bindings. No DDL fires, no RBAC mutates: exactly what you'd run in a PR review before approving the merge. (The recording is from an earlier release. On 0.52.0, policy-apply --mode check prints that the snowflake provider has no standalone policy applier, and fluid apply writes the grants; see Step 4.)"
   width="920"
   insight="The PR pre-flight you wish you had — every reviewer sees the deployed-state diff before merge, not after. | DDL rendered, RBAC bindings dry-checked, drift detected — zero side effects on the live account. | Drop this 4-command chain into your PR-merge GitHub Action and incidents shift left of merge."
 />
@@ -110,7 +110,7 @@ Commands run:
 - `fluid plan contract.fluid.yaml --out runtime/plan.json`
 
 Main review asks:
-- should `customer_email` remain in the exposed table if it is masked? (The contract marks it `sensitivity: pii`, which is what flags this column for review.)
+- should `customer_email` remain in the exposed table? (The contract marks it `sensitivity: pii`, which is what flags this column for review.)
 - are `ANALYTICS` and `SHARED_MARTS` acceptable defaults for the first rollout?
 - is the warehouse sizing reasonable for this build?
 
@@ -133,7 +133,6 @@ metadata:
   layer: Gold
   owner:
     team: revenue-analytics
-    email: revenue-analytics@example.com
 
 accessPolicy:
   grants:
@@ -182,9 +181,6 @@ exposes:
         table: "CUSTOMER_ORDERS_WEEKLY_REVENUE"
       properties:
         cluster_by: ["revenue_week", "customer_id"]
-        table_type: "STANDARD"
-        data_retention_time_in_days: 7
-        change_tracking: true
     policy:
       classification: Internal
       authn: custom
@@ -194,10 +190,6 @@ exposes:
           - role:ANALYST_READWRITE
         writers:
           - role:DATA_ENGINEER
-      privacy:
-        masking:
-          - column: "customer_email"
-            strategy: "hash"
     contract:
       schema:
         - name: customer_id
@@ -245,15 +237,24 @@ fluid policy-check contract.fluid.yaml
 fluid policy-compile contract.fluid.yaml --out runtime/policy/bindings.json
 ```
 
-`fluid policy-check` passes the draft with one advisory, which points at the `customer_email` column:
+`fluid policy-check` fails the draft and exits 1. It blocks the `customer_email` column and adds one advisory:
 
 ```text
+🚨 🔒 Data Sensitivity & Privacy (CRITICAL)
+└── 🚨 CRITICAL (1)
+    └── Field marked as pii but no privacy protection configured
+        ├── 📍 weekly_revenue_table → customer_email
+        └── 💡 Remediation: Add masking strategy for 'customer_email' in
+            policy.privacy.masking
+
 💡 🔄 Lifecycle Management (ADVISORY)
 └── ⚠️ WARNING (1)
     └── Sensitive data should have explicit retention policy
         ├── 📍 weekly_revenue_table
         └── 💡 Remediation: Add lifecycle.retention (e.g., 'P90D' for 90 days)
 ```
+
+The remediation line names `policy.privacy.masking`. *(since 0.51.0)* `fluid validate`, `fluid plan` and `fluid apply` refuse that block on a Snowflake expose, since nothing applies it there. A Snowflake masking policy comes from `policy.authz.columnRestrictions` (`access: deny` at this contract's `fluidVersion` 0.7.5, and `access: mask` from 0.7.6): see [Column restrictions, masking and row filters](../providers/snowflake.md#column-restrictions-masking-and-row-filters).
 
 `fluid policy-compile` writes `runtime/policy/bindings.json`, one binding per principal. For the draft it contains:
 
@@ -265,8 +266,8 @@ fluid policy-compile contract.fluid.yaml --out runtime/policy/bindings.json
 
 *(since 0.50.2, [forge-cli #1316](https://github.com/Agenticstiger/forge-cli/pull/1316))* The table is what 0.18.1 through 0.50.1 compile. `role:ANALYST_READWRITE` is granted `read`, `select`, `insert` and `update`, and its grant now has no `DELETE`: `INSERT`, `UPDATE`, `SELECT`. `role:DATA_ENGINEER`, which is granted `delete`, keeps all four. See [Snowflake grants](../cli/policy-compile.md#snowflake-grants).
 
-::: warning Compiled bindings are not applied to Snowflake in 0.18.1
-`fluid policy-compile` produces the file the platform engineer reviews. Neither `fluid policy-apply` nor `fluid apply` turns `accessPolicy.grants` into Snowflake grants as of 0.18.1: `fluid policy-apply runtime/policy/bindings.json --mode check` prints `No policy bindings were enforced — the 'snowflake' provider has no standalone policy applier`, and the OpenTofu module `fluid apply` writes for this contract holds a database, a schema and the table, with no grant resources. Apply the grants your review approved through your own Snowflake RBAC process.
+::: tip The grants are applied by fluid apply
+*(since 0.51.0, [forge-cli #1345](https://github.com/Agenticstiger/forge-cli/pull/1345))* `fluid policy-compile` produces the file the platform engineer reviews, and `fluid apply` writes what it lists: the OpenTofu module `fluid apply` writes for this contract holds the grants for each role, with `USAGE` on the database and the schema. The roles must already exist, since `fluid apply` creates none. `fluid policy-apply runtime/policy/bindings.json --mode check` still applies nothing on Snowflake: it exits 0 and prints that the `snowflake` provider has no standalone policy applier. Through 0.50.x neither command turned `accessPolicy.grants` into Snowflake grants, so the grants the review approved went in through your own Snowflake RBAC process. See [What each permission grants](../providers/snowflake.md#what-each-permission-grants).
 :::
 
 ### What The Platform Engineer Checks
@@ -274,14 +275,15 @@ fluid policy-compile contract.fluid.yaml --out runtime/policy/bindings.json
 - **Warehouse sizing:** is `ANALYTICS_WH` at `MEDIUM` justified for a weekly aggregate?
 - **Database and schema naming:** should `ANALYTICS.SHARED_MARTS` be environment-specific instead of hard-coded?
 - **RBAC scope:** are analyst roles limited to read access, with writes reserved for engineering roles?
-- **Retention and Time Travel:** is `data_retention_time_in_days: 7` correct for the team's cost and recovery requirements?
-- **Change tracking:** is `change_tracking: true` needed for downstream CDC or can it be disabled?
+- **Retention and Time Travel:** the contract sets no `data_retention_time_in_days`, so the table is created with the retention Snowflake gives it by default. Is that right for the team's cost and recovery requirements?
+
+*(since 0.51.0, [forge-cli #1357](https://github.com/Agenticstiger/forge-cli/pull/1357))* The draft sets no `table_type`, `data_retention_time_in_days` or `change_tracking`: forge maps only `cluster_by` and `comment` from `binding.properties` to the table, and `fluid validate`, `fluid plan` and `fluid apply` refuse a key that forge neither maps nor reads (`table` and the connection settings, such as `account` and `database`). Through 0.50.x those three keys passed validation and were dropped, so the table was created without them. See [Snowflake Table Properties](../providers/snowflake.md#snowflake-table-properties).
 
 ### Exact PR Comments From The Platform Engineer
 
 > Please do not hard-code `ANALYTICS` and `SHARED_MARTS` in the contract. We deploy separate Snowflake databases and schemas per environment, so this needs `{{ env.SNOWFLAKE_DATABASE }}` and `{{ env.SNOWFLAKE_SCHEMA }}` before merge.
 
-> `customer_email` should not be exposed in this mart. The finance dashboard only needs weekly revenue by `customer_id`, so please remove the column from the exposed table instead of relying on masking. The `privacy.masking` block does not create a Snowflake masking policy: the module `fluid apply` writes for this draft has no masking resource, so the column would be exposed in the clear.
+> `customer_email` should not be exposed in this mart. The finance dashboard only needs weekly revenue by `customer_id`, so please remove the column from the exposed table instead of masking it. `fluid policy-check` blocks it as it stands, and the `privacy.masking` block it suggests is refused by `fluid validate` on Snowflake: a masking policy there comes from `policy.authz.columnRestrictions`.
 
 > `role:ANALYST_READWRITE` is broader than we allow for analytics marts. Please narrow analyst access to read-only and keep write permissions with `role:DATA_ENGINEER`.
 
@@ -321,7 +323,7 @@ fluid policy-check contract.fluid.yaml
 fluid policy-compile contract.fluid.yaml --out runtime/policy/bindings.json
 ```
 
-With the revisions below, `fluid policy-check` reports no advisory (`Compliance Score: 100/100`), and `bindings.json` holds three bindings:
+With the revisions below, `fluid policy-check` passes with no blocking issue and no advisory (`Compliance Score: 100/100`), and `bindings.json` holds three bindings:
 
 | Principal | Compiled grants |
 | --- | --- |
@@ -367,6 +369,7 @@ builds:
 
 exposes:
   - exposeId: weekly_revenue_table
+    kind: table
     binding:
       platform: snowflake
       format: snowflake_table
@@ -377,9 +380,6 @@ exposes:
         table: "CUSTOMER_ORDERS_WEEKLY_REVENUE"
       properties:
         cluster_by: ["revenue_week", "customer_id"]
-        table_type: "STANDARD"
-        data_retention_time_in_days: 7
-        change_tracking: false
     policy:
       classification: Internal
       authn: custom
@@ -404,7 +404,7 @@ exposes:
 
 ### Data Engineer Reply In The PR
 
-> Updated. I removed `customer_email` from the exposed mart, parameterized the Snowflake database and schema with environment variables, narrowed analyst grants to read-only roles, reduced the warehouse size to `SMALL`, and disabled change tracking because nothing downstream needs CDC yet.
+> Updated. I removed `customer_email` from the exposed mart, parameterized the Snowflake database and schema with environment variables, narrowed analyst grants to read-only roles, and reduced the warehouse size to `SMALL`.
 >
 > I also reran:
 > - `fluid validate contract.fluid.yaml`
@@ -414,7 +414,7 @@ exposes:
 >
 > Updated plan summary for review:
 > - ensure Snowflake table `{{ env.SNOWFLAKE_DATABASE }}.{{ env.SNOWFLAKE_SCHEMA }}.CUSTOMER_ORDERS_WEEKLY_REVENUE`
-> - compiled bindings: `SELECT` for `role:FINANCE_ANALYST` and `role:BI_READER`, write grants for `role:DATA_ENGINEER` only (the grants themselves are applied through our Snowflake RBAC process, not by `fluid apply`)
+> - compiled bindings: `SELECT` for `role:FINANCE_ANALYST` and `role:BI_READER`, write grants for `role:DATA_ENGINEER` only (`fluid apply` applies them, so the three roles must exist in the account before it runs)
 
 ---
 
@@ -432,6 +432,8 @@ fluid apply contract.fluid.yaml --yes
 ```
 
 `--dry-run` writes the OpenTofu module for Snowflake and runs `tofu plan` with the account's credentials. The module for this contract creates the database, the schema and the table, per the `location` block.
+
+*(since 0.51.0, [forge-cli #1345](https://github.com/Agenticstiger/forge-cli/pull/1345))* The module also grants `SELECT` on the table to `role:FINANCE_ANALYST` and `role:BI_READER`, the write privileges to `role:DATA_ENGINEER`, and `USAGE` on the database and the schema to each of the three roles. The roles must already exist, since `fluid apply` creates none.
 
 ---
 
