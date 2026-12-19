@@ -183,7 +183,6 @@ exposes:
         cluster_by: ["revenue_week", "customer_id"]
     policy:
       classification: Internal
-      authn: custom
       authz:
         readers:
           - role:FINANCE_ANALYST
@@ -382,7 +381,6 @@ exposes:
         cluster_by: ["revenue_week", "customer_id"]
     policy:
       classification: Internal
-      authn: custom
       authz:
         readers:
           - role:FINANCE_ANALYST
