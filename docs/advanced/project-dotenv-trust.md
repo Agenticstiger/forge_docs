@@ -235,6 +235,16 @@ Ignored 1 sign-in setting from project dotenv files: SNOWFLAKE_AUTHENTICATOR (.e
 
 The rule covers the other spellings of the setting too: `SF_AUTHENTICATOR`, `SNOWFLAKE__AUTHENTICATOR`, `AUTHENTICATOR`, and dlt's `CREDENTIALS__AUTHENTICATOR` under each section path dlt reads. Export `SNOWFLAKE_AUTHENTICATOR` in your shell or CI environment, or put it in a `FLUID_SECRETS_FILE`, which `fluid apply`, `fluid publish` and `fluid verify` read last, and it is used as set. A project `.env` that sets it to `snowflake`, or does not set it, loads with no warning. The same change reworded the warning for `DATABRICKS_AUTH_TYPE`, whose rule never waited for a project endpoint: see [Databricks in a project file](#databricks-in-a-project-file).
 
+### Snowflake provider settings in a project file
+
+*(since 0.52.0, [forge-cli #1403](https://github.com/Agenticstiger/forge-cli/pull/1403))* A project `.env` no longer sets the Snowflake settings that choose where sign-in settings and tokens are read from or written to, how the server's certificate is checked, or where traffic and a browser sign-in go. They are ignored with a warning that names the file and the settings:
+
+```text
+Ignored 2 settings from project dotenv files: SNOWFLAKE_INSECURE_MODE (.env), SNOWFLAKE_OCSP_FAIL_OPEN (.env). A project file may hold credentials, but not settings that widen a sandbox, change authentication or trust, change where data and credentials are sent, or choose the salt or key of a masking or distortion rule. If you meant to set them, export them in your shell or CI environment instead.
+```
+
+The names are `SNOWFLAKE_CONFIG_PATH`, `SNOWFLAKE_PROFILE`, `SNOWFLAKE_HOME`, `SNOWFLAKE_CONNECTIONS`, `SNOWFLAKE_DISABLE_OCSP_CHECKS`, `SNOWFLAKE_INSECURE_MODE`, `SNOWFLAKE_NO_PROXY`, `SNOWFLAKE_OAUTH_AUTHORIZATION_URL`, `SNOWFLAKE_OKTA_URL`, `SNOWFLAKE_TOKEN_FILE_PATH` and the others listed in the [0.52.0 upgrade notes](../upgrading.md#changes-in-0-52-0), and every name that starts with `SNOWFLAKE_OCSP_`, `SF_OCSP_`, `SNOWFLAKE_CRL_`, `SNOWFLAKE_PROXY_` or `SF_TEMPORARY_CREDENTIAL_`. Set the ones you use in your shell, or in the file `FLUID_SECRETS_FILE` names.
+
 ### Databricks in a project file
 
 *(since 0.44.0, [forge-cli #1157](https://github.com/Agenticstiger/forge-cli/pull/1157))* A project file may set the workspace and its own credential, and the warehouse, cluster and serverless compute ids. The rest follows the pairing rule above, with these additions.
