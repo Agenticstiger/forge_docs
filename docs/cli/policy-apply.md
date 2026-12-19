@@ -32,21 +32,32 @@ The provider is not a flag of this command. Set it before the subcommand (`fluid
 
 | Provider named in the bindings | What `fluid policy apply` does |
 | --- | --- |
-| `gcp` | Reports the compiled bindings and returns `status: ok` with `applied: 0`, in both modes. The provider's own message says GCP IAM is provisioned declaratively by `fluid apply` from the contract, and that this stage does not mutate IAM through the Google SDK. |
-| `aws`, `snowflake`, `local`, and any other provider without an applier | Prints `No policy bindings were enforced` and says the provider has no standalone policy applier. Exit `0`. |
+| `gcp` | Reports the compiled bindings and returns `status: ok` with `applied: 0`, in both modes. The provider's own message says GCP IAM is provisioned declaratively by `fluid apply` from the contract, and that this stage does not mutate IAM through the Google SDK. *(since 0.52.0, [forge-cli #1375](https://github.com/Agenticstiger/forge-cli/pull/1375))* The command prints that message too, after a `Note: no bindings were applied by this command.` prefix, so exit `0` is not read as the bindings having been enforced. The exit code is unchanged. |
+| `aws` | *(since 0.52.0, [forge-cli #1375](https://github.com/Agenticstiger/forge-cli/pull/1375))* Prints `No policy bindings were enforced`, says the provider has no standalone policy applier, and says what `fluid apply` writes on AWS: access only as the binding's `governance.lakeFormation` grants (and the column restrictions and row filters that narrow them). `accessPolicy` grants on a binding with no Lake Formation grants are applied by neither command. Exit `0`. Through 0.51.x it printed the generic text of the next row. |
+| `snowflake` | *(since 0.52.0, [forge-cli #1399](https://github.com/Agenticstiger/forge-cli/pull/1399))* Prints `No policy bindings were enforced` and says what `fluid apply` writes on Snowflake: grants, masking policies and a row access policy. Exit `0`. |
+| `local`, and any other provider without an applier | Prints `No policy bindings were enforced` and says the provider has no standalone policy applier. Exit `0`. |
 | `lakekeeper`, a binding that [`fluid policy compile`](./policy-compile.md#lakekeeper-tables) writes for an Iceberg table that Lakekeeper catalogs | *(since 0.33.0, [forge-cli #993](https://github.com/Agenticstiger/forge-cli/pull/993))* Reads the table's grants in Lakekeeper itself and, with `--mode enforce`, applies the difference, whatever cloud the expose is on. See [Lakekeeper tables](#lakekeeper-tables). |
 | any provider, `bindings` empty | Succeeds without resolving a provider. A contract with no `accessPolicy` grants compiles to zero bindings. |
 
 For the cloud providers the grants, masking and row-access policies come from `fluid apply` (stage 7). For GCP that includes the column-level policy tags that `policy.authz.columnRestrictions` produces; `fluid policy compile` does not model them, so they never appear in `bindings.json`.
 
-The AWS case, measured against 0.18.1 with the bindings file from [`fluid policy compile`](./policy-compile.md):
+The AWS case, measured against 0.52.0 with the bindings file from [`fluid policy compile`](./policy-compile.md) for a contract with `accessPolicy.grants` and no Lake Formation grants:
 
 ```text
-⚠️  No policy bindings were enforced — the 'aws' provider has no standalone
-policy applier. For cloud providers, IAM/GRANT, masking and row-access policies
-are emitted and applied during `fluid apply` (stage 7), so `fluid policy-apply`
-is a no-op for this provider.
+⚠️  No policy bindings were enforced: the 'aws' provider has no standalone policy
+applier. `fluid apply` (stage 7) writes access on AWS only as the binding's
+governance.lakeFormation grants (and the column restrictions and row filters that
+narrow them); accessPolicy grants on a binding with no Lake Formation grants are
+applied by neither command.
 ```
+
+The GCP case, from the same run:
+
+```text
+Note: no bindings were applied by this command. GCP IAM is provisioned declaratively by `fluid apply` (the OpenTofu engine) from metadata.policies; this stage no longer mutates IAM through the google-cloud SDK.
+```
+
+Through 0.51.x, the AWS case printed the generic text that a provider with no applier still prints: that IAM/GRANT, masking and row-access policies are emitted and applied during `fluid apply` (stage 7), and `fluid policy-apply` is a no-op. For AWS that overstated it, since `fluid apply` writes no `accessPolicy` grant on AWS.
 
 ::: tip Constructing a cloud provider can call the cloud
 `fluid policy apply` builds the provider named in the bindings before it knows the provider has nothing to apply. With an AWS bindings file on a machine that had AWS credentials, the log line `provider_initialized` carried the caller's account id, so the AWS SDK had made an identity call. Run it where that is acceptable, or leave this stage out of a pipeline whose providers have no applier.

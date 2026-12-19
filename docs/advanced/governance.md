@@ -170,7 +170,7 @@ fluid policy-compile contract.fluid.yaml --out runtime/policy/bindings.json
 }
 ```
 
-`read`-style permissions map to a viewer role and `write`, `insert`, `update` or `delete` to an owner role. A contract with no grants compiles to an empty list and a `No grants found in accessPolicy` warning. *([forge-cli #710](https://github.com/Agenticstiger/forge-cli/pull/710), since 0.20.0)* Other warnings, such as one for a grant that compiled to no binding, are also printed at WARNING level, and a crash inside the compiler exits `1` with `policy_compiler_crashed` and writes no file. See [Warnings](../cli/policy-compile.md#warnings) and [Errors](../cli/policy-compile.md#errors).
+`read`-style permissions map to a viewer role and `write`, `insert`, `update` or `delete` to an owner role. A contract with no grants compiles to an empty list and a `No grants found in accessPolicy` warning. *([forge-cli #710](https://github.com/Agenticstiger/forge-cli/pull/710), since 0.20.0)* Other warnings, such as one for a grant that compiled to no binding, are also printed at WARNING level, and a crash inside the compiler exits `1` with `policy_compiler_crashed` and writes no file. *(since 0.52.0, [forge-cli #1375](https://github.com/Agenticstiger/forge-cli/pull/1375))* A grant the compiler refuses is reported under its own event, `policy_compile_refused`, with the fix, and not as `policy_compiler_crashed`. See [Warnings](../cli/policy-compile.md#warnings) and [Errors](../cli/policy-compile.md#errors).
 
 | Option | Description | Default |
 |--------|-------------|---------|
@@ -190,7 +190,7 @@ fluid policy-apply runtime/policy/bindings.json --mode enforce   # same effect i
 |--------|-------------|---------|
 | `--mode` | `check` or `enforce`. Neither changes what a provider does in 0.18.1 | `check` |
 
-On GCP the command reports the compiled bindings and returns `applied: 0`. A provider with no standalone policy applier prints that no bindings were enforced and exits 0. An empty bindings file is a no-op that exits 0. GCP access is provisioned by `fluid apply`, which writes the dataset IAM from `accessPolicy.grants` and the policy tags for column restrictions. See [`fluid policy apply`](../cli/policy-apply.md#what-each-provider-does) for each provider.
+On GCP the command reports the compiled bindings and returns `applied: 0`. *(since 0.52.0, [forge-cli #1375](https://github.com/Agenticstiger/forge-cli/pull/1375))* It also prints `Note: no bindings were applied by this command.` and the provider's message, so exit `0` is not read as the bindings having been enforced. A provider with no standalone policy applier prints that no bindings were enforced and exits 0. On AWS the text says what `fluid apply` writes: access only as the binding's `governance.lakeFormation` grants (and the column restrictions and row filters that narrow them), so `accessPolicy` grants on a binding with no Lake Formation grants are applied by neither command. An empty bindings file is a no-op that exits 0. GCP access is provisioned by `fluid apply`, which writes the dataset IAM from `accessPolicy.grants` and the policy tags for column restrictions. See [`fluid policy apply`](../cli/policy-apply.md#what-each-provider-does) for each provider.
 
 *(since 0.33.0, [forge-cli #993](https://github.com/Agenticstiger/forge-cli/pull/993))* A binding for a table that Lakekeeper catalogs is the exception: the command applies it in Lakekeeper, and `--mode enforce` changes that table's grants there. See [Lakekeeper tables](../cli/policy-apply.md#lakekeeper-tables).
 
@@ -324,6 +324,23 @@ The `0.7.6` fields validate only with `fluidVersion: "0.7.6"`. `columnRestrictio
 On GCP, a principal on a `gcp` binding that is a placeholder is refused at `fluid validate`: a reserved top-level domain (`.example`, `.test`, `.invalid`, `.localhost`) or something that is not an IAM member at all. BigQuery and Cloud Storage refuse them at apply, so none was ever a working grant.
 
 Platform-native dynamic masking is not emitted from `policy.privacy.masking`. For a DuckDB acquisition build, the values are treated before they land; see [Masking at landing](./source-aligned-acquisition.md#masking-at-landing).
+
+## What each target applies
+
+*(since 0.52.0, [forge-cli #1375](https://github.com/Agenticstiger/forge-cli/pull/1375))* A contract can declare governance that a target holds nothing for. Forge does not let that pass silently: `fluid validate`, `fluid plan`, `fluid generate iac` and `fluid apply` refuse it where applying it anyway would leave data less protected than the contract says, and `fluid validate`, `fluid plan` and `fluid apply` say so in a note where the contract is right as written (`fluid generate iac` prints no notes). The table is for an expose on a local file, on GCP (a BigQuery table, and a Cloud Storage `gcs_file`) and on AWS (a Glue table). Databricks and Snowflake refuse what they cannot apply, and are covered on [their provider pages](../providers/databricks.md).
+
+| Field | local | GCP BigQuery | GCP `gcs_file` | AWS Glue |
+|---|---|---|---|---|
+| `accessPolicy.grants` | Note: a local file has no principals | Dataset IAM | Bucket IAM | Not written by the emitter; a warning when the binding has no `governance.lakeFormation.grants` |
+| `policy.authz.readers` | Note: enforced only when the MCP output port serves the file | Narrows column restrictions and row filters; no table grant (a note when alone) | Note: no table grant | Note: no table grant |
+| `policy.authz.writers` | Note: nothing enforces it | Note: no table grant | Note: no table grant | Note: no table grant |
+| `policy.authz.columnRestrictions` | Note: enforced only by the MCP output port | Policy tags (a reader is required; a mask adds a data policy) | Refused | Lake Formation excluded columns (needs `governance.lakeFormation.grants`; a mask needs `maskedViews`, else refused) |
+| `policy.authz.rowFilters` | Note: enforced only by the MCP output port | Row access policies | Refused | Lake Formation data cells filters (needs `governance.lakeFormation.grants`, else refused) |
+| `policy.privacy.rowLevelPolicy` | Note: nothing enforces it | Refused | Refused | Refused |
+| `policy.privacy.masking` | The local apply checks the written values against the strategy's shape and refuses (`local_masking_unapplied`) when they lack it | Note: the build that writes the expose must treat the columns | Note: the same | Note: the same |
+| `lifecycle.expire` | Note: nothing deletes a local file | Daily partitions with an expiration | Refused | An S3 lifecycle rule |
+
+A note is not a warning: `fluid validate --strict` and `fluid ship` pass on it. `fluid validate` lists it under `Validation Notes:`, and `fluid plan` and `fluid apply` print it on a line that starts `Note: `. They also print, as a warning, the `accessPolicy.grants` finding for an AWS binding with no Lake Formation grants. None of it is written to `plan.json`, so no plan digest moves. The wording of each note, and the refusal of `policy.privacy.rowLevelPolicy` (kinds `aws-governance-unmapped` and `gcp-governance-unmapped`), are in [`fluid validate`](../cli/validate.md#governance-a-target-does-not-apply) and [`fluid generate iac`](../cli/generate-iac.md). The AWS and GCP pages have the rest of what each applies: [AWS](../providers/aws.md#accesspolicy-on-aws), [GCP](../providers/gcp.md#governance-gcp-does-not-apply).
 
 ## See also
 

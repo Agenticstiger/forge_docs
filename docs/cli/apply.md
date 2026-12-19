@@ -328,6 +328,12 @@ fluid apply contract.fluid.yaml --mode amend-and-build --build-id make_row --yes
 
 Before this change the build runner was the only check. On the OpenTofu engine it starts after `tofu apply`, so a mistyped `--build-id` provisioned the product, and the run then stopped with `Build not found` and exit 1. An empty `--build-id` still runs every build, and a contract without `builds` is still not checked.
 
+### Governance a target does not apply, and AWS schedules
+
+*(since 0.52.0, [forge-cli #1375](https://github.com/Agenticstiger/forge-cli/pull/1375))* Before it plans, `fluid apply` prints the notes [`fluid validate`](./validate.md#governance-a-target-does-not-apply) gives for governance a target does not apply, each on a line that starts `Note: `: a local expose that declares `accessPolicy.grants`, `policy.authz` or `lifecycle.expire: true`, and an AWS or GCP expose that declares `policy.authz.readers` or `writers` that no grant is written from. For an AWS binding with `accessPolicy.grants` and no `governance.lakeFormation.grants` it prints the existing finding as a warning, on a line that starts `Warning: `. The apply goes on, and nothing of this is written to `plan.json`, so no plan digest moves. `policy.privacy.rowLevelPolicy` on an AWS or GCP expose is refused (kinds `aws-governance-unmapped` and `gcp-governance-unmapped`) before anything is applied.
+
+*(since 0.52.0, [forge-cli #1373](https://github.com/Agenticstiger/forge-cli/pull/1373))* An AWS contract with `orchestration.schedule` and `orchestration.engine: none`, or with `orchestration.triggers`, is refused with `AwsScheduleRunsNoBuildError` before the account is looked up, as `fluid plan`, `fluid generate iac` and `fluid diff` refuse it. Through 0.51.x the apply created a Lambda function that only logged each task and an EventBridge Scheduler schedule, and reported success. See [Scheduling without Airflow](../providers/aws.md#scheduling-without-airflow).
+
 ## Plan binding
 
 When you pass a saved plan (`runtime/plan.json`) instead of a contract, `apply` runs three gates on it before it builds or provisions anything, on both engines:
@@ -354,6 +360,8 @@ This is the Terraform-style "apply consumes exact plan" check. The digests are u
 ```
 
 Pass the bundle with `--bundle <path-to.tgz>`: the tgz this `plan.json` was generated against. When omitted, `apply` auto-discovers a single sibling `.tgz` / `.tar.gz` next to the `plan.json`. If several are present it logs a warning and leaves the bundle unresolved, so pass `--bundle` to disambiguate. A `plan.json` made from a raw contract has an empty `bundleDigest`, so only `planDigest` is verified; see [`fluid plan`](./plan.md#plan-binding).
+
+*(since 0.52.0, [forge-cli #1394](https://github.com/Agenticstiger/forge-cli/pull/1394))* Plan and bundle digests are integrity checks: they show that a plan and a bundle match each other and the release, not who made them. To know who sealed a release, sign it with `fluid ship --release-dir DIR --sign` and apply it with `fluid apply DIR --require-signed`: a signature proves who signed `release.json`, not that the release is sound. See [Requiring a signed release](#requiring-a-signed-release).
 
 ### The packet
 
@@ -494,8 +502,57 @@ binding holds. Nothing was unpacked or applied.
 **What stays in the working folder.** `runtime/`, `.fluid/` and what the builds write, so a container that applies a release must mount it.
 
 ::: warning A release's dbt project code runs unsandboxed
-A model hook can write anywhere you can. Inline SQL is sandboxed, a dbt project is not. `fluid runs verify-release` proves that a release is self-consistent, not who made it: a release can be sealed again as intact without any key. Apply releases only from a source you trust. Signed releases are a later piece.
+A model hook can write anywhere you can. Inline SQL is sandboxed, a dbt project is not. `fluid runs verify-release` proves that a release is self-consistent, not who made it: a release can be sealed again as intact without any key. Apply releases only from a source you trust, or require a signature: see [Requiring a signed release](#requiring-a-signed-release).
 :::
+
+#### Requiring a signed release
+
+*(since 0.52.0, [forge-cli #1394](https://github.com/Agenticstiger/forge-cli/pull/1394))* A plan digest and a bundle digest are integrity checks: they show that the release's files match `release.json`. They do not show who sealed it. `--require-signed` checks the signature that [`fluid ship --release-dir DIR --sign`](./ship.md#signing-a-release) wrote, `release.json.sigstore.json`, for the signer you name, and a good signature proves who signed this `release.json`. It does not prove that the release is sound, or that it is the release you meant to apply: an older release the same signer signed passes, so pin the release by its path or digest in your pipeline. The signature covers only the files `release.json` pins.
+
+```bash
+fluid apply releases/gym-1 --env prod --yes --require-signed --verify-key cosign.pub
+```
+
+The signature is checked first, before any other part of the release is read, and before the verification above. `release.json` and its signature are each read once, and cosign checks a private copy of those bytes. The plan, the bundle and every other file are then checked against the signed `release.json` as before, so a digest that does not match after a good signature is still a refusal, and `release.json` replaced between the two reads is refused (`apply_release_signature_changed`). Both flags are off by default: a release applied without `--require-signed` is applied as before, signed or not. There is no exemption by environment: with `--require-signed`, an unsigned release is refused for every `--env`.
+
+| Option | Meaning |
+|---|---|
+| `--require-signed` | Apply only when the signature of `release.json` verifies for the signer named by the flags below. Needs cosign on `PATH`. |
+| `--verify-key REF` | The signer is a cosign key: a path or a KMS URI. |
+| `--certificate-identity ID`, `--identity-regexp RE` | Keyless: the signer's identity, exactly or as an expression. Give one. |
+| `--certificate-oidc-issuer URL`, `--oidc-issuer-regexp RE` | Keyless: the signer's OIDC issuer, exactly or as an expression. Give one. |
+| `--trusted-root FILE` | The trusted root of a Sigstore of your own (cosign 3), in place of the public one. |
+
+A keyless signer is named by its identity and its issuer together, because anyone can get a Sigstore certificate for an identity of their own. Anchor an expression with `^` and `$`. For a workflow of a GitHub Actions repository, the identity is the workflow's address and ref, and the issuer is the one GitHub Actions uses:
+
+```bash
+fluid apply releases/gym-1 --env prod --yes --require-signed \
+  --certificate-identity 'https://github.com/<org>/<repo>/.github/workflows/release.yml@refs/heads/main' \
+  --certificate-oidc-issuer 'https://token.actions.githubusercontent.com'
+```
+
+The same signer as expressions:
+
+```bash
+fluid apply releases/gym-1 --env prod --yes --require-signed \
+  --identity-regexp '^https://github\.com/<org>/<repo>/\.github/workflows/release\.yml@refs/heads/main$' \
+  --oidc-issuer-regexp '^https://token\.actions\.githubusercontent\.com$'
+```
+
+An identity without an issuer is refused, and so is an issuer without an identity. So are an empty value (an unset variable names no signer), a key together with a keyless flag, an identity or an issuer given both exactly and as an expression, and a signer flag without `--require-signed`. An expression that matches a sample identity or issuer that names nobody, such as `.*`, is refused, as is one that Python and Go do not both read. A `--trusted-root` that is not a file is refused. These exit `2` with `apply_require_signed_signer`. A refusal never prints a key path or any other value you gave.
+
+`--require-signed` and the flags that name its signer are for a release folder. On a contract, a plan or a bundle, there is no signature to check, so the run exits `2` with `apply_require_signed_input` before it starts.
+
+| Exit | Event | Meaning |
+|---|---|---|
+| `1` | `apply_release_unsigned` | `release.json.sigstore.json` is missing, is not a regular file or is too large to be a signature. |
+| `1` | `apply_release_signature_invalid` | The signature does not verify for the signer named: the file changed, another signer signed it, or another cosign major version wrote the bundle. |
+| `1` | `apply_release_signature_changed` | `release.json` changed between the check of its signature and the verification of the release. |
+| `2` | `apply_release_signature_undecided` | The check could not run or did not answer: cosign is missing, timed out, cannot find the key (a path that does not exist, or a key reference cosign is not run for), or cannot reach the Sigstore trust material (keyless, no `--trusted-root`). |
+| `2` | `apply_require_signed_signer` | The flags do not name one signer, as above. |
+| `2` | `apply_require_signed_input` | The input is not a release folder. |
+
+Nothing is unpacked or applied after any of these. A key is checked with `--insecure-ignore-tlog`, so it asks no Sigstore service; a keyless check reads the public Sigstore's trusted root unless `--trusted-root` is given. Sign and verify with the same cosign major version. `--no-verify-plan-binding` is refused next to a release, with or without `--require-signed`, so the digest checks cannot be waived for a signed release.
 
 **The dbt state sentence.** A dbt build whose DuckDB file is not named in the contract keeps it in the release folder, and `apply` says so in one line. Name a path in the contract to keep the database across releases. dbt always runs with `--no-partial-parse` from a release, and before it starts its parse cache, manifests and compiled and run folders are removed from `target/` (never following a link), so a cache left in a reused folder cannot replace the release's models. The rest of `target/`, the default database included, is kept. That database is your own state: what it holds, persisted macros included, can change what the models compute. A project that moves `target-path` or `log-path` says that it may not be covered.
 
@@ -1068,7 +1125,7 @@ Each failure prints the typed event name and an `[ERR_<EVENT>]` slug, and exits 
 | `state_env_shared_undeclared`, `state_env_shared_unchecked` | *(since 0.47.0, [forge-cli #1252](https://github.com/Agenticstiger/forge-cli/pull/1252))* The shared state at `fluid/terraform.tfstate` (a GCS bucket's root) holds resources this contract does not declare for the environment, or a plan of this contract against it could not be run, so nothing was copied. See [The shared key](../concepts/state.md#the-shared-key). |
 | `generate_iac_provider_mismatch` | `--provider` contradicts the contract's binding. |
 | `local_masking_unapplied` | *(since 0.47.0, [forge-cli #1255](https://github.com/Agenticstiger/forge-cli/pull/1255))* On the local provider, a masked column whose written values do not have its strategy's shape, an expose with masking that writes a column its schema does not declare, or a `scale`, `shift`, `permute` or `k_anonymity` rule. Nothing is put in place and every target stays as it was. See [Masked columns the local apply writes](../providers/local.md#masked-columns-the-local-apply-writes). |
-| `unsupported_binding` | The OpenTofu module cannot provision part of the contract as declared, and refuses it rather than drop it; the `kind:` line says which part. *(since 0.20.0, [forge-cli #715](https://github.com/Agenticstiger/forge-cli/pull/715))* Kind `mwaa-environment-not-emitted`: an `aws` contract with `orchestration.engine: airflow` and an `orchestration.schedule` asks for an MWAA environment, which the module cannot create. See [Scheduling on AWS](../providers/aws.md#scheduling-on-aws). |
+| `unsupported_binding` | The OpenTofu module cannot provision part of the contract as declared, and refuses it rather than drop it; the `kind:` line says which part. *(since 0.20.0, [forge-cli #715](https://github.com/Agenticstiger/forge-cli/pull/715))* Kind `mwaa-environment-not-emitted`: an `aws` contract with `orchestration.engine: airflow` and an `orchestration.schedule` asks for an MWAA environment, which the module cannot create. See [Scheduling on AWS](../providers/aws.md#scheduling-on-aws). *(since 0.52.0, [forge-cli #1375](https://github.com/Agenticstiger/forge-cli/pull/1375))* Kinds `aws-governance-unmapped` and `gcp-governance-unmapped`: an expose declares `policy.privacy.rowLevelPolicy`, which no AWS or GCP emitter reads; write the rule as `policy.authz.rowFilters`. *(since 0.52.0, [forge-cli #1373](https://github.com/Agenticstiger/forge-cli/pull/1373))* Kind `aws-op-missing-fields`: a planned AWS operation lacks a field it needs, and the error names the operation and the fields. |
 | `opentofu_engine_no_tofu` | The OpenTofu engine needs `tofu` and it is not on `PATH`. Install it, or pass `--ensure-opentofu`. |
 
 ### A failed OpenTofu apply
