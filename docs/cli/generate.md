@@ -1098,6 +1098,7 @@ Key options:
 - `contract`
 - `--format`, `-f`: **required**. Without it the command prints `Error: --format is required. Use --list to see available formats.` and exits 1. The flag has no default.
 - `--out`, `-o`: output file. Without it the file is written under `runtime/exports/`. Write a relative path with a directory part (`./product.odps.yaml`): as of 0.18.1, `--out product.odps.yaml` for the `odps` and `odps-bitol` formats fails with `[Errno 2] No such file or directory: ''`.
+- *(since 0.52.0, [forge-cli #1374](https://github.com/Agenticstiger/forge-cli/pull/1374))* The ODCS and ODPS files are written where `--out` names them: a symbolic link at a file's name is replaced unless it leads to a file in the same folder or below, a folder link below the working folder that leads outside it is refused with `output_path_leads_outside`, and a missing folder is made. See [Where a command writes a file](../cli/README.md#where-a-command-writes-a-file).
 - `--env`
 - `--odcs-version 3.1.0|3.2.0` *(since 0.37.0)*: the ODCS version to write. The default is `3.1.0`. With any format other than `odcs` it is an error. See [ODCS versions](./odcs.md#odcs-versions).
 - `--list`
@@ -1125,6 +1126,14 @@ fluid generate standard contract.fluid.yaml --format odps-v4.1   # FLUID -> Open
 ```
 
 `fluid generate standard --list` prints the same formats with one line each.
+
+### What the export carries
+
+*(since 0.52.0, [forge-cli #1402](https://github.com/Agenticstiger/forge-cli/pull/1402))*
+
+- **A document keeps only what a published document may hold.** A build keeps its allow-listed fields (`id`, `description`, `pattern`, `engine`, `outputs`, `dependencies`, the `kind`, `mode` and `streams` of its source, and the `type`, `schedule` and `timezone` of its trigger) and nothing else: its connection, SQL, credentials and runtime settings stay in the bundle. Another block carried verbatim loses a key that names a secret, where one lives or a connection, and a string that holds a credential. The export warns how many values it left out, never which. The rules and the known limits are in [What an export carries](./odcs.md#what-an-export-carries). If an export from an earlier version went to a catalog or another shared place, rotate the credentials the contract's bindings use.
+- **`--format odcs`** writes a value that ODCS has a field for into that field (`classification`, `examples`, `relationships`, `synonyms` at 3.2.0, `logicalTypeOptions.pattern`, `roles`, `support`, `context.instructions` at 3.2.0): see [Native fields](./odcs.md#native-fields).
+- **`--format odps-v4.1`** states the contract's own `productVersion`, `categories`, schema URL and freshness objective: see [What the ODPS v4.1 export carries](./odps.md#what-the-odps-v4-1-export-carries).
 
 ### Does the document conform?
 

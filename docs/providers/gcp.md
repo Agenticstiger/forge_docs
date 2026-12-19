@@ -917,6 +917,13 @@ You see it as a second `tofu` run. `fluid apply` prints this line before it:
 - **A saved plan.** With a plan from `fluid plan --tofu`, the second apply plans afresh from the plan's verified contract, because the saved plan was made before the build.
 - **A window remains.** Between the build and the second apply the table is readable without its policies. An `incremental` model with the `merge` or `insert_overwrite` strategy, run without `--full-refresh`, keeps them throughout.
 
+### Governance GCP does not apply
+
+*(since 0.52.0, [forge-cli #1375](https://github.com/Agenticstiger/forge-cli/pull/1375))* Two governance fields that an expose can declare on a GCP binding write no resource:
+
+- **`policy.privacy.rowLevelPolicy` is refused.** No GCP emitter reads it, so through 0.51.x the module was applied with exit `0` and the table was readable without the row-level restriction the contract promised. `fluid validate`, `fluid plan`, `fluid generate iac` and `fluid apply` now refuse it, with kind `gcp-governance-unmapped`, and the fix names `policy.authz.rowFilters`, which BigQuery enforces as [row access policies](#row-filters).
+- **`policy.authz.readers` and `writers` grant no table access.** Access comes from `accessPolicy.grants`. `readers` are read only to narrow a [column restriction](#column-restrictions-policy-tags) or a row filter, so `readers` beside one of those draw no note. Declared alone, or with `writers`, they draw a note from `fluid validate`, which `fluid plan` and `fluid apply` print too. It is a note and not a warning, so `--strict` passes: `exposes[members]: GCP grants no table access from policy.authz.readers. accessPolicy.grants give access; readers only narrow a column restriction or a row filter on this cloud.`
+
 ### Data Masking
 
 Masking reaches a BigQuery column in two ways, and a third is not emitted:

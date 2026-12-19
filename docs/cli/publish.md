@@ -64,7 +64,7 @@ fluid publish contract.fluid.yaml --target command-center --dry-run --format jso
 | `--target`, `-t` *(repeatable)* | Target catalog name, with an optional `:<endpoint>` suffix to override the catalog's URL for this target. Pass it more than once to publish to several catalogs. Default `fluid-command-center`. See [Target names](#target-names). |
 | `--catalog`, `-c` | **Deprecated** alias for `--target`, single catalog only. Still registered in 0.18.1. Emits a warning; treat it as historical. |
 | `--list-catalogs` | List configured catalogs. `CONTRACT_FILES` is still a required argument, so pass any contract path: `fluid publish contract.fluid.yaml --list-catalogs`. |
-| `--dry-run` | Show what would be sent (request bodies, lookup and write routes, lineage edges) and make no network call. Secrets in headers are redacted. With `--format json` the preview is machine-readable. |
+| `--dry-run` | Show what would be sent (request bodies, lookup and write routes, lineage edges) and make no network call. Secrets in headers are redacted. With `--format json` the preview is machine-readable. *(since 0.52.0, [forge-cli #1402](https://github.com/Agenticstiger/forge-cli/pull/1402))* For the Data Mesh Manager, DataHub and OpenMetadata targets it lists every request the publish sends: see [Dry run of a catalog publish](#dry-run-of-a-catalog-publish). |
 | `--verify-only` | Check whether a contract is already published; create nothing. |
 | `--force` | Command Center only: record a contract version even when the stored contract hash says the contract is unchanged. See [Contract versions](#contract-versions). |
 | `--env ENV` | Publish the contract with this environment overlay applied, as `fluid apply --env` loads it. An environment with no overlay logs `overlay_not_found` and runs on the base contract; [`--env` and environment overlays](./validate.md#env-and-environment-overlays) says when it fails instead. See [Environments and overlays](../concepts/environments-and-overlays.md#when-no-overlay-matches). |
@@ -146,7 +146,7 @@ The post is skipped, with status `unchanged`, when the product's stored `contrac
 
 ### Dry-run preview
 
-`--dry-run` prints the asset body, the contract-sync body and the lineage edges, with credentials replaced by `<redacted>`, and makes no network call. This is the `details` object of the `--format json` result for a contract published with `--env aws`, with some keys left out and long values trimmed with `...`:
+`--dry-run` prints the asset body, the contract-sync body and the lineage edges, with credentials replaced by `***REDACTED***`, and makes no network call. This is the `details` object of the `--format json` result for a contract published with `--env aws`, with some keys left out and long values trimmed with `...`:
 
 ```json
 {
@@ -158,7 +158,7 @@ The post is skipped, with status `unchanged`, when the product's stored `contrac
   "headers": {
     "Content-Type": "application/json",
     "Accept": "application/json",
-    "X-API-Key": "<redacted>",
+    "X-API-Key": "***REDACTED***",
     "X-Organization-Id": "org-123"
   },
   "lookup": {
@@ -193,6 +193,58 @@ The post is skipped, with status `unchanged`, when the product's stored `contrac
 ```
 
 With no organization configured, `organization_id` is `null` and the header reads `<resolved at publish time>`: the dry run does not ask the server.
+
+### Dry run of a catalog publish
+
+*(since 0.52.0, [forge-cli #1402](https://github.com/Agenticstiger/forge-cli/pull/1402))* Through 0.51.x, the dry run of the Data Mesh Manager (Entropy Data), DataHub and OpenMetadata targets printed only `{"dry_run": true, "valid": true}`. It now lists each request the publish sends, in order, in the same envelope as the Command Center dry run above (`dry_run`, `valid`, `endpoint`, `headers`, `lineage`, `summary`), with the requests listed under `requests`:
+
+- `kind` (`read` or `write`), `method`, `path`, `params` (the query), `headers` and `body` of each request, numbered by `step`;
+- `assumes`, which says how the reads were answered, `notes`, and the `lineage` edges the publish writes.
+
+```bash
+fluid publish contract.fluid.yaml --target openmetadata --dry-run --format json
+```
+
+The dry run is the publish itself, run against a recording client, so what it prints is what a publish sends, and it opens no connection. Headers other than `Content-Type` and `Accept` are masked: a header whose name looks like a credential (`Authorization`, `x-api-key`) reads `***REDACTED***` in the JSON, and any other header that is not shown reads `<redacted>`. The default table shows no headers. A value a request takes from an earlier response shows as `<id from step N>`, and the request lists `takes_from_steps`. Reads are answered as an empty catalog answers them, so the requests are those of a first publish; `assumes` says so, and a publish against a catalog that already holds the product leaves out a write a read shows is not needed. This is the `details` object for the OpenMetadata target, with the bodies left out (measured on 0.52.0, against a scratch contract and an endpoint that is never contacted):
+
+```json
+{
+  "dry_run": true,
+  "valid": true,
+  "endpoint": "http://localhost:8585",
+  "requests": [
+    {"step": 1, "kind": "write", "method": "PUT", "path": "/api/v1/tables",
+     "headers": {"Accept": "*/*", "Content-Type": "application/json"}, "body": "..."},
+    {"step": 2, "kind": "read", "method": "GET",
+     "path": "/api/v1/tables/name/forge.gold.library_loans_v1.loans_table"},
+    {"step": 3, "kind": "write", "method": "PUT", "path": "/api/v1/dataContracts/odcs/yaml",
+     "params": {"entityId": "<id from step 2>", "entityType": "table", "mode": "merge"},
+     "headers": {"Accept": "*/*", "Content-Type": "application/yaml"}, "body": "...",
+     "takes_from_steps": [2]}
+  ],
+  "assumes": "Reads are answered as an empty catalog answers them, so the requests are those of a first publish. ...",
+  "notes": [],
+  "summary": "dry run: 2 write(s) and 1 read(s) to openmetadata, reads answered as an empty catalog answers them; 1 upstream lineage edge(s); --format json lists each request"
+}
+```
+
+The sample is abbreviated: the bodies, the top-level `headers` and `lineage`, and the headers of step 2 are left out.
+
+The default table output shows the counts and says that `--format json` lists each request:
+
+```text
+dry run: 4 write(s) and 5 read(s) to datamesh_manager, reads answered as an empty catalog answers them; 1 upstream lineage edge(s); --format json lists each request
+```
+
+A publish that would refuse for its endpoint fails the dry run with the same reason, and the exit code is 1. For a plain-http Data Mesh Manager endpoint that is not local, with `DMM_ALLOW_INSECURE_HTTP` unset:
+
+```text
+A publish would refuse: Refusing to send DMM credentials over plain HTTP to a non-local host ('dmm.example.com'). Use https:// or set DMM_ALLOW_INSECURE_HTTP=true intentionally.
+```
+
+A publish that cannot be planned fails the dry run with the error. `fluid datamesh-manager publish --dry-run` is a separate dry run that prints the payloads; see [`fluid datamesh-manager`](./datamesh-manager.md).
+
+The bodies hold what a publish carries, which is only what a published document may hold: see [What a publish carries](#what-a-publish-carries). A string the shared redactor would mask is left out of what a publish sends, so a dry run prints what is sent.
 
 ### One product per contract id
 
@@ -252,6 +304,8 @@ fluid dmm publish contract.fluid.yaml --validation-mode strict
 - **Safe team bootstrap**: if DMM rejects team members because users do not exist yet, the provider retries team creation without `members` while keeping the contact email.
 - Retries with backoff for transient failures (`429`, `5xx`).
 
+The payloads carry only allow-listed fields, and source URLs go without user and password: see [What a publish carries](#what-a-publish-carries).
+
 For every flag and subcommand of the dedicated entry point, see [`fluid datamesh-manager`](./datamesh-manager.md).
 
 ### Catalog-adapter route
@@ -263,6 +317,39 @@ fluid publish contract.fluid.yaml --target datamesh-manager
 ```
 
 Use the dedicated `fluid dmm publish` entry point when you want `--validation-mode`, `--with-contract` or `--odps-lineage-mode`. Use `fluid publish --target datamesh-manager` when you're treating DMM as one catalog among several behind a common interface. `--auto-approve-access` works on both.
+
+## What a publish carries
+
+*(since 0.52.0, [forge-cli #1402](https://github.com/Agenticstiger/forge-cli/pull/1402))* A catalog is a shared place, so a publish carries only allow-listed fields of a contract, and the source URLs it sends have no user and no password:
+
+- **DataHub and OpenMetadata** hold the FLUID spec of the contract. It carries only the allow-listed fields of each build (`id`, `description`, `pattern`, `engine`, `outputs`, `dependencies`, the `kind`, `mode` and `streams` of its source, and the `type`, `schedule` and `timezone` of its trigger) and leaves out any key or value in its other blocks that names or holds a credential.
+- **Data Mesh Manager (Entropy Data)**, for both `fluid publish --target datamesh-manager` and `fluid datamesh-manager publish`, sends a source system's connection (host, port, database, URL and the like) without a user and password, whatever the shape of the value, and leaves out a value that holds a signed link. A database written as a DSN names no source system and no contract id. The builds, servers, labels, links and custom block of the contract are read by the same rule as the [exports](./odcs.md#what-an-export-carries).
+- A string the shared redactor would mask (a credential this process holds, `password: x` or `api_key=x` in prose, userinfo in a text) is left out of what a publish sends.
+- A publish warns how many values it left out, never which. The line names where they were left out: `fluid datamesh-manager publish` prints
+
+  ```text
+  the contract a Data Mesh Manager publish sends left out 1 value(s) that can hold a credential or a connection
+  ```
+
+  and `fluid publish --target ...` prints lines such as `ODCS export (fluidExtras) left out 1 value(s) ...` and, for DataHub and OpenMetadata, `the FLUID spec a catalog holds left out ...`.
+
+The ODCS and ODPS documents a publish sends carry what [an export carries](./odcs.md#what-an-export-carries). A contract read back from an OpenMetadata table (`extension.odcs_contract`) holds each build in the reduced form too, so rebuild from the bundle or the source contract, not from the table.
+
+::: warning Rotate the credentials after an earlier publish
+If an export or a publish from a version before 0.52.0 went to a catalog or another shared place, rotate the credentials that the contract's bindings use.
+:::
+
+What a catalog is sent, in detail:
+
+- A description that is an object `{purpose, usage, limitations, ...}` is shown as its `purpose`, for the product, for a column and for the native contract's `info`. Through 0.51.x, DataHub, OpenMetadata and Entropy Data were sent the text of a Python dict, with the object's other members in it. The ODPS output ports show the `purpose` too.
+- A quality check's `implementation` that is an object or a list (a freshness rule's, for one) goes to Entropy Data as JSON text with sorted keys, so a server that models the field as a string accepts it, and the same rule is the same bytes on every publish. The ODCS export is unchanged.
+- A Bitol ODPS v1.1.0 `type` goes in the form Entropy reads: `source-aligned`, `aggregate` or `consumer-aligned`.
+- The registrar writes ODCS v3.1.0 and ODPS v1.0.0 whatever the exporters' defaults are.
+
+Known limits:
+
+- Publishing to OpenMetadata 2.1.x fails on the first table request (HTTP 400), as it did before 0.52.0: the table body names no database schema, carries a fully qualified name, and writes custom properties the server does not know. The dry run lists these requests as the publish sends them.
+- A value that holds no credential can be left out with one that does: a URL with a user and no password, a label or metadata key whose name holds a word such as `auth`, `pass`, `token` or `sig` (`auth_type`, `pass_rate`), and the other cases listed under [Limits to know](./odcs.md#what-an-export-carries). An alert route's `connection` is left out, and a path segment such as `token=web` makes the ODCS server location fall back to its bucket. The bundle keeps all of them.
 
 ## Notes
 

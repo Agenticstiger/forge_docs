@@ -115,6 +115,35 @@ The `fix` of that error in `--format json` is `Land the expose with an acquisiti
 
 **Each finding has its own `fix`.** *(since 0.47.0, [forge-cli #1255](https://github.com/Agenticstiger/forge-cli/pull/1255))* With `--format json`, the local masking findings, the checks of `scale`, `shift` and `permute` rules and the perturbation refusals each give the `fix` that fits the finding. Each carried the privacy block's advice about `maxRho` and the columns the block lists before; the privacy block's own check keeps that advice.
 
+### Governance a target does not apply
+
+*(since 0.52.0, [forge-cli #1375](https://github.com/Agenticstiger/forge-cli/pull/1375))* A contract can declare governance that the target of an expose holds nothing for. `fluid validate` says so as a note under `Validation Notes:`, with the code `ERR_CONTRACT_GOVERNANCE`, the `pointer` `/exposes/0` (the index of the expose) and a `fix`. It is a note and not a warning, so `--strict` and `fluid ship` pass as before. It is added for:
+
+- **A local expose** that declares `accessPolicy.grants`, `policy.authz` or `policy.privacy.rowLevelPolicy`, because a local file has no principals. `policy.authz.columnRestrictions`, `rowFilters` and `readers` are enforced only when [`fluid mcp output-port serve`](../advanced/mcp.md) serves the file; nothing enforces `accessPolicy.grants`, `writers` or `rowLevelPolicy`. It is also added for `lifecycle.expire: true`, because nothing deletes a local file.
+- **An AWS or GCP expose** that declares `policy.authz.readers` or `writers` and no grant is written from them. On AWS, access is the binding's `governance.lakeFormation.grants`. On GCP it is `accessPolicy.grants`, and `readers` are read only to narrow a column restriction or a row filter, so `readers` beside one of those draw no note.
+
+For a local expose with `accessPolicy.grants`, `policy.authz.readers` and `writers`, and `lifecycle.expire: true`, under `--strict`:
+
+```text
+✅ Valid FLUID contract (schema v0.7.7)
+Validation completed in 0.056s
+
+Validation Notes:
+=================
+ 1. exposes[members]: a local apply holds no access control, because a local file has no principals: nothing enforces accessPolicy.grants, policy.authz.writers on a local file; policy.authz.readers is enforced only when the MCP output port serves the file.
+ 2. exposes[members]: lifecycle.expire does not apply to a local file, so nothing deletes it after the retention. Remove old files with your own job.
+```
+
+The note for `policy.authz.writers` on an AWS expose, with its `fix`:
+
+```json
+{"severity": "note", "code": "ERR_CONTRACT_GOVERNANCE", "pointer": "/exposes/0",
+ "message": "exposes[members]: AWS grants no table access from policy.authz.writers. governance.lakeFormation.grants give access.",
+ "fix": "Grant access with governance.lakeFormation.grants."}
+```
+
+[`fluid plan`](./plan.md#governance-a-target-does-not-apply) and `fluid apply` print the same notes. `policy.privacy.rowLevelPolicy` on an AWS or GCP expose is an error, not a note: see [Governance binding checks](#governance-binding-checks-since-0-17-0).
+
 ## Exit codes
 
 | Code | Meaning |
@@ -454,6 +483,7 @@ A contract path that does not exist is named in the error: `❌ Contract file no
 - **A column restriction nothing enforces.** On AWS, a `columnRestrictions` entry on a binding with no Lake Formation grants. On GCP, one on an expose with no reader to restrict.
 - **A key reference for the wrong cloud.** A Cloud KMS key on an AWS binding, or an AWS key on a GCP binding.
 - **Retention or encryption on a GCP target that is not a BigQuery table.** A Cloud Storage bucket, a Pub/Sub topic or Iceberg storage cannot carry `lifecycle.expire` or `binding.encryption.kms`.
+- *(since 0.52.0, [forge-cli #1375](https://github.com/Agenticstiger/forge-cli/pull/1375))* **`policy.privacy.rowLevelPolicy` on an AWS or GCP expose.** No AWS or GCP emitter reads it, so the module used to be applied with exit `0` and the table was readable without the row-level restriction the contract promised. It is refused now, as on Databricks, and the message names `policy.authz.rowFilters`, which BigQuery (row access policies) and AWS Glue tables (Lake Formation data cells filters) enforce. An Iceberg table that Lakekeeper catalogs is left out, since a query engine enforces the policy there. The refusal's kind is `aws-governance-unmapped` or `gcp-governance-unmapped`.
 
 The two errors in the example at the top of this page come from this check. A principal ending in `.example` fails on GCP until an overlay's `binding.principals` maps it to a real group, and `lifecycle.expire` on a Cloud Storage expose fails because only BigQuery tables apply it.
 
@@ -612,6 +642,7 @@ What the checks leave alone:
 - An access grant's principal, such as `group:analysts@northwind.example` in an `accessPolicy`, is not a contact field. The [governance binding checks](#governance-binding-checks-since-0-17-0) judge principals.
 - The email check reads only an address that stands on its own, and skips a value with `://` in it, so a URI's `user:password@host` is never read as an address. No check reads a `catalogAuth` block.
 - `array<string>` (a type), `<=` (an operator), an HTML tag such as `<b>`, and a `<verb>` inside a markdown code span are not stand-ins. A lower-case `todo` is a word, not a marker.
+- *(since 0.52.0, [forge-cli #1393](https://github.com/Agenticstiger/forge-cli/pull/1393))* A key template in prose is not a stand-in. `Keys look like EDG-<site_id>-<yyyymmdd>.` in a `description`, `businessDefinition`, `doc` or `docMd` describes how a column's values are built, so `fluid validate --strict` passes it. A template needs literal text next to a slot, joined by letters, digits, `-`, `_` or `.` (`EDG-<site_id>`, `<site_id>.csv`); quotes, brackets, spaces and stops around the text do not join. Only those four prose fields are read this way. A bare `<site_id>-<yyyymmdd>`, `<your-team>`, `https://<your-host>/api` and `key=<value>` in a description are still reported with `ERR_CONTRACT_PLACEHOLDER_VALUE`, and so is a slot joined to text in any other field, such as `<your-bucket>-prod` in a binding's `location`. Through 0.51.x, `Keys look like EDG-<site_id>-<yyyymmdd>.` in a description failed `--strict` with the finding `contract_placeholder_value` (`ERR_CONTRACT_PLACEHOLDER_VALUE`).
 - In code, that is under a key such as `sql`, `query`, `expr`, `filter` or `pattern`, a string literal is data: `WHERE status = 'TODO'` is not flagged, while a `-- TODO` comment is. A `<` there is an operator, so code is not checked for `<...>`.
 
 The fix for a placeholder email is the owning team's real address, or no address: `metadata.owner.email` is optional. The CLI cannot tell a made-up address from a real one, so it flags only the shapes that reach nobody, and an invented address that looks real still passes. An agent should take the address from the request, and leave the key out when the request gives none.
@@ -831,7 +862,7 @@ Validation Warnings:
 
 ### Other codes
 
-- `ERR_CONTRACT_CHECK_FAILED`: a check crashed, so the contract was not checked for what that check covers. It is an error when the check that crashed reports errors (the Iceberg sink, Confluent, Iceberg binding and Databricks checks), and a warning when the check only warns (the continuous-trigger, build-id and authoring checks). Run `fluid validate <contract> --verbose`, and report the error with the contract.
+- `ERR_CONTRACT_CHECK_FAILED`: a check crashed, so the contract was not checked for what that check covers. It is an error when the check that crashed reports errors (the Iceberg sink, Confluent, Iceberg binding and Databricks checks, and, *(since 0.52.0, [forge-cli #1399](https://github.com/Agenticstiger/forge-cli/pull/1399))* the governance check), and a warning when the check only warns (the continuous-trigger, build-id and authoring checks). Run `fluid validate <contract> --verbose`, and report the error with the contract. *(since 0.52.0, [forge-cli #1399](https://github.com/Agenticstiger/forge-cli/pull/1399))* The governance check, which refuses the grants, masks and row filters a target cannot apply, used to log its own crash only with `--verbose` and report the contract valid with none of that checked. Its crash is now an error that names the exception's class (never its message, which could quote the contract) and says the governance the contract declares was not checked, so the contract is not reported valid. A contract that already has schema errors gets no such error: its schema errors are the fix.
 - `ERR_CONTRACT_FINDING`: a finding that no check gave a code of its own.
 - Seven findings keep the code the catalog already had for the same failure: `ERR_CONTRACT_FILE_NOT_FOUND`, `ERR_CONTRACT_LOAD_FAILED`, `ERR_CONTRACT_VERSION_UNSUPPORTED`, `ERR_INVALID_SCHEMA_VERSION`, `ERR_SCHEMA_NOT_AVAILABLE`, `ERR_VALIDATION_ERROR` and `ERR_OPTIONAL_DEPENDENCY_MISSING`. Their `docs_url` is the page the [route table](../advanced/error-codes.md#where-the-links-land) gives them, and the `docs_url` of `ERR_CONTRACT_SOVEREIGNTY` is [Sovereignty](../concepts/sovereignty.md).
 

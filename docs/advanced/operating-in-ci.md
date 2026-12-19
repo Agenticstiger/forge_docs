@@ -350,6 +350,8 @@ A contract that binds no cloud gets a header that says so, and no login. Run `fl
 
 *(since 0.46.0, [forge-cli #1237](https://github.com/Agenticstiger/forge-cli/pull/1237))* The pins move to current tags: `github/codeql-action/upload-sarif` v4.39.5 (it was v3.39.4, and the major version changes: see [Add-ons](#add-ons)), `aws-actions/configure-aws-credentials` v6.3.2 (v6.3.0) and `anchore/sbom-action` v0.24.4 (v0.24.3). The digests of `python:3.12-slim` and `python:3.12` are resolved again, so GitLab CI, Bitbucket Pipelines and Tekton (see [Container images](#container-images)) and the base image of the dbt container fallback name the new ones. The `cimg/python:3.12` digest of CircleCI is unchanged. A pipeline you generated before keeps its pins and digests until you run `fluid generate ci` again.
 
+*(since 0.52.0, [forge-cli #1402](https://github.com/Agenticstiger/forge-cli/pull/1402))* `github/codeql-action/upload-sarif` moves to v4.39.7 and `aws-actions/configure-aws-credentials` to v6.3.3. forge-cli's own pin check proposes only a release at least 72 hours old, and never a pre-release.
+
 This is an excerpt of a workflow generated for a contract with a Snowflake binding. In 0.33.0 the job is named `apply` and its `environment` follows `FLUID_ENV`; 0.30.1 wrote one `deploy-<env>` job per environment (`deploy-dev` here, with `environment: dev`):
 
 ```yaml

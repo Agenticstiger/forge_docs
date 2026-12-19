@@ -314,6 +314,7 @@ This is contract-aware comparison, not generic schema differencing. The diff und
 - **Columns** — a column removed or added, a column that becomes NOT NULL or nullable, a type change, and a change to a column's `sensitivity` or description. [Which column changes are breaking](#which-column-changes-are-breaking) lists each rule. *(since 0.27.0, [forge-cli #805](https://github.com/Agenticstiger/forge-cli/pull/805))* In a 0.7.x contract, a column whose `sensitivity` becomes or stops being `pii` or `phi` is `column_pii_added` or `column_pii_removed`, and any other change to it is `column_sensitivity_changed`, all info. A column that carries a key marker (a `primary-key` tag, a `semanticType` of `identifier` or `primary_key`, a `labels.constraint` of `primary_key` or `unique`, or a truthy `labels.unique`) and stops being `required` is `primary_key_nullable` (breaking).
 - **Names declared twice** — an expose id, column or nested field that the new contract declares more than once. See [A name declared twice](#a-name-declared-twice).
 - **Quality severity escalation** — a rule promoted to a stricter severity. *(since 0.27.0, [forge-cli #805](https://github.com/Agenticstiger/forge-cli/pull/805))* In a 0.7.x contract that is a rule in `contract.dq.rules`, `contract.quality` or a column's `quality` whose severity becomes `error` or `critical`. `critical` fails a run as `error` does, so `critical` to `error` is not an escalation.
+- **An expose's version, service levels and quality rules.** *(since 0.52.0, [forge-cli #1402](https://github.com/Agenticstiger/forge-cli/pull/1402))* A rising major `version` is flagged. A weaker `qos` level is breaking and a stronger one is not. A removed quality rule is breaking and an added one is not. Every other expose field that changed is reported as changed and not compared. See [An expose's own fields](#an-expose-s-own-fields).
 
 The column rules for a 0.7.x contract, the stricter type rules and the repeated-name check are in 0.27.0 and later. Each section below names the forge-cli pull request that carries it.
 
@@ -321,7 +322,7 @@ The column rules for a 0.7.x contract, the stricter type rules and the repeated-
 Through 0.26.0, `fluid diff --baseline` finds an expose's columns at `exposes[].schema` only. A contract that `fluid validate` accepts declares them at `exposes[].contract.schema`, and rejects `schema` directly under the expose. On such a contract those releases report `No changes detected.` and `--fail-on-breaking` exits 0 after a column is removed, retyped, added as NOT NULL or declared twice (measured on 0.26.0). An expose added or removed is still reported. On those releases do not use `--fail-on-breaking` as the only guard against a column change: [`fluid contract-tests`](./contract-tests.md#choosing-between-contract-tests-and-diff) is the column gate, and [Evolve a live product](../recipes/evolve-a-live-product.md#_2-check-the-change-against-the-baseline) shows it in a pipeline.
 :::
 
-`--fail-on-breaking` makes the command exit `1` on any breaking change, so it can serve as a contract-compatibility gate. `--format json` or `markdown` print a structured report to stdout for PR comments or release notes, and the JSON envelope is also written to `--out`. `--baseline` cannot be combined with `--env` or `--state` (`diff_modes_mutually_exclusive`, exit 2): an overlay and a prior report belong to drift mode.
+`--fail-on-breaking` makes the command exit `1` on any breaking change, so it can serve as a contract-compatibility gate. *(since 0.52.0, [forge-cli #1402](https://github.com/Agenticstiger/forge-cli/pull/1402))* A weakened service level and a removed quality rule are breaking, so `--fail-on-breaking` exits `1` for them, which it did not through 0.51.x. `--format json` or `markdown` print a structured report to stdout for PR comments or release notes, and the JSON envelope is also written to `--out`. `--baseline` cannot be combined with `--env` or `--state` (`diff_modes_mutually_exclusive`, exit 2): an overlay and a prior report belong to drift mode.
 
 *(since 0.27.0, [forge-cli #805](https://github.com/Agenticstiger/forge-cli/pull/805))* Names from the contract are printed as data. In text, a control, bidi or invisible character in a name is spelled out (`\x1b`, `\u202e`), so a name cannot drive the terminal or forge a line, and each entry is one line. In Markdown, the path and the description are each one code span, so a name adds no link, image, HTML comment or heading and mentions no one. Credential-shaped values (`password=...`, `api key: ...`) are masked in every format and in `--out`. An entry reads:
 
@@ -479,9 +480,69 @@ Summary: 1 breaking, 0 non-breaking, 0 info
 
 The run exits `1`. Remove one `email` declaration from the new file, and the run exits `0` with `No changes detected.`, though the baseline still declares it twice (measured).
 
+### An expose's own fields
+
+*(since 0.52.0, [forge-cli #1402](https://github.com/Agenticstiger/forge-cli/pull/1402))* Through 0.51.x the diff compared an expose's columns and nothing else of it: a contract whose `qos`, version or quality rules changed printed `No changes detected.` and passed `--fail-on-breaking`. It now compares three things, and reports each other changed field as changed.
+
+**Version.** A change to the expose's `version` is `info`. When the major version rises, its kind is `expose_major_version_bumped`, and the entry says that a new major version tells consumers to expect a breaking change. Any other change is `expose_version_changed`, and a value that is not a semantic version is marked as not compared. The bump stays `info`: the version is a declaration, and the changes behind it are graded where the diff can see them.
+
+**Service levels.** Each `qos` level is graded by the direction it moved, as a consumer sees it:
+
+| Level | Reading | Stronger is |
+| --- | --- | --- |
+| `availability` | A percentage such as `99.5%` | Larger |
+| `completenessTarget` | A number | Larger |
+| `freshnessSLO` | An ISO 8601 duration such as `PT26H` | Shorter |
+| `latencyP95` | An ISO 8601 duration | Shorter |
+| `errorBudget` | A number | Smaller |
+| `dataLossSLO` | Not read | Changed and not compared |
+
+| Change | Severity | `kind` |
+| --- | --- | --- |
+| A weaker level | `breaking` | `qos_weakened` |
+| A stronger level | `non_breaking` | `qos_strengthened` |
+| A level removed | `breaking` | `qos_removed` |
+| A level added | `non_breaking` | `qos_added` |
+| A value the diff cannot read (`dataLossSLO`, a duration in weeks or months) | `info` | `qos_changed_not_compared` |
+
+Two spellings of one duration are no change.
+
+**Quality rules.** A removed rule is `breaking` (`quality_rule_removed`), because whoever relied on the check it ran loses it, and an added one is `non_breaking` (`quality_rule_added`). A rule is matched where it is declared and by its id: in `contract.dq.rules`, in `contract.quality` and in a column's `quality`. So a rule moved from `contract.dq.rules` to a column's `quality` is one rule removed and one added. A rule that is changed in what it checks, under the same id, is `info` (`quality_rule_changed`, not compared); its severity and its description are not part of what it checks. A rule with no id is matched by its type, selector and metric.
+
+**Every other field.** A changed expose field that nothing compares (`title`, `description`, `kind`, `binding`, `policy`, `tags`, `labels`, `docs`, `lifecycle`, `semantics` and the rest of the expose's keys) is `info`, kind `expose_field_not_compared`. The entry names the field and says to review it in the contract; the old and new values are not printed. A change is never reported as `No changes detected.` while an expose field moved.
+
+This run compares a contract with a changed expose against its baseline (measured on 0.52.0). It exits `1` with `--fail-on-breaking`:
+
+```bash
+fluid diff v2/contract.fluid.yaml --baseline v1/contract.fluid.yaml --fail-on-breaking
+```
+
+```text
+BREAKING (2)
+------------
+  qos_weakened                     exposes[0].qos.availability: availability of expose 'loans_table' weakened from 99.5% to 99.0%
+  quality_rule_removed             exposes[0].contract.dq.rules.branch_not_null: quality rule 'branch_not_null' removed from expose 'loans_table'; whoever relied on the check it ran loses it
+
+NON-BREAKING (1)
+----------------
+  qos_strengthened                 exposes[0].qos.freshnessSLO: freshness objective of expose 'loans_table' strengthened from PT26H to PT12H
+
+INFO (3)
+--------
+  expose_major_version_bumped      exposes[0].version: version of expose 'loans_table' changed from 1.2.0 to 2.0.0; a new major version tells consumers to expect a breaking change
+  expose_field_not_compared        exposes[0].title: title of expose 'loans_table' changed; not compared (prose; a change is listed as documentation), so review it in the contract
+  expose_field_not_compared        exposes[0].policy: policy of expose 'loans_table' changed; not compared (expose-level policy is not graded; access grants are, with --impact), so review it in the contract
+
+Summary: 2 breaking, 1 non-breaking, 3 info
+```
+
+A pipeline that passes on 0.51.x can exit `1` after the upgrade, on a contract nobody changed, if its `qos` or quality rules changed since the baseline, and the counts of changes rise for contracts whose version or not-compared fields changed. Run the gate once on the contract you release from, and read what it reports, before it blocks a merge.
+
 ### What is not compared
 
 **Column order.** Moving a column prints `No changes detected.` (measured). [`fluid contract-tests`](./contract-tests.md) fails on it.
+
+**An expose's other fields.** A change to `title`, `binding`, `policy` and the other fields listed under [An expose's own fields](#an-expose-s-own-fields) is reported as changed and not compared. It is `info`, so it never fails `--fail-on-breaking`.
 
 ### Both contracts must be valid
 
@@ -583,6 +644,10 @@ The report has three parts. This is the markdown for a change that removes a req
 | A plan that does not say what the provider replaces | `unknown`, with the reason |
 
 A partition change counts as a replacement only when the plan replaces that expose's table. A plan that replaces nothing there reads "in place", and a plan that does not name the table leaves it unknown.
+
+**Expose fields the diff does not compare.** *(since 0.52.0, [forge-cli #1402](https://github.com/Agenticstiger/forge-cli/pull/1402))* The report places such a field by what it is: a changed `binding`, `policy`, `tags` or `labels` is governance (the `policy` list of the Governance and target part), a changed `title`, `description` or `docs` is documentation, and any other is the interface. A contract whose expose changed only in its `title`, `description` or `docs` is a documentation change: the markdown and text reports open with `Documentation only: no interface, grant, target or partition changed.`, and the JSON `impact` block has `"documentation_only": true`.
+
+**Grant resources.** A grant added or removed lists its `resources`. A grant written with `resources: []` shows `"resources": []` in the JSON, and a resource written as the text `"[]"` is reported as written, `["[]"]` (measured on 0.52.0). The markdown report shows the principal and the permissions only.
 
 **Formats.** `--format markdown` and `--format text` add an Impact section. `--format json`, and the file `--out` writes, add an `impact` block with `version: "1.0"` and the keys `consumer_interface`, `governance_and_target` and `resource_impact`:
 

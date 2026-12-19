@@ -376,6 +376,7 @@ Lakekeeper grants whole tables. Each of these is a warning that says what was no
 | Code | When | Exit |
 | --- | --- | --- |
 | `ERR_POLICY_COMPILER_CRASHED` | *([forge-cli #710](https://github.com/Agenticstiger/forge-cli/pull/710), since 0.20.0)* The policy compiler raised an exception. No bindings file is written; one from an earlier run is left as it was. | 1 |
+| `ERR_POLICY_COMPILE_REFUSED` | *(since 0.52.0, [forge-cli #1399](https://github.com/Agenticstiger/forge-cli/pull/1399))* The compiler refused a grant, for example a permission no table privilege expresses. The event is `policy_compile_refused`; the message names the grant and the fix. Through 0.51.x it was reported as `policy_compiler_crashed`, with advice to read a traceback. No bindings file is written. | 1 |
 | `ERR_POLICY_COMPILE_FAILED` | The command failed outside the compiler, for example because the contract or overlay is missing or does not parse, or the bindings file cannot be written. | 1 |
 
 `policy compile` does not validate the contract against its schema, so a value of the wrong type where the compiler reads (`accessPolicy`, its `grants`, a grant's `permissions`, an expose's `binding` and `binding.location`) reaches the compiler. When it crashes there, the error names each such value by path and expected type, never by its content. A grant written as a bare string:
