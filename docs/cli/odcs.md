@@ -24,6 +24,10 @@ fluid odcs info
 | `--no-sla` | Exclude SLA properties from the output. |
 | `--odcs-version` | `3.1.0` (default) or `3.2.0`. *(since 0.37.0)* See [ODCS versions](#odcs-versions). Any other value is `ERR_ODCS_VERSION_UNSUPPORTED` (exit 2). |
 
+*(since 0.52.0, [forge-cli #1374](https://github.com/Agenticstiger/forge-cli/pull/1374))* The document `--output` names is written where it is named: a symbolic link at its name is replaced unless it leads to a file in the same folder or below, a folder link below the working folder that leads outside it is refused with `output_path_leads_outside`, and a missing folder is made. See [Where a command writes a file](../cli/README.md#where-a-command-writes-a-file).
+
+The export carries what a published document may carry: see [What an export carries](#what-an-export-carries).
+
 ### `odcs import`
 
 | Option | Description |
@@ -31,6 +35,10 @@ fluid odcs info
 | `ODCS_FILE` | Path to ODCS contract file. |
 | `--output`, `-o` | Output file path. Default: the input file's name without its last extension, plus `-fluid` and the format. `contract.fluid-odcs.yaml` writes `contract.fluid-odcs-fluid.yaml`. |
 | `--format`, `-f` | Output format: `yaml` or `json`. Default `yaml`. |
+
+*(since 0.52.0, [forge-cli #1374](https://github.com/Agenticstiger/forge-cli/pull/1374))* The contract `--output` names is written where it is named: a symbolic link at its name is replaced unless it leads to a file in the same folder or below, a folder link below the working folder that leads outside it is refused with `output_path_leads_outside`, and a missing folder is made. See [Where a command writes a file](../cli/README.md#where-a-command-writes-a-file).
+
+What the import reads from an ODCS document's own fields is in [Reading a document back](#reading-a-document-back).
 
 ### `odcs validate`
 
@@ -40,6 +48,8 @@ fluid odcs info
 | `--report PATH` | Write a structured JSON validation report to this path (for CI gates). *(since 0.21.0, [forge-cli #725](https://github.com/Agenticstiger/forge-cli/pull/725))* A file that is not valid YAML, or that the [YAML limits](./validate.md#yaml-limits) refuse, is reported too, as a failed `parse` pass. |
 | `--roundtrip` | Also verify the contract round-trips losslessly through `OdcsProvider.import_contract` → `render` and report any diff. Requires `deepdiff`, which ships only in the `dev` extra — without it the pass reports `ModuleNotFoundError`. |
 | `--no-vowl` | Skip the vowl second-pass even if installed. |
+
+*(since 0.52.0, [forge-cli #1374](https://github.com/Agenticstiger/forge-cli/pull/1374))* The `--report` file is written where it is named: a symbolic link at its name is replaced unless it leads to a file in the same folder or below, a folder link below the working folder that leads outside it is refused with `output_path_leads_outside`, and a missing folder is made. See [Where a command writes a file](../cli/README.md#where-a-command-writes-a-file).
 
 ### `odcs info`
 
@@ -91,13 +101,90 @@ Catalog rules:
 
 - A document imported from ODCS 3.2.0 and exported at the default 3.1.0 keeps its servers as they were. An `iceberg` server is invalid under 3.1.0: export it with `--odcs-version 3.2.0`.
 - `fluid generate artifacts --emit odcs` and `fluid ship` write v3.1.0. They take no version flag.
-- The other v3.2.0 additions are not written: map and vector types, `semanticType`, `context`, `synonyms`, `deprecated`, `enum` and nine more server types.
+- The other v3.2.0 additions are not written: map and vector types, `semanticType`, `deprecated`, `enum` and nine more server types. *(since 0.52.0, [forge-cli #1402](https://github.com/Agenticstiger/forge-cli/pull/1402))* `synonyms` and `context.instructions` are written: see [Native fields](#native-fields).
 - `status` is optional in v3.2.0, and the exporter still writes it.
 - `fluid odcs validate` and `ODCS_VOWL_VALIDATE=true` skip the optional vowl pass, and say so, for a version the installed vowl does not read (vowl 0.0.2 reads up to v3.1.0). The JSON schema pass is the check for v3.2.0 meanwhile.
 
-::: warning Do not put credentials in a binding
-The `fluidExtras` custom property carries a binding verbatim, at 3.1.0 too, `location.uri` included. Keep any credential out of a binding. The Iceberg sink preflight already refuses one in a catalog URL.
+## Native fields
+
+*(since 0.52.0, [forge-cli #1402](https://github.com/Agenticstiger/forge-cli/pull/1402))* Through 0.51.x, a value that ODCS has a field for was carried only in FLUID's own `fluidExtras` custom property, which a catalog that reads plain ODCS ignores. The export now writes it into the ODCS field as well, so a catalog sees it without reading `fluidExtras`:
+
+| FLUID | ODCS field | Notes |
+| --- | --- | --- |
+| A column's `sensitivity` | The property's `classification` | Both versions. |
+| A column's `labels.example` | The property's `examples`, one entry | Both versions. |
+| A column's `labels.references` | A `relationships` entry `{type: foreignKey, to: ...}` | Written where the reference has the shape the version accepts: `table.column` at 3.1.0, and more parts at 3.2.0. Any other reference stays in `fluidExtras`. |
+| A column's `labels.synonyms` | The property's `synonyms`, `[{synonym: ...}]` | 3.2.0 only. At 3.1.0 the label stays in `fluidExtras`. |
+| A string column's one `regex` validation rule | The property's `logicalTypeOptions.pattern` | Both versions. The rule's quality check is written as before. Several regex rules name no single pattern, so none is written. |
+| An expose's `policy.authz` readers and writers | The document's `roles`, `{role, access: read}` or `{role, access: write}` | Both versions. With several exposes in one document, each entry's `description` names the expose. |
+| `metadata.owner.slack` | A `support` entry `{channel, tool: slack}` | Both versions. |
+| An expose's `ai-instructions` semantics label | The schema object's `context.instructions` | 3.2.0 only. At 3.1.0 the label stays in `fluidExtras`. |
+
+A value that holds a credential (a webhook URL as the Slack channel, a `{{ secret.* }}` reader) is written into no native field, as it is not written into `fluidExtras`. See [What an export carries](#what-an-export-carries).
+
+Taking the contract's `branch` column with `sensitivity: internal`, `labels.example`, `labels.references` and `labels.synonyms`, `fluid generate standard contract.fluid.yaml --format odcs --odcs-version 3.2.0` writes (measured on 0.52.0):
+
+```yaml
+  - name: branch
+    logicalType: string
+    classification: internal
+    examples:
+    - Central
+    relationships:
+    - type: foreignKey
+      to: branches.branch_id
+    synonyms:
+    - synonym: library branch
+    logicalTypeOptions:
+      pattern: ^[A-Za-z ]+$
+    # other fields of the property (physicalType, required, quality) left out
+```
+
+At `--odcs-version 3.1.0` the same document has no `synonyms` entry, and the `synonyms` label stays under `fluidExtras` instead.
+
+## Reading a document back
+
+*(since 0.52.0, [forge-cli #1402](https://github.com/Agenticstiger/forge-cli/pull/1402))* `fluid odcs import` reads each native field above back into FLUID, so `fluidExtras` keeps only what ODCS cannot state, and FLUID to ODCS to FLUID is lossless at both versions, the lineage of a nested column included:
+
+- A `classification` in FLUID's sensitivity vocabulary becomes the column's `sensitivity`. Any other classification stays where it was.
+- A single string example, a single foreign key with only `type` and `to`, and a single synonym with only `synonym` become the column's `labels.example`, `labels.references` and `labels.synonyms`. A value in any other shape stays in the round-trip bucket, as before.
+- A document's one plain `{channel, tool: slack}` support entry becomes `metadata.owner.slack` when the document names a `team`. With no `team`, or with two such entries, the entries stay where they were.
+- The description of a schema object or a property may be an object `{purpose, ...}` where ODCS and FLUID want text: the import reads its `purpose`, and the export writes text.
+
+Two fields are read back only from a document that `fluid` wrote, which is a document with the `fluidExtras` property:
+
+- The plain `{role, access: read|write}` entries of `roles`, in a document with one schema object, become that expose's `policy.authz` readers and writers.
+- A `context.instructions` becomes the expose's `ai-instructions` semantics label.
+
+What FLUID wrote is named in the `nativeFromFluid` list of `fluidExtras`. A document that a third party wrote, or one that was imported from a third party and published again, never lists it, so the `roles` of a third party's document stay inert: importing one grants nothing.
+
+`fluid odcs import` of a contract exported by 0.52.0 or later restores each build in its reduced form, not whole (see below). Keep the bundle or the source contract for the full builds.
+
+## What an export carries
+
+*(since 0.52.0, [forge-cli #1402](https://github.com/Agenticstiger/forge-cli/pull/1402))* An ODCS document is made to leave the machine, for a catalog, a release archive or a consumer. The FLUID blocks it carries in the `fluidExtras` custom property are reduced to what a published document may hold. The same rules apply to the other exports and to every publish that sends one: [`fluid generate artifacts`](./generate-artifacts.md), [`fluid generate standard`](./generate.md#fluid-generate-standard), the per-port contracts of `--emit odps-bitol`, the [ODPS v4.1 export](./odps.md#what-the-odps-v4-1-export-carries), and the catalog publishes in [`fluid publish`](./publish.md#what-a-publish-carries).
+
+- **A build keeps only allow-listed fields:** its `id`, `description`, `pattern`, `engine`, `outputs` and `dependencies`, the `kind`, `mode` and `streams` of its source, and the `type`, `schedule` and `timezone` of its trigger. Its connection, SQL, credentials and runtime settings stay in the bundle. A contract's `schemaSignature` digest, and the `secretEnv` and `secretKeyring` names a masking policy reads its key from, are kept.
+- **Any other block carried verbatim** (a binding, governance, a consumed product) loses a key that names a secret, names where one lives, or names a connection, and a string that holds a `{{ secret.* }}` placeholder, a `{{ env.* }}` placeholder of a credential-shaped variable, the user and password of a URL, a signed link (a signature, token or key in its query or fragment), or any other credential. A key spelled with full-width letters is read as the plain one, and a key that ends in a connection word (`oracleConnection`, `connectString`, `db_dsn`) is left out like `connection` unless its value is a plain name.
+- **`servers[]` and `physicalName` follow the same rule.** What `servers[]` takes from `binding.location` (the endpoint, host, path, bucket, catalog URI, warehouse and the rest) and a schema object's `physicalName` hold no `user:password@`, no secret or credential-named environment placeholder and nothing the shared redactor masks. A required server field then takes its usual deploy-time placeholder. A file or table whose name holds an `@` is left out of the published document, and the bundle keeps it.
+- **The export says how many values it left out, never which**, because a key can be the secret itself:
+
+  ```text
+  ODCS export (fluidExtras) left out 1 value(s) that can hold a credential or a connection
+  ```
+
+- **An imported document, exported again,** keeps its own custom properties, roles, servers and other pass-through fields only where they hold no credential. An item of a list that holds a credential (a custom property, a role, a server, a quality check) is left out whole, and so is a custom property whose name is a secret, such as `dbPassword`. What holds no credential is written as it was, in the same place and order.
+
+::: warning Rotate the credentials after an earlier export
+If an export or a publish from a version before 0.52.0 went to a catalog or another shared place, rotate the credentials that the contract's bindings use.
 :::
+
+Limits to know:
+
+- A URL that holds a user and no password (`ssh://git@host/repo.git`) is left out as one that holds a password is. So is a URL value (under a `url` key or in a location) whose query holds an `@`, such as an e-mail parameter, and free text that holds a URL with a host that has no dot, a port and, later, an `@`. Each leaves out a value that holds no credential.
+- An alert route's `connection` (`alerts.routes[].connection`) is left out, so a webhook or Slack route that is imported again from ODCS needs it added back.
+- A label or metadata key whose name holds a word such as `auth`, `pass`, `token` or `sig` is read as naming a secret and is left out: `auth_type`, `pass_rate` or `token_count_source` do not reach a catalog. The bundle keeps them.
+- A path segment that reads as a credential assignment, such as `token=web` in a partition path, makes the ODCS server location fall back to its bucket.
 
 ## Quality rules in the export
 

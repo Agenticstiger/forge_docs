@@ -43,6 +43,8 @@ dist/artifacts/
 
 A contract that gets a schedule artifact adds `schedule/<product-id>[__<env>]/<build-id>_dag.py`, described in [Scheduled builds](#scheduled-builds). *(since 0.33.0, [forge-cli #979](https://github.com/Agenticstiger/forge-cli/pull/979))* A contract with a forge Spark build adds `spark/<build-id>/job.json`, described in [Spark job configs](#spark-job-configs).
 
+*(since 0.52.0, [forge-cli #1402](https://github.com/Agenticstiger/forge-cli/pull/1402))* `MANIFEST.json` names the product in `contractId`: the id `fluid bundle` records, for a bundle and for a raw contract file alike. Through 0.51.x it was always `""`. The ODCS files, the ODPS-Bitol files (the per-port contracts included) and the `opds` file carry only what a published document may hold: a build keeps only its allow-listed fields, a key or string that names or holds a credential is left out, and the run warns how many values it left out, never which. See [What an export carries](./odcs.md#what-an-export-carries) and, for the `opds` file, [What the ODPS v4.1 export carries](./odps.md#what-the-odps-v4-1-export-carries). If artifacts from an earlier version went to a catalog or another shared place, rotate the credentials the contract's bindings use.
+
 ## Syntax
 
 ```bash
@@ -57,7 +59,7 @@ fluid generate artifacts CONTRACT [--out PATH] [--emit KEYS] [--manifest PATH] [
 | Option | Description |
 | --- | --- |
 | `CONTRACT` | Bundle (`.tgz`) or contract YAML file (positional, required). |
-| `--out PATH` | Output directory. Default `dist/artifacts/`. |
+| `--out PATH` | Output directory. Default `dist/artifacts/`. *(since 0.52.0, [forge-cli #1380](https://github.com/Agenticstiger/forge-cli/pull/1380))* The folder, `MANIFEST.json`, the policy bindings and the Spark job files are written where they are named, and so are the ODCS and ODPS files ([forge-cli #1374](https://github.com/Agenticstiger/forge-cli/pull/1374)): a symbolic link at a file's name is replaced unless it leads to a file in the same folder or below, and a folder link below the working folder that leads outside it is refused with `output_path_leads_outside`, before the folder is made or an earlier run's output is cleared from it. A missing folder is made. See [Where a command writes a file](../cli/README.md#where-a-command-writes-a-file). |
 | `--emit KEYS` | Comma-separated emit keys. Default: `odps-bitol,odcs,opds,schedule,policies`. *(since 0.33.0, [forge-cli #979](https://github.com/Agenticstiger/forge-cli/pull/979))* The default also holds `spark`. See the [emit set](#emit-set). `dbt` is not an emit key; dbt projects come from [`fluid generate transformation`](./generate.md#fluid-generate-transformation). |
 | `--manifest PATH` | Where to write `MANIFEST.json`. Default `<out>/MANIFEST.json`. Stage 4 re-verifies it. |
 | `--env ENV` | The environment the artifacts are for. A bundle must have been built for it (`fluid bundle --env ENV`); a bundle built for another env is refused, because a bundle is not re-overlaid. A contract file gets the overlay applied, as `fluid bundle --env ENV` would. The value is also the `--env` every scheduled DAG passes to `fluid apply`. Default for the DAGs: `$FLUID_ENV`; if that is unset too, the DAGs carry no `--env`. `--env ''` means no `--env`. |

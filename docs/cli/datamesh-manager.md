@@ -33,13 +33,13 @@ A short alias `fluid dmm` is registered for the same command group.
 | `CONTRACT` | FLUID contract file, glob pattern or folder. A folder is searched for `*.fluid.yaml`, `*.fluid.yml` and `*.fluid.json` at any depth. One file is a single publish; a folder, a glob or several contracts publish as a [batch](#publishing-a-batch). *(since 0.37.0)* |
 | `--overlay`, `-o` | Path to overlay file. |
 | `--team-id` | Team ID. Default derived from contract owner. |
-| `--dry-run` | Preview the request payload without publishing. |
+| `--dry-run` | Preview the request payload without publishing. It prints the payloads. `fluid publish --target datamesh-manager --dry-run` lists every request instead: see [Dry run of a catalog publish](./publish.md#dry-run-of-a-catalog-publish). |
 | `--with-contract` | Also publish a companion data contract per expose. *(since 0.31.0, [forge-cli #914](https://github.com/Agenticstiger/forge-cli/pull/914))* No umbrella contract is sent, and every contract carries its expose's `version`. See [Contracts](#contracts-and-their-retirement). |
 | `--no-create-team` | Do not auto-create the team if it is missing. |
 | `--odcs-version` | ODCS version of the per-port contracts `--with-contract` sends: `3.1.0` (default) or `3.2.0`. Keep the default for a catalog that validates v3.1.0 only. See [ODCS versions](./odcs.md#odcs-versions). *(since 0.37.0)* |
 | `--status` | `draft` or `active`: send this status instead of the contract's own. A status only moves forward. See [Publishing a batch](#publishing-a-batch). *(since 0.37.0)* |
 | `--format`, `-f` | `text` (default) or `json`. `json` prints one report: the batch report for a batch, the provider's result for one file. *(since 0.37.0)* |
-| `--contract-format` | `odcs` (Open Data Contract Standard v3.1.0, default) or `dcs` (Data Contract Specification 0.9.3, deprecated). |
+| `--contract-format` | `odcs` (Open Data Contract Standard v3.1.0, default) or `dcs` (Data Contract Specification 0.9.3, deprecated). *(since 0.52.0, [forge-cli #1402](https://github.com/Agenticstiger/forge-cli/pull/1402))* The `dcs` builder carries a contract's builds in `custom.builds`, in the reduced form the `odcs` format carries them in; `fluid datamesh-manager publish` does not use that builder in 0.52.0 (the flag is accepted and changes nothing), so only the Python method `publish_data_contract(fmt="dcs")` reaches it. |
 | `--data-product-spec` | Override `dataProductSpecification` value sent to Entropy Data (e.g. `odps` or `0.0.1`). |
 | `--odps-lineage-mode` | `contract` (default) or `source-system`. `source-system` also writes `customProperties[sourceSystem]` (the upstream product id) on each consume's input port. `fluid publish --target datamesh-manager` ignores it and warns. *(since 0.31.0, [forge-cli #908](https://github.com/Agenticstiger/forge-cli/pull/908))* |
 | `--auto-approve-access` | Automatically approve Access agreements generated from `consumes[]`. Use for local sandboxes only; production workflows should review Access separately. |
@@ -148,6 +148,14 @@ fluid dmm delete-contract my-org.customer360-contract --yes
 fluid dmm wipe --yes
 fluid dmm delete-contract my-org.customer360-contract --yes   # contracts are separate
 ```
+
+## What gets sent
+
+*(since 0.52.0, [forge-cli #1402](https://github.com/Agenticstiger/forge-cli/pull/1402))* A publish carries only allow-listed fields. A source system's connection (host, port, database, URL and the like) is sent without a user and password, whatever the shape of the value, and a value that holds a signed link is left out. A database written as a DSN names no source system and no contract id. The builds, servers, labels, links and custom block of the contract are read by the rule an [ODCS export](./odcs.md#what-an-export-carries) applies, and the publish warns how many values it left out, never which. [What a publish carries](./publish.md#what-a-publish-carries) has the whole list, the known limits, and the instruction to rotate the credentials a contract's bindings use if an earlier export or publish went to a shared place.
+
+- A quality check's `implementation` that is an object or a list (a freshness rule's, for one) is sent as JSON text with sorted keys, which a server that models the field as a string accepts. The same rule is the same bytes on every publish.
+- A description that is an object `{purpose, usage, limitations, ...}` is sent as its `purpose`.
+- `fluid publish --target datamesh-manager` writes ODCS v3.1.0 and ODPS v1.0.0 whatever the exporters' defaults are, and sends a v1.1.0 ODPS `type` in the form Entropy reads (`source-aligned`, `aggregate`, `consumer-aligned`).
 
 ## Publishing a batch
 

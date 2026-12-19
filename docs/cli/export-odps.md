@@ -50,6 +50,8 @@ fluid generate standard contract.fluid.yaml --format odps-v4.1 --out my-product.
 
 ## Notes
 
+- *(since 0.52.0, [forge-cli #1374](https://github.com/Agenticstiger/forge-cli/pull/1374))* The file `--out` names is written where it is named: a symbolic link at its name is replaced unless it leads to a file in the same folder or below, and a folder link below the working folder that leads outside it is refused with `output_path_leads_outside`. See [Where a command writes a file](../cli/README.md#where-a-command-writes-a-file).
+- *(since 0.52.0, [forge-cli #1402](https://github.com/Agenticstiger/forge-cli/pull/1402))* The header states the contract's own values (`productVersion`, `categories`, the schema URL), the freshness objective is the declared one, and the build blocks in `x-fluid` keep only allow-listed fields. See [What the ODPS v4.1 export carries](./odps.md#what-the-odps-v4-1-export-carries).
 - *(since 0.50.1, [forge-cli #1297](https://github.com/Agenticstiger/forge-cli/pull/1297))* The document follows the specification's schema, as it does for `fluid generate standard --format odps-v4.1`. This command does not exit 1 for a document that does not conform; `fluid generate standard` does. See [Does the document conform?](./generate.md#does-the-document-conform).
 - This is a thin convenience wrapper that always writes to a file. For interactive workflows, validation, spec selection, or stdout output use [`fluid odps`](./odps.md) instead.
 - Internally invokes the ODPS exporter's `render()` and writes the first artifact from the returned envelope.
