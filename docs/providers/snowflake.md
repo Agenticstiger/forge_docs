@@ -829,7 +829,7 @@ The Snowflake example uses the exact same Jenkinsfile as GCP and AWS — the [Un
 
 ## Snowflake Table Properties
 
-The Snowflake module reads one table property from `binding.properties`:
+The Snowflake module maps `cluster_by` from `binding.properties` to the table and, since 0.51.0, `comment`. `cluster_by` takes a list of columns:
 
 ```yaml
 binding:
@@ -843,7 +843,7 @@ binding:
     cluster_by: ["customer_id", "order_date"]   # must be a list of columns
 ```
 
-Other keys under `binding.properties` (`table_type`, `data_retention_time_in_days`, `change_tracking`) pass validation and are not emitted. Set them on the table with your own tooling.
+*(since 0.51.0, [forge-cli #1357](https://github.com/Agenticstiger/forge-cli/pull/1357))* `fluid validate`, `fluid plan` and `fluid apply` refuse a key under `binding.properties` that forge neither maps nor reads (it reads `table` and the connection settings `account`, `database`, `role`, `schema` and `warehouse`), `table_type`, `data_retention_time_in_days` and `change_tracking` among them, since the table would be created without it. Remove the key or fix its spelling, and set the property on the table with your own tooling. Through 0.50.x those keys passed validation and were not emitted.
 
 ## Iceberg Tables via dbt (since 0.13.1)
 
