@@ -89,6 +89,9 @@ Each option takes the flag, then the variable the generated pipelines export, th
 | `--release-archive <path>` | | | *(since 0.42.0, [forge-cli #1123](https://github.com/Agenticstiger/forge-cli/pull/1123))* Also writes the sealed release as one `.tgz` at the path, after the seal and before any `--release-to` upload, and prints its SHA-256. Needs `--release-dir`. See [Release archive](#release-archive). |
 | `--release-to <s3-uri>` | | | *(since 0.42.0, [forge-cli #1116](https://github.com/Agenticstiger/forge-cli/pull/1116))* Then publishes the sealed release, write-once, under `s3://bucket/prefix/`. Needs `--release-dir` and the `aws` extra. See [Publishing to S3](#publishing-to-s3). |
 | `--release-to-require <check>` | | | *(since 0.42.0, [forge-cli #1116](https://github.com/Agenticstiger/forge-cli/pull/1116))* Refuses a `--release-to` bucket without `versioning`, or without Object Lock and a default retention (`object-lock`); repeatable or comma-separated. *(since 0.47.0, [forge-cli #1245](https://github.com/Agenticstiger/forge-cli/pull/1245))* `object-lock:N` also refuses a lock that would end sooner than N whole days. See [Publishing to S3](#publishing-to-s3) and [How long the lock must hold](#how-long-the-lock-must-hold). |
+| `--sign` | | | *(since 0.52.0, [forge-cli #1394](https://github.com/Agenticstiger/forge-cli/pull/1394))* Signs `release.json` with cosign into `release.json.sigstore.json` beside it, before the release is put in place. Needs `--release-dir`, and is refused with `--release-to`. See [Signing a release](#signing-a-release). |
+| `--sign-key <ref>` | | | *(since 0.52.0, [forge-cli #1394](https://github.com/Agenticstiger/forge-cli/pull/1394))* With `--sign`: a cosign key, a file path or a KMS URI, instead of keyless signing. A key writes to no transparency log. |
+| `--signing-config <file>` | | | *(since 0.52.0, [forge-cli #1394](https://github.com/Agenticstiger/forge-cli/pull/1394))* With `--sign`: the signing config of a Sigstore of your own (cosign 3). |
 | `--journal-dir <dir>` | | | *(since 0.33.0, [forge-cli #1003](https://github.com/Agenticstiger/forge-cli/pull/1003))* Keeps a stage journal in `dir`, and refuses a rerun whose earlier outcome is unknown. A `--release-dir` run keeps one in `.fluid/ship-journal` without it. See [The stage journal](#the-stage-journal). |
 | `--acknowledge-inspected <stage>` | | | *(since 0.33.0, [forge-cli #1003](https://github.com/Agenticstiger/forge-cli/pull/1003))* Reruns a stage whose unknown outcome you inspected, and records it. Name or number; repeatable or comma-separated. |
 | `--publish` | | | Runs stage 10. |
@@ -202,6 +205,30 @@ The flag is added whether or not `--no-verify-strict` drops `--strict`. A run th
 | `files` | The sha256 of every file in the release |
 
 `identity` holds nothing that changes from run to run, so a downstream job compares `identity_digest` to tell whether two runs built the same release. The run id and the times are in `provenance`, outside it.
+
+### Signing a release
+
+*(since 0.52.0, [forge-cli #1394](https://github.com/Agenticstiger/forge-cli/pull/1394))*
+
+`release.json` pins the plan, the bundle and the identity by digest, so [`fluid runs verify-release`](./runs.md#fluid-runs-verify-release) shows that a release is self-consistent. It does not show who made it: anyone who can write the folder can seal a different release that is just as consistent. `--sign` adds a signature that does.
+
+```bash
+fluid ship --release-dir releases/orders-1 --sign --yes
+```
+
+With `--sign`, ship signs `release.json` with `cosign sign-blob` into one Sigstore bundle, `release.json.sigstore.json`, beside it. The signing happens after the index is written and before the staging directory is renamed to `DIR`, so a run that cannot sign publishes nothing and exits as any run that fails at the seal. One signature covers the index, and the index pins every other file, so the plan format does not change. The signature file is not listed in `release.json`'s `files`, since a file cannot hold its own signature, and a release verified without a signature check ignores it.
+
+| Flag | Meaning |
+|---|---|
+| `--sign` | Signs the release this run seals. Keyless unless `--sign-key` is given. |
+| `--sign-key REF` | A cosign key, a file path or a KMS URI (`awskms://`, `gcpkms://`, `azurekms://`, `hashivault://`, `k8s://`, `pkcs11://`, `file://`). An encrypted local key needs `COSIGN_PASSWORD`. |
+| `--signing-config FILE` | The signing config of a Sigstore of your own, for cosign 3. It replaces the default for a keyless or a keyed run. |
+
+Ship checks what it can before stage 1 and exits `2` for: `--sign-key` or `--signing-config` without `--sign`, a blank value for either (an unset variable does not fall back to keyless signing), `--sign` without `--release-dir`, cosign not on `PATH`, a key that is not a path or KMS URI cosign takes, and a `--signing-config` that is not a file. `--sign` with `--release-to` is refused too, because `--release-to` does not upload `release.json.sigstore.json`: the release it published would be unsigned. Leave out `--release-to` and publish the folder yourself, or leave out `--sign`. What only cosign can say at signing time, such as its version or the Sigstore services, fails the run at the seal.
+
+**What a signature publishes.** Signing with a key writes to no transparency log and asks no timestamp authority. Forge gives cosign 3 a signing config that names no service (cosign 2: `--tlog-upload=false`), and a key is checked with `--insecure-ignore-tlog`, so a keyed run asks no Sigstore service and works offline. Keyless signing uses the public Sigstore by design: the signer's identity (an email address, or the repository, workflow and branch of a CI run) and the SHA-256 of `release.json` are recorded in the public transparency log, which is append-only, so the entry cannot be removed. Keyless signing needs an identity token, which cosign takes from the CI runner's ambient OIDC where there is one. The same key default holds for `fluid bundle --sign --sign-key`, `fluid runs receipt record --sign --sign-key` and `fluid runs deploy --sign --sign-key`. Through 0.51.x a key-signed file was also recorded in the public log.
+
+Check the signature with [`fluid apply DIR --require-signed`](./apply.md#applying-from-a-sealed-release), which reads `release.json` and its signature once, before it reads anything else of the release. Sign and verify with the same cosign major version, since 2.x and 3.x write different bundle formats.
 
 ### Sealing external files
 

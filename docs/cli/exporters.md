@@ -98,6 +98,7 @@ Exporters serialize a contract to a SPEC — they are not cloud providers (see
 
 ## Notes
 
+- *(since 0.52.0, [forge-cli #1402](https://github.com/Agenticstiger/forge-cli/pull/1402))* Every exporter keeps only what a published document may hold of a contract's builds and bindings, and the ODCS exporter writes a value into the ODCS field that exists for it. See [What an export carries](./odcs.md#what-an-export-carries) and [What the ODPS v4.1 export carries](./odps.md#what-the-odps-v4-1-export-carries).
 - **Exporters are not providers.** Spec-export formats serialize a contract to an open standard; they do not deploy infrastructure. That is why they have their own command — list deployment targets with [`fluid providers`](./providers.md) instead.
 - **The per-format export commands are unchanged and fully supported.** See [`fluid odps`](./odps.md), [`fluid odps-bitol`](./odps-bitol.md), [`fluid odcs`](./odcs.md), [`fluid export-odps`](./export-odps.md), and [`fluid generate standard`](./generate.md#fluid-generate-standard) `--format odps|odcs|odps-v4.1`.
 - **Bitol ODPS v1.1.0 is available on request since `0.13.1`.** The listing shows the v1.0.0 default; `fluid odps-bitol export --api-version v1.1.0` emits the v1.1.0 shape instead, which adds the RFC 0029 top-level `type` (`sourceAligned` / `aggregate` / `consumerAligned`, mapped from `metadata.productType`). Bitol released v1.1.0 on 2026-09-08. v1.0.0 stays the default because the emitted `apiVersion` is what every existing consumer parses, so the default moves with a schema bump rather than silently.

@@ -45,6 +45,10 @@ print(e.as_json())
 
 When the running command has a `--json` flag and the error reaches the top-level handler, the CLI prints this string to stdout instead of the panel. Not every command has `--json`; `fluid validate`, for example, uses `--format json` and prints its own report. *(since 0.31.0, [forge-cli #880](https://github.com/Agenticstiger/forge-cli/pull/880))* Each finding in that report carries an `ERR_*` code from the error catalog, with a JSON pointer, a fix and an example: see [Finding codes and `issues`](../cli/validate.md#finding-codes-and-issues).
 
+### Contract text in an error
+
+*(since 0.52.0, [forge-cli #1390](https://github.com/Agenticstiger/forge-cli/pull/1390))* An error can quote text from the contract, such as an expose id or a region in a sovereignty or residency refusal, and `fluid generate iac` runs no schema check first. The panel, its plain-text form and the one-line detail now spell each character that is not printable, `\x1b` for an escape or `\u202e` for a bidi control, so it cannot reach the terminal as written. A line break inside a field is kept, and the lines after it are indented under their label, so quoted text cannot start a line at the margin or pose as the next label. Text with such a character is masked for secrets before it is spelled. The panel title is shown as text and never read as markup: a title that quotes `[link=...]` no longer writes a terminal hyperlink, and one that quotes `[/]` no longer stops the error from printing. Plain text prints as before, and the JSON from `as_json()` and `--json` keeps every value as data.
+
 ## Two kinds of error
 
 | | Typed error (this page) | Catalogued CLI error |

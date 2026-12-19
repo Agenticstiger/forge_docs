@@ -567,7 +567,7 @@ fluid bundle contract.fluid.yaml --format tgz --out runtime/bundle.tgz \
 # emits: runtime/bundle.tgz, bundle.tgz.sigstore.json
 ```
 
-*(since 0.42.0, [forge-cli #1126](https://github.com/Agenticstiger/forge-cli/pull/1126))* `--sign` writes one Sigstore bundle, `<bundle>.sigstore.json`: the signature, the certificate in keyless mode and the transparency-log proof, with `cosign sign-blob --bundle`. Through 0.41.0 it wrote `<bundle>.sig` (and `<bundle>.pem` keyless) with `--output-signature`, which cosign 3.x refuses for a blob (`must specify --bundle with --new-bundle-format`). A keyed run on cosign 3.1.6, the paths shortened:
+*(since 0.42.0, [forge-cli #1126](https://github.com/Agenticstiger/forge-cli/pull/1126))* `--sign` writes one Sigstore bundle, `<bundle>.sigstore.json`: the signature, the certificate in keyless mode and, for a keyless signature, the transparency-log proof, with `cosign sign-blob --bundle`. Through 0.41.0 it wrote `<bundle>.sig` (and `<bundle>.pem` keyless) with `--output-signature`, which cosign 3.x refuses for a blob (`must specify --bundle with --new-bundle-format`). A keyed run on cosign 3.1.6, the paths shortened:
 
 ```console
 $ fluid bundle contract.fluid.yaml --format tgz --out b.tgz --sign --sign-key k.key
@@ -578,7 +578,9 @@ $ fluid bundle contract.fluid.yaml --format tgz --out b.tgz --sign --sign-key k.
 
 Sign and verify with the same cosign major version: 2.x writes its own bundle format, 3.x the Sigstore one.
 
-**What signing publishes.** Forge runs `cosign sign-blob` with cosign's default settings, so cosign records the signature in the public Sigstore transparency log (`rekor.sigstore.dev`), and cosign 3 also takes a timestamp from Sigstore's timestamp authority. The log entry holds the SHA-256 of the `.tgz`, the signature and the public key; the `.tgz` itself is not sent. A keyless signature's entry holds the signing certificate in place of a bare public key, and that certificate names the signer's identity, such as a workflow or an email address. The log is public and append-only, so anyone can see when a bundle was signed and with which key, and an entry cannot be removed.
+**What signing publishes.** *(since 0.52.0, [forge-cli #1394](https://github.com/Agenticstiger/forge-cli/pull/1394))* With `--sign-key`, the signature is written to no transparency log and asks no timestamp authority: forge gives cosign 3 a signing config that names no service (cosign 2: `--tlog-upload=false`), and `fluid verify-signature --key` checks it with `--insecure-ignore-tlog`, so a keyed run asks no Sigstore service. Through 0.51.x a keyed signature was recorded in the public log as described next.
+
+Keyless `--sign` runs `cosign sign-blob` with cosign's default settings, so cosign records the signature in the public Sigstore transparency log (`rekor.sigstore.dev`), and cosign 3 also takes a timestamp from Sigstore's timestamp authority. The log entry holds the SHA-256 of the `.tgz`, the signing certificate and the signature; the `.tgz` itself is not sent. The certificate names the signer's identity, such as a workflow or an email address. The log is public and append-only, so anyone can see when a bundle was signed and by whom, and an entry cannot be removed.
 
 With a SLSA provenance attestation (no cosign needed):
 

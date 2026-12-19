@@ -29,6 +29,10 @@ fluid odps info              [--spec SPEC] [--json]
 | `--validate-strict` / `--no-validate-strict` | `bitol-1.0.0` only. Validate the emitted documents against the vendored schemas. Default on; `--no-validate-strict` downgrades failures to warnings. |
 | `--pretty` / `--compact` | `odps-4.1` only. Pretty-print or compact JSON. Default pretty. |
 
+*(since 0.52.0, [forge-cli #1374](https://github.com/Agenticstiger/forge-cli/pull/1374))* What `--out` and `--out-dir` write is written where it is named: a symbolic link at a file's name is replaced unless it leads to a file in the same folder or below, a folder link below the working folder that leads outside it is refused with `output_path_leads_outside`, and a missing folder is made. See [Where a command writes a file](../cli/README.md#where-a-command-writes-a-file).
+
+The documents carry what a published document may carry: see [What the ODPS v4.1 export carries](#what-the-odps-v4-1-export-carries).
+
 ### `odps import`
 
 Accepts three entry shapes: a single ODPS doc, a directory bundle (ODPS product + sibling ODCS files), or a lone ODCS file.
@@ -41,6 +45,8 @@ Accepts three entry shapes: a single ODPS doc, a directory bundle (ODPS product 
 | `--lenient` | Downgrade an output port whose `contractId` cannot be resolved to a warning. Input ports are always lenient. Without it, an unresolved output-port `contractId` fails the import with exit 1. |
 | `-f`, `--format` | `yaml` (default) or `json`. Format of the FLUID contract written. |
 | `-o`, `--out` | Write the resulting FLUID contract to this path. Default stdout. |
+
+*(since 0.52.0, [forge-cli #1374](https://github.com/Agenticstiger/forge-cli/pull/1374))* The contract `--out` names is written where it is named: a symbolic link at a file's name is replaced unless it leads to a file in the same folder or below, a folder link below the working folder that leads outside it is refused with `output_path_leads_outside`, and a missing folder is made. See [Where a command writes a file](../cli/README.md#where-a-command-writes-a-file).
 
 ### `odps validate`
 
@@ -81,6 +87,56 @@ fluid odps validate product.odps.json --spec odps-4.1
 fluid odps info
 fluid odps info --spec bitol-1.0.0 --json
 ```
+
+## What the ODPS v4.1 export carries
+
+*(since 0.52.0, [forge-cli #1402](https://github.com/Agenticstiger/forge-cli/pull/1402))* `--spec odps-4.1` (and `fluid generate standard --format odps-v4.1`, and the `opds` file of `fluid generate artifacts`) states the contract's own values in its header and its SLA, and reduces what it carries of FLUID's blocks to what a published document may hold.
+
+**Header.** These are measured on 0.52.0 for a contract with `version: 1.2.0` and `domain: Lending`:
+
+```json
+{
+  "schema": "https://opendataproducts.org/v4.1/schema/odps.json",
+  "version": "4.1",
+  "product": {
+    "details": {
+      "en": {
+        "name": "Library loans",
+        "productID": "gold.library_loans_v1",
+        "productVersion": "1.2.0",
+        "categories": ["Lending"],
+        "...": "..."
+      }
+    }
+  }
+}
+```
+
+- `productVersion` is the contract's version, or the one version all its exposes state (`1.0.0`, not the `1` an id suffix gives). It is left out when neither names one.
+- `categories` is the contract's domain.
+- `schema` is the URL the specification publishes its schema at, `https://opendataproducts.org/v4.1/schema/odps.json`. Through 0.51.x it was a moving branch of the specification's repository. `fluid odps info --spec odps-4.1` lists the same URL.
+- The `_legacy` block is gone, and with it the crash it caused on contracts whose columns are names: four shipped 0.7.1 examples export now. A reader that used `product._legacy` reads `product.details` instead, and the columns of each output port are in the ODCS contract written beside it.
+- `dataHolder` is written only for an owner that names its organisation (`organization`, or `org`). The owner team is not the legal entity that holds the data, so it is kept in `x-fluid.owner`, and `consumes` is kept in `x-fluid.consumes`.
+- A description that is an object `{purpose, usage, limitations, ...}` is written as its `purpose`, for the product and for the output ports.
+
+**One freshness objective, the declared one.** `SLA.freshness.maxAgeHours` and the `updateFrequency` dimension come from the expose's `qos.freshnessSLO`, an ISO 8601 duration: `PT26H` is 26 hours. Only when none is declared do they come from the longest wait between two runs of the schedule of the build that writes the port, read from `execution.trigger` (`schedule`, or `cron`), and only for a schedule that states one wait: one that runs every day, or on some days of every week. A schedule restricted to days of the month or to months waits 28 to 31 days and states none. No `measurementWindow` is written, and `SLA.availability.measurementWindow` is no longer written either. An objective the export cannot read is kept as written, not replaced by a guess, and only a value written as an ISO 8601 duration is labelled as one. A `metadata.sla` that replaces the freshness block is the objective the `updateFrequency` dimension states.
+
+For `qos.freshnessSLO: PT26H` the export writes:
+
+```json
+"SLA": {
+  "availability": { "target": "99.5%" },
+  "freshness": { "slo": "PT26H", "format": "ISO8601", "schedule": "0 6 * * *", "maxAgeHours": 26 },
+  "declarative": { "default": { "dimensions": [
+    { "dimension": "uptime", "objective": "99.5", "unit": "percent" },
+    { "dimension": "updateFrequency", "objective": 26, "unit": "hours" }
+  ] } }
+}
+```
+
+With no `freshnessSLO` and the build's schedule `0 6 * * *`, the same contract states `"maxAgeHours": 24`, and `updateFrequency` is 24 hours.
+
+**What `x-fluid` carries.** The FLUID blocks in `x-fluid` are reduced as the ODCS export reduces `fluidExtras`: a build keeps only its allow-listed fields (its connection, SQL, credentials and runtime settings stay in the bundle), and any other block loses a key or a string that names or holds a credential. The export warns how many values it left out, never which. [What an export carries](./odcs.md#what-an-export-carries) has the rules and the known limits. The data access URL of the document and the Bitol ODPS output ports of `--spec bitol-1.0.0` write none of those values.
 
 ## Round trip: export a bundle, import it back
 

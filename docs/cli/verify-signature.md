@@ -4,7 +4,7 @@ Verify a Sigstore cosign signature (and optional SLSA Level 2 in-toto attestatio
 
 Added in `0.8.0`.
 
-*(since 0.42.0, [forge-cli #1126](https://github.com/Agenticstiger/forge-cli/pull/1126))* The signature, the certificate (keyless) and the transparency-log proof are one Sigstore bundle, `<BUNDLE_TGZ>.sigstore.json`, which `fluid bundle --sign` writes and this command reads with `cosign verify-blob --bundle`. Through 0.41.0 they were `<BUNDLE_TGZ>.sig` and `<BUNDLE_TGZ>.pem`, which cosign 3.x no longer writes for a blob; those files are not read any more. cosign 2.x writes its own bundle format and 3.x the Sigstore one, so sign and verify with the same cosign major version.
+*(since 0.42.0, [forge-cli #1126](https://github.com/Agenticstiger/forge-cli/pull/1126))* The signature, the certificate (keyless) and, for a keyless signature, the transparency-log proof are one Sigstore bundle, `<BUNDLE_TGZ>.sigstore.json`, which `fluid bundle --sign` writes and this command reads with `cosign verify-blob --bundle`. Through 0.41.0 they were `<BUNDLE_TGZ>.sig` and `<BUNDLE_TGZ>.pem`, which cosign 3.x no longer writes for a blob; those files are not read any more. cosign 2.x writes its own bundle format and 3.x the Sigstore one, so sign and verify with the same cosign major version.
 
 ## Syntax
 
@@ -76,7 +76,7 @@ fluid verify-signature runtime/bundle.tgz \
   --key awskms:///arn:aws:kms:us-east-1:111122223333:key/bc436485-…
 ```
 
-When `--key` is supplied, `--identity-regexp` and `--oidc-issuer-regexp` are ignored (keyed mode doesn't have OIDC identities).
+When `--key` is supplied, `--identity-regexp` and `--oidc-issuer-regexp` are ignored (keyed mode doesn't have OIDC identities). *(since 0.52.0, [forge-cli #1394](https://github.com/Agenticstiger/forge-cli/pull/1394))* A keyed check passes `--insecure-ignore-tlog` to cosign: it trusts the key and asks no Sigstore service, because `fluid bundle --sign --sign-key` writes the signature to no transparency log.
 
 ## Relationship with `fluid bundle --sign`
 

@@ -26,6 +26,10 @@ fluid odps-bitol info
 | `--no-custom` | Exclude custom properties from the output. |
 | `--api-version` | ODPS `apiVersion` to emit: `v1.0.0` or `v1.1.0`. Both are released Bitol standards. `v1.1.0` (RFC 0029, released 2026-09-08) adds the top-level `type` — `sourceAligned` / `aggregate` / `consumerAligned`, mapped 1:1 and bidirectionally to FLUID SDP / ADP / CDP (`metadata.productType`) — and forge-cli has emitted it on request since v0.13.1. `v1.0.0` stays the default: the emitted `apiVersion` is what every existing consumer parses, so the default moves with a schema bump rather than silently. The `ODPS_API_VERSION` env var sets the default. |
 
+*(since 0.52.0, [forge-cli #1374](https://github.com/Agenticstiger/forge-cli/pull/1374))* The document `--output` names is written where it is named: a symbolic link at its name is replaced unless it leads to a file in the same folder or below, a folder link below the working folder that leads outside it is refused with `output_path_leads_outside`, and a missing folder is made. See [Where a command writes a file](../cli/README.md#where-a-command-writes-a-file).
+
+*(since 0.52.0, [forge-cli #1402](https://github.com/Agenticstiger/forge-cli/pull/1402))* The product document and the ODCS contracts of its output ports carry only what a published document may carry: a build keeps only allow-listed fields, and a key or string that names or holds a credential is left out. The export warns how many values it left out, never which. See [What an export carries](./odcs.md#what-an-export-carries). A description given as an object `{purpose, usage, limitations, ...}` is written as its `purpose` for each output port.
+
 ### `odps-bitol validate`
 
 | Option | Description |

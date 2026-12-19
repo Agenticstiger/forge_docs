@@ -396,11 +396,29 @@ What the check does and skips:
 - It runs offline and in memory: the provider's `emit_refusals` where it has one (no module is built), otherwise the module `fluid apply` builds, with no state backend, no `tofu`, no file written and no cloud call. Credentials come from the environment only, never the keyring or a secret store.
 - A plan the provider's own validator rejects (an S3 bucket name under 3 characters, say) also fails the plan, with `planner_failed` and no `plan.json`.
 - A streaming plan, and `fluid plan --tofu`, skip it. `--tofu` builds the module itself, at its own step.
-- An error in the check that is not a refusal is a warning (`plan_emitter_check_skipped`), and the plan goes on.
+- An error in the check that is not a refusal is a warning (`plan_emitter_check_skipped`), and the plan goes on. *(since 0.52.0, [forge-cli #1373](https://github.com/Agenticstiger/forge-cli/pull/1373))* An AWS schedule the planner refuses is not such an error: it fails the plan, as `fluid generate iac`, `fluid diff` and `fluid apply` do. Through 0.51.x it ended as the warning `plan_emitter_check_skipped` or `schedule_planner_failed` and the plan was written.
 - A Spark refusal that no operator list can clear fails the plan with `plan_spark_refused`.
 - For AWS, an unset `FLUID_SPARK_GLUE_JARS_URL` is reported after every refusal the contract itself decides. On its own it is the warning above. When the contract is also refused for a reason of its own, the plan fails with that refusal, and the unset prefix shows only once that is fixed.
 
 A pull-request job that runs `fluid plan` on each changed contract now shows a refused contract as a failed plan. The refusal check adds nothing to `plan.json`.
+
+### Governance a target does not apply
+
+*(since 0.52.0, [forge-cli #1375](https://github.com/Agenticstiger/forge-cli/pull/1375))* `fluid plan` prints the notes [`fluid validate`](./validate.md#governance-a-target-does-not-apply) gives for governance a target does not apply, each on a line that starts `Note: `, before the plan block: a local expose that declares `accessPolicy.grants`, `policy.authz` or `lifecycle.expire: true`, and an AWS or GCP expose that declares `policy.authz.readers` or `writers` that no grant is written from. For a local expose that declares all of them:
+
+```text
+Note: exposes[members]: a local apply holds no access control, because a local file has no principals: nothing enforces accessPolicy.grants, policy.authz.writers on a local file; policy.authz.readers is enforced only when the MCP output port serves the file.
+
+Note: exposes[members]: lifecycle.expire does not apply to a local file, so nothing deletes it after the retention. Remove old files with your own job.
+```
+
+For an AWS binding that declares `accessPolicy.grants` and no `governance.lakeFormation.grants`, it prints the warning `fluid validate` gives, on a line that starts `Warning: `:
+
+```text
+Warning: accessPolicy.grants are not enforced on aws binding(s) members: the AWS emitter does not write accessPolicy, and these bindings declare no governance.lakeFormation.grants, the AWS form of who may read the table. Add them to the aws overlay's binding (column restrictions then narrow them).
+```
+
+The plan is written unchanged and the run exits `0`. Nothing is written to `plan.json`, so no plan digest moves. `policy.privacy.rowLevelPolicy` on an AWS or GCP expose is refused instead, with kind `aws-governance-unmapped` or `gcp-governance-unmapped` and no `plan.json`; see [Governance binding checks](./validate.md#governance-binding-checks-since-0-17-0). `fluid apply` prints the same notes.
 
 ### Declared masking
 

@@ -196,7 +196,7 @@ With `--json` it prints `source`, `status` (`intact`, `not-intact` or `undecided
 | `1` | Not intact: no `release.json` there, a record that does not parse or is not `fluid-release/1`, an identity digest that does not match, a file that is missing, changed, reached through a link or listed under a path a release never writes, or a file `identity` pins that is not listed with its digest. |
 | `2` | Cannot decide: the release cannot be read (access denied, a network error, a bucket that does not exist), or boto3 is missing for an `s3://` source (install the `aws` extra). A local directory needs no extra. |
 
-Like [Intact and not intact](#intact-and-not-intact), this proves the bytes match the index, not who wrote the index. The same check is public in Python as `fluid_build.api.verify_release`, and `runs status --release-dir` uses its identity check.
+Like [Intact and not intact](#intact-and-not-intact), this proves the bytes match the index, not who wrote the index. *(since 0.52.0, [forge-cli #1394](https://github.com/Agenticstiger/forge-cli/pull/1394))* An intact release is self-consistent and shows nothing about who made it: anyone who can write the folder can seal another release that is just as intact. To know who sealed it, make the release with [`fluid ship --release-dir DIR --sign`](./ship.md#signing-a-release) and apply it with [`fluid apply DIR --require-signed`](./apply.md#requiring-a-signed-release). `verify-release` does not read the signature file. The same check is public in Python as `fluid_build.api.verify_release`, and `runs status --release-dir` uses its identity check.
 
 ## `fluid runs receipt`
 
@@ -241,7 +241,7 @@ The result is `PASSED` when the report's verdict passes, the report checked the 
 | `--target T` | Where the release went, repeatable. `s3://bucket/key#versionId` names an object version, since a key alone can change. `git+<repo>@<commit>` takes a full commit and is recorded, never checked. The repository URL is kept without user, password, query or fragment. |
 | `--check-targets` | Reads each S3 target version back and records the checksums S3 holds for it (its sha256 when it has one), its ETag and its size. A version that is not there fails the receipt. One that cannot be read writes nothing, with exit `2`. |
 | `--sign` | Also stores an in-toto Statement of the SLSA verification-summary type over the release's `release.json`, signed with cosign (keyless) into one bundle beside it (`<stem>.intoto.jsonl.sigstore.json`). It is signed before anything is written. Needs cosign 2.0 or later; sign and verify with the same major version, since 2.x and 3.x write different bundle formats. See [What signing publishes](#what-signing-publishes). |
-| `--sign-key REF` | With `--sign`: a cosign key, either a path or a KMS URI. |
+| `--sign-key REF` | With `--sign`: a cosign key, either a path or a KMS URI. *(since 0.52.0, [forge-cli #1394](https://github.com/Agenticstiger/forge-cli/pull/1394))* A key-signed receipt is written to no transparency log. |
 | `--actor-kind KIND`, `--actor-id ID` | *(since 0.47.0, [forge-cli #1245](https://github.com/Agenticstiger/forge-cli/pull/1245))* Who acted: `person`, `service` or `agent`, and a handle. They go together. Read from `FLUID_ACTOR_KIND` and `FLUID_ACTOR_ID` when no option is given. See [Who acted](#who-acted). |
 | `--actor-sponsor ID`, `--actor-model NAME` | *(since 0.47.0, [forge-cli #1245](https://github.com/Agenticstiger/forge-cli/pull/1245))* Who the actor acted for, and, for an agent only, its model. Read from `FLUID_ACTOR_SPONSOR` and `FLUID_ACTOR_MODEL`. |
 | `--json` | Prints the receipt and the files written. |
@@ -250,7 +250,9 @@ Exit `0` `PASSED`, `1` `FAILED` or refused (nothing written), `2` cannot decide 
 
 #### What signing publishes
 
-With `--sign`, forge runs `cosign sign-blob` with cosign's default settings, so cosign records the signature in the public Sigstore transparency log (`rekor.sigstore.dev`), and cosign 3 also takes a timestamp from Sigstore's timestamp authority. The log entry holds the SHA-256 of the signed Statement, the signature and the public key; the Statement itself is not sent. A keyless signature's entry holds the signing certificate in place of a bare public key, and that certificate names the signer's identity, such as a workflow or an email address. The log is public and append-only, so anyone can see when a receipt was signed and with which key, and an entry cannot be removed. The same holds for `--sign` on [`runs deploy`](#fluid-runs-deploy).
+*(since 0.52.0, [forge-cli #1394](https://github.com/Agenticstiger/forge-cli/pull/1394))* With `--sign --sign-key REF`, the signature is written to no transparency log and asks no timestamp authority: forge gives cosign 3 a signing config that names no service (cosign 2: `--tlog-upload=false`), and a key is checked with `--insecure-ignore-tlog`, so a keyed run asks no Sigstore service. Through 0.51.x a keyed signature was recorded in the public log as described next.
+
+With `--sign` and no key (keyless), forge runs `cosign sign-blob` with cosign's default settings, so cosign records the signature in the public Sigstore transparency log (`rekor.sigstore.dev`), and cosign 3 also takes a timestamp from Sigstore's timestamp authority. The log entry holds the SHA-256 of the signed Statement, the signing certificate and the signature; the Statement itself is not sent. The certificate names the signer's identity, such as a workflow or an email address. The log is public and append-only, so anyone can see when a receipt was signed and by whom, and an entry cannot be removed. The same holds for `--sign` on [`runs deploy`](#fluid-runs-deploy).
 
 #### Who acted
 

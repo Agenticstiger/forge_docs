@@ -1,6 +1,6 @@
 # CLI Reference
 
-This section tracks the command surface of `forge-cli` `0.51.0`, the release `pip install data-product-forge` installs. `fluid --help` shows the promoted commands.
+This section tracks the command surface of `forge-cli` `0.52.0`, the release `pip install data-product-forge` installs. `fluid --help` shows the promoted commands.
 
 ::: tip Looking up *how to do something* (not *what a command does*)?
 The page you actually want is [**CLI by task →**](./tasks/) — narrative walkthroughs organized around things you might be trying to accomplish, like "deploy to a new cloud", "add quality rules", "debug a failed run", or "add agent governance". Each task page links to the relevant commands. **This** page is the command index, grouped by purpose — better for lookup, worse for onboarding.
@@ -177,6 +177,21 @@ ODPS and ODCS are **spec exporters**, not cloud providers — they serialize a c
 | [`fluid provider-init`](./provider-init.md) | Scaffold a new provider package with an entry point and a conformance test |
 | [`fluid roadmap`](./roadmap.md) | Print the engineering roadmap bundled with the CLI |
 | [`fluid version`](./version.md) | Show CLI version and environment details |
+
+## Where a command writes a file
+
+*(since 0.52.0, [forge-cli #1374](https://github.com/Agenticstiger/forge-cli/pull/1374), [forge-cli #1380](https://github.com/Agenticstiger/forge-cli/pull/1380))* A command that writes a file at a path you name (an `--output`, `--out`, `--report` or the contract it rewrites) writes it where it is named, as forge's own files are written:
+
+- A symbolic link at the file's name is replaced by the file, unless the link leads to a file in the same folder or below it. A link that leads to such a file is written through.
+- A folder on the way, below the folder forge runs in, that is a link leading outside it is refused with `output_path_leads_outside`, before anything is made, cleared or written. A missing folder is made.
+- An existing file is written in place, as before.
+- A contract a command edits in place is reached through links that stay inside the project. A link that takes it outside is refused.
+- A named pipe inside the project is not taken as an output path. One outside it, or `/dev/fd/N`, still is.
+- On Windows, these files end their lines with LF, as on other systems.
+
+When a command stops with `output_path_leads_outside`, point the flag at the folder you want, name the folder the link leads to directly as an absolute path, or make the link lead inside the project.
+
+Since 0.52.0 this covers `fluid market --output` and the blueprint it instantiates, `fluid odcs import`, `odcs export` and `odcs validate --report`, `fluid odps export` (`--out` and `--out-dir`), `odps-bitol export` and `odps import`, `fluid verify --out`, `fluid generate dbt-tests`, `fluid split`, `fluid generate artifacts` (its `--out` folder, `MANIFEST.json`, policy bindings and Spark job files), `fluid forge data-model` and its sidecar and DDL files, `fluid forge`, `fluid forge ai`, `fluid init`, `fluid mask --out`, and `fluid contract apply-suggestion` with its `.bak` backup. Through 0.51.x the same rule covered the reports of `fluid validate`, `fluid test`, `policy-check`, `contract-validation`, `validate-artifacts` and `schedule-sync`, the scheduler files, the OpenTofu module and the bundled contract (see the [0.51.0 upgrade notes](../upgrading.md#changes-in-0-51-0)).
 
 ## Command discovery
 

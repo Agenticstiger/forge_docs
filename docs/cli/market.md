@@ -86,6 +86,8 @@ No registry configured; showing bundled blueprints. Set FLUID_API_URL or FLUID_P
 | `--limit` | Maximum results per catalog. Default `50`. |
 | `--offset` | Pagination offset. Default `0`. |
 
+*(since 0.52.0, [forge-cli #1374](https://github.com/Agenticstiger/forge-cli/pull/1374))* The file `--output` names, and the file of a blueprint it instantiates, is written where it is named: a symbolic link at its name is replaced unless it leads to a file in the same folder or below, a folder link below the working folder that leads outside it is refused with `output_path_leads_outside`, and a missing folder is made. See [Where a command writes a file](./README.md#where-a-command-writes-a-file).
+
 ### Details and statistics
 
 | Option | Description |
