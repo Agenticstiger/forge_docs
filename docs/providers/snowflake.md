@@ -384,7 +384,7 @@ An Iceberg expose on `platform: snowflake` compiles to the same Snowflake grant,
 
 ### What each permission grants
 
-*(since 0.52.0, [forge-cli #1378](https://github.com/Agenticstiger/forge-cli/pull/1378))* One map turns a grant's permissions into Snowflake table privileges. `fluid policy compile` writes it, `fluid apply` grants it and `fluid verify` expects it. Each permission is read in lower case:
+*(since 0.52.0, [forge-cli #1378](https://github.com/Agenticstiger/forge-cli/pull/1378))* One map turns a grant's permissions into Snowflake table privileges. `fluid policy compile` writes it, `fluid apply` grants it and `fluid verify` expects it. The contract schema lists the permissions in lower case:
 
 | Permission | Privileges on a table |
 | --- | --- |
@@ -792,7 +792,7 @@ A Snowflake expose with no `location.database` is reported once, by the binding 
 
 ### Snowflake-Native Security
 
-What 0.52.0 does with each governance field on a Snowflake binding. Before the release a row is marked with, each of those read "not applied" or "not read":
+What 0.52.0 does with each governance field on a Snowflake binding. Before the release a row names, that row read "not applied" or "not read":
 
 | Contract field | On Snowflake |
 |-----------------|-------------------------|
