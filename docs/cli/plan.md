@@ -434,6 +434,44 @@ On the local provider a `mask`, `hash`, `tokenize` or `encrypt` rule, or any oth
 
 A contract of `fluidVersion` 0.7.6 or older that sets a consumer's `audience` or `clearance` is refused as well, with the advice to declare 0.7.7: see [Consumer checks](./validate.md#consumer-checks-0-7-7).
 
+### Snowflake: what the plan reads from the account
+
+*(since 0.53.0)* Plain `fluid plan` reads nothing from a Snowflake account. Three checks read it in the OpenTofu plan, so they run in `fluid plan --tofu`, in the plan step of `fluid apply` and in a module from [`fluid generate iac`](./generate-iac.md) that you plan by hand with `tofu plan`. Each stops before any change, with exit code `1`, and `fluid apply` shows it as `opentofu_plan_failed` with a `kind`, the message and the fix:
+
+| Check | The plan stops when | `kind` |
+| --- | --- | --- |
+| The roles the contract names *([forge-cli #1404](https://github.com/Agenticstiger/forge-cli/pull/1404))* | `SHOW ROLES`, run as the role that runs the plan, lists no role of the exact name that a grant, column restriction or row filter names | `snowflake-role-missing` |
+| The region *([forge-cli #1400](https://github.com/Agenticstiger/forge-cli/pull/1400), since 0.52.0)* | The account's region (`SELECT CURRENT_REGION()`) differs from `binding.location.region` | `snowflake-region` |
+| Lower case columns *([forge-cli #1414](https://github.com/Agenticstiger/forge-cli/pull/1414))* | A table the module created earlier holds a plain column that is not written in upper case | `snowflake-column-guard` |
+
+**A role that does not exist.** A grant to a missing role used to fail half way through an apply, and a column restriction or row filter that named one covered nobody. Create the role, or correct its name in the contract (an unquoted name is stored upper case; a quoted one keeps its case). A role that differs only by case does not count, and a role the running role cannot see fails the same way:
+
+```text
+❌ opentofu_plan_failed  [ERR_OPENTOFU_PLAN_FAILED]
+  kind: snowflake-role-missing
+  error: A grant, column restriction or row filter in the contract names the Snowflake role KEEPER, and SHOW ROLES returns no role of that exact name: the role does not exist, or the role running fluid apply cannot see it. ...
+  remediation: ['Nothing was changed. Create each role named above, or correct its name in the contract, then run fluid apply again.']
+```
+
+**A table with lower case columns.** The module now writes a plain column name in upper case, as a build does, so a table it created earlier with lower case columns cannot take the new names, and the apply would stop half way. The plan stops first and prints one statement for each column. forge never renames a column: run them once, then plan or apply again:
+
+```text
+❌ opentofu_plan_failed  [ERR_OPENTOFU_PLAN_FAILED]
+  kind: snowflake-column-guard
+  error: "LIBRARY_DB"."CIRC"."LOANS" holds columns the module now writes in upper case, as a build does: book_id. The module never renames a column. Nothing was applied.
+  remediation: ['Rename the columns once with these statements, then run the apply again:', 'ALTER TABLE "LIBRARY_DB"."CIRC"."LOANS" RENAME COLUMN "book_id" TO "BOOK_ID";']
+```
+
+A rename changes metadata only, and the mask, the row access policy and the column tags follow it. For an Iceberg table the statement is `ALTER ICEBERG TABLE`. A table a build already recreated needs nothing, and a table or schema that does not exist yet passes. The guard costs one `SHOW TABLES` and one `DESCRIBE` for each guarded table, about 0.2 to 0.5 s each. Each message is shown whole only when it is the single error of the plan, so a plan that also failed for another reason prints the end of its raw output, with secrets masked. [Column names](../providers/snowflake.md#column-names) has the rest.
+
+**A region the tables do not know.** *([forge-cli #1415](https://github.com/Agenticstiger/forge-cli/pull/1415))* A `binding.location.region` that the AWS, Azure and GCP region tables do not know passes `fluid validate`, and the OpenTofu plan prints a note that names the field and not the region, because the contract it reads is filled in from the environment. The plan still stops unless the account is in that region:
+
+```text
+  note: exposes[loans].binding.location.region names a region the AWS, Azure and GCP region tables do not know (its text is not shown here, since it may come from the environment), so no jurisdiction is read from it. The plan still stops unless the Snowflake account's region (SELECT CURRENT_REGION()) is this one.
+```
+
+**A build that runs as a covered role.** *([forge-cli #1413](https://github.com/Agenticstiger/forge-cli/pull/1413), [forge-cli #1417](https://github.com/Agenticstiger/forge-cli/pull/1417))* `fluid plan` prints a note, with no session, when a restricted Snowflake expose and a build that runs on Snowflake meet: a role that holds a role a column restriction or row filter covers reads the masked values and the filtered rows, and writes them that way. `fluid apply` checks the build's role before it runs the build: see [A build that runs as a covered role](./apply.md#a-snowflake-build-that-runs-as-a-covered-role).
+
 ## Examples
 
 ### Basic plan

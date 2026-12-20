@@ -344,12 +344,13 @@ What a catalog is sent, in detail:
 - A description that is an object `{purpose, usage, limitations, ...}` is shown as its `purpose`, for the product, for a column and for the native contract's `info`. Through 0.51.x, DataHub, OpenMetadata and Entropy Data were sent the text of a Python dict, with the object's other members in it. The ODPS output ports show the `purpose` too.
 - A quality check's `implementation` that is an object or a list (a freshness rule's, for one) goes to Entropy Data as JSON text with sorted keys, so a server that models the field as a string accepts it, and the same rule is the same bytes on every publish. The ODCS export is unchanged.
 - A Bitol ODPS v1.1.0 `type` goes in the form Entropy reads: `source-aligned`, `aggregate` or `consumer-aligned`.
-- The registrar writes ODCS v3.1.0 and ODPS v1.0.0 whatever the exporters' defaults are.
+- The registrar writes ODCS v3.1.0 and ODPS v1.0.0 whatever the exporters' defaults are, so the newer defaults of stage 3 (*since 0.53.0*) do not change what a publish sends.
+- *(since 0.53.0, [forge-cli #1412](https://github.com/Agenticstiger/forge-cli/pull/1412), [forge-cli #1419](https://github.com/Agenticstiger/forge-cli/pull/1419))* An alert route's `connection` id (`hooks_conn`, `slackOpsProd`) is kept in what a catalog is sent, and a label or metadata key that only describes a secret (`auth_type`, `pass_rate`) keeps a plain value. See [What an export carries](./odcs.md#what-an-export-carries) for the rules.
 
 Known limits:
 
 - Publishing to OpenMetadata 2.1.x fails on the first table request (HTTP 400), as it did before 0.52.0: the table body names no database schema, carries a fully qualified name, and writes custom properties the server does not know. The dry run lists these requests as the publish sends them.
-- A value that holds no credential can be left out with one that does: a URL with a user and no password, a label or metadata key whose name holds a word such as `auth`, `pass`, `token` or `sig` (`auth_type`, `pass_rate`), and the other cases listed under [Limits to know](./odcs.md#what-an-export-carries). An alert route's `connection` is left out, and a path segment such as `token=web` makes the ODCS server location fall back to its bucket. The bundle keeps all of them.
+- A value that holds no credential can be left out with one that does: a URL with a user and no password, a label or metadata key whose name holds a word such as `auth`, `pass`, `token` or `sig` and does not end in a word that only describes a secret (`auth_type`, `pass_rate`), and the other cases listed under [Limits to know](./odcs.md#what-an-export-carries). A path segment such as `token=web` makes the ODCS server location fall back to its bucket. The bundle keeps all of them.
 
 ## Notes
 

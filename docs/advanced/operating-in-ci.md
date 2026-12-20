@@ -67,6 +67,15 @@ The `RUN_STAGE_<N>_<NAME>` switches and the stage knobs (`APPLY_MODE`, `FLUID_EN
 
 `FLUID_PACKAGE_SPEC`, `FLUID_PIP_INDEX_URL`, `FLUID_PIP_EXTRA_INDEX_URL` and `FLUID_ALLOW_PRERELEASE` are never a run-time input on GitHub Actions, GitLab CI, Azure DevOps, Bitbucket or CircleCI. Whoever starts a run could otherwise choose the package that the apply job installs, with its deploy credentials. Set them as repository or project variables. Without them, the install uses the version that generated the file. Jenkins and Tekton still take these four as build parameters. GitLab CI's Run pipeline form takes any variable, so keep Settings > CI/CD > Variables > Minimum role to use pipeline variables at Maintainer or No one allowed: whoever may set pipeline variables can pass `FLUID_PACKAGE_SPEC` to a run. No one allowed is GitLab.com's default for new projects, and Maintainer is the default on self-managed GitLab. In 0.33.0 the form is `spec:inputs` and needs no pipeline variables, so set the minimum role to No one allowed ([forge-cli #987](https://github.com/Agenticstiger/forge-cli/pull/987)).
 
+### Standard versions in stage 3
+
+*(since 0.53.0, [forge-cli #1407](https://github.com/Agenticstiger/forge-cli/pull/1407))* Stage 3 of a generated pipeline (`fluid ship --stage 3`) passes no version option, so it writes the newest version of each standard: ODPS 4.2, Bitol ODPS `v1.1.0` and ODCS 3.2.0. Through 0.52.x it wrote 4.1, `v1.0.0` and 3.1.0. A catalog that validates only the earlier versions needs two changes in the generated file:
+
+- Set `ODPS_VERSION=4.1` and `ODPS_API_VERSION=v1.0.0` in the environment of the job that runs stage 3. The generated environment block (`env:` on GitHub Actions) lists the stage knobs (`GENERATE_EMIT` and the others) and not these two, so add them there, or set them on the runner.
+- Pass `--odcs-version 3.1.0` to stage 3 (`fluid ship --stage 3 --odcs-version 3.1.0`), because ODCS has no environment variable.
+
+A pin to a version no exporter writes (`ODPS_VERSION=4.0`) stops stage 3 with exit code 2 and the event `odps_lf_version_unsupported`; through 0.52.x it was ignored with a log warning. Stage 4 reads each document by the version it declares, so a pipeline can change a version without changing stage 4. See [Standard versions](../cli/generate-artifacts.md#standard-versions).
+
 ### GitLab CI: form, release packet and impact report
 
 *(since 0.33.0, [forge-cli #987](https://github.com/Agenticstiger/forge-cli/pull/987))* The file that `fluid generate ci --system gitlab` writes has three jobs, `fluid-plan`, `fluid-impact` and `fluid-apply` (an add-on adds one more), and declares a `spec:inputs` header.

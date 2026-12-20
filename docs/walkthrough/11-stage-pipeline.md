@@ -160,7 +160,7 @@ Validation Warnings:
 
 ### Stage 3: generate artifacts
 
-[`fluid generate artifacts`](../cli/generate-artifacts.md) writes the catalog, schedule and policy artifacts from the bundle.
+[`fluid generate artifacts`](../cli/generate-artifacts.md) writes the catalog, schedule and policy artifacts from the bundle. *(since 0.53.0, [forge-cli #1407](https://github.com/Agenticstiger/forge-cli/pull/1407))* The catalog artifacts are the newest version of each standard (ODPS 4.2, Bitol ODPS `v1.1.0`, ODCS 3.2.0) unless `--odps-lf-version`, `--odps-bitol-version` or `--odcs-version` chooses another: see [Standard versions](../cli/generate-artifacts.md#standard-versions).
 
 ```bash
 fluid generate artifacts runtime/bundle.tgz --env dev --contract-path contract.fluid.yaml \
@@ -206,7 +206,7 @@ A contract split into fragments with `$ref` (the layout [`fluid split`](../cli/s
 
 ### Stage 4: validate artifacts
 
-[`fluid validate-artifacts`](../cli/validate-artifacts.md) re-hashes every file against `MANIFEST.json` and validates each format. The Jenkins stage runs only when `dist/artifacts/MANIFEST.json` exists, so a build with stage 3 off skips it.
+[`fluid validate-artifacts`](../cli/validate-artifacts.md) re-hashes every file against `MANIFEST.json` and validates each format, each document against the schema of the version it declares *(since 0.53.0)*. The Jenkins stage runs only when `dist/artifacts/MANIFEST.json` exists, so a build with stage 3 off skips it.
 
 ```bash
 fluid validate-artifacts dist/artifacts/ --manifest dist/artifacts/MANIFEST.json \

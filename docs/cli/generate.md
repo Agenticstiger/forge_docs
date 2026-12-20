@@ -15,9 +15,9 @@ fluid generate flink <contract> --out <dir>
 
 **Stage 3 of the 11-stage pipeline.** One call writes the catalog and execution artifacts for a contract:
 
-- ODCS (v3.1.0) contract files under `odcs/`
-- ODPS-Bitol (v1.0.0) product files under `odps-bitol/`
-- Open Data Product Specification v4.1 product file under `opds/`
+- ODCS contract files under `odcs/`: v3.2.0, or v3.1.0 with `--odcs-version 3.1.0` *(since 0.53.0, [forge-cli #1407](https://github.com/Agenticstiger/forge-cli/pull/1407))*
+- ODPS-Bitol product files under `odps-bitol/`: v1.1.0, or v1.0.0 with `--odps-bitol-version v1.0.0` *(since 0.53.0)*
+- Open Data Product Specification product file under `opds/`: 4.2, or 4.1 with `--odps-lf-version 4.1` *(since 0.53.0)*
 - Airflow DAGs under `schedule/`, when the contract has an `orchestration.engine` or a scheduled build
 - Policy bindings under `policy/bindings.json` (IAM / GRANT)
 - A `MANIFEST.json` (SHA-256 per file and a merkle root) that stage 4 verifies
@@ -30,7 +30,7 @@ fluid generate artifacts runtime/bundle.tgz --env aws \
   --contract-path contracts/orders/contract.fluid.yaml                             # DAGs that run `fluid apply --env aws`
 ```
 
-Options: `CONTRACT`, `--out`, `--emit`, `--manifest`, `--env`, `--contract-path`. The output tree, the emit keys, the scheduled-build DAGs and the fragment-layout limitation are on the [`generate artifacts`](./generate-artifacts.md) page. Verify the emitted tree with [`fluid validate-artifacts`](./validate-artifacts.md) (stage 4).
+Options: `CONTRACT`, `--out`, `--emit`, `--manifest`, `--env`, `--contract-path`, and *(since 0.53.0)* `--odps-lf-version`, `--odps-bitol-version` and `--odcs-version`. The output tree, the emit keys, the scheduled-build DAGs and the fragment-layout limitation are on the [`generate artifacts`](./generate-artifacts.md) page. Verify the emitted tree with [`fluid validate-artifacts`](./validate-artifacts.md) (stage 4).
 
 ### `fluid generate flink`
 
@@ -1158,6 +1158,7 @@ The Open Data Product Specification v4.1 exporter (`--format odps-v4.1`) reads t
 | `ODPS_INCLUDE_EXECUTION_DETAILS` | `false` | Include execution details (triggers, runtime) |
 | `ODPS_TARGET_PLATFORM` | `generic` | Platform-specific tuning (`collibra`, etc.) |
 | `ODPS_VALIDATE_OUTPUT` | `true` | Check the written document against the specification's schema |
+| `ODPS_VERSION` | `4.1` | *(since 0.53.0, [forge-cli #1407](https://github.com/Agenticstiger/forge-cli/pull/1407))* The version of the specification the exporter writes when nothing asks for another one: `4.1` or `4.2`. `--format odps-v4.1` and `fluid odps export --spec odps-4.1` write 4.1 whatever it says. `fluid generate artifacts` and `fluid ship` read it as a pin over their default of 4.2, and refuse a value no exporter writes with `odps_lf_version_unsupported` (exit 2): see [Standard versions](./generate-artifacts.md#standard-versions) |
 
 Each of these still accepts its older `OPDS_*` spelling (for example `OPDS_VALIDATE_OUTPUT`) and logs a deprecation warning when only that one is set.
 
@@ -1165,7 +1166,7 @@ The Bitol exporter (`--format odps`, `odps-bitol`) reads this one:
 
 | Env var | Default | Purpose |
 | --- | --- | --- |
-| `ODPS_API_VERSION` | `v1.0.0` | Bitol ODPS `apiVersion` to emit. `v1.1.0` (released by Bitol on 2026-09-08) opts into the RFC 0029 top-level `type` field (see [`fluid odps-bitol`](./odps-bitol.md)); `v1.0.0` stays the default because the emitted `apiVersion` is what every existing consumer parses, so the default moves with a schema bump rather than silently. |
+| `ODPS_API_VERSION` | `v1.0.0` | Bitol ODPS `apiVersion` to emit. `v1.1.0` (released by Bitol on 2026-09-08) opts into the RFC 0029 top-level `type` field (see [`fluid odps-bitol`](./odps-bitol.md)); `v1.0.0` stays the default because the emitted `apiVersion` is what every existing consumer parses, so the default moves with a schema bump rather than silently. *(since 0.53.0, [forge-cli #1407](https://github.com/Agenticstiger/forge-cli/pull/1407))* Stage 3 (`fluid generate artifacts` and `fluid ship`) writes `v1.1.0` unless `--odps-bitol-version` or this variable says another, and refuses a value no exporter writes with `odps_bitol_version_unsupported` (exit 2). |
 
 Formats are deterministic: identical input yields byte-identical output, so the result can be checked into version control.
 

@@ -212,6 +212,8 @@ Each mismatch is scored:
 
 `--strict` fails on CRITICAL. `--fail-on-warning` also fails on WARNING and INFO. The JSON report carries the severity under `results.<expose>.severity.level`, so CI dashboards can key off it for red, amber and green.
 
+*(since 0.53.0, [forge-cli #1405](https://github.com/Agenticstiger/forge-cli/pull/1405))* On Snowflake, a declared column type is compared as the Snowflake type forge writes for it, here and in the column drift report of `fluid apply`. Through 0.52.x a table that forge made from `int64`, `uuid`, `struct` or another alias spelling was reported as a type mismatch. A column that an earlier release wrote as `VARCHAR`, where the contract declares `mediumint`, `datetime2`, `bytea`, `super` or another dialect spelling that now maps to its own type, still reports a type mismatch, and `fluid verify --strict` fails on it: forge does not convert an existing column. See [Snowflake columns the apply refuses](./apply.md#snowflake-columns-the-apply-refuses).
+
 ### Masking rules that cannot be checked
 
 *(since 0.46.0)* `fluid verify` checks every non-null value of a column masked by `mask`, `hash`, `tokenize` or `encrypt` for its strategy's shape, and the values of a `permute` column against its declared levels. It cannot check a `scale` or a `shift` column from the data, so it reports it as not checkable instead of a pass, and counts a masking dimension of only such columns apart from a match. The run record of the landing says whether the rule was applied.

@@ -74,3 +74,4 @@ fluid odps info              [--spec ...]
 - For the unified dispatch (Bitol and the Open Data Product Specification 4.1), use [`fluid odps`](./odps.md).
 - For the Open Data Contract Standard (ODCS), use [`fluid odcs`](./odcs.md).
 - Validation keys on the document's own `apiVersion` (`v1.0.0` or `v1.1.0`; since v0.13.1), requires `kind: DataProduct`, and verifies output ports have a `name` field. Custom org `type` values round-trip verbatim.
+- *(since 0.53.0, [forge-cli #1407](https://github.com/Agenticstiger/forge-cli/pull/1407))* This command keeps `v1.0.0` as its default. Stage 3 (`fluid generate artifacts` and `fluid ship`) is the exception: it writes `v1.1.0` unless `--odps-bitol-version v1.0.0` or an `ODPS_API_VERSION` pin says otherwise, and [`fluid validate-artifacts`](./validate-artifacts.md#versions) reads each document by its `apiVersion`. See [Standard versions](./generate-artifacts.md#standard-versions).

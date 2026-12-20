@@ -144,6 +144,38 @@ The note for `policy.authz.writers` on an AWS expose, with its `fix`:
 
 [`fluid plan`](./plan.md#governance-a-target-does-not-apply) and `fluid apply` print the same notes. `policy.privacy.rowLevelPolicy` on an AWS or GCP expose is an error, not a note: see [Governance binding checks](#governance-binding-checks-since-0-17-0).
 
+## Snowflake checks
+
+*(since 0.53.0)* What `fluid validate` finds in a Snowflake expose, besides the schema and governance checks above. [`fluid generate iac`](./generate-iac.md#snowflake-columns-and-types) and [`fluid apply`](./apply.md#snowflake-columns-the-apply-refuses) stop on the same declarations, and the [Snowflake provider](../providers/snowflake.md) page has the full tables.
+
+### Column types and limits
+
+*([forge-cli #1405](https://github.com/Agenticstiger/forge-cli/pull/1405), since 0.53.0)* A column type that Snowflake has no column type for is an error, where it was written as `VARCHAR`: `bignumeric`, `bit`, `interval` and `hll`. So is a length or a number of fractional-second digits that its Snowflake type cannot take (a `VARCHAR` takes 1 to 134217728, a `BINARY` 1 to 67108864, `TIME` and the `TIMESTAMP` types 0 to 9 digits), and an argument that is not written in digits. A dbt build on Snowflake is refused the same way. The message names a type that holds the values, and the command exits `1`:
+
+```text
+Validation Errors:
+==================
+ 1. expose 'loans': Snowflake cannot hold its columns as declared: 'issue_flag' is declared 'bit', which Snowflake has no column type for; 'loan_period' is declared 'interval', which Snowflake has no column type for; 'title' is declared 'varchar(0)', whose length a Snowflake VARCHAR cannot hold. Column 'issue_flag': Declare boolean for a true or false value, or binary for a string of bits. Column 'loan_period': Declare two columns that hold its start and end, or a number of seconds. Column 'title': Declare a length from 1 to 134217728 in digits, for example varchar(255).
+```
+
+`varchar(max)` is still the bare `VARCHAR`. The dialect spellings the schema admits (`mediumint`, `datetime2`, `bytea`, `super` and the others) now map to the Snowflake type they name, where `mediumint`, `longint`, `bigserial`, `year`, `datetime2`, `smalldatetime`, `timestampntz`, `row`, `super`, `bytea`, `raw`, `blob`, `geom` and `point` were written as `VARCHAR`: see [Column types](../providers/snowflake.md#column-types). On a Snowflake Iceberg table, `super`, `row`, `geom` and `point` are refused, as `variant`, `object` and `geometry` are.
+
+### Two columns that are one column
+
+*([forge-cli #1414](https://github.com/Agenticstiger/forge-cli/pull/1414), since 0.53.0)* Snowflake reads an unquoted name as upper case, and forge writes a plain column name in upper case, as a build does. Two columns of one expose that differ only by case are therefore one column, and `fluid validate` names both spellings:
+
+```text
+ 1. expose loans declares the columns loan_id and LOAN_ID, which are one column in Snowflake: it writes a plain column name in upper case (LOAN_ID), as a build does, so a table cannot hold both. Keep one of the two columns and remove or rename the other.
+```
+
+### The region
+
+*([forge-cli #1415](https://github.com/Agenticstiger/forge-cli/pull/1415), since 0.53.0)* `binding.location.region` is held to its shape and to the sovereignty policy, and a region the AWS, Azure and GCP region tables do not know is no longer a warning. It may be newer than the tables, so `fluid validate --strict` and `fluid ship`, which validates strictly, pass it, and the plan prints a [note](./plan.md#snowflake-what-the-plan-reads-from-the-account) instead. In 0.52.0 it was a warning, and `--strict` failed on it; before 0.52.0 it passed. What still stops here:
+
+- A value that is no region name, such as `!!`: `exposes[loans].binding.location.region is '!!', which is no region name.` The message says to write the region `SELECT CURRENT_REGION()` shows for the account, or its cloud code, or to remove the field.
+- A region written `{{ env.NAME }}` whose variable name reads as a secret's (password, secret, token, key, auth and the like), such as `{{ env.SHELF_TOKEN }}`. Such a variable is never filled in, so the region could never be compared. It failed only at `fluid apply` before. Write the region, or name a variable that does not read as a secret's.
+- A `sovereignty.jurisdiction` that needs a region the tables cannot place. The tables now know `usgovvirginia` and `usgovarizona` (jurisdiction `US-GOV`, as the AWS GovCloud regions), `qatarcentral` (`QA`), and `italynorth`, `polandcentral` and `spaincentral` (`EU`), for Snowflake and Azure bindings alike. A contract with `jurisdiction: US` in `usgovvirginia` fails the check, or warns under `enforcementMode: advisory`: see [Region tables](../providers/snowflake.md#the-region-is-checked-against-the-account).
+
 ## Exit codes
 
 | Code | Meaning |

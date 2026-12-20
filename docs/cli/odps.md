@@ -3,7 +3,7 @@
 Unified command for the two standards that share the initials ODPS. Dispatches between:
 
 - **Bitol's Open Data Product Standard v1.0.0**: used for Entropy Data / Data Mesh Manager marketplace integrations (`--spec bitol-1.0.0`, which is also the default when `--spec` is omitted).
-- **The Open Data Product Specification v4.1 (Linux Foundation)**: `--spec odps-4.1`.
+- **The Open Data Product Specification v4.1 (Linux Foundation)**: `--spec odps-4.1`. *(since 0.53.0, [forge-cli #1407](https://github.com/Agenticstiger/forge-cli/pull/1407))* The exporter also writes 4.2, which [`fluid generate artifacts`](./generate-artifacts.md#standard-versions) and [`fluid ship`](./ship.md#standard-versions) now write by default: see [The ODPS 4.2 export](#the-odps-4-2-export).
 
 ## Syntax
 
@@ -53,8 +53,24 @@ Accepts three entry shapes: a single ODPS doc, a directory bundle (ODPS product 
 | Option | Description |
 | --- | --- |
 | `FILE` | Path to an ODPS JSON/YAML file. |
-| `--spec` | Spec to validate against. Default `bitol-1.0.0`. |
+| `--spec` | Spec to validate against. Default `bitol-1.0.0`. `odps-4.1` reads a Linux Foundation document of either version, 4.1 or 4.2. |
 | `--full-schema` / `--no-full-schema` | `odps-4.1` only. Full JSON schema validation (requires `jsonschema`) or basic checks. Default full. |
+
+*(since 0.53.0, [forge-cli #1407](https://github.com/Agenticstiger/forge-cli/pull/1407))* A Linux Foundation document is checked against the schema of the version it declares in `version` (4.1 or 4.2), and the report names that version. A document that declares none, or a version no schema is vendored for, is checked as 4.1. A Bitol document is read by its `apiVersion` (`v1.0.0` or `v1.1.0`), which the report also names:
+
+```bash
+fluid odps validate dist/artifacts/opds/gold.library.loans_v1.opds.json --spec odps-4.1
+fluid odps validate dist/artifacts/odps-bitol/gold.library.loans_v1.odps.yaml
+```
+
+```text
+✓ ODPS v4.2 file is valid: dist/artifacts/opds/gold.library.loans_v1.opds.json
+  Schema: https://opendataproducts.org/v4.2/schema/odps.json
+✓ Bitol ODPS v1.1.0 file is valid: dist/artifacts/odps-bitol/gold.library.loans_v1.odps.yaml
+  Spec: https://github.com/bitol-io/open-data-product-standard
+```
+
+A document that fails prints `✗ ODPS v4.2 validation failed (<kind of check>)`, one line for each error, and exits 1. Through 0.52.x every Linux Foundation document was checked as 4.1.
 
 ### `odps info`
 
@@ -136,7 +152,58 @@ For `qos.freshnessSLO: PT26H` the export writes:
 
 With no `freshnessSLO` and the build's schedule `0 6 * * *`, the same contract states `"maxAgeHours": 24`, and `updateFrequency` is 24 hours.
 
-**What `x-fluid` carries.** The FLUID blocks in `x-fluid` are reduced as the ODCS export reduces `fluidExtras`: a build keeps only its allow-listed fields (its connection, SQL, credentials and runtime settings stay in the bundle), and any other block loses a key or a string that names or holds a credential. The export warns how many values it left out, never which. [What an export carries](./odcs.md#what-an-export-carries) has the rules and the known limits. The data access URL of the document and the Bitol ODPS output ports of `--spec bitol-1.0.0` write none of those values.
+**What `x-fluid` carries.** The FLUID blocks in `x-fluid` are reduced as the ODCS export reduces `fluidExtras`: a build keeps only its allow-listed fields (its connection, SQL, credentials and runtime settings stay in the bundle), and any other block loses a key or a string that names or holds a credential. The export warns how many values it left out, never which. [What an export carries](./odcs.md#what-an-export-carries) has the rules and the known limits. The data access URL of the document and the Bitol ODPS output ports of `--spec bitol-1.0.0` write none of those values. *(since 0.53.0, [forge-cli #1412](https://github.com/Agenticstiger/forge-cli/pull/1412), [forge-cli #1419](https://github.com/Agenticstiger/forge-cli/pull/1419))* The `connection` id of an alert route stays in `x-fluid`, and a key that only describes a secret (`auth_type`, `pass_rate`) stays with a plain value: see [What an export carries](./odcs.md#what-an-export-carries).
+
+## The ODPS 4.2 export
+
+*(since 0.53.0, [forge-cli #1407](https://github.com/Agenticstiger/forge-cli/pull/1407))* The exporter writes 4.1 or 4.2. `fluid generate artifacts` and `fluid ship` write 4.2 unless told otherwise (`--odps-lf-version 4.1`, or an `ODPS_VERSION` pin: see [Standard versions](./generate-artifacts.md#standard-versions)). `--spec odps-4.1` and `fluid generate standard --format odps-v4.1` keep writing 4.1. The document is checked against the schema the specification publishes at `https://opendataproducts.org/v4.2/schema/odps.json`, which forge vendors byte for byte and pins by hash, and its `schema` is that URL. The header, the freshness objective and the reduction of the FLUID blocks above hold at both versions.
+
+A 4.2 document names its data access interfaces and its data contracts in profiles:
+
+- **Profiles.** `product.dataAccess` and `product.contract` are objects keyed by profile. The first expose that has a profile is `default`, which 4.2 requires. Each later one is keyed by its expose id, made unique with `-2`, `-3` and so on when two collide.
+- **`outputPortType`.** Every data access item states `file`, `SQL` or `API`, read from the binding's location. An expose whose location says none of the three has no profile in a 4.2 document, because 4.2 requires the type and the contract does not state one. The ODCS contract of that expose is still written.
+- **`contract.$ref`.** Each data access item points at its data contract with `{"$ref": "#/product/contract/<profile>"}`. The contract entry of that profile holds `id` (the id the ODCS export gives the expose), `type: ODCS` and `contractVersion`, the ODCS version written (`--odcs-version`, default 3.2.0). A document whose `default` profile has no contract id writes no `contract` block at all, and no `$ref`.
+- **`format`.** It also reads `JSONL` and `Parquet`. At 4.1 a Parquet file has no `format`, because the 4.1 list has no value for it.
+- **`compression`.** `none`, `gzip` or `zstd`, written when the binding states one (`binding.compression`, or `compression` under `binding.properties`).
+
+For a contract with two exposes bound to Parquet files, measured on 0.53.0 (trimmed):
+
+```json
+{
+  "schema": "https://opendataproducts.org/v4.2/schema/odps.json",
+  "version": "4.2",
+  "product": {
+    "dataAccess": {
+      "default": {
+        "name": { "en": "loans" },
+        "outputPortType": "file",
+        "format": "Parquet",
+        "contract": { "$ref": "#/product/contract/default" }
+      },
+      "branches": {
+        "name": { "en": "branches" },
+        "outputPortType": "file",
+        "format": "Parquet",
+        "contract": { "$ref": "#/product/contract/branches" }
+      }
+    },
+    "contract": {
+      "default": {
+        "id": "gold.library.loans_v1.loans",
+        "type": "ODCS",
+        "contractVersion": "3.2.0"
+      },
+      "branches": {
+        "id": "gold.library.loans_v1.branches",
+        "type": "ODCS",
+        "contractVersion": "3.2.0"
+      }
+    }
+  }
+}
+```
+
+[`fluid validate-artifacts`](./validate-artifacts.md) and `fluid odps validate --spec odps-4.1` read a document by the `version` it declares. A consumer that validates 4.1 only keeps working with `--odps-lf-version 4.1`.
 
 ## Round trip: export a bundle, import it back
 
@@ -225,7 +292,7 @@ The old `--spec odpi-4.1` token (note the letter swap) is accepted with a WARNIN
 - *(since 0.46.0)* A contract on schema 0.7.7 can state its own `version`, which the export writes as the product's `version`. A contract that states none keeps the default `1.0.0`. An import writes the product's `version` back as the contract's root `version` when the schema version the document records has one (0.7.7) and the value is a semantic version; otherwise it stays in the round-trip bucket, as before, and a root `version` you edited wins over the bucket's copy. See [Versioning](../concepts/contract.md#versioning-the-schema-and-the-product-evolve-separately).
 - If the file passed to `validate` is a wrapped render envelope (contains an `artifacts` key), it is unwrapped automatically.
 - `odps import` with a directory bundle resolves sibling ODCS files referenced by `contractId` — useful for round-tripping Bitol bundles produced by `fluid generate standard --format odps`.
-- Bitol ODPS **v1.1.0** documents (RFC 0029 top-level `type`) are accepted on import since 0.13.1 — `sourceAligned` / `aggregate` / `consumerAligned` map bidirectionally to `metadata.productType` (SDP / ADP / CDP), and custom organisation types round-trip verbatim. To *emit* v1.1.0, use [`fluid odps-bitol export --api-version v1.1.0`](./odps-bitol.md) or set `ODPS_API_VERSION=v1.1.0`. Bitol released v1.1.0 on 2026-09-08; the default stays v1.0.0 because the emitted `apiVersion` is what every existing consumer parses, so the default moves with a schema bump rather than silently.
+- Bitol ODPS **v1.1.0** documents (RFC 0029 top-level `type`) are accepted on import since 0.13.1: `sourceAligned` / `aggregate` / `consumerAligned` map bidirectionally to `metadata.productType` (SDP / ADP / CDP), and custom organisation types round-trip verbatim. To *emit* v1.1.0 from this command, use [`fluid odps-bitol export --api-version v1.1.0`](./odps-bitol.md) or set `ODPS_API_VERSION=v1.1.0`. Bitol released v1.1.0 on 2026-09-08; the default of these commands stays v1.0.0 because the emitted `apiVersion` is what every existing consumer parses, so it moves with a schema bump rather than silently. *(since 0.53.0, [forge-cli #1407](https://github.com/Agenticstiger/forge-cli/pull/1407))* Stage 3 (`fluid generate artifacts` and `fluid ship`) is the exception: it writes v1.1.0 unless told otherwise, and `--odps-bitol-version v1.0.0` keeps the earlier one. See [Standard versions](./generate-artifacts.md#standard-versions).
 - For a one-shot export to file, see [`fluid export-odps`](./export-odps.md).
 - For the Open Data Contract Standard, use [`fluid odcs`](./odcs.md).
 - For ODPS publishing to Entropy Data / Data Mesh Manager, see [`fluid datamesh-manager publish`](./datamesh-manager.md).

@@ -487,6 +487,9 @@ Each stage option takes the flag, then the variable the Jenkins pipeline already
 |---|---|---|---|---|
 | 2, 4 | `--strict`, `--no-strict` | `VALIDATE_STRICT` | on, unless the variable is `false` | `--strict` for `validate` and `validate-artifacts`. |
 | 3 | `--emit <list>` | `GENERATE_EMIT` | every emitter | `generate artifacts --emit`, comma-separated: `odps-bitol`, `odcs`, `opds`, `schedule`, `policies`. *(since 0.33.0, [forge-cli #979](https://github.com/Agenticstiger/forge-cli/pull/979))* `spark` is a sixth key, and `GENERATE_EMIT` in a generated Jenkinsfile lists it. `--explain` assumes only the outputs it names, so stage 8 shows as skipped without `policies`. |
+| 3 | `--odps-lf-version <v>` | `ODPS_VERSION` | `4.2` | *(since 0.53.0, [forge-cli #1407](https://github.com/Agenticstiger/forge-cli/pull/1407))* The Linux Foundation ODPS version stage 3 writes for `opds`: `4.1` or `4.2`. See [Standard versions](#standard-versions). |
+| 3 | `--odps-bitol-version <v>` | `ODPS_API_VERSION` | `v1.1.0` | *(since 0.53.0, [forge-cli #1407](https://github.com/Agenticstiger/forge-cli/pull/1407))* The Bitol ODPS version for `odps-bitol`: `v1.0.0` or `v1.1.0`. |
+| 3 | `--odcs-version <v>` | | `3.2.0` | *(since 0.53.0, [forge-cli #1407](https://github.com/Agenticstiger/forge-cli/pull/1407))* The ODCS version for `odcs`, for the contract beside each Bitol output port and for the contracts a 4.2 document names: `3.1.0` or `3.2.0`. ODCS has no variable. |
 | 5 | `--exit-on-drift`, `--no-exit-on-drift` | `DIFF_EXIT_ON_DRIFT` | on, unless the variable is `false` | Whether drift fails stage 5 or is only reported. |
 | 5 | `--last-applied <plan>` | `DIFF_LAST_APPLIED` | | `diff --last-applied`: compares with the plan the last apply ran, so a change the contract makes is pending, not drift. A missing file is a first run, compared with the contract alone. |
 | 6 | `--plan-html`, `--no-plan-html` | `PLAN_HTML` | off, unless the variable is `true` | Also writes `runtime/plan.html`. |
@@ -494,6 +497,20 @@ Each stage option takes the flag, then the variable the Jenkins pipeline already
 | 9 | `--verify-strict`, `--no-verify-strict` | `VERIFY_STRICT` | on, unless the variable is `false` | `--strict` for `verify`. With `--release-dir`, `verify` also gets `--require-every-port`. |
 
 Stages 2 and 4 also write `runtime/validate-report.json` and `runtime/validate-artifacts-report.json`. *(since 0.31.0, [forge-cli #942](https://github.com/Agenticstiger/forge-cli/pull/942))* When stage 11 runs (a scheduler is set, stage 3 wrote DAGs, and apply was not a dry run), it passes `--report runtime/schedule-sync-report.json` to `fluid schedule-sync`.
+
+### Standard versions
+
+*(since 0.53.0, [forge-cli #1407](https://github.com/Agenticstiger/forge-cli/pull/1407))* Stage 3 writes the newest version of each standard: ODPS 4.2, Bitol ODPS `v1.1.0` and ODCS 3.2.0. Through 0.52.x it wrote 4.1, `v1.0.0` and 3.1.0. `fluid ship` takes the three options of [`fluid generate artifacts`](./generate-artifacts.md#standard-versions) and hands each to stage 3 when it is given:
+
+```bash
+# the versions stage 3 wrote through 0.52.x
+fluid ship contract.fluid.yaml --odps-lf-version 4.1 --odps-bitol-version v1.0.0 --odcs-version 3.1.0
+```
+
+- An environment that cannot pass flags pins the two ODPS documents with `ODPS_VERSION=4.1` and `ODPS_API_VERSION=v1.0.0`. ODCS has no variable, so `--odcs-version 3.1.0` is the only way to keep it at 3.1.0.
+- An option or a variable that is blank is no choice at all, here and on `fluid generate artifacts` alike.
+- A version no exporter writes is refused with exit 2 before stage 1, with the event `odps_lf_version_unsupported`, `odps_bitol_version_unsupported` or `odcs_version_unsupported`. The message lists the versions that standard does write. An option is read whatever `--emit` says. A pin is read only when stage 3 runs in this invocation and its emit list (`--emit` or `$GENERATE_EMIT`) writes that standard, so a run that writes no document never reads one. A pipeline that still carries a pin to a version no exporter writes (`ODPS_VERSION=4.0`, say), which stage 3 used to ignore with a log warning, now stops until the pin is removed or corrected.
+- Stage 4 reads each document by the version it declares: see [`fluid validate-artifacts`](./validate-artifacts.md#what-it-checks).
 
 ### Stage 9 on a fresh deploy
 
@@ -544,7 +561,7 @@ The store resolver reads this token before any other, a project `.env` token inc
 |---|---|
 | `0` | Every selected stage passed or was skipped, or every stage the flags selected is [switched off](#stage-switches-and-knobs). |
 | `1` | A stage failed. *(since 0.42.0, [forge-cli #1116](https://github.com/Agenticstiger/forge-cli/pull/1116))* Also a `--release-to` publish that failed after the local seal. |
-| `2` | Ship refused its arguments: an unknown stage or a reversed range, no stage left to run, an environment name a stage would refuse, a publish target with `:`, `--dry-run` with another `--apply-mode`, a missing input, no contract, a contract that is missing, symlinked or under a system path, or `--skip-plan`. *(since 0.37.0, [forge-cli #1042](https://github.com/Agenticstiger/forge-cli/pull/1042))* Also a wrapped store token that cannot be opened: see [A wrapped store token](#a-wrapped-store-token). |
+| `2` | Ship refused its arguments: an unknown stage or a reversed range, no stage left to run, an environment name a stage would refuse, a publish target with `:`, `--dry-run` with another `--apply-mode`, a missing input, no contract, a contract that is missing, symlinked or under a system path, or `--skip-plan`. *(since 0.53.0, [forge-cli #1407](https://github.com/Agenticstiger/forge-cli/pull/1407))* Also a version option, or a pin that stage 3 would read, that no exporter writes: see [Standard versions](#standard-versions). *(since 0.37.0, [forge-cli #1042](https://github.com/Agenticstiger/forge-cli/pull/1042))* Also a wrapped store token that cannot be opened: see [A wrapped store token](#a-wrapped-store-token). |
 | `3` | A stage failed after apply changed something, so those changes are live. A dry-run apply changes nothing. |
 | `130` | Interrupted. |
 

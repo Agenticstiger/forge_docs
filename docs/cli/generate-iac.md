@@ -159,6 +159,21 @@ Other refusal kinds exist for principals and governance fields: `principal-unmap
 
 The module used to be written without an `aws_mwaa_environment`, and `fluid apply` reported success. The refusal holds when the AWS planner fails on another field, and under `--provider aws` on a multi-cloud contract whose first expose is on another cloud. With `--shadow` the command stops at the refusal; the shadow comparison counts a planned `mwaa.ensure_environment` as an `environment` resource, so an environment missing from a module would show as a native-only gap. A planned operation the AWS module does not create is named in a WARNING line instead of being dropped without a word. Both ways out, and the warnings, are in [Scheduling on AWS](../providers/aws.md#scheduling-on-aws).
 
+### Snowflake columns and types
+
+*([forge-cli #1405](https://github.com/Agenticstiger/forge-cli/pull/1405), [forge-cli #1414](https://github.com/Agenticstiger/forge-cli/pull/1414), since 0.53.0)* `generate iac` refuses, before it writes a module, the column declarations that [`fluid validate`](./validate.md#snowflake-checks) reports for a Snowflake expose, with the kind `column-type` or `snowflake-column-names-collide`:
+
+```text
+❌ unsupported_binding  [ERR_UNSUPPORTED_BINDING]
+  kind: snowflake-column-names-collide
+  error: expose loans declares the columns loan_id and LOAN_ID, which are one column in Snowflake: it writes a plain column name in upper case (LOAN_ID), as a build does, so a table cannot hold both.
+  remediation: ['Keep one of the two columns and remove or rename the other.']
+```
+
+- **A column type Snowflake has no type for** (`bignumeric`, `bit`, `interval`, `hll`), and a length or a number of fractional-second digits its type cannot take, are refused with kind `column-type`. Through 0.52.x they were written as `VARCHAR` or dropped. The dialect spellings the schema admits (`mediumint`, `datetime2`, `bytea`, `super` and the others) are written as the Snowflake type they name.
+- **Plain column names are written in upper case**, as a build writes them, in the table, the masks, the row access policy and the column tags. A name with a space, a dot, a symbol or a letter outside ASCII stays as written.
+- **The module checks the account when it is planned.** It reads each role that a grant, column restriction or row filter names with `SHOW ROLES`, and each table it created earlier that declares a lower case column, so a `tofu plan` you run by hand on the module stops where `fluid apply` stops: see [Snowflake: what the plan reads from the account](./plan.md#snowflake-what-the-plan-reads-from-the-account). The provider block enables the provider's `snowflake_tables_datasource` preview feature for that read.
+
 ### Access grants on GCP *(0.17.0)*
 
 [Governance parity](../concepts/governance-parity.md) lists the grants, policy tags, keys and retention each cloud receives from one contract.

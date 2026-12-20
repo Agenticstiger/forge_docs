@@ -34,12 +34,14 @@ The tree for a contract with two exposes, no `orchestration.engine` and no sched
 ```text
 dist/artifacts/
 ├── MANIFEST.json                                     # SHA-256 per file + merkle root
-├── odcs/product.odcs.<exposeId>.yaml                 # ODCS v3.1.0, one per exposed port
-├── odps-bitol/<product-id>.odps.yaml                 # ODPS-Bitol v1.0.0
+├── odcs/product.odcs.<exposeId>.yaml                 # ODCS v3.2.0, one per exposed port
+├── odps-bitol/<product-id>.odps.yaml                 # ODPS-Bitol v1.1.0
 ├── odps-bitol/<product-id>.<exposeId>.odcs.yaml      # one per exposed port, next to the product file
-├── opds/<product-id>.opds.json                       # Open Data Product Specification v4.1
+├── opds/<product-id>.opds.json                       # Open Data Product Specification v4.2
 └── policy/bindings.json                              # compiled IAM / GRANT bindings
 ```
+
+*(since 0.53.0, [forge-cli #1407](https://github.com/Agenticstiger/forge-cli/pull/1407))* The versions in the tree are the newest of each standard, which stage 3 writes unless told otherwise. Through 0.52.x it wrote ODCS v3.1.0, ODPS-Bitol v1.0.0 and the Open Data Product Specification v4.1. [Standard versions](#standard-versions) lists the options that choose the older ones.
 
 A contract that gets a schedule artifact adds `schedule/<product-id>[__<env>]/<build-id>_dag.py`, described in [Scheduled builds](#scheduled-builds). *(since 0.33.0, [forge-cli #979](https://github.com/Agenticstiger/forge-cli/pull/979))* A contract with a forge Spark build adds `spark/<build-id>/job.json`, described in [Spark job configs](#spark-job-configs).
 
@@ -49,6 +51,7 @@ A contract that gets a schedule artifact adds `schedule/<product-id>[__<env>]/<b
 
 ```bash
 fluid generate artifacts CONTRACT [--out PATH] [--emit KEYS] [--manifest PATH] [--env ENV] [--contract-path PATH]
+                         [--odps-lf-version VERSION] [--odps-bitol-version VERSION] [--odcs-version VERSION]
                          [--allow-scaffold-on-change-request]
 ```
 
@@ -64,6 +67,9 @@ fluid generate artifacts CONTRACT [--out PATH] [--emit KEYS] [--manifest PATH] [
 | `--manifest PATH` | Where to write `MANIFEST.json`. Default `<out>/MANIFEST.json`. Stage 4 re-verifies it. |
 | `--env ENV` | The environment the artifacts are for. A bundle must have been built for it (`fluid bundle --env ENV`); a bundle built for another env is refused, because a bundle is not re-overlaid. A contract file gets the overlay applied, as `fluid bundle --env ENV` would. The value is also the `--env` every scheduled DAG passes to `fluid apply`. Default for the DAGs: `$FLUID_ENV`; if that is unset too, the DAGs carry no `--env`. `--env ''` means no `--env`. |
 | `--contract-path PATH` | The contract's path relative to the project directory. Scheduled DAGs append it to `$FLUID_PROJECT_DIR` on the Airflow worker. Default: the input's path relative to the current directory for a contract file, and `contract.fluid.yaml` (with a warning) for a bundle, which records no location. |
+| `--odps-lf-version VERSION` | *(since 0.53.0, [forge-cli #1407](https://github.com/Agenticstiger/forge-cli/pull/1407))* The version of the Linux Foundation ODPS that `--emit opds` writes: `4.1` or `4.2`. Default `4.2`, or the `ODPS_VERSION` pin. See [Standard versions](#standard-versions). |
+| `--odps-bitol-version VERSION` | *(since 0.53.0, [forge-cli #1407](https://github.com/Agenticstiger/forge-cli/pull/1407))* The version of Bitol's ODPS that `--emit odps-bitol` writes: `v1.0.0` or `v1.1.0`. Default `v1.1.0`, or the `ODPS_API_VERSION` pin. |
+| `--odcs-version VERSION` | *(since 0.53.0, [forge-cli #1407](https://github.com/Agenticstiger/forge-cli/pull/1407))* The version of ODCS that `--emit odcs` writes, the version of the contract beside each Bitol output port, and the version a 4.2 document names for its contracts: `3.1.0` or `3.2.0`. Default `3.2.0`. It has no environment pin. |
 | `--task-kind {bash,container,kubernetes}`, `--task-image`, `--task-project-dir`, `--task-env`, `--task-namespace`, `--task-secret`, `--task-service-account`, `--task-run-as-user`, `--task-verify-release` | *(since 0.48.0, [forge-cli #1275](https://github.com/Agenticstiger/forge-cli/pull/1275))* Run each scheduled `fluid apply` in a container or a pod instead of on the Airflow worker. Used by the `schedule` emit key only. See [Running each build in a container or a pod](#running-each-build-in-a-container-or-a-pod). |
 | `--allow-scaffold-on-change-request` | *(since 0.37.0)* Run `custom-scaffold` on a change-request build too. See [Custom scaffold](#custom-scaffold). Only this flag overrides the refusal, never a variable or a `.env` file. |
 
@@ -71,9 +77,9 @@ fluid generate artifacts CONTRACT [--out PATH] [--emit KEYS] [--manifest PATH] [
 
 | Key | What it emits | Notes |
 | --- | --- | --- |
-| `odcs` | ODCS v3.1.0 files under `odcs/`, one per exposed port | Schema vendored from `bitol-io/open-data-contract-standard`. |
-| `odps-bitol` | ODPS-Bitol v1.0.0 product file under `odps-bitol/`, with an ODCS file per exposed port beside it | Schema vendored from `bitol-io/open-data-product-standard`. |
-| `opds` | Open Data Product Specification v4.1 product file under `opds/` (`<product-id>.opds.json`) | `odps` is accepted as a deprecated alias of `opds` and warns. |
+| `odcs` | ODCS files under `odcs/`, one per exposed port: v3.2.0, or v3.1.0 with `--odcs-version 3.1.0` *(since 0.53.0, [forge-cli #1407](https://github.com/Agenticstiger/forge-cli/pull/1407))* | Schemas vendored from `bitol-io/open-data-contract-standard`. |
+| `odps-bitol` | ODPS-Bitol product file under `odps-bitol/`, with an ODCS file per exposed port beside it: v1.1.0, or v1.0.0 with `--odps-bitol-version v1.0.0` *(since 0.53.0, [forge-cli #1407](https://github.com/Agenticstiger/forge-cli/pull/1407))* | Schemas vendored from `bitol-io/open-data-product-standard`. |
+| `opds` | Open Data Product Specification product file under `opds/` (`<product-id>.opds.json`): 4.2, or 4.1 with `--odps-lf-version 4.1` *(since 0.53.0, [forge-cli #1407](https://github.com/Agenticstiger/forge-cli/pull/1407))* | `odps` is accepted as a deprecated alias of `opds` and warns. |
 | `schedule` | Airflow DAG files under `schedule/` | Emitted when `orchestration.engine` is set, or when a build declares a schedule trigger. *(since 0.33.0, [forge-cli #966](https://github.com/Agenticstiger/forge-cli/pull/966))* A `dataset` or `schedule_and_dataset` trigger counts too. See [Scheduled builds](#scheduled-builds). |
 | `spark` | `spark/<build-id>/job.json` for each forge Spark build | *(since 0.33.0, [forge-cli #979](https://github.com/Agenticstiger/forge-cli/pull/979))* The runner config `fluid apply` uploads. A contract without a Spark build writes nothing. See [Spark job configs](#spark-job-configs). |
 | `policies` | `policy/bindings.json`, the compiled IAM / GRANT bindings | *([forge-cli #710](https://github.com/Agenticstiger/forge-cli/pull/710), since 0.20.0)* A crash inside the policy compiler fails the stage with `policy_compiler_crashed` (exit 1). See [`fluid policy compile`](./policy-compile.md#errors). |
@@ -81,6 +87,50 @@ fluid generate artifacts CONTRACT [--out PATH] [--emit KEYS] [--manifest PATH] [
 | `custom-scaffold` | `custom-scaffold/`, the files the contract's `extensions.customScaffold` block generates | *(since 0.37.0)* Not in the default set, and never on a change-request build. Needs the `custom-scaffold` extra. See [Custom scaffold](#custom-scaffold). |
 
 `builds[].pattern` (for example `hybrid-reference`) decides how the transformation runs and gates no emit key: a reference-only contract gets the same set as any other.
+
+## Standard versions
+
+*(since 0.53.0, [forge-cli #1407](https://github.com/Agenticstiger/forge-cli/pull/1407))* Stage 3 writes three standards, and one option chooses the version of each:
+
+| Option | Standard | Versions | Default |
+| --- | --- | --- | --- |
+| `--odps-lf-version` | The Linux Foundation Open Data Product Specification (`--emit opds`) | `4.1`, `4.2` | `4.2` |
+| `--odps-bitol-version` | Bitol's Open Data Product Standard (`--emit odps-bitol`) | `v1.0.0`, `v1.1.0` | `v1.1.0` |
+| `--odcs-version` | ODCS (`--emit odcs`, and the contract beside each Bitol output port) | `3.1.0`, `3.2.0` | `3.2.0` |
+
+An option takes the version with or without a leading `v` (`v1.1.0` and `1.1.0` are one version), and the Linux Foundation option also with a trailing `.0` (`4.2.0`). `--odcs-version` is also the ODCS version that a 4.2 document names for the contract of each of its data access profiles. An option is refused whatever `--emit` says, and only a pin depends on `--emit`. No document is converted from one version to another: every run writes the version it is asked for, from the contract.
+
+**Pins in the environment.** `ODPS_VERSION` pins the Linux Foundation document and `ODPS_API_VERSION` pins Bitol's. A pin wins over the newest version, and an option wins over a pin. A pin is read when `--emit` writes that standard. ODCS has no pin, so a pipeline that pins both ODPS documents to their earlier versions still writes ODCS 3.2.0 until it passes `--odcs-version 3.1.0`. An option or a variable that is blank is no choice at all.
+
+**An unknown version is refused.** A version that no exporter writes, named by an option or by a pin, stops the run with exit code 2 before anything is read, cleared or written, and `--out` is left as it was. The event is `odps_lf_version_unsupported`, `odps_bitol_version_unsupported` or `odcs_version_unsupported`, and the message lists the versions that standard does write:
+
+```bash
+ODPS_VERSION=4.0 fluid generate artifacts contract.fluid.yaml --out dist/artifacts/ --emit opds
+```
+
+```text
+❌ odps_lf_version_unsupported  [ERR_ODPS_LF_VERSION_UNSUPPORTED]
+  message: ODPS_VERSION: ODPS version '4.0' is not one the exporter writes (supported: 4.1, 4.2)
+```
+
+A pin the run does not write is not read: with `--emit odcs`, a bad `ODPS_VERSION` stops nothing. Through 0.52.x an `ODPS_VERSION` or `ODPS_API_VERSION` pin to a version no exporter writes was ignored with a log warning and the run went on, so a pipeline that still carries such a pin now fails at stage 3 until the pin is removed or set to a version the list names.
+
+**Keeping the earlier versions.** A catalog that validates only ODPS 4.1, Bitol `v1.0.0` and ODCS 3.1.0 keeps working with:
+
+```bash
+fluid generate artifacts contract.fluid.yaml --out dist/artifacts/ \
+  --odps-lf-version 4.1 --odps-bitol-version v1.0.0 --odcs-version 3.1.0
+```
+
+`ODPS_VERSION=4.1` and `ODPS_API_VERSION=v1.0.0` in the pipeline's environment do the same for the two ODPS documents. [`fluid ship`](./ship.md#standard-versions) takes the same three options on its stage 3.
+
+**What each version changes.**
+
+- ODPS 4.2 names the data access interfaces and the data contracts in profiles: see [The ODPS 4.2 export](./odps.md#the-odps-4-2-export).
+- Bitol `v1.1.0` adds the top-level `type`, written from `metadata.productType`: `SDP` is `sourceAligned`, `ADP` is `aggregate` and `CDP` is `consumerAligned`. A contract with no `productType` writes none. See [`fluid odps-bitol`](./odps-bitol.md).
+- ODCS 3.2.0 reads `relationships` of more than two parts, `synonyms` and the `iceberg` server type natively. A document written at 3.1.0 keeps what 3.1.0 cannot state in `fluidExtras`. See [ODCS versions](./odcs.md#odcs-versions).
+
+**What does not move.** Every other command keeps the default it had: [`fluid generate standard`](./generate.md#fluid-generate-standard), [`fluid odps export`](./odps.md), [`fluid odcs export`](./odcs.md) and the [Data Mesh Manager publish](./datamesh-manager.md) write ODPS 4.1, Bitol `v1.0.0` and ODCS 3.1.0 until asked for another version. `fluid generate standard --format odps-v4.1` writes 4.1 whatever `ODPS_VERSION` says, as its name states. [`fluid validate-artifacts`](./validate-artifacts.md) reads each document by the version it declares.
 
 When `schedule` is requested and the contract has nothing to schedule, the run logs one of these events, drops the key and continues:
 
@@ -415,6 +465,16 @@ fluid generate artifacts contract.fluid.yaml --emit schedule,policies
 
 # PySpark schema modules too (since 0.37.0)
 fluid generate artifacts contract.fluid.yaml --emit odcs,pyspark-schema
+```
+
+### The earlier version of each standard
+
+```bash
+# ODPS 4.1, Bitol v1.0.0 and ODCS 3.1.0, the versions stage 3 wrote through 0.52.x
+fluid generate artifacts contract.fluid.yaml --odps-lf-version 4.1 --odps-bitol-version v1.0.0 --odcs-version 3.1.0
+
+# Only the ODCS files, at 3.1.0
+fluid generate artifacts contract.fluid.yaml --emit odcs --odcs-version 3.1.0
 ```
 
 ## Next step

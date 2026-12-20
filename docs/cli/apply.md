@@ -334,6 +334,45 @@ Before this change the build runner was the only check. On the OpenTofu engine i
 
 *(since 0.52.0, [forge-cli #1373](https://github.com/Agenticstiger/forge-cli/pull/1373))* An AWS contract with `orchestration.schedule` and `orchestration.engine: none`, or with `orchestration.triggers`, is refused with `AwsScheduleRunsNoBuildError` before the account is looked up, as `fluid plan`, `fluid generate iac` and `fluid diff` refuse it. Through 0.51.x the apply created a Lambda function that only logged each task and an EventBridge Scheduler schedule, and reported success. See [Scheduling without Airflow](../providers/aws.md#scheduling-without-airflow).
 
+### Snowflake columns the apply refuses
+
+*([forge-cli #1405](https://github.com/Agenticstiger/forge-cli/pull/1405), [forge-cli #1414](https://github.com/Agenticstiger/forge-cli/pull/1414), since 0.53.0)* Before it plans, in every mode and in `--dry-run`, `fluid apply` refuses the column declarations of a Snowflake expose that [`fluid validate`](./validate.md#snowflake-checks) reports. It exits `1` and creates nothing on:
+
+- a column type that Snowflake has no type for (`bignumeric`, `bit`, `interval`, `hll`), and a length or a number of fractional-second digits that its type cannot take (`varchar(0)`, `varchar(200000000)`, `time(12)`, `varchar(abc)`). `nvarchar2`, which the schema does not admit, is refused too. Through 0.52.x each was written as `VARCHAR`, or dropped without a word;
+- two columns of one expose that differ only by case (`loan_id` and `LOAN_ID`), which are one column in Snowflake.
+
+```text
+❌ unsupported_binding  [ERR_UNSUPPORTED_BINDING]
+  kind: column-type
+  error: expose 'loans': Snowflake cannot hold its columns as declared: 'issue_flag' is declared 'bit', which Snowflake has no column type for; 'title' is declared 'varchar(0)', whose length a Snowflake VARCHAR cannot hold.
+  remediation: ["Column 'issue_flag': Declare boolean for a true or false value, or binary for a string of bits.", "Column 'title': Declare a length from 1 to 134217728 in digits, for example varchar(255)."]
+```
+
+The kind of the second refusal is `snowflake-column-names-collide`. The dialect spellings the schema admits (`mediumint`, `datetime2`, `bytea`, `super` and the others) are typed as the Snowflake type they name, in the module and in a dbt project generated for Snowflake alike.
+
+**forge does not convert an existing column.** A table made before 0.53.0 holds a `VARCHAR` column where the contract declares one of those spellings. `fluid apply` plans no change for it, because the module leaves a table's columns to what builds into it, and names the column as drift. `fluid verify` reports a type mismatch, and `fluid verify --strict` fails on it. To give the column its new type, recreate it as a data migration you run: add a column of the new type, copy the values, drop the old column and rename the new one, or recreate the table. See [Column types](../providers/snowflake.md#column-types).
+
+### Snowflake plan checks
+
+*(since 0.53.0)* On the OpenTofu engine, `fluid apply` stops the plan, before any change, when a role the contract names is not in `SHOW ROLES` (`snowflake-role-missing`), when the account is in another region than the binding's (`snowflake-region`), or when a table the module created earlier holds lower case columns that the module now writes in upper case (`snowflake-column-guard`, with the `ALTER TABLE ... RENAME COLUMN` statements to run once). The event is `opentofu_plan_failed`, and a Snowflake plan note names a region the region tables do not know. See [Snowflake: what the plan reads from the account](./plan.md#snowflake-what-the-plan-reads-from-the-account).
+
+### A Snowflake build that runs as a covered role
+
+*([forge-cli #1413](https://github.com/Agenticstiger/forge-cli/pull/1413), [forge-cli #1417](https://github.com/Agenticstiger/forge-cli/pull/1417), since 0.53.0)* A column restriction or row filter covers the roles it names, and a role that holds a covered role (directly, as a secondary role, or through the role hierarchy, as `SYSADMIN` holds the custom roles granted to it) is covered too. A build that runs as such a role reads masked values and only the rows the filters let through, and writes them that way into what it builds. Before the build phase of `--mode amend-and-build` or `--mode replace-and-build`, `--dry-run` included, the apply opens the session each selected build would run as, asks `IS_ROLE_IN_SESSION` for each covered role, and warns. The apply goes on:
+
+```text
+Warning: build refresh_loans runs on Snowflake as LOAN_BUILDER, which holds ANALYST, a role the contract's column restrictions or row filters cover:
+  - exposes[loans] column MEMBER_EMAIL (covers ANALYST)
+  The build reads those values masked and only the rows the filters let through, and writes them that way into what it builds.
+  Fix: run the build as a role no column restriction or row filter covers, or leave LOAN_BUILDER out of the grants of ANALYST (it may hold it through another role).
+```
+
+- **Which builds.** Inline SQL on Snowflake, and a dbt build on Snowflake with the profile forge generates (the role is `resources.role`, else `SNOWFLAKE_ROLE`). A script, an acquisition, a job, and a dbt project's own `profiles.yml` sign in on their own and are not checked. A build that reads another product's governed table is not checked either, and neither are the native engine's build modes.
+- **The sign-in asks no one for anything.** The check opens a session only with a key pair (`SNOWFLAKE_PRIVATE_KEY_PATH`), an OAuth token (`SNOWFLAKE_OAUTH_TOKEN`) or workload identity (`SNOWFLAKE_AUTHENTICATOR=WORKLOAD_IDENTITY`). Any other setting signs in with a password, as the Snowflake connection does, and Snowflake can send an enrolled user an MFA approval for a password sign-in, which the check would ask for again on every build-mode apply. So a browser, MFA or password sign-in is not started: the apply prints `Note: whether build refresh_loans reads masked values on Snowflake was not checked: ...` with the sign-in named, and goes on. A session that cannot be read is reported the same way.
+- **What it prints.** `CURRENT_ROLE()` and the contract's own build, expose, column and role names, and never an account, user, warehouse, credential or server message. The Snowflake connection still logs the account and role it signs in with at INFO, as it does for every session forge opens.
+
+[A build that runs as a covered role](../providers/snowflake.md#a-build-that-runs-as-a-covered-role) on the provider page has the limits and the structured event. [`fluid plan`](./plan.md#snowflake-what-the-plan-reads-from-the-account) prints a note for the same case, with no session.
+
 ## Plan binding
 
 When you pass a saved plan (`runtime/plan.json`) instead of a contract, `apply` runs three gates on it before it builds or provisions anything, on both engines:
@@ -1111,7 +1150,7 @@ Each failure prints the typed event name and an `[ERR_<EVENT>]` slug, and exits 
 | `apply_mode_data_loss_blocked` | `replace` or `replace-and-build` without `--allow-data-loss`. |
 | `opentofu_data_loss_gate` | An OpenTofu plan destroys a resource and `--allow-data-loss` is not set. *(since 0.27.0, [forge-cli #793](https://github.com/Agenticstiger/forge-cli/pull/793))* Also a plan that changes the column types of a Glue table in place. |
 | `apply_governance_after_build_refused` | *(since 0.50.2, [forge-cli #1323](https://github.com/Agenticstiger/forge-cli/pull/1323))* The second apply after a dbt build into a governed BigQuery table would replace the table, so the data-loss gate refused it and the table stays without its policies. `--allow-data-loss` does not apply. Make the dbt model build the contract's schema. See [Governance after a dbt build](../providers/gcp.md#governance-after-a-dbt-build). |
-| `opentofu_plan_failed` | `tofu plan` failed. *(since 0.27.0, [forge-cli #786](https://github.com/Agenticstiger/forge-cli/pull/786))* A plan that failed on a held state lock suggests `tofu force-unlock <id>`. |
+| `opentofu_plan_failed` | `tofu plan` failed. *(since 0.27.0, [forge-cli #786](https://github.com/Agenticstiger/forge-cli/pull/786))* A plan that failed on a held state lock suggests `tofu force-unlock <id>`. *(since 0.53.0)* On Snowflake, a `kind` of `snowflake-role-missing`, `snowflake-region` or `snowflake-column-guard` says which check stopped the plan: see [Snowflake plan checks](#snowflake-plan-checks). |
 | `opentofu_apply_failed` | `tofu apply` failed. See [A failed OpenTofu apply](#a-failed-opentofu-apply). |
 | `table_adoption_requires_flag`, `table_adoption_mismatch`, `table_adoption_unavailable` | *(since 0.37.0)* An existing Glue table is not taken over without `--adopt-tables`, differs from the contract, or cannot be looked for. See [Adopting existing Glue tables](#adopting-existing-glue-tables-since-0-37-0). |
 | `iceberg_table_update_in_place` | A live Iceberg table would be updated in place. See [Live Iceberg tables are not updated in place](#live-iceberg-tables-are-not-updated-in-place). *(since 0.38.0, [forge-cli #1054](https://github.com/Agenticstiger/forge-cli/pull/1054))* |

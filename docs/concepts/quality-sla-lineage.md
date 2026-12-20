@@ -265,7 +265,9 @@ dist/artifacts/policy/bindings.json
 |---|---|---|
 | **ODCS** (Open Data Contract Standard), one per expose | `odcs/` | Data Mesh Manager and other ODCS-aware catalogs |
 | **ODPS-Bitol** (Bitol Open Data Product Standard) | `odps-bitol/` | Bitol-aware catalogs |
-| **Open Data Product Specification v4.1** (Linux Foundation) | `opds/` | Generic catalog ingest |
+| **Open Data Product Specification** (Linux Foundation): 4.2, or 4.1 on request *(since 0.53.0)* | `opds/` | Generic catalog ingest |
+
+*(since 0.53.0)* Stage 3 writes the newest version of each of the three standards unless an option chooses another: see [Standard versions](../cli/generate-artifacts.md#standard-versions).
 
 OpenLineage is not written to a file. Runs send OpenLineage run events over HTTP when `OPENLINEAGE_URL` (or `FLUID_OPENLINEAGE_URL`) is set: acquisition builds, and `fluid apply` through OpenTofu. Marquez and DataHub accept them. With no URL set, nothing is sent. Sending needs the `lineage` extra: `pip install 'data-product-forge[lineage]'`. *(since 0.28.0, [forge-cli #837](https://github.com/Agenticstiger/forge-cli/pull/837))* Without it, those runs print one warning naming the extra on the console (and log it) and carry on without sending events. A native local apply never emits lineage.
 
