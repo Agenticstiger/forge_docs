@@ -1,6 +1,6 @@
 ---
 title: Upgrading
-description: How to upgrade and pin data-product-forge, the checklist for each step from 0.15.x to 0.52.0, and what moving the local engine from DuckDB 1.x to 2.x changes, including what breaks, what to do, and how to check it.
+description: How to upgrade and pin data-product-forge, the checklist for each step from 0.15.x to 0.53.0, and what moving the local engine from DuckDB 1.x to 2.x changes, including what breaks, what to do, and how to check it.
 ---
 
 # Upgrading
@@ -19,7 +19,7 @@ fluid version
 $ fluid version
 ╭─────────────────────────── 📦 Version Information ───────────────────────────╮
 │ FLUID CLI                                                                    │
-│ Version: 0.52.0                                                              │
+│ Version: 0.53.0                                                              │
 │ API: v1                                                                      │
 │                                                                              │
 │ Supported Specifications:                                                    │
@@ -40,7 +40,7 @@ DuckDB.
 **Pin an exact version in CI and production:**
 
 ```bash
-pip install "data-product-forge[local]==0.52.0"
+pip install "data-product-forge[local]==0.53.0"
 ```
 
 A range such as `>=0.16,<0.17` is not safe for CLI behaviour. Patch releases have changed
@@ -56,7 +56,7 @@ through the checklist below.
 ```console
 $ fluid generate ci contract.fluid.yaml --system jenkins
 ...
-  |- FLUID_PACKAGE_SPEC default: data-product-forge[local]==0.52.0
+  |- FLUID_PACKAGE_SPEC default: data-product-forge[local]==0.53.0
 ```
 
 Upgrading the CLI on your machine does not upgrade that pipeline. Regenerate it, or set
@@ -151,6 +151,7 @@ when they apply.
 | `0.50.2` | [Changes in 0.50.3](#changes-in-0-50-3) |
 | `0.50.3` | [Changes in 0.51.0](#changes-in-0-51-0) |
 | `0.51.x` | [Changes in 0.52.0](#changes-in-0-52-0) |
+| `0.52.x` | [Changes in 0.53.0](#changes-in-0-53-0) |
 | Anything before `0.24.0`, if you read forge's ODCS or ODPS output | [Read this first if you consume the exported artifacts](#read-this-first-if-you-consume-the-exported-artifacts) (`0.23.0` and `0.24.0`) |
 | Anything before `0.23.0`, and any DuckDB upgrade | [DuckDB 1.x to 2.x](#duckdb-1-x-to-2-x) (`0.22.0` and `0.23.0`) |
 
@@ -2470,6 +2471,44 @@ Each of the other changes of this release carries an upgrade note in forge-cli's
 - **`fluid privacy-audit` states an interval and a verdict and joins the privacy unit across related tables.** See [`fluid privacy-audit`](./cli/privacy-audit.md).
 - **OpenTofu keeps its data directory outside the project, and a local apply keeps its state beside the contract.** See [Environment variables](./advanced/environment-variables.md) and [Local provider](./providers/local.md#where-paths-resolve).
 - **Printed text masks a short credential value only at 6 characters or more.** See [Production troubleshooting](./advanced/production-troubleshooting.md).
+
+## Changes in 0.53.0
+
+`0.53.0` writes the newest version of each standard in stage 3 (ODPS 4.2, Bitol ODPS `v1.1.0` and ODCS 3.2.0) and lets an option choose each version, and reads each document in stage 4 by the version it declares. On Snowflake the module writes a plain column name in upper case, the plan stops when a role the contract names does not exist, `fluid apply` warns when a build runs as a role that a column restriction or row filter covers, and each dialect column type maps to the Snowflake type it names. Exports keep a key that only describes a secret and still leave out a value that holds one, and a credential name that ends in `PAT` is read as a credential's.
+
+### Security
+
+- A contract field written as `{{ env.<NAME>_PAT }}`, or with `PAT` as a word of the name, was filled in with the variable's value in releases before this one where a rendered contract is written: the OpenTofu module and its state, a Snowflake table comment, and a published catalog document. If a contract used such a placeholder, rotate that credential, then run `fluid apply` and publish again so the comment and the documents are written without it.
+
+### Upgrade notes
+
+- A catalog that validates only the earlier versions keeps working with `--odps-lf-version 4.1 --odps-bitol-version v1.0.0 --odcs-version 3.1.0` on stage 3 (and on `fluid ship`). `ODPS_VERSION=4.1` and `ODPS_API_VERSION=v1.0.0` in the environment of the pipeline pin the two ODPS documents the same way; ODCS has no environment pin, so `--odcs-version 3.1.0` is what keeps it at 3.1.0. ODCS 3.2.0 reads `relationships` with more than two parts, `synonyms` and the Iceberg server type natively; a document written at 3.1.0 keeps what 3.1.0 cannot state in `fluidExtras`.
+- No document is converted between versions: each export writes the version asked for, from the contract.
+- A Snowflake plan now needs each role the contract grants to, masks for or filters rows for to exist before `fluid apply`. Create the role first, or correct its name in the contract (an unquoted name is stored upper case; a quoted one keeps its case). The role running `fluid plan` must see each such role in `SHOW ROLES`; on the accounts tested, every role sees every role.
+- **forge does not convert an existing column.** A Snowflake table made before this release, by the module or by a dbt build forge generated, holds a VARCHAR column where the contract declares `mediumint`, `longint`, `bigserial`, `year`, `datetime2`, `smalldatetime`, `timestampntz`, `row`, `super`, `bytea`, `raw`, `blob`, `geom` or `point`. `fluid apply` plans no change for it, because the module leaves a table's columns to what builds into it, and names the column as drift. `fluid verify` reports a type mismatch, and `fluid verify --strict` fails on it. To give the column its new type, recreate it as a data migration you run: add a column of the new type, copy the values into it, drop the old column and rename the new one, or recreate the table.
+- `fluid validate`, `generate iac` and `apply` refuse, for a Snowflake table, declarations they wrote before: `bignumeric`, `bit`, `interval` and `hll` (declare the type the message names), and a length or a fractional-second count outside Snowflake's limits or not written in digits (`varchar(0)`, `varchar(200000000)`, `time(12)`, `varchar(abc)`). `varchar(max)` is still the bare VARCHAR. `nvarchar2`, which the schema does not admit, is refused on Snowflake too: it was written as VARCHAR.
+- On a Snowflake Iceberg table, `super`, `row`, `geom` and `point` are refused, as `variant`, `object` and `geometry` are: they were written as text columns before.
+- The 0.52.0 note on a Snowflake `binding.location.region` the region tables do not know no longer applies: `fluid validate --strict` and `fluid ship` pass on such a region again, unless a sovereignty policy requires a jurisdiction, and the regions that note named are known. `--no-strict` is not needed for them.
+- A contract whose `sovereignty.jurisdiction` is `US` and whose Snowflake or Azure binding is in `usgovvirginia` or `usgovarizona` (`AZURE_USGOVVIRGINIA`, `AZURE_USGOVARIZONA`) now fails the jurisdiction check (a warning under `enforcementMode: advisory`), as one in an AWS GovCloud region does: those regions are in the `US-GOV` jurisdiction, and naming them in `sovereignty.allowedRegions` no longer turns the finding into a warning. Before, the region read as unknown.
+- A Snowflake region written as `{{ env.NAME }}` whose variable name reads as a secret's (password, secret, token, key, auth and the like) now fails `fluid validate`, where it failed only at `fluid apply` before. Write the region, or name a variable whose name does not read as a secret's.
+- A label, metadata or argument key with `PAT` as a word (`github_pat`) is left out of exported and published documents and masked in imported arguments, as one with `PASS` is.
+- A contract field written as `{{ env.<NAME>_PAT }}`, or with `PAT` as a word of the name, is no longer filled in on the paths that leave a credential-named placeholder as written (the OpenTofu module, the table comment, a published catalog document): it stays as written there, with a warning naming it, as `{{ env.<NAME>_TOKEN }}` does. Write such a value where the provider reads its credentials, or name the variable outside the credential words.
+- A name that ends in `pass`, `pat`, `pw` or `salt` is read as a credential's in printed output and logs, so a count or a flag under one (`TESTS_PASS=12`, `allPass: true`, a JSON value under `"first_pass"`) is masked too, and a JSON number or block under such a name prints as the masked string.
+- A table the module created earlier with lower case columns, and that no build has recreated since, has to have its columns renamed once. The next `fluid apply` stops at plan time and prints the statements, for example `ALTER TABLE <table> RENAME COLUMN "book_id" TO "BOOK_ID";`. Run them, then apply again. After the rename, a query that names such a column quoted in lower case (`"book_id"`) no longer finds it: name it unquoted or in upper case.
+- A build that creates its table with quoted lower case column names keeps them lower case, so the guard refuses every apply after such a build. Write the names unquoted in the build.
+- A table a build already recreated needs nothing: the guard finds the upper case columns, the module forgets the old attachment of each mask (it destroys nothing) and makes the new one on the upper case column.
+- A row filter over two or more columns declared in lower case is bound to the upper case names the module now writes, in the order the provider lists those names. For some names that order differs from the one before, and the module then replaces the policy once at the next `fluid apply` (the new one is created before the old one is dropped). Check what such a filter shows after the upgrade, as for any replaced filter.
+- An `ODPS_VERSION` or `ODPS_API_VERSION` pin to a version no exporter writes (`4.0`, say) now stops `fluid generate artifacts` and `fluid ship` at stage 3 with exit code 2, where it used to go on. Remove the pin, or set it to a version the exporter writes. ODCS has no environment pin: a pipeline that pins both ODPS documents to their earlier versions still writes ODCS 3.2.0 until it passes `--odcs-version 3.1.0`.
+
+### Known issues
+
+- The guard costs one `SHOW TABLES` and one `DESCRIBE` per guarded table at plan time, about 0.2 to 0.5 s each. A contract whose column names are all upper case, or exist only quoted, has no guard and no cost.
+- A table or a schema that does not exist yet passes the guard. A database or schema the product only references (a pool) that does not exist makes the data source fail the plan with the provider's own `object does not exist` message; the plan would fail at the table create anyway.
+- A Snowflake role name that contains a single quote is not supported.
+- With a password sign-in, the check of a build's role in `fluid apply` is skipped with a note, also for a user Snowflake does not ask for a second factor.
+- `fluid datamesh-manager publish --contract-format dcs` writes the same document as the default.
+- Publishing to OpenMetadata 2.1.x still fails on the first table request (HTTP 400).
+- An alert route's `connection` that reads as an id is kept in exported documents, so a short secret of letters, or of one word and a few digits, pasted there is kept too. The schema says a route holds no secret: keep the address, URL or key in the scheduler connection it names.
 
 ## Changes in 0.52.0
 
