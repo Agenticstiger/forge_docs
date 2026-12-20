@@ -29,9 +29,9 @@ fluid validate-artifacts ARTIFACTS_DIR
 | Check | Detail |
 | --- | --- |
 | **MANIFEST SHA-256 re-verify** | Every file listed in `MANIFEST.json` is re-hashed and compared byte-for-byte, and the MANIFEST's own digest is recomputed. Tamper detection: flipping one byte in any artifact surfaces as a hard-fail. While a MANIFEST error stands, no per-format check runs. |
-| **ODCS schema validation** | Files under `odcs/` are validated against the vendored ODCS v3.1.0 schema from `bitol-io/open-data-contract-standard`. *(since 0.15.0)* Validated with the dialect that schema declares (2019-09), not with Draft 7 — see [Schema dialect](#schema-dialect-since-0-15-0). |
-| **ODPS-Bitol schema validation** | Files under `odps-bitol/` are validated against the vendored ODPS-Bitol v1.0.0 schema from `bitol-io/open-data-product-standard`. Sibling `*.odcs.yaml`, `*.odcs.yml` and `*.odcs.json` files in that directory are validated as ODCS instead. |
-| **OPDS schema validation** | Files under `opds/` (and the older `odps/` prefix) are validated against the official Open Data Product Specification v4.1 schema, with format checks (`uri`, `email`, `date`). |
+| **ODCS schema validation** | Files under `odcs/` are validated against the vendored ODCS schema from `bitol-io/open-data-contract-standard` of the version the document declares in `apiVersion`: v3.1.0 or, *(since 0.53.0, [forge-cli #1407](https://github.com/Agenticstiger/forge-cli/pull/1407))* v3.2.0. See [Versions](#versions). *(since 0.15.0)* Validated with the dialect that schema declares (2019-09), not with Draft 7, see [Schema dialect](#schema-dialect-since-0-15-0). |
+| **ODPS-Bitol schema validation** | Files under `odps-bitol/` are validated against the vendored ODPS-Bitol schema from `bitol-io/open-data-product-standard` of the version the document declares in `apiVersion`: v1.0.0 or, *(since 0.53.0, [forge-cli #1407](https://github.com/Agenticstiger/forge-cli/pull/1407))* v1.1.0. Sibling `*.odcs.yaml`, `*.odcs.yml` and `*.odcs.json` files in that directory are validated as ODCS instead. |
+| **OPDS schema validation** | Files under `opds/` (and the older `odps/` prefix) are validated against the official Open Data Product Specification schema of the version the document declares in `version`, with format checks (`uri`, `email`, `date`): 4.1 or, *(since 0.53.0, [forge-cli #1407](https://github.com/Agenticstiger/forge-cli/pull/1407))* 4.2. |
 | **Schedule DAG syntax** | `.py` files under `schedule/` are compiled with `python -m py_compile`. Stage 3 writes them to `schedule/<product-id>/`, with an `__<env>` suffix on the directory when you generate with `--env`. |
 | **Policy bindings key-check** | `policy/bindings.json` is loaded and a shallow `provider` / `bindings` key-check runs. |
 | **Spark job config** | *(since 0.33.0, [forge-cli #979](https://github.com/Agenticstiger/forge-cli/pull/979))* Each `spark/<build id>/job.json` must parse as a JSON object with an integer `configVersion`, a `build` that names its directory, and the keys `product`, `mode` and `sink`. See [Spark job configs](./generate-artifacts.md#spark-job-configs). |
@@ -48,6 +48,18 @@ Two situations produce a warning, and `--strict` turns each into a failure:
 ```text
    [error] manifest: ../outside.txt: declared in MANIFEST with a path that is not a file inside dist/artifacts
 ```
+
+## Versions
+
+*(since 0.53.0, [forge-cli #1407](https://github.com/Agenticstiger/forge-cli/pull/1407))* Stage 3 writes the newest version of each standard, and an operator can ask for an earlier one, so stage 4 reads each document by the version it declares and holds it to that version's own schema:
+
+| Files | Read by | Versions | A document that declares none, or another version |
+| --- | --- | --- | --- |
+| `odcs/*.odcs.yaml` and the sibling `*.odcs.yaml` of `odps-bitol/` | `apiVersion` | `v3.1.0`, `v3.2.0` | Checked as `v3.1.0`, whose `apiVersion` list names the older ones |
+| `odps-bitol/*.odps.yaml` | `apiVersion` | `v1.0.0`, `v1.1.0` | Checked as `v1.0.0` |
+| `opds/*.opds.json` | `version` | `4.1`, `4.2` | Checked as `4.1` |
+
+Through 0.52.x every Bitol ODPS document was checked against the `v1.0.0` schema, so a `v1.1.0` document could not pass. A tree written with `--odps-lf-version 4.1 --odps-bitol-version v1.0.0 --odcs-version 3.1.0` passes as before, and so does a tree that mixes versions, such as ODCS 3.1.0 beside an ODPS 4.2 document. Nothing is converted: the check never rewrites a file, and a document with no matching version reports the errors of the schema it was held to. [`fluid odps validate`](./odps.md#odps-validate) reads a single Linux Foundation or Bitol ODPS file the same way and names the version in its report.
 
 ## Examples
 

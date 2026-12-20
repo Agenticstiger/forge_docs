@@ -254,6 +254,15 @@ A BigQuery binding that declares no `location.region` gets a load job with no lo
 | `FLUID_ALLOW_METADATA_SERVICE` | `1` lets the metadata-source credential resolver fall back to the cloud metadata service. Same as `--allow-metadata-service`. See [Credential resolver](./credential-resolver.md). |
 | `FLUID_AUDIT_ROOT` | Redirects where `fluid mcp output-port` writes audit events (default `~/.fluid/store/audit/`), for example to a path a SIEM forwards. When the contract's `agentPolicy.auditRequired` is true and this is unset, the gateway prints a notice that names the default. |
 
+## Versions of the exported standards
+
+*(since 0.53.0, [forge-cli #1407](https://github.com/Agenticstiger/forge-cli/pull/1407))* Stage 3 of the pipeline ([`fluid generate artifacts`](../cli/generate-artifacts.md#standard-versions) and [`fluid ship`](../cli/ship.md#standard-versions)) writes the newest version of each standard. These two variables pin the two ODPS documents to another version, and the matching option beats the variable. ODCS has no variable: use `--odcs-version`.
+
+| Variable | Effect |
+|---|---|
+| `ODPS_VERSION` | The Linux Foundation ODPS version stage 3 writes for `--emit opds`: `4.1` or `4.2`. Read only when the run writes that document. A value no exporter writes stops the run with `odps_lf_version_unsupported` (exit 2). Blank is no choice. |
+| `ODPS_API_VERSION` | The Bitol ODPS version stage 3 writes for `--emit odps-bitol`: `v1.0.0` or `v1.1.0`. A value no exporter writes stops the run with `odps_bitol_version_unsupported` (exit 2). Blank is no choice. Other commands read it too, with `v1.0.0` as their default: see [`fluid generate`](../cli/generate.md#odps-environment-tuning). |
+
 ## Catalog publish-side registrars
 
 See the [catalog overview](../cli/catalogs/overview.md).
