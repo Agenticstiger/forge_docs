@@ -354,6 +354,27 @@ The state refusals (`state_shared_with_another_provider`, `state_migration_ambig
 
 - Pass the generated-artifacts path produced by 'fluid generate artifacts'
 
+### odps_lf_version_unsupported
+
+`ERR_ODPS_LF_VERSION_UNSUPPORTED`. *(since 0.53.0, [forge-cli #1407](https://github.com/Agenticstiger/forge-cli/pull/1407))* The documentation link lands on [Production troubleshooting](./production-troubleshooting.md). `fluid generate artifacts` and `fluid ship` exit 2, before anything is read, cleared or written, when `--odps-lf-version` or an `ODPS_VERSION` pin names a version of the Linux Foundation ODPS that no exporter writes.
+
+- Pass one of the versions the message lists: --odps-lf-version 4.1 or 4.2
+- 4.2 names the data contract of each data access profile; a consumer that validates ODPS 4.1 only needs 4.1
+
+### odps_bitol_version_unsupported
+
+`ERR_ODPS_BITOL_VERSION_UNSUPPORTED`. *(since 0.53.0, [forge-cli #1407](https://github.com/Agenticstiger/forge-cli/pull/1407))* The documentation link lands on [Production troubleshooting](./production-troubleshooting.md). The same refusal for Bitol's ODPS: `--odps-bitol-version`, or an `ODPS_API_VERSION` pin, names a version no exporter writes. Exit 2.
+
+- Pass one of the versions the message lists: --odps-bitol-version 1.0.0 or 1.1.0
+- v1.1.0 adds the top-level type, written from metadata.productType
+
+### odcs_version_unsupported
+
+`ERR_ODCS_VERSION_UNSUPPORTED`. The documentation link lands on [Production troubleshooting](./production-troubleshooting.md). `--odcs-version` names a version of ODCS that no exporter writes. Every command that takes the option exits 2 for it, [`fluid odcs export`](../cli/odcs.md#odcs-versions) since 0.37.0 and, *(since 0.53.0, [forge-cli #1407](https://github.com/Agenticstiger/forge-cli/pull/1407))* `fluid generate artifacts` and `fluid ship`. ODCS has no environment pin.
+
+- Pass one of the versions the message lists: --odcs-version 3.1.0 or 3.2.0
+- 3.2.0 adds the Iceberg server type; the stage 3 commands write 3.2.0 unless told otherwise, the other ODCS exports write 3.1.0, which a catalog that validates v3.1.0 only needs
+
 ### unsupported_binding, Databricks kinds
 
 `ERR_UNSUPPORTED_BINDING`. Not catalogued, so it prints no curated suggestions: the raise site prints a `kind:` line, the finding and a `remediation:` line, and `fluid validate` prints the same finding as a validation error. A kind names the refusal. Nothing is applied and no module is written. `databricks-tag-value-too-long`, `databricks-comment-unsafe` and `databricks-certification-invalid` came with the Unity Catalog comments, tags and certification *(since 0.28.0, [forge-cli #831](https://github.com/Agenticstiger/forge-cli/pull/831))*. `databricks-tag-collision` and `databricks-tags-too-many` are older (0.27.0) and gained triggers in 0.28.0: a label that meets one of the product's own tag keys, and more than 1,000 column tags. All are raised by `fluid validate`, `fluid generate iac` and `fluid apply`. Each limit is the one Unity Catalog enforces or the provider's escaping needs.
@@ -505,6 +526,19 @@ The suggestion names `FLUID_MARKET_URL`, which the CLI does not read as of 0.18.
 `ERR_MISSING_BLUEPRINT_PARAMETER`. The documentation link lands on [Production troubleshooting](./production-troubleshooting.md).
 
 - The blueprint requires a parameter — pass it with --param key=value
+
+### unsupported_binding, Snowflake kinds (0.53.0)
+
+*(since 0.53.0, [forge-cli #1404](https://github.com/Agenticstiger/forge-cli/pull/1404), [forge-cli #1405](https://github.com/Agenticstiger/forge-cli/pull/1405), [forge-cli #1414](https://github.com/Agenticstiger/forge-cli/pull/1414))* A Snowflake refusal prints the same panel as the Databricks one, with a `kind`, the finding and a `remediation`; `fluid validate` prints the same finding as a validation error. Nothing is applied.
+
+| Kind | Raised as | Triggered by | Fix |
+| --- | --- | --- | --- |
+| `column-type` | `unsupported_binding`, by `fluid validate`, `fluid generate iac` and `fluid apply` | A Snowflake table declares `bignumeric`, `bit`, `interval` or `hll`, or a length or fractional-second count that its type cannot take (`varchar(0)`, `time(12)`) | Declare the type the message names |
+| `snowflake-column-names-collide` | `unsupported_binding`, by the same three | Two columns of one expose differ only by case (`loan_id`, `LOAN_ID`), which are one column in Snowflake | Keep one of them |
+| `snowflake-role-missing` | `opentofu_plan_failed`, by `fluid apply` and `fluid plan --tofu` | `SHOW ROLES` lists no role of the exact name that a grant, column restriction or row filter names | Create the role, or correct its name in the contract |
+| `snowflake-column-guard` | `opentofu_plan_failed`, by the same two | A table the module created earlier holds a plain column that is not written in upper case | Run the printed `ALTER TABLE ... RENAME COLUMN` statements once, then apply again |
+
+See [Snowflake checks](../cli/validate.md#snowflake-checks) and [Snowflake: what the plan reads from the account](../cli/plan.md#snowflake-what-the-plan-reads-from-the-account).
 
 ## Signing
 
