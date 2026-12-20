@@ -29,6 +29,8 @@ The Snowflake provider turns a FLUID contract into real Snowflake infrastructure
 - ✅ **Column tags** *(since 0.52.0, [forge-cli #1397](https://github.com/Agenticstiger/forge-cli/pull/1397))*: `fluid apply` sets a column's `sensitivity`, `labels` and `tags` as Snowflake column tags, and `fluid verify` reads them back (see [Column tags](#column-tags))
 - ✅ **Region check** *(since 0.52.0, [forge-cli #1400](https://github.com/Agenticstiger/forge-cli/pull/1400))*: the plan stops, before any change, when the account is in another region than `binding.location.region` (see [The region is checked against the account](#the-region-is-checked-against-the-account))
 - ✅ **Governance after a build** *(since 0.52.0, [forge-cli #1391](https://github.com/Agenticstiger/forge-cli/pull/1391))*: `fluid apply --mode amend-and-build` and `replace-and-build` apply the module again after a build that recreates a table (see [Governance after a build](#governance-after-a-build))
+- ✅ **Column names in upper case** *(since 0.53.0, [forge-cli #1414](https://github.com/Agenticstiger/forge-cli/pull/1414))*: the module writes a plain column name in upper case, as a build creates it, so masks, row filters and column tags keep working after a build recreates the table. A table the module created earlier with lower case columns needs one rename (see [Column names](#column-names))
+- ✅ **Build role check** *(since 0.53.0, [forge-cli #1413](https://github.com/Agenticstiger/forge-cli/pull/1413), [forge-cli #1417](https://github.com/Agenticstiger/forge-cli/pull/1417))*: `fluid apply --mode amend-and-build` and `replace-and-build` warn, before a build runs, when the role it runs as holds a role that a column restriction or row filter covers, and `fluid verify` says whether its own session does. The check signs in only with a key pair, an OAuth token or workload identity, and notes any other sign-in without starting it (see [A build that runs as a covered role](#a-build-that-runs-as-a-covered-role))
 - ✅ **Read-only checks** *(since 0.50.2, [forge-cli #1313](https://github.com/Agenticstiger/forge-cli/pull/1313), [forge-cli #1324](https://github.com/Agenticstiger/forge-cli/pull/1324))*: `fluid doctor --live` signs in with the credential in your environment and asks who you are, and `fluid verify` reads the table's grants, masking policies and row access policy back against the contract, and its attribution tags when the contract declares one of those. `fluid apply` creates none of the grants and policies through 0.50.x, and sets the attribution tags. *(since 0.51.0)* It creates the grants, masking policies and row access policy that `fluid verify` reads back, and tags every table and view it creates (see [Check grants, policies and tags after an apply](#check-grants-policies-and-tags-after-an-apply))
 - ✅ **Universal Pipeline**: the same Jenkinsfile as GCP and AWS
 
@@ -418,7 +420,7 @@ Use the governance commands this way:
 
 - `fluid policy-check` validates governance declarations in the contract.
 - `fluid policy-compile` lists the grants `accessPolicy` asks for. `fluid policy-apply` applies none of them on Snowflake. *(since 0.51.0, [forge-cli #1345](https://github.com/Agenticstiger/forge-cli/pull/1345))* `fluid apply` applies the grants, the column masks and the row filters; through 0.50.x it applied none of them.
-- `fluid apply` writes the table's COMMENT: the contract description, a `FLUID classification` section (`fluid_layer`, `fluid_product_type`, `fluid_domain`, `fluid_version`) and the contract YAML. *(since 0.51.0, [forge-cli #1351](https://github.com/Agenticstiger/forge-cli/pull/1351))* It also tags every table, view, task, stream and isolated warehouse it creates in a schema of the product's own (a product with no schema of its own gets no tags), with the product's name, layer, type, owner team, FLUID version and contract version, the contract's labels, classification, jurisdiction, regulation and residency, and its `tags`. An expose's own labels, classification, version and tags go on its table or view only.
+- `fluid apply` writes the table's COMMENT: the contract description, a `FLUID classification` section (`fluid_layer`, `fluid_product_type`, `fluid_domain`, `fluid_version`) and the contract YAML. *(since 0.51.0, [forge-cli #1351](https://github.com/Agenticstiger/forge-cli/pull/1351))* It also tags every table, view, task, stream and isolated warehouse it creates in a schema of the product's own (a product with no schema of its own gets no tags), with the product's name, layer, type, owner team, FLUID version and contract version, the contract's labels, classification, jurisdiction, regulation and residency, and its `tags`. An expose's own labels, classification, version and tags go on its table or view only. *(since 0.53.0, [forge-cli #1416](https://github.com/Agenticstiger/forge-cli/pull/1416))* A `{{ env.NAME }}` placeholder whose variable name reads as a credential's (it holds a word such as password, secret, token or key) is not filled in where the rendered contract is written, in this comment or in the files of the generated module: it stays as written, with a warning that names it. `PAT` is now one of those words as a whole word of the name (`SNOWFLAKE_PAT`, `GITHUB_PAT`, `AZURE_DEVOPS_EXT_PAT`), as `PASS`, `PW` and `SALT` are, while `PATH` and `PATTERN` are not read so. Through 0.52.x a `{{ env.SNOWFLAKE_PAT }}` was filled in. Write such a value where the provider reads its credentials, or name the variable outside the credential words. The value of an environment variable whose name ends in `_PAT` is also masked wherever it appears in output, as one that ends in `_TOKEN` or `_PASSWORD` is.
 - `fluid verify` checks deployed schema and drift. Through 0.50.1 it does not audit grants. *(since 0.50.2, [forge-cli #1313](https://github.com/Agenticstiger/forge-cli/pull/1313), [forge-cli #1324](https://github.com/Agenticstiger/forge-cli/pull/1324))* It now also reads back the grants, masking policies and row access policy the contract declares, and the attribution tags of a table that declares one of those. *(since 0.51.0)* It checks every tag apply sets, on any expose: see [Grants, policies and tags](../cli/verify.md#grants-policies-and-tags).
 
 ## Credentials Setup
@@ -696,6 +698,8 @@ The check runs at plan time, so `fluid apply`, `fluid apply --dry-run` and a mod
 
 The region may be written as Snowflake's region id (`AWS_EU_CENTRAL_1`, in any case, with or without its region group) or as the cloud's code (`eu-central-1`, `westeurope`). An account outside the `PUBLIC` region group reports `<region group>.<region>`, and the comparison uses the part after the last dot. A qualified deployment of the declared region passes (`us-gov-west-1` accepts `AWS_US_GOV_WEST_1_FHPLUS`); write the qualifier to require it.
 
+*(since 0.53.0, [forge-cli #1415](https://github.com/Agenticstiger/forge-cli/pull/1415))* A region may come from the environment (`{{ env.NAME }}`), so the module's check and the message the plan prints when the account is in another region show a region only when the region tables know it, and then in its canonical spelling: a Snowflake region id in upper case without its region group (`AWS_EU_CENTRAL_1`), with a qualifier only as Snowflake writes one (`_FHPLUS`), or the cloud's code as written (`eu-central-1`). Any other region is named as a region the region tables do not know in the module's check and in the plan's message, and by its field, `exposes[<id>].binding.location.region`, in the plan's note and in a refusal. `fluid validate` shows a value that is no region name as written. The module compares such a region with the account's by the SHA-256 digests of its region ids, so the check, and what `tofu` prints when it fails, hold none of its text, and the verdict is the one a known region gets. `fluid verify` shows the region as the contract writes it, and a value filled in from the environment only as a region the tables know. The table COMMENT carries the contract as it was rendered, as it does for every field.
+
 ::: warning Upgrading to 0.52.0: a region that does not match the account now stops the plan
 A Snowflake contract with `binding.location.region` now needs an account in that region. `fluid apply`, `fluid apply --dry-run` and a `fluid generate iac` module run with `tofu` stop at the plan, before any change, when the account is in another region. Set the region to the account's region (`SELECT CURRENT_REGION()` shows it), remove it, or point `SNOWFLAKE_ACCOUNT` at an account in that region.
 :::
@@ -708,9 +712,36 @@ A Snowflake contract with `binding.location.region` now needs an account in that
 - anything else that is neither a region id nor a cloud code, and a value that is not text
 - two Snowflake exposes that declare different regions, since one account is in one region
 
-A region that the AWS, Azure and GCP region tables do not know (several Azure government and newer regions among them) is only a warning, and the plan still compares it with the account's. `fluid validate --strict` and `fluid ship`, which validates strictly, fail on the warning. Until the tables know the region, leave out `--strict` for `fluid validate`, pass `--no-strict` to `fluid ship`, or leave the region out. A blank region declares none, as before, and spaces around a region are dropped by the check and by the sovereignty policy alike.
+*(since 0.53.0, [forge-cli #1415](https://github.com/Agenticstiger/forge-cli/pull/1415))* A region that the AWS, Azure and GCP region tables do not know is a note at the plan, and the plan still compares it with the account's. `fluid apply` and its dry run print the note on a line that starts `note:`. It names the field, never the region, since the region may come from the environment:
+
+```text
+  note: exposes[loans].binding.location.region names a region the AWS, Azure and GCP region tables do not know (its text is not shown here, since it may come from the environment), so no jurisdiction is read from it. The plan still stops unless the Snowflake account's region (SELECT CURRENT_REGION()) is this one.
+```
+
+`fluid validate` no longer warns about such a region, so `fluid validate --strict` and `fluid ship`, which validates strictly, pass on it again. A sovereignty policy that requires a jurisdiction still refuses a region it cannot place, as before. Through 0.52.x such a region was a `fluid validate` warning that `--strict` turned into a failure, and the way round it was to leave out `--strict` for `fluid validate`, pass `--no-strict` to `fluid ship`, or leave the region out: none of that is needed now. A blank region declares none, as before, and spaces around a region are dropped by the check and by the sovereignty policy alike.
+
+*(since 0.53.0, [forge-cli #1415](https://github.com/Agenticstiger/forge-cli/pull/1415))* A region written as `{{ env.NAME }}` whose variable name reads as a secret's (`{{ env.SHELF_TOKEN }}`) is refused by `fluid validate` and by the emitter, by its placeholder. Such a variable is never filled in, so the region could never be compared. Through 0.52.x `fluid validate` passed it, and `fluid apply` and `fluid generate iac` refused it with a message that said the region was still `{{ env.NAME }}` when the module was written. Write the region, or name a variable outside the credential words.
 
 Sovereignty findings name a Snowflake region as the contract writes it, with the code it is checked as: a finding for `AWS_EU_CENTRAL_1` reads `'AWS_EU_CENTRAL_1' (eu-central-1)`. A denied region with no `allowedRegions` is told to use a region the policy does not deny, where it used to be told to use "one of the allowed regions: none specified". `mexicocentral` (Azure, Mexico Central) resolves to the `MX` jurisdiction.
+
+*(since 0.53.0, [forge-cli #1415](https://github.com/Agenticstiger/forge-cli/pull/1415))* The region tables know the Azure regions below. A sovereignty policy places them in their jurisdiction, for a Snowflake binding (`AZURE_USGOVVIRGINIA` and the like) and for an Azure binding. Before, each read as a region the tables do not know.
+
+| Region | Jurisdiction |
+| --- | --- |
+| `usgovvirginia`, `usgovarizona` | `US-GOV`, as the AWS GovCloud regions |
+| `qatarcentral` | `QA` |
+| `italynorth`, `polandcentral`, `spaincentral` | `EU` |
+
+::: warning Upgrading to 0.53.0: two Azure government regions are not in the `US` jurisdiction
+A contract whose `sovereignty.jurisdiction` is `US` and whose Snowflake or Azure binding is in `usgovvirginia` or `usgovarizona` (`AZURE_USGOVVIRGINIA`, `AZURE_USGOVARIZONA`) now fails the jurisdiction check, or warns under `enforcementMode: advisory`, as one in an AWS GovCloud region does. Those regions are in the `US-GOV` jurisdiction, and naming them in `sovereignty.allowedRegions` no longer turns the finding into a warning. Through 0.52.x the region read as unknown: with it named in `allowedRegions` the check only warned, and without it the check already failed. With `AZURE_USGOVVIRGINIA` it now says:
+
+```text
+ 1. ❌ [loans] Region 'AZURE_USGOVVIRGINIA' (usgovvirginia, jurisdiction: US-GOV) does not match required jurisdiction: US
+   💡 Consider using regions in US jurisdiction
+```
+
+Move the binding to a region in the jurisdiction the contract requires, or change the jurisdiction it requires.
+:::
 
 ### Column restrictions, masking and row filters
 
@@ -723,7 +754,7 @@ Sovereignty findings name a Snowflake region as the contract writes it, with the
 
 A principal becomes a Snowflake role through `binding.principals`, for example `group:analysts: ANALYST`. A binding with no `binding.principals` takes a principal written `role:<NAME>` as that role. A principal that the binding does not map to a role is refused with its fix; map it to `[]` for no role. A contract older than `0.7.6` has no `binding.principals`, so write each principal as `role:<NAME>`, or move the contract to `0.7.6`. Do not write `role:` into a contract that also binds to GCP or AWS, since those providers refuse a `role:` principal; move such a contract to `0.7.6` and map its principals per cloud.
 
-A restriction covers the roles it names and no others, so the role that owns the table and the build that writes it keep reading what they wrote, as long as neither holds a covered role. Membership is `IS_ROLE_IN_SESSION`: a role that holds a covered role through the role hierarchy, such as `SYSADMIN` when the covered role is granted to it, and is active in the session is covered too. A build that runs as such a role reads and writes the masked or filtered values. Before the first apply of a contract that already declares restrictions or filters, exempt the build role, or run builds as a role the policy allows.
+A restriction covers the roles it names and no others, so the role that owns the table and the build that writes it keep reading what they wrote, as long as neither holds a covered role. Membership is `IS_ROLE_IN_SESSION`: a role that holds a covered role through the role hierarchy, such as `SYSADMIN` when the covered role is granted to it, and is active in the session is covered too. A build that runs as such a role reads and writes the masked or filtered values. Before the first apply of a contract that already declares restrictions or filters, exempt the build role, or run builds as a role the policy allows. *(since 0.53.0, [forge-cli #1413](https://github.com/Agenticstiger/forge-cli/pull/1413))* `fluid apply` now checks this before a build runs: see [A build that runs as a covered role](#a-build-that-runs-as-a-covered-role).
 
 Refused with the fix named: `access: allow` (a masking policy names the roles it covers, so a role it does not know would read the column; use `deny` or `mask`), a row filter that reads a column a restriction masks (Snowflake rejects that combination), a mask or filter on a view or an Iceberg table, and two exposes that write one table when either declares grants, restrictions or filters, since each would replace the other's policies. Masking by tag is not set by this release.
 
@@ -735,6 +766,68 @@ Through 0.51.x two fields validated on a Snowflake expose and produced nothing o
 
 - **After the upgrade.** A filter whose columns were bound the wrong way round has its policy replaced once at the next apply: the new policy is created before the old one is dropped, and the table moves from one to the other in a single `ALTER TABLE` statement, so it is never without a policy. From then on the filter reads the right columns, so the rows it shows can change. Check such a filter after the upgrade.
 - **A 64-bit OpenTofu.** The provider lists the columns in an order that holds for 64-bit builds only. A row filter over two or more columns is refused, before `tofu init`, when `tofu` is built for a 32-bit platform (`386`, `arm`, `mips` or `mipsle`). Run a 64-bit OpenTofu. When the platform of `tofu` cannot be read, the machine forge runs on decides: a known 64-bit machine is let through, any other is refused. A module that you apply by hand, without forge, is not checked.
+
+#### A build that runs as a covered role
+
+*(since 0.53.0, [forge-cli #1413](https://github.com/Agenticstiger/forge-cli/pull/1413), [forge-cli #1417](https://github.com/Agenticstiger/forge-cli/pull/1417))* A column restriction or row filter covers only the roles it names, and a role that holds a covered role is covered too: as a secondary role, or through the role hierarchy, as `SYSADMIN` holds every custom role granted to it. A build that runs as such a role reads the masked values and only the rows a filter lets through, and writes them that way into what it builds. Its readers then see masked or missing data, with no policy on their table to say why. Through 0.52.x only the documentation said so (the 0.51.0 upgrade notes and the paragraph above), and nothing checked it.
+
+Before the build phase of `fluid apply --mode amend-and-build` or `replace-and-build`, `--dry-run` included, the apply opens the Snowflake session each selected build would run as, with a sign-in that asks no one for anything, reads `CURRENT_ROLE()`, and asks `IS_ROLE_IN_SESSION` for every role the contract's column restrictions and row filters cover. A session that holds one gets a warning, and the apply goes on:
+
+```text
+Warning: build refresh_loans runs on Snowflake as LOAN_BUILDER, which holds ANALYST, a role the contract's column restrictions or row filters cover:
+  - exposes[loans] column MEMBER_EMAIL (covers ANALYST)
+  The build reads those values masked and only the rows the filters let through, and writes them that way into what it builds.
+  Fix: run the build as a role no column restriction or row filter covers, or leave LOAN_BUILDER out of the grants of ANALYST (it may hold it through another role).
+```
+
+- **Which builds, signed in how.** The ones forge's build runner signs in to Snowflake for, the way it does: inline SQL on Snowflake, with the settings the contract and the environment give and the build's `execution.runtime.resources.role`; and a dbt build on Snowflake, with the profile forge generates, whose role is `resources.role`, else `SNOWFLAKE_ROLE`, else the user's default role. A script, an acquisition, a Spark, Databricks or Flink job, and a dbt build on another platform sign in on their own and are not checked. A dbt project's own `profiles.yml` can name another role, and the warning for a dbt build says so.
+- **One session per way of signing in,** each read on its own, so a session that cannot be read does not hide the warning of another. It is reported as `Note: whether build refresh_loans reads masked values on Snowflake was not checked: <reason>.`, where the reason is the class of the exception, or a sign-in that this check does not start (the next item). The session names no database, schema or warehouse (only who the session is matters, and in a dry run the build's objects may not exist yet) and signs in with a 10 second limit, as `fluid doctor --live` does.
+- **A sign-in that can ask a person is not started.** The check opens a session only with a key pair (`SNOWFLAKE_PRIVATE_KEY_PATH`), an OAuth token (`SNOWFLAKE_OAUTH_TOKEN`) or workload identity (`SNOWFLAKE_AUTHENTICATOR=WORKLOAD_IDENTITY`, set up as in [Workload identity federation](#workload-identity-federation)), the sign-ins that ask no one for anything. It reads the settings as forge's Snowflake connection signs in with them: workload identity, else a key pair or an OAuth token, else a password, whatever else `SNOWFLAKE_AUTHENTICATOR` names. So a browser (`externalbrowser`, `oauth_authorization_code`), MFA (`username_password_mfa`), a password, and any other setting that reaches the connection as a password (`oauth` with no token, `snowflake_jwt` with no key path, an identity provider's URL) are not started. For a password sign-in Snowflake can send an enrolled user an MFA approval, and the check would ask for it again on every build-mode apply, a dry run included. The note names the sign-in and says which ones the check uses, never a password or an identity provider's address, and the apply goes on. For a password sign-in it reads:
+
+  ```text
+  Note: whether build refresh_loans reads masked values on Snowflake was not checked: a password sign-in, for which Snowflake can ask an enrolled user for an MFA approval, which this check does not start: it signs in only with a key pair, an OAuth token or workload identity, which ask no one for anything.
+  ```
+
+  The other sign-ins are named `a browser sign-in (externalbrowser)`, `a browser sign-in (oauth_authorization_code)`, `an MFA sign-in (username_password_mfa), which asks for an approval`, and, for any other setting, `a sign-in other than a key pair, an OAuth token or workload identity`. To have the role of a build checked, sign its user in with one of the three.
+- **No extra sign-in otherwise.** No session is opened unless a Snowflake expose declares a column restriction or row filter that covers a role and a selected build is one of those above.
+- **What it shows.** `CURRENT_ROLE()` and the contract's own build ids, expose ids, columns and role names, and never an account, user, warehouse, credential or server message. The same facts, less the build ids, are logged as the structured event `snowflake_build_role_covered`.
+- **`fluid plan` prints a note** when a restricted Snowflake expose and such a build meet. It needs no session:
+
+  ```text
+  Note: a build that runs on Snowflake as a role holding ANALYST (directly, or through another role such as SYSADMIN) reads the masked values and the filtered rows, and writes them that way. fluid apply in a build mode (amend-and-build, replace-and-build) checks the build's role before it runs it.
+  ```
+
+What the check does not cover:
+
+- It runs in the build phase of the OpenTofu engine, which every Snowflake apply uses by default. The native engine's build modes are not checked.
+- A dbt project's own `profiles.yml` is not read, so its role may differ from the one checked.
+- A build that signs in with a browser, MFA, a password or any other sign-in that can ask a person is not checked: it gets the note above, and the apply goes on.
+- A build that reads another product's governed table is not checked, since that product's covered roles are not in this contract.
+- The Snowflake connection logs the account and role it signs in with at INFO, as it does for every session forge opens. A dry run opens these sessions too, one for each way of signing in, as an apply does.
+
+### Column names
+
+*(since 0.53.0, [forge-cli #1414](https://github.com/Agenticstiger/forge-cli/pull/1414))* The module writes a plain column name in upper case, as a build that does not quote its names creates it. A plain name is made of letters, digits, `_` and `$`, and starts with a letter or `_`: `member_email` becomes `MEMBER_EMAIL`, in these places: the columns of the table and of the Iceberg table, the masking policy attachments, the row access policy's `on` list (its arguments are numbered in that order), and the column tags. A clustering key in `binding.properties.cluster_by` is written as declared. A name with a space, a dot, a symbol or a letter outside ASCII exists only quoted in Snowflake, and stays as written. The names of the masking policies do not change.
+
+Through 0.52.x the module wrote the contract's spelling quoted, so a table it created held lower case columns, while a dbt or plain SQL build creates `MEMBER_EMAIL`. Everything that names a column by its exact name (a mask attachment, the row access policy's columns, a column tag) then stopped working once a build recreated the table, and `fluid apply --mode amend-and-build` failed with `invalid identifier`.
+
+Two columns of one expose that differ only by case (`loan_id` and `LOAN_ID`) are one column in Snowflake. `fluid validate` and `fluid apply` refuse them and name both spellings: keep one.
+
+::: warning Upgrading to 0.53.0: a table created earlier with lower case columns has its columns renamed once
+A table the module created with lower case columns, and that no build has recreated since, cannot take the new names: the apply would stop half way, because the row access policy update and the mask attachment name an upper case column the table does not have. So the module reads each such table at plan time, with a `snowflake_tables` data source and a postcondition, and the plan stops before anything changes. A module that you run by hand from `fluid generate iac` stops the same way. The refusal names the table and its columns and prints one statement for each column:
+
+```sql
+ALTER TABLE "LIBRARY"."LENDING"."LOANS" RENAME COLUMN "member_email" TO "MEMBER_EMAIL";
+```
+
+Run the statements once, then apply again. forge never renames a column. A rename keeps what is attached to the column: its masking policy, its row access policy and its column tags follow the new name. For an Iceberg table the statement is `ALTER ICEBERG TABLE`.
+:::
+
+- **A table a build already recreated** needs nothing. The guard finds the upper case columns, the module forgets the old attachment of each mask (an OpenTofu `removed` block with `destroy = false`, so nothing is destroyed) and makes the new one on the upper case column.
+- **A row filter over two or more columns declared in lower case** is bound to the upper case names, in the order the provider lists those names (see [Column restrictions, masking and row filters](#column-restrictions-masking-and-row-filters)). For some names that order differs from the one before, and the policy is then replaced once at the next apply: the new one is created before the old one is dropped, and the filter reads the same columns before and after.
+- **A module for a contract whose names are all upper case** is unchanged, as far as column names go, apart from `snowflake_tables_datasource` in the provider block's preview features, which is the data source the guard reads. The module also reads each role that a grant, a column restriction or a row filter names, a separate change in 0.53.0.
+- **The guard reads each guarded table once** at plan time, with one `SHOW TABLES` and one `DESCRIBE`. A contract whose column names are all upper case, or exist only quoted, has no guard.
+- **A table or a schema that does not exist yet** passes the guard. A database or schema that the product only references and that does not exist makes the data source fail the plan with the provider's own `object does not exist` message. The plan would fail at the table create anyway. A read the plan cannot make yet, because the schema or database it lives in is created or changed by the same apply, is made at apply time.
 
 ### Column tags
 
@@ -750,9 +843,7 @@ A column carries only what it declares: nothing is copied from its table or from
 
 A view, or an Iceberg table in a Glue or REST catalog, belongs to its build, so its columns are not tagged and the plan says so.
 
-::: warning A column named in lower case is not tagged
-A column whose name is a plain identifier with a lower-case letter (`loan_id`, `Title`) is not tagged. Snowflake reads an unquoted name as upper case, so a build creates `LOAN_ID`, and a tag set on the name as written would fail the apply that follows the build. The plan names such a column and its upper-case spelling (`fluid validate` stays quiet, so a contract that applies still ships). Write the column name in upper case in the contract to have it tagged; until then, what the column declares is not checked. A name that is not a plain identifier (it holds a space or a dot, for example) is tagged as written.
-:::
+*(since 0.53.0, [forge-cli #1414](https://github.com/Agenticstiger/forge-cli/pull/1414))* A column with a plain lower case name (`loan_id`, `Title`) is tagged under its upper case name (`LOAN_ID`), as a build creates it, and `fluid verify` reads it back under that name (see [Column names](#column-names)). Through 0.52.x such a column was left untagged: the plan named it and its upper case spelling, and what the column declared was not checked. A name that is not a plain identifier (it holds a space or a dot, for example) is tagged as written.
 
 These are refused, each with what to change, where they were ignored or not checked before:
 
@@ -773,8 +864,9 @@ These are refused, each with what to change, where they were ignored or not chec
 ::: warning What the second apply does not cover
 - **The window.** Between the build and the second apply the table is readable without what it lost, since Snowflake commits each DDL statement on its own. No build that recreates a table can close it.
 - **A build run another way.** A build that `fluid apply` does not run (a dbt job your scheduler runs, say) still needs a `fluid apply` after it, and a module written by `fluid generate iac` needs a `tofu apply`. `fluid verify --strict` reports the lapse.
-- **Column names in lower case.** A column that the contract names in plain lower case (`member_email`) is created quoted, so it keeps its case, while a build that runs `CREATE OR REPLACE TABLE` with unquoted names creates `MEMBER_EMAIL`. The second apply then stops with `invalid identifier` on the mask attachment, and the recreated table stays without its masks and grants. Columns named in upper case, or with characters that need quotes, are not affected. Column tags skip a lower-case plain column for the same reason (see [Column tags](#column-tags)). One rule for how Snowflake identifiers are written is a later change.
 :::
+
+*(since 0.53.0, [forge-cli #1414](https://github.com/Agenticstiger/forge-cli/pull/1414))* A column that the contract names in plain lower case (`member_email`) is written in upper case (see [Column names](#column-names)), so the second apply finds it after a build that creates it unquoted. Through 0.52.x the module created it quoted, so it kept its case, while a build that runs `CREATE OR REPLACE TABLE` with unquoted names creates `MEMBER_EMAIL`: the second apply then stopped with `invalid identifier` on the mask attachment, and the recreated table stayed without its masks and grants. Column tags skipped such a column for the same reason.
 
 In 0.51.0 this was a known gap: forge did not put the grants, masks, row filter and tags back after a build, and the way round it was to run `fluid apply` again after each build.
 
@@ -792,7 +884,7 @@ A Snowflake expose with no `location.database` is reported once, by the binding 
 
 ### Snowflake-Native Security
 
-What 0.52.0 does with each governance field on a Snowflake binding. Before the release a row names, that row read "not applied" or "not read":
+What 0.53.0 does with each governance field on a Snowflake binding. Before the release a row names, that row read "not applied" or "not read":
 
 | Contract field | On Snowflake |
 |-----------------|-------------------------|
@@ -803,7 +895,7 @@ What 0.52.0 does with each governance field on a Snowflake binding. Before the r
 | `policy.privacy.masking` | refused since 0.51.0 (a note from 0.47.0 to 0.50.x) |
 | `policy.privacy.rowLevelPolicy` | refused since 0.52.0 (not read before) |
 | `binding.governance` | refused since 0.52.0 |
-| a column's `sensitivity`, `labels`, `tags` | column tags applied by `fluid apply` since 0.52.0 |
+| a column's `sensitivity`, `labels`, `tags` | column tags applied by `fluid apply` since 0.52.0, under the upper case name for a plain lower case column since 0.53.0 |
 | `sovereignty` | checked against the binding's region before deployment; the region is checked against the account since 0.52.0 |
 | `metadata.layer`, `productType`, `domain`, `fluidVersion` | written into the table COMMENT |
 | `labels`, classification, jurisdiction, regulation, residency and `tags` | object tags on the tables, views, tasks, streams and isolated warehouse that apply creates in a schema of the product's own, since 0.51.0 |
