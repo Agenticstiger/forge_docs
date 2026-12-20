@@ -30,6 +30,8 @@ The Snowflake provider turns a FLUID contract into real Snowflake infrastructure
 - ✅ **Region check** *(since 0.52.0, [forge-cli #1400](https://github.com/Agenticstiger/forge-cli/pull/1400))*: the plan stops, before any change, when the account is in another region than `binding.location.region` (see [The region is checked against the account](#the-region-is-checked-against-the-account))
 - ✅ **Governance after a build** *(since 0.52.0, [forge-cli #1391](https://github.com/Agenticstiger/forge-cli/pull/1391))*: `fluid apply --mode amend-and-build` and `replace-and-build` apply the module again after a build that recreates a table (see [Governance after a build](#governance-after-a-build))
 - ✅ **Column names in upper case** *(since 0.53.0, [forge-cli #1414](https://github.com/Agenticstiger/forge-cli/pull/1414))*: the module writes a plain column name in upper case, as a build creates it, so masks, row filters and column tags keep working after a build recreates the table. A table the module created earlier with lower case columns needs one rename (see [Column names](#column-names))
+- ✅ **Roles must exist** *(since 0.53.0, [forge-cli #1404](https://github.com/Agenticstiger/forge-cli/pull/1404))*: the plan stops, before any change, when a role that a grant, a column restriction or a row filter names does not exist (see [A role the contract names must exist](#a-role-the-contract-names-must-exist))
+- ✅ **Dialect column types** *(since 0.53.0, [forge-cli #1405](https://github.com/Agenticstiger/forge-cli/pull/1405))*: each type name of the contract schema maps to the Snowflake type it names, and a type that Snowflake has no column type for is refused (see [Column types](#column-types))
 - ✅ **Build role check** *(since 0.53.0, [forge-cli #1413](https://github.com/Agenticstiger/forge-cli/pull/1413), [forge-cli #1417](https://github.com/Agenticstiger/forge-cli/pull/1417))*: `fluid apply --mode amend-and-build` and `replace-and-build` warn, before a build runs, when the role it runs as holds a role that a column restriction or row filter covers, and `fluid verify` says whether its own session does. The check signs in only with a key pair, an OAuth token or workload identity, and notes any other sign-in without starting it (see [A build that runs as a covered role](#a-build-that-runs-as-a-covered-role))
 - ✅ **Read-only checks** *(since 0.50.2, [forge-cli #1313](https://github.com/Agenticstiger/forge-cli/pull/1313), [forge-cli #1324](https://github.com/Agenticstiger/forge-cli/pull/1324))*: `fluid doctor --live` signs in with the credential in your environment and asks who you are, and `fluid verify` reads the table's grants, masking policies and row access policy back against the contract, and its attribution tags when the contract declares one of those. `fluid apply` creates none of the grants and policies through 0.50.x, and sets the attribution tags. *(since 0.51.0)* It creates the grants, masking policies and row access policy that `fluid verify` reads back, and tags every table and view it creates (see [Check grants, policies and tags after an apply](#check-grants-policies-and-tags-after-an-apply))
 - ✅ **Universal Pipeline**: the same Jenkinsfile as GCP and AWS
@@ -268,8 +270,52 @@ Columns 'b', 'c': Declare decimal(p,s) with p from 1 to 38 and s from 0 to 37, n
 
 `fluid validate` refuses a Databricks decimal the same way, with a precision to 38 and a scale from 0 to 38, no larger than the precision.
 
-::: warning Other type names become `VARCHAR`
-As of 0.18.1 the Snowflake module writes any type name outside this table as `VARCHAR`, without a warning. A column declared `TIMESTAMP_NTZ`, `TIMESTAMP_TZ` or `TIMESTAMP_LTZ` is created as `VARCHAR`; since 0.33.0 those three are written as declared, and other unknown names, such as `uuid` and `interval`, are still `VARCHAR` without a warning. Declare `timestamp` for `TIMESTAMP_NTZ`. Because the module pins `lifecycle.ignore_changes = ["column"]`, a later corrected type does not change an existing table; `fluid verify --strict` reports the mismatch.
+*(since 0.53.0, [forge-cli #1405](https://github.com/Agenticstiger/forge-cli/pull/1405))* The contract schema admits dialect spellings of column types (`mediumint`, `datetime2`, `bytea`, `super` and others). Through 0.52.x `mediumint`, `longint`, `bigserial`, `year`, `datetime2`, `smalldatetime`, `timestampntz`, `row`, `super`, `bytea`, `raw`, `blob`, `geom` and `point` were written as `VARCHAR`, though Snowflake has a type for each, in the module `fluid apply` runs and in a dbt project generated for Snowflake alike. Each of the 79 type names of schema 0.7.7 now maps to the Snowflake type it names, or is refused, in both:
+
+| Snowflake type | Declared as |
+| --- | --- |
+| `VARCHAR` | `string`, `text`, `varchar`, `varchar2`, `nvarchar`, `char`, `nchar`, `character`, `clob`, `uuid`, `uniqueidentifier`, `guid`, `enum` |
+| `NUMBER(38,0)` | `int`, `integer`, `int2`, `int4`, `int8`, `int16`, `int32`, `int64`, `tinyint`, `smallint`, `mediumint`, `bigint`, `long`, `longint`, `serial`, `bigserial`, `year`, and `decimal`, `dec`, `numeric`, `number` with no precision |
+| `NUMBER(19,4)` | `money` |
+| `FLOAT` | `float`, `float4`, `float8`, `float32`, `float64`, `double`, `real` |
+| `BOOLEAN` | `boolean`, `bool` |
+| `DATE`, `TIME` | `date`, `time` |
+| `TIMESTAMP_NTZ` | `datetime`, `datetime2`, `smalldatetime`, `timestamp`, `timestamp_ntz`, `timestampntz` |
+| `TIMESTAMP_TZ`, `TIMESTAMP_LTZ` | `timestamptz` and `timestamp_tz`; `timestamp_ltz` |
+| `VARIANT` | `variant`, `json`, `jsonb`, `super` |
+| `OBJECT` | `object`, `struct`, `map`, `record`, `row` |
+| `ARRAY` | `array` |
+| `BINARY`, `VARBINARY` | `binary`, `bytes`, `blob`, `bytea`, `raw`; `varbinary` |
+| `GEOGRAPHY`, `GEOMETRY` | `geography`; `geometry`, `geom`, `point` |
+
+Arguments carry over: `datetime2(7)` is `TIMESTAMP_NTZ(7)` and `raw(16)` is `BINARY(16)`.
+
+A type that Snowflake has no column type for is refused, where it was written as `VARCHAR` before: `bignumeric`, `bit`, `interval` and `hll`. `fluid validate`, `fluid generate iac` and `fluid apply` refuse such a Snowflake table, and `fluid validate` refuses a dbt build on Snowflake. The message names a type that holds the values:
+
+```text
+expose 'loans': Snowflake cannot hold its columns as declared: 'issue_flag' is declared 'bit', which Snowflake has no column type for; 'loan_period' is declared 'interval', which Snowflake has no column type for. Column 'issue_flag': Declare boolean for a true or false value, or binary for a string of bits. Column 'loan_period': Declare two columns that hold its start and end, or a number of seconds.
+```
+
+For `bignumeric` it says `decimal(38,s)` when every value fits in 38 digits, or `string`, and for `hll` it says `binary`, which holds a sketch's bytes.
+
+A length or a number of fractional-second digits that a Snowflake type cannot take is refused too. Through 0.52.x a longer length went into the table's DDL and failed at apply, and `time(12)` and `varchar(0)` were written as `TIME` and `VARCHAR` without a word.
+
+| Type | Takes |
+| --- | --- |
+| `VARCHAR` | a length from 1 to 134217728 |
+| `BINARY`, `VARBINARY` | a length from 1 to 67108864 |
+| `TIME`, `TIMESTAMP_NTZ`, `TIMESTAMP_TZ`, `TIMESTAMP_LTZ` | 0 to 9 fractional-second digits |
+
+An argument must be written in digits (`varchar(abc)` is refused), and `varchar(max)` is still the bare `VARCHAR`. A refusal names the limit, for example `Declare a length from 1 to 134217728 in digits, for example varchar(255).`
+
+`fluid verify` and the column drift report of `fluid apply` compare a declared type as the Snowflake type forge writes for it. Through 0.52.x a table that forge made from `int64`, `uuid`, `struct` or another alias spelling was reported as a type mismatch. On a Snowflake Iceberg table in Snowflake's own catalog, `super`, `row`, `geom` and `point` are refused, as `variant`, `object` and `geometry` are. Through 0.52.x they were written as text columns.
+
+::: warning forge does not convert an existing column
+A table made before 0.53.0, by the module or by a dbt build that forge generated, holds a `VARCHAR` column where the contract declares `mediumint`, `longint`, `bigserial`, `year`, `datetime2`, `smalldatetime`, `timestampntz`, `row`, `super`, `bytea`, `raw`, `blob`, `geom` or `point`. The module leaves a table's columns to what builds into it, so `fluid apply` plans no change for such a column, keeps it and its rows, and names it as column drift. `fluid verify` reports a type mismatch, and `fluid verify --strict` fails on it. To give the column its new type, recreate it as a data migration that you run: add a column of the new type, copy the values into it, drop the old column and rename the new one, or recreate the table.
+:::
+
+::: warning A corrected type does not change an existing table
+Through 0.52.x the Snowflake module wrote a type name that its table did not know as `VARCHAR`, without a warning. Because the module lists `column` in `lifecycle.ignore_changes`, a type that you correct in the contract later does not change a table that exists; `fluid verify --strict` reports the mismatch.
 :::
 
 ## CLI Commands
@@ -414,13 +460,30 @@ A refusal names a permission only when it reads as a permission word. Any other 
 
 `fluid policy compile` explains the two Snowflake grants it compiles nothing for: an expose with no `location.database` (it names the privileges the grant would have given), and a Snowflake-managed Iceberg table bound to another platform (no grant on its bucket either). *(since 0.52.0, [forge-cli #1399](https://github.com/Agenticstiger/forge-cli/pull/1399))* A grant that the compiler refuses is reported as `policy_compile_refused` (`ERR_POLICY_COMPILE_REFUSED`) with the fix. Before 0.52.0 it was reported as a crash, `policy_compiler_crashed`, which is now kept for a real crash.
 
+### A role the contract names must exist
+
+*(since 0.53.0, [forge-cli #1404](https://github.com/Agenticstiger/forge-cli/pull/1404))* Every role that a grant, a column restriction or a row filter names must exist before anything is applied. Through 0.52.x a grant to a missing role failed half way through `fluid apply`, after the tables and policies before it were created. A column restriction or row filter that named a missing role applied without error and covered nobody, because its policy asks `IS_ROLE_IN_SESSION` for a role that no session can hold: the column or the rows stayed readable to the readers the contract meant to restrict.
+
+The module now reads each of those roles at plan time, with one `snowflake_account_roles` data source per role, and the plan stops before any change when `SHOW ROLES` returns no role of that exact name. The check is part of the module that `fluid generate iac` writes, so a `tofu plan` that you run by hand on it stops the same way. `fluid apply` prints the role and the fix, and creates nothing:
+
+```text
+A grant, column restriction or row filter in the contract names the Snowflake role KEEPER, and SHOW ROLES returns no role of that exact name: the role does not exist, or the role running fluid apply cannot see it. Create the role, or correct its name in the contract (an unquoted name is stored upper case; a quoted one keeps its case), and run fluid apply again.
+```
+
+- **Which roles.** Each role of the compiled governance of a Snowflake expose: the grants of `accessPolicy`, the `policy.authz` readers and writers, the column restrictions and the row filters, as `binding.principals` maps their principals or as they are written `role:<NAME>`. `fluid generate iac` also checks each role of a `security.access_control.grants` entry, read as the provider reads it (quotes off, case kept).
+- **The name is compared exactly.** `SHOW ROLES LIKE` ignores case and reads `%` and `_` as wildcards, so the module uses it only to narrow the read, then compares the name of each row it returns. A role that differs from the declared one only by case, or that a `%` or `_` would match, does not count. An unquoted contract name (`role:keeper`) is stored upper case by Snowflake and is `KEEPER` in the grant, in the policy bodies and in the check. A quoted one (`role:"Seed_Bank"`) keeps its case in all three.
+- **The check needs `SHOW ROLES` to list the role.** A role that does not exist and a role that the role running the plan cannot see fail the same way, and the message says both. On the test account, a role with no administrative privilege saw every account role, so what the check asks is that the role exists.
+- **The message is shown whole when the role check is the only error of the plan.** A plan that also failed for another reason, such as a refused sign-in, shows the end of the raw output with its secrets masked, so no error is hidden behind the roles.
+
+A contract that named a role which does not exist applied before, with the grant failing or the policy covering nobody. It now stops: create the role first, or correct its name in the contract.
+
 ## Governance Scope
 
 Use the governance commands this way:
 
 - `fluid policy-check` validates governance declarations in the contract.
 - `fluid policy-compile` lists the grants `accessPolicy` asks for. `fluid policy-apply` applies none of them on Snowflake. *(since 0.51.0, [forge-cli #1345](https://github.com/Agenticstiger/forge-cli/pull/1345))* `fluid apply` applies the grants, the column masks and the row filters; through 0.50.x it applied none of them.
-- `fluid apply` writes the table's COMMENT: the contract description, a `FLUID classification` section (`fluid_layer`, `fluid_product_type`, `fluid_domain`, `fluid_version`) and the contract YAML. *(since 0.51.0, [forge-cli #1351](https://github.com/Agenticstiger/forge-cli/pull/1351))* It also tags every table, view, task, stream and isolated warehouse it creates in a schema of the product's own (a product with no schema of its own gets no tags), with the product's name, layer, type, owner team, FLUID version and contract version, the contract's labels, classification, jurisdiction, regulation and residency, and its `tags`. An expose's own labels, classification, version and tags go on its table or view only. *(since 0.53.0, [forge-cli #1416](https://github.com/Agenticstiger/forge-cli/pull/1416))* A `{{ env.NAME }}` placeholder whose variable name reads as a credential's (it holds a word such as password, secret, token or key) is not filled in where the rendered contract is written, in this comment or in the files of the generated module: it stays as written, with a warning that names it. `PAT` is now one of those words as a whole word of the name (`SNOWFLAKE_PAT`, `GITHUB_PAT`, `AZURE_DEVOPS_EXT_PAT`), as `PASS`, `PW` and `SALT` are, while `PATH` and `PATTERN` are not read so. Through 0.52.x a `{{ env.SNOWFLAKE_PAT }}` was filled in. Write such a value where the provider reads its credentials, or name the variable outside the credential words. The value of an environment variable whose name ends in `_PAT` is also masked wherever it appears in output, as one that ends in `_TOKEN` or `_PASSWORD` is.
+- `fluid apply` writes the table's COMMENT: the contract description, a `FLUID classification` section (`fluid_layer`, `fluid_product_type`, `fluid_domain`, `fluid_version`) and the contract YAML. *(since 0.51.0, [forge-cli #1351](https://github.com/Agenticstiger/forge-cli/pull/1351))* It also tags every table, view, task, stream and isolated warehouse it creates in a schema of the product's own (a product with no schema of its own gets no tags), with the product's name, layer, type, owner team, FLUID version and contract version, the contract's labels, classification, jurisdiction, regulation and residency, and its `tags`. An expose's own labels, classification, version and tags go on its table or view only. *(since 0.53.0, [forge-cli #1416](https://github.com/Agenticstiger/forge-cli/pull/1416))* A `{{ env.NAME }}` placeholder whose variable name reads as a credential's (it holds a word such as password, secret, token or key) is not filled in where the rendered contract is written, in this comment or in the files of the generated module: it stays as written, with a warning that names it. `PAT` is now one of those words as a whole word of the name (`SNOWFLAKE_PAT`, `GITHUB_PAT`, `AZURE_DEVOPS_EXT_PAT`), as `PASS`, `PW` and `SALT` are, while `PATH` and `PATTERN` are not read so. Through 0.52.x a `{{ env.SNOWFLAKE_PAT }}` was filled in. Write such a value where the provider reads its credentials, or name the variable outside the credential words. The value of an environment variable whose name ends in `_PAT` is also masked wherever it appears in output, as one that ends in `_TOKEN` or `_PASSWORD` is. *(since 0.53.0, [forge-cli #1411](https://github.com/Agenticstiger/forge-cli/pull/1411), [forge-cli #1418](https://github.com/Agenticstiger/forge-cli/pull/1418))* The comment keeps the words of a contract's authentication mode. Before 0.53.0 a `policy.authn: custom`, as in the working example above, made forge mask `custom` wherever its letters appear, so the word `customer` in the description and in the contract the comment keeps read `***REDACTED***er`. A value under a key that names a mode (`authn`, `authz`, `authenticator`, `auth_type`, `auth_mode`, `oauth_flow` and the like) is left readable only when it is a mode word: a `policy.authn` value of the contract schema (`api_key`, `custom`, `iam`, `jwt`, `none`, `oauth2`, `oidc`), an `authenticator` value of the Snowflake connector (`snowflake`, `externalbrowser`, `oauth`, `snowflake_jwt` and the like), or `basic`, `bearer`, `digest` or `pat`. Any other value under such a key is masked in the comment and in the files of the generated module.
 - `fluid verify` checks deployed schema and drift. Through 0.50.1 it does not audit grants. *(since 0.50.2, [forge-cli #1313](https://github.com/Agenticstiger/forge-cli/pull/1313), [forge-cli #1324](https://github.com/Agenticstiger/forge-cli/pull/1324))* It now also reads back the grants, masking policies and row access policy the contract declares, and the attribution tags of a table that declares one of those. *(since 0.51.0)* It checks every tag apply sets, on any expose: see [Grants, policies and tags](../cli/verify.md#grants-policies-and-tags).
 
 ## Credentials Setup
@@ -825,7 +888,7 @@ Run the statements once, then apply again. forge never renames a column. A renam
 
 - **A table a build already recreated** needs nothing. The guard finds the upper case columns, the module forgets the old attachment of each mask (an OpenTofu `removed` block with `destroy = false`, so nothing is destroyed) and makes the new one on the upper case column.
 - **A row filter over two or more columns declared in lower case** is bound to the upper case names, in the order the provider lists those names (see [Column restrictions, masking and row filters](#column-restrictions-masking-and-row-filters)). For some names that order differs from the one before, and the policy is then replaced once at the next apply: the new one is created before the old one is dropped, and the filter reads the same columns before and after.
-- **A module for a contract whose names are all upper case** is unchanged, as far as column names go, apart from `snowflake_tables_datasource` in the provider block's preview features, which is the data source the guard reads. The module also reads each role that a grant, a column restriction or a row filter names, a separate change in 0.53.0.
+- **A module for a contract whose names are all upper case** is unchanged, as far as column names go, apart from `snowflake_tables_datasource` in the provider block's preview features, which is the data source the guard reads. The module also reads each role that a grant, a column restriction or a row filter names: see [A role the contract names must exist](#a-role-the-contract-names-must-exist).
 - **The guard reads each guarded table once** at plan time, with one `SHOW TABLES` and one `DESCRIBE`. A contract whose column names are all upper case, or exist only quoted, has no guard.
 - **A table or a schema that does not exist yet** passes the guard. A database or schema that the product only references and that does not exist makes the data source fail the plan with the provider's own `object does not exist` message. The plan would fail at the table create anyway. A read the plan cannot make yet, because the schema or database it lives in is created or changed by the same apply, is made at apply time.
 
