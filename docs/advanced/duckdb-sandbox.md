@@ -156,6 +156,28 @@ Tools make links of this kind. Keep `node_modules` outside the folder (for pnpm,
 
 A declared path that goes up from a folder link, such as `alias/../b.csv` where `alias` is a link, is refused with the fix on every DuckDB version, before a connection opens. Declare the place the link leads to (`data/b.csv`).
 
+## The path check on DuckDB 2.0
+
+*(since 0.51.0, [forge-cli #1349](https://github.com/Agenticstiger/forge-cli/pull/1349))* The DuckDB 2.0 releases (2.0.0 and 2.0.1 so far) check a path against the allowed folders with `..` folded before the links in the path are followed. A path built while a query runs can then pass through a link and name a file outside the allowed folders. [duckdb/duckdb#29765](https://github.com/duckdb/duckdb/pull/29765) changes this, and no DuckDB release carries it yet. A path that the contract declares is checked by forge-cli as it is opened, on every version.
+
+On those releases, a connection that grants local folders or files logs this warning once per run:
+
+```text
+duckdb_path_check_folds_dotdot: DuckDB 2.0.1 checks a file path against the allowed folders with '..' folded before the links in the path are followed, so a path through a link can name a file outside them (DuckDB #29765 changes this; no release carries it yet). Pin duckdb<2 (pip install 'duckdb<2') until a release carries the change, or set FLUID_DUCKDB_PATH_CHECK=strict to refuse forge's DuckDB connections to local files on this DuckDB.
+```
+
+`FLUID_DUCKDB_PATH_CHECK` says what happens:
+
+| Value | On a DuckDB 2.0 release | On another DuckDB |
+| --- | --- | --- |
+| unset, or `warn` (the default) | The warning, and the connection opens | Nothing |
+| `strict` | The connection is refused (`DuckDBSandboxError`) | Nothing |
+| anything else | Refused | Refused |
+
+The setting is read only for a connection that grants local folders or files. In-memory work is not checked. A project `.env` cannot set it. A dbt build opens DuckDB through dbt-duckdb, not through these connections.
+
+To clear the warning, install a 1.5 release with `pip install 'duckdb<2'`.
+
 ## Statements contract SQL may run
 
 *(since 0.48.0, [forge-cli #1275](https://github.com/Agenticstiger/forge-cli/pull/1275))* The SQL of a local build, of a contract test and of a quality rule is read as statements before any runs. Only `SELECT`, `CREATE`, `INSERT`, `UPDATE`, `DELETE` and `DROP` are allowed, and a `PIVOT` without an `IN` list. Every other kind is refused with the fix: `COPY` in either direction, `EXPORT DATABASE`, `COPY FROM DATABASE`, `ATTACH`, `SET`, `PRAGMA`, `CALL`, `INSTALL`, `LOAD`, `PREPARE`, `EXECUTE`, `EXPLAIN`, `MERGE INTO`, `ALTER`, `BEGIN` and `VACUUM`. A `PRAGMA` that only reads, such as `PRAGMA table_info('t')`, runs on DuckDB 1.5 and is refused on 2.x: use `DESCRIBE`. This holds whether or not the build writes a masked expose.

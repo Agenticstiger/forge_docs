@@ -176,7 +176,7 @@ A relative contract path that climbs out of the working directory (`fluid apply 
 
 ## What build SQL can read (since 0.18.0)
 
-Contract SQL runs in a DuckDB sandbox. It can read and write the contract's directory, the FLUID workspace around it, `./runtime`, the run's scratch directory, the declared inputs and outputs inside those directories, and the directories an operator lists in `FLUID_DUCKDB_ALLOWED_DIRS`. Refused, with the build failing:
+Contract SQL runs in a DuckDB sandbox. It can read and write the contract's directory, the FLUID workspace around it, `./runtime`, the run's scratch directory, the declared inputs and outputs inside those directories, and the directories an operator lists in `FLUID_DUCKDB_ALLOWED_DIRS`. Refused, with the build failing: On a DuckDB 2.0 release, see [The path check on DuckDB 2.0](../advanced/duckdb-sandbox.md#the-path-check-on-duckdb-2-0).
 
 | SQL | What you see |
 |---|---|
