@@ -200,6 +200,10 @@ Validation Errors:
 
 `fluid plan`, `fluid apply` and `fluid generate iac` stop on the same entries with the kind `snowflake-task`, and also when the run has no Snowflake database for a task. See [Tasks from `orchestration.tasks`](../providers/snowflake.md#tasks-from-orchestration-tasks).
 
+### Columns selected by tag
+
+*On forge-cli `main`, not yet in a release ([forge-cli #1425](https://github.com/Agenticstiger/forge-cli/pull/1425)).* A `columnRestrictions` entry whose columns cannot be told is refused: both `columns` and `tag`, or neither, a tag that is not a column tag word, a tag no column of the expose carries, a tag that only a nested field carries, and, while a tag selects, a column whose `tags` are not a list of tag words. This holds for Snowflake, Databricks, BigQuery and AWS. See [Columns selected by tag](../providers/snowflake.md#columns-selected-by-tag).
+
 ### A policy name that cannot be quoted
 
 *On forge-cli `main`, not yet in a release ([forge-cli #1460](https://github.com/Agenticstiger/forge-cli/pull/1460)).* A masking or row access policy name in the top-level `security.policies` block is refused when Snowflake cannot take it quoted: a name with a double quote, a control, format, surrogate, line separator or paragraph separator character (a zero-width character and a right-to-left override are format characters), or more than 255 characters. Through 0.53.0 such a name was written into the module as it stood. The schema rejects the `security` block itself (see [Snowflake-Native Security](../providers/snowflake.md#snowflake-native-security)), so `fluid validate` lists the name beside that error, names the part of the contract, and exits `1`:
