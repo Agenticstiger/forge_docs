@@ -208,8 +208,7 @@ the target is text, not an object. Move those keys into the target, or drop them
 ```
 
 Before 0.25.0 these keys stayed in the contract as a literal `$ref` key and the
-target was never read. If two `$ref` keys appear in one mapping, the last one
-wins, as YAML has it for any repeated key.
+target was never read. Two `$ref` keys in one mapping are refused as a [duplicate key](#duplicate-keys). *(Before 0.41.0 the last one won.)*
 
 ### Same-document pointers
 
@@ -244,11 +243,13 @@ Every `$ref` key is read as a contract reference, so a document that carries `$r
 
 ### Duplicate keys
 
-*(since 0.41.0, [forge-cli #1077](https://github.com/Agenticstiger/forge-cli/pull/1077))* A contract, overlay, fragment or workspace file that writes a key twice fails every command that composes the contract. The message names the file, the key and, in YAML, the line of each copy:
+*(since 0.41.0, [forge-cli #1077](https://github.com/Agenticstiger/forge-cli/pull/1077))* A contract, overlay or fragment that writes a key twice fails every command that composes the contract. The message names the file, the key and, in YAML, the line of each copy:
 
 ```text
 d.yaml:4: duplicate key 'id' (first at line 3; YAML 1.2 requires unique keys); remove one of them
 ```
+
+In `fluid.workspace.yaml`, a duplicate key makes its `ref_root` ignored, with a warning, and its `expected-environments` an error.
 
 ### YAML anchors and `<<` merges
 

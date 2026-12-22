@@ -262,9 +262,11 @@ The state refusals (`state_shared_with_another_provider`, `state_migration_ambig
 
 ### apply_platform_unsupported
 
-`ERR_APPLY_PLATFORM_UNSUPPORTED`. The documentation link lands on [Production troubleshooting](./production-troubleshooting.md).
+`ERR_APPLY_PLATFORM_UNSUPPORTED`. The documentation link lands on [`fluid providers`](../cli/providers.md). *(since 0.26.0, [forge-cli #766](https://github.com/Agenticstiger/forge-cli/pull/766))* A platform the contract declares has no provider: see [A platform that no provider serves](../cli/apply.md#a-platform-that-no-provider-serves).
 
-- *(since 0.26.0, [forge-cli #766](https://github.com/Agenticstiger/forge-cli/pull/766))* A platform the contract declares has no provider. See [A platform that no provider serves](../cli/apply.md#a-platform-that-no-provider-serves)
+- If something outside forge-cli (a source system, a connector, a simulator) writes that expose's records, add `producer: {kind: external}` to the expose (kind topic or stream): forge-cli then applies the rest and leaves the expose to its producer
+- If a job outside forge-cli (a Flink job, say) writes that expose or is that build, declare the build with `engine: flink` (or `properties.language: flink_sql`) and `outputs` naming what it writes: forge-cli then leaves both to the job
+- `--provider <name>` (or `FLUID_PROVIDER`) applies the whole contract with the provider you name; the local provider writes no file for a binding it does not serve: an expose that none of the builds writes is refused (`local_plan_invalid`), and a contract with no builds lands nothing
 
 ### planner_failed
 
