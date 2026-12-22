@@ -386,10 +386,10 @@ Only a verified JWT binds identity. With `shared-token`, the gateway knows that 
 A proxy in front of the gateway can require client certificates, which keeps hosts without one off the network path. The gateway never sees the certificate. It sees two request headers the proxy sets, `X-Client-CN` and `X-Client-Fingerprint`, and what it does with them is narrow:
 
 - *(since 0.20.0, [GHSA-x4fj-f8p7-p9f3](https://github.com/Agenticstiger/forge-cli/security/advisories/GHSA-x4fj-f8p7-p9f3))* It reads them only when both of these hold: the request passed `shared-token` or `jwt` auth, and its TCP peer is listed in `FLUID_MCP_TRUSTED_PROXIES`. The variable takes IP addresses or CIDR networks, separated by commas. It is empty by default, so no peer is trusted. The check uses the TCP peer, never `X-Forwarded-For`.
-- *(since 0.20.0, [GHSA-x4fj-f8p7-p9f3](https://github.com/Agenticstiger/forge-cli/security/advisories/GHSA-x4fj-f8p7-p9f3))* It ignores the headers from any other peer, and ignores empty values and values with control characters. It logs `output_port_mtls_headers_ignored` at WARNING, once for each reason and peer, with the value to set when the peer is not listed.
-- It copies the values it accepts into the request's caller attributes as `client_cn` and `client_fingerprint`, and writes them to the audit record as `clientCertCn` and `clientCertFingerprint`. It does not check them against a certificate, so list only the proxy's own address, or the narrowest network that covers its replicas: any peer in a listed range can name any certificate. The proxy must overwrite any copy of those headers that a client sends.
+- *(since 0.20.0, [GHSA-x4fj-f8p7-p9f3](https://github.com/Agenticstiger/forge-cli/security/advisories/GHSA-x4fj-f8p7-p9f3))* It ignores the headers from any other peer, and ignores empty values and values with control characters. When it takes neither value from a request that has the headers, it logs `output_port_mtls_headers_ignored` at WARNING, once for each reason and peer (up to 32 such pairs), with the value to set when the peer is not listed.
+- It copies the values it accepts into the request's caller attributes as `client_cn` and `client_fingerprint`, and *(since 0.20.0)* writes them to the audit record as `clientCertCn` and `clientCertFingerprint`. It does not check them against a certificate, so list only the proxy's own address, or the narrowest network that covers its replicas: any peer in a listed range can name any certificate. The proxy must overwrite any copy of those headers that a client sends.
 - *(since 0.41.0, [forge-cli #1107](https://github.com/Agenticstiger/forge-cli/pull/1107))* Neither attribute selects rows. A row filter reads the caller's `principal` and no other attribute, and the gateway no longer resolves the old `${caller.client_cn}` and `${caller.client_fingerprint}` placeholders of `policy.rowFilters`: a certificate is not a principal, so a certificate checked by a proxy does not decide which rows a caller reads. A client that names its own `client_cn` or `client_fingerprint` is ignored, in every auth mode.
-- They never supply `model`, `use_case`, `tenant_id` or `jurisdiction`. Those come from the mapped claims of a verified JWT, or from the client's own declaration when no auth mode is enforced.
+- They never supply `model`, `use_case`, `tenant_id` or `jurisdiction`. Those come from the mapped claims of a verified JWT. When no auth mode is enforced, `model`, `use_case` and `tenant_id` come from the client's own declaration, and `jurisdiction` stays unknown.
 
 *(since 0.20.0, [GHSA-x4fj-f8p7-p9f3](https://github.com/Agenticstiger/forge-cli/security/advisories/GHSA-x4fj-f8p7-p9f3))* `serve --transport http` exits 2 before it listens in these cases:
 
@@ -397,7 +397,7 @@ A proxy in front of the gateway can require client certificates, which keeps hos
 | --- | --- |
 | A `FLUID_MCP_TRUSTED_PROXIES` entry that is not an IP address or a CIDR network, is `*`, or is empty | `invalid_trusted_proxies` |
 | A host address with a prefix, such as `10.0.4.17/8`, which would trust the whole network | `invalid_trusted_proxies` |
-| `FLUID_MCP_TRUSTED_PROXIES` set while HTTP auth is off | `refusing to serve unauthenticated` |
+| `FLUID_MCP_TRUSTED_PROXIES` set while HTTP auth is off | `refusing to serve unauthenticated`. *(since 0.31.0)* With a `--host` other than loopback, `refusing to listen on ... without authentication` |
 
 Without an auth mode, the gateway is unauthenticated whatever the proxy does: a caller picks its own model, use case and `tenant_id`. *(since 0.41.0, [forge-cli #1107](https://github.com/Agenticstiger/forge-cli/pull/1107))* The principal that a row filter reads does not bind from what a client says about itself, so an expose that declares `policy.authz.rowFilters` refuses every call there, and `serve` refuses to start it (see [Row-level security](#row-level-security-—-policy-authz-rowfilters)). *(since 0.31.0, [forge-cli #879](https://github.com/Agenticstiger/forge-cli/pull/879))* Such a gateway also answers 421 to every request a proxy forwards under its public name, so it serves only callers on its own machine.
 :::
@@ -815,7 +815,7 @@ On graceful shutdown (SIGTERM / SIGINT) the gateway drains in-flight calls (up t
 
 Every gateway decision writes a `data_access` audit event to `~/.fluid/store/audit/` (override the root with `FLUID_AUDIT_ROOT`). Writes are atomic (stage-to-temp then rename) and use a microsecond + pid + process-tag + monotonic-counter suffix so concurrent decisions — even across a gateway fleet sharing a network volume — never overwrite each other. The local-disk copy is always the **source of truth**.
 
-The record is written for every decision, whether or not `agentPolicy.auditRequired` is set; `auditRequired` only makes the gateway announce the audit location at startup. This is a real `allow` record (the file is `<timestamp>_<suffix>_data_access.json`):
+The record is written for every decision, whether or not `agentPolicy.auditRequired` is set; `auditRequired` only makes the gateway announce the audit location at startup. An `allow` record looks like this (the file is `<timestamp>_<suffix>_data_access.json`):
 
 ```json
 {
@@ -835,11 +835,11 @@ The record is written for every decision, whether or not `agentPolicy.auditRequi
     "tool": "sample",
     "useCase": "analysis"
   },
-  "timestamp_utc": "2026-10-05T01:08:05.577382+00:00"
+  "timestamp_utc": "2026-12-22T01:08:05.577382+00:00"
 }
 ```
 
-*(since 0.20.0)* `authKind` says what the HTTP transport verified: `shared-token` or `jwt`, or `none` when no auth ran, which includes every call over stdio. When a proxy listed in `FLUID_MCP_TRUSTED_PROXIES` forwarded a client certificate, the record also has `clientCertCn` and `clientCertFingerprint`. See [Authentication modes](#authentication-modes).
+*(since 0.20.0)* `authKind` says what the HTTP transport verified: `shared-token` or `jwt`, or `none` when no auth ran, which includes every call over stdio. When a proxy listed in `FLUID_MCP_TRUSTED_PROXIES` forwarded a client certificate, the record also has `clientCertCn`, `clientCertFingerprint` or both, one for each header it accepted. See [Authentication modes](#authentication-modes).
 
 A denial by the policy gate has the same keys, with `decision: "deny"` and a `reason`. A denial by the rate limit, the circuit breaker or the token budget carries a shorter set (`tool`, `exposeId`, `modelId`, `useCase`, `decision`, `reason`, `policySource`, `argumentSummary`, `runId`, plus the identity fields above): no `contractPath`, `callerJurisdiction` or `policyDigest`, and a `policySource` of `rate-limit`, `circuit-breaker` or `token-budget`.
 
@@ -895,7 +895,7 @@ The `agentPolicy` row and the row-filter row tell a legitimate client from anoth
 
 | Env var | Purpose |
 | --- | --- |
-| `FLUID_MCP_TRUSTED_PROXIES` | The proxies whose `X-Client-CN` / `X-Client-Fingerprint` headers are read. IP addresses or CIDR networks, comma-separated. Empty by default. See [Authentication modes](#authentication-modes). |
+| `FLUID_MCP_TRUSTED_PROXIES` | *(since 0.20.0)* The proxies whose `X-Client-CN` / `X-Client-Fingerprint` headers are read. IP addresses or CIDR networks, comma-separated. Empty by default. See [Authentication modes](#authentication-modes). |
 | `FLUID_QUIET=1` | Keep stdout for JSON-RPC frames (route notices to stderr). |
 | `FLUID_MCP_AUTH_MODE` | `shared-token` (default) / `jwt` / `none`. |
 | `FLUID_MCP_AUTH_TOKEN` | Shared bearer token (shared-token mode + HTTP 401 gate). |
