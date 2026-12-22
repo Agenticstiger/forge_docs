@@ -36,6 +36,8 @@ The Snowflake provider turns a FLUID contract into real Snowflake infrastructure
 - ✅ **Read-only checks** *(since 0.50.2, [forge-cli #1313](https://github.com/Agenticstiger/forge-cli/pull/1313), [forge-cli #1324](https://github.com/Agenticstiger/forge-cli/pull/1324))*: `fluid doctor --live` signs in with the credential in your environment and asks who you are, and `fluid verify` reads the table's grants, masking policies and row access policy back against the contract, and its attribution tags when the contract declares one of those. `fluid apply` creates none of the grants and policies through 0.50.x, and sets the attribution tags. *(since 0.51.0)* It creates the grants, masking policies and row access policy that `fluid verify` reads back, and tags every table and view it creates (see [Check grants, policies and tags after an apply](#check-grants-policies-and-tags-after-an-apply))
 - ✅ **Quality rules as data metric functions** *(on forge-cli `main`, not yet in a release, [forge-cli #1454](https://github.com/Agenticstiger/forge-cli/pull/1454))*: `fluid apply` attaches each `contract.dq.rules` entry that a Snowflake system data metric function measures the way `fluid test` judges it, so Snowflake checks the table itself, and `fluid verify` reads them back. Every rule still runs as a dbt test and in `fluid test` (see [Quality rules as data metric functions](#quality-rules-as-data-metric-functions))
 - ✅ **A reason when an apply stops on an object forge does not adopt** *(on forge-cli `main`, not yet in a release, [forge-cli #1452](https://github.com/Agenticstiger/forge-cli/pull/1452))*: an apply that fails because a stream, masking policy, procedure, function, warehouse, external volume, AWS Glue catalog integration or column masking policy application already exists says why forge does not adopt that type and what to do next (see [When an object already exists](#when-an-object-already-exists))
+- ✅ **Time Travel retention** *(on forge-cli `main`, not yet in a release, [forge-cli #1458](https://github.com/Agenticstiger/forge-cli/pull/1458))*: `binding.properties.data_retention_time_in_days` sets the days of Time Travel a table keeps, from 0 to 90, and `fluid verify` reads it back. A table that a dbt build left transient keeps 1 day until a build makes it permanent, and the plan says so (see [Time Travel retention](#time-travel-retention)). Through 0.53.0 no release applied the key
+- ✅ **One suggestion for each object that failed to apply** *(on forge-cli `main`, not yet in a release, [forge-cli #1458](https://github.com/Agenticstiger/forge-cli/pull/1458))*: a failed `tofu apply` on Snowflake is read error by error, not at its first error only, and each error that one of the suggestions knows gets it: an object forge does not adopt, a Time Travel retention Snowflake refused, an object the applying role cannot see (`003041`) or a data metric function step that failed (see [When an object already exists](#when-an-object-already-exists))
 - ✅ **Universal Pipeline**: the same Jenkinsfile as GCP and AWS
 
 ## Choose Your Starting Path
@@ -665,6 +667,8 @@ When you run `fluid apply` on the contract above, the OpenTofu module creates th
 
 *On forge-cli `main`, not yet in a release ([forge-cli #1454](https://github.com/Agenticstiger/forge-cli/pull/1454)).* A table whose `contract.dq.rules` a Snowflake data metric function can measure also gets those functions, attached with one `snowflake_execute` step each (see [Quality rules as data metric functions](#quality-rules-as-data-metric-functions)).
 
+*On forge-cli `main`, not yet in a release ([forge-cli #1458](https://github.com/Agenticstiger/forge-cli/pull/1458)).* A table that declares `data_retention_time_in_days` gets that Time Travel retention on the table resource itself (see [Time Travel retention](#time-travel-retention)).
+
 ### When an object already exists
 
 *On forge-cli `main`, not yet in a release ([forge-cli #1452](https://github.com/Agenticstiger/forge-cli/pull/1452)).* An apply that stops at `tofu apply` with Snowflake's `002002 (42710): ... already exists` on an object of a type listed below now carries a suggestion that names the object, says why forge does not adopt its type and gives the way on. The suggestion comes ahead of the `tofu state list` one (see [A failed OpenTofu apply](../cli/apply.md#a-failed-opentofu-apply)), and forge changes nothing itself. Through 0.53.0 the failure carried the provider's text and no such suggestion.
@@ -689,12 +693,19 @@ The suggestion is produced for these types of resource, named in the failure's `
 
 For every type but the procedure, the function and the column masking policy application, the suggestion adds that, where the contract can declare the object as referenced, you can leave it to whoever owns it.
 
-- **An object the applying role cannot see gets no suggestion today.** Snowflake's `003041`, "already exists, but current role has no privileges on it", comes when another role or a build made the object and the applying role neither owns it nor inherits its owner. The failure carries Snowflake's own error and nothing more.
-- **Any other failure, and any type that is not in the table, gets none.**
-- **The suggestion reads the first error of the run.** When `tofu apply` prints more than one error, `more_errors` in the failure counts the others, and the suggestion says nothing about them.
+- **An object the applying role cannot see has a suggestion of its own.** *On forge-cli `main`, not yet in a release ([forge-cli #1458](https://github.com/Agenticstiger/forge-cli/pull/1458)).* Snowflake's `003041`, "already exists, but current role has no privileges on it", comes when another role or a build made the object and the applying role neither owns it nor inherits its owner. For a resource the module manages, the suggestion names the object as Snowflake's message does, tells you to grant the role that owns it to the role `fluid apply` runs as, and says that the whole module stops on that object until then:
+
+  ```text
+  💡 Suggestions:
+    • The table BOOK_LOANS already exists, and the role fluid apply runs as cannot see it: a build, or someone, made it as another role. Grant that role to the role fluid apply runs as, then run fluid apply again. To find that role, run SHOW TABLES as a role that can see the table and read its owner column. Until then the whole module stops on it, not only this table.
+  ```
+
+  The sentence on finding the owner comes for a table only, and the suggestion never names the owner, because Snowflake's error does not. A view or a schema is named the same way (`The view LOANS_V`, `The schema CIRC`), and any other kind of object reads `The object`. A failure that names no resource, as a delete's does not, gets none. See [The role that runs the apply](#the-role-that-runs-the-apply).
+- **A failure that no suggestion knows gets none.** That covers a type that is not in the table, an error other than the ones named on this page, and a diagnostic that names no resource. The failure then carries the provider's text, as before.
+- **Each failed object gets its own suggestion.** *On forge-cli `main`, not yet in a release ([forge-cli #1458](https://github.com/Agenticstiger/forge-cli/pull/1458)).* When `tofu apply` fails on several objects, each is read on its own: the suggestion comes from the first entry that knows its error and names its object, the suggestions follow the order of the errors, and an exact duplicate is given once. An error that none knows gets none and takes nothing from the others. What the failure shows is unchanged: the first error, with its detail cut at 800 characters, and `more_errors` counting the others. An apply where many tables fail prints one suggestion for each, with no cap. The other suggestions of the chain are on their own pages: a Time Travel retention that Snowflake refused (see [Transient tables](#transient-tables)) and a data metric function step that failed (see [When a step fails](#when-a-step-fails)).
 - **A name that does not print is made visible.** The object's name comes from the provider's text, so a character such as a right-to-left override is written out (`\u202e`) in the suggestion, and a line break stays one with the next line indented, so the name cannot pose as the next line of the message. When the provider's text does not name the object, the suggestion names the resource address instead.
 
-The suggestion was checked live against a Snowflake test account for a warehouse, a stream, a masking policy, a procedure and a function: for each, a re-apply from lost state failed and its suggestions named the object. The other types in the table are covered by offline tests of the text only.
+The suggestion was checked live against a Snowflake test account for a warehouse, a stream, a masking policy, a procedure and a function: for each, a re-apply from lost state failed and its suggestions named the object. The other types in the table are covered by offline tests of the text only. *On forge-cli `main`, not yet in a release ([forge-cli #1458](https://github.com/Agenticstiger/forge-cli/pull/1458)).* The errors behind the retention and ownership suggestions were measured on a Snowflake Enterprise Edition test account (`001008` on a transient table, `003041` on a table that another role owned), and the text of those suggestions is covered by offline tests only.
 
 ## Governance Features
 
@@ -957,6 +968,7 @@ These are refused, each with what to change, where they were ignored or not chec
 - **The data-loss gate stays on** for the second apply, whatever the run passed. A table the build recreated in a shape the module would replace is refused (`apply_governance_after_build_refused`) with the fix, and `--allow-data-loss` does not apply to this step.
 - **A failed build too.** A build that failed part way may already have recreated the table, so the second apply runs after it. The run's exit code is the build's when the build failed, and the second apply's otherwise.
 - **A grant waits for its masks.** On every apply, a table's grants are attached after its column masking policies and removed before them, so a mask that fails to attach leaves the grant unapplied, and a failed mask no longer leaves a reader on an unmasked column.
+- **The Time Travel retention is put back too.** *On forge-cli `main`, not yet in a release ([forge-cli #1458](https://github.com/Agenticstiger/forge-cli/pull/1458)).* A table created again takes its schema's retention, so when the contract declares one, the second apply sets the declared days again, and the line printed before it names the retention (see [The apply after a build](#the-apply-after-a-build)).
 
 ::: warning What the second apply does not cover
 - **The window.** Between the build and the second apply the table is readable without what it lost, since Snowflake commits each DDL statement on its own. No build that recreates a table can close it.
@@ -1073,6 +1085,18 @@ Snowflake drops every association, and the table's schedule, when a table is cre
 - **The role that runs `fluid apply` must own the table.** A dbt build runs as `execution.runtime.resources.role`, else `SNOWFLAKE_ROLE`, and a table it creates again is owned by that role, which may not be the apply role. The add then fails with `003001 Insufficient privileges to operate on TABLE ... must have OWNERSHIP granted on TABLE`. Run the build and `fluid apply` as one role.
 - **The table's owner role needs `EXECUTE DATA METRIC FUNCTION ON ACCOUNT`** for the checks to run. Attaching one does not need it. Snowflake documents an association without it as suspended (`SUSPENDED_INSUFFICIENT_PRIVILEGE_TO_EXECUTE_DATA_METRIC_FUNCTION`), and `fluid verify` fails on a suspended association that a rule asks for.
 
+### When a step fails
+
+*On forge-cli `main`, not yet in a release ([forge-cli #1458](https://github.com/Agenticstiger/forge-cli/pull/1458)).* A failed `tofu apply` on one of these steps carries a suggestion that names the step by its resource address (`snowflake_execute.<name>`) and gives the way on. It covers three errors, and only on a step the module wrote. Each suggestion begins with the address and a colon, and then reads:
+
+| Snowflake's error | The rest of the suggestion |
+| --- | --- |
+| `510151`, or "already has the data metric function" | something else attached this data metric function to the same columns of the table. Drop that one (ALTER TABLE ... DROP DATA METRIC FUNCTION) or remove the rule, then apply again |
+| A `FRESHNESS$` error, from a column type it does not take | the column's type in the table is not one Snowflake's FRESHNESS takes (DATE, TIMESTAMP_LTZ or TIMESTAMP_TZ). Make the build create the type the contract declares, or remove the freshness rule's window |
+| `003001`, or "Insufficient privileges to operate on" | the role running fluid apply does not own the table, and attaching data metric functions needs OWNERSHIP of it. A build that creates the table again leaves it owned by the role the build ran as (execution.runtime.resources.role, else SNOWFLAKE_ROLE): run the build and fluid apply as one role, or set contract.dq.monitoring.enabled: false |
+
+Any other error on a step gets no suggestion. The step's suggestion comes with the others of the same failure (see [When an object already exists](#when-an-object-already-exists)).
+
 ### What `fluid verify` reads
 
 `snowflake_execute` never reads back, so `fluid verify` is the drift check. A table that gets data metric functions has a `data_metric_functions` row: an association that is missing or suspended, or that holds another value list or an expectation with another condition, fails it, and an expectation that the data violates now is a warning (see [The `data_metric_functions` row](../cli/verify.md#the-data-metric-functions-row)).
@@ -1107,6 +1131,122 @@ exposes:
 
 The attach, the rebuild and the verify row were checked live against a Snowflake test account: a dbt `table` build that creates the table again, the apply after it that puts all the associations back, a plan with no change after that, a table created again outside forge, a schedule set by hand that survives, and an association dropped by hand that `fluid verify` reports.
 
+## Time Travel retention
+
+*On forge-cli `main`, not yet in a release ([forge-cli #1458](https://github.com/Agenticstiger/forge-cli/pull/1458)).* `exposes[].binding.properties.data_retention_time_in_days` sets how many days a Snowflake table keeps the rows that a statement changed or deleted, so that they can be read with `AT` or `BEFORE`, cloned, or the table undropped. That is Snowflake's Time Travel, and it deletes no live rows. `fluid apply` writes the value on the table it creates, `fluid validate` refuses a value it cannot apply, and `fluid verify` reads it back. Through 0.53.0 no release applied the key: from 0.51.0 it was refused, and before that it was dropped, so a table kept the retention its schema gave it (see [Snowflake Table Properties](#snowflake-table-properties)).
+
+```yaml
+exposes:
+  - exposeId: loans
+    binding:
+      platform: snowflake
+      format: snowflake_table
+      location:
+        database: SHELF_DB
+        schema: LENDING
+        table: LOANS
+      properties:
+        data_retention_time_in_days: 7
+```
+
+### What it sets
+
+- **A whole number of days from 0 to 90.** Snowflake allows 0 to 90 days on Enterprise Edition or higher, and 0 or 1 on Standard Edition.
+- **It is written on the table `fluid apply` creates:** a plain `snowflake_table`, or an Iceberg table in Snowflake's own catalog. A changed value is updated in place, and a contract that declares it on a table that already exists changes that table's retention on the next `fluid apply`. The plan shows the update first.
+- **A table that declares nothing keeps what its schema gives it,** and a `null` value declares nothing. Removing the property later leaves the table at the last value set and does not reset it.
+- **An account minimum raises it.** An account's `MIN_DATA_RETENTION_TIME_IN_DAYS` above the declared value raises what Snowflake keeps, and `fluid verify` reports the difference.
+
+### What is refused
+
+`fluid validate` refuses the following, and so do `fluid generate iac`, `fluid plan` and `fluid apply`, which stop with the same message and a fix:
+
+- **A value that is no whole number of days from 0 to 90:** a boolean, a decimal number (`7.0` too), text (a number in quotes, or a `{{ env.NAME }}` placeholder, is text here), a list, or a number below 0 or above 90. The message names the field and what the value is. It shows a number or a boolean, never text, since a contract filled in from the environment could carry a secret there:
+
+  ```text
+  exposes[loans].binding.properties.data_retention_time_in_days must be a whole number of days from 0 to 90, and it is text (a number in quotes, or a placeholder, is text here). Write data_retention_time_in_days as a number without quotes, for example 7. Snowflake allows 0 to 90 days on Enterprise Edition and higher, and 0 or 1 on Standard Edition.
+  ```
+- **The property on a view.** A view has no Time Travel retention of its own, so it would be ignored. Set it on the table the view reads.
+- **The property on an Iceberg table in a Glue or REST catalog.** The build creates that table through the catalog-linked database, so the module creates no table to set it on. Keep the table in Snowflake's catalog, or remove the property.
+
+### Transient tables
+
+A transient table keeps 1 day of Time Travel at most, and Snowflake refuses a longer retention on one (`001008`). dbt builds a `table` model as a transient table unless the model sets `transient: false`, so a table a build made can be transient, and an apply that asked it for more would be refused before the build, on every run. So for each plain table that declares more than 1 day, the module reads the table's kind with one `SHOW TABLES LIKE '<table>' IN SCHEMA <schema>` (the name's `_` and `%` escaped, and the row matched on its exact name, schema and database), and **writes 1 day while the table is transient**. A table that declares 0 or 1 day needs no read, and neither does an Iceberg table.
+
+`fluid apply` says so for each such table, with the plan's other notes and before it applies:
+
+```text
+  note: exposes[loans]: SHELF_DB.LENDING.LOANS is a transient table, which keeps 1 day of Time Travel at most, so the module keeps it at 1 day and the declared 7 days are set once a build makes it a permanent table. To make it one, add +transient: false to the dbt model that builds it (a project fluid generate transformation writes from now on has it on a model it points at the declared table); or declare data_retention_time_in_days of 1 or less.
+```
+
+Once a build has made the table permanent, the apply after the build sets the declared days, in the same `fluid apply --mode amend-and-build` (see [The apply after a build](#the-apply-after-a-build)). A build that `fluid apply` did not run still needs a `fluid apply` after it.
+
+When Snowflake refuses the value all the same (an account that is not on Enterprise Edition, for one), the failure says why and names the table by its resource address, since Snowflake's message does not name it:
+
+```text
+💡 Suggestions:
+  • Snowflake refused a Time Travel retention of 7 days on snowflake_table.library_loans_SHELF_DB_LENDING_LOANS (binding.properties.data_retention_time_in_days). More than 1 day needs Enterprise Edition or higher, and a transient table keeps at most 1 day: dbt builds a table model as a transient table unless the model sets transient: false. Declare data_retention_time_in_days of 0 or 1, or, on Enterprise Edition, make the table permanent: add +transient: false to the dbt model that builds it (a project fluid generate transformation writes from now on has it on a model it points at the declared table).
+```
+
+The suggestion is for a retention of more than 1 day on a `snowflake_table` or a `snowflake_iceberg_table` of the module. For an Iceberg table, which is never transient, it names the edition alone and ends `Declare data_retention_time_in_days of 0 or 1 on another edition.` It comes with the other suggestions of the failure (see [When an object already exists](#when-an-object-already-exists)).
+
+### A dbt project that builds a permanent table
+
+`fluid generate transformation` pins `transient: false` on a model it points at a table that declares more than 1 day, in the model's `config` of the `schema.yml` it writes (in the `config` of the model's one version when the expose declares a `contract.version`):
+
+```yaml
+models:
+- name: loans
+  config:
+    access: public
+    database: SHELF_DB
+    schema: LENDING
+    alias: LOANS
+    pre_hook:
+    - '{{ fluid_check_declared_relation(this) }}'
+    transient: false
+```
+
+It pins only a model it points at the declared table (a name dbt can address unquoted). A project that `fluid generate transformation` wrote before this change does not have the line: add `+transient: false` to the model by hand. Generating the project again into its directory is refused unless you pass `--overwrite`, and `--overwrite` replaces the project's files, edits included, so it is a way to set the line only when nobody edited the project. A permanent table also has Snowflake's 7 days of Fail-safe, which a transient table does not, so it costs more storage.
+
+### What a rebuild costs and reaches
+
+When a dbt build of the contract writes a plain table (not an Iceberg table) that declares more than 1 day with a model (inline SQL does not count), the plan prints a note with what each rebuild costs and how far back `AT` and `BEFORE` reach:
+
+```text
+  note: exposes[loans] keeps 7 days of Time Travel, and the dbt build loans_model rebuilds its table with CREATE OR REPLACE: its model must build a permanent table, so add +transient: false to the dbt model that builds it (a project fluid generate transformation writes from now on has it on a model it points at the declared table). Each rebuild keeps the replaced table for 7 days of Time Travel plus 7 days of Fail-safe, which Snowflake bills as storage, and AT or BEFORE reach back only to the last rebuild: an earlier version comes back by renaming the table, then UNDROP TABLE. An incremental model keeps Time Travel across its runs.
+```
+
+On a test account, two rebuilds of a permanent model left two dropped versions in `SHOW TABLES HISTORY`, each with the declared retention. `AT` and `BEFORE` to a time before the last rebuild failed with `000707`, and renaming the table, then `UNDROP TABLE`, brought the earlier version back.
+
+### The apply after a build
+
+A build that creates the table again with `CREATE OR REPLACE` gives it its schema's retention, whether the table is transient or not (measured: 7 days before a dbt build, 1 after). So the apply after the build sets the declared days again. `fluid apply --mode amend-and-build` and `replace-and-build` run that apply themselves (see [Governance after a build](#governance-after-a-build)), and when an expose declares a retention, the line printed before it names the retention:
+
+```text
+  A build on Snowflake can recreate a table with CREATE OR REPLACE, which drops its grants, masking policies, row access policy, tags and data metric functions and resets its Time Travel retention: applying them again.
+```
+
+The data-loss gate still applies to that apply, and when a retention is declared, a refusal names it among what a recreated table loses. A build that `fluid apply` did not run needs a `fluid apply` after it, and until then the `time_travel` row of `fluid verify` fails whenever the table keeps another number of days than the contract declares.
+
+### The role that runs the apply
+
+The role `fluid apply` runs as must own the tables a build recreates, or inherit the role the build ran as. A table owned by a role it neither owns nor inherits cannot be read by the module, so the whole module fails on that table with Snowflake's `003041`, its grants, masks and tags too and not only its retention. The failure carries the suggestion shown under [When an object already exists](#when-an-object-already-exists): grant the role that owns the table to the role `fluid apply` runs as, then run `fluid apply` again. On a test account the change applied once that role was granted.
+
+### Reading it back
+
+`fluid verify` adds a `time_travel` row to an expose that declares the property. It reads the `retention_time` that `SHOW TABLES` gives the table and compares it with the declared days (see [The `time_travel` row](../cli/verify.md#the-time-travel-row)).
+
+### Time Travel limits
+
+- **Standard Edition was not tested.** More than 1 day needs Enterprise Edition or higher. The suggestion for a refused retention answers the `001008` error measured on a transient table, which names the edition as one cause. If Snowflake words the refusal differently on Standard Edition, the failure shows Snowflake's message without the suggestion.
+- **A non-owner that holds only `SELECT` was not measured.** The role `fluid apply` runs as must own the table or inherit its owner. Only a role with no privilege on the table was tested.
+- **The first apply reads the kind at apply time.** When the module creates the schema, a first apply reads the table's kind once the schema exists, so the plan shows the retention as known after apply.
+- **A module applied by hand prints no plan note.** A module from `fluid generate iac` that you apply with `tofu apply` says nothing about a transient table. `fluid verify` still reports it.
+- **The read records a table of the same name in another case.** `SHOW TABLES LIKE` ignores case, so the read also records, in the state and the saved plan, a table of the same name in a different case in that schema (its comment, owner and size). The applying role can already see that table.
+- **`fluid verify` takes plain names only.** It checks the database, schema and table names before it connects, and a name that is not a letter or an underscore followed by letters, digits and underscores ends the expose with an error and no `time_travel` row. The apply handles such a name: a table named `READER'S_LOANS`, made transient outside forge, was read and left at 1 day, and the plan said so.
+
+The retention, the transient handling and the verify row were checked live against a Snowflake Enterprise Edition test account, through the real `fluid` CLI. A plain table keeping 7 days, one keeping 0 and an Iceberg table in Snowflake's own catalog keeping 3 each read back as declared in `SHOW TABLES`, with a second plan that changed nothing and a passing `fluid verify`. A retention changed outside forge failed `fluid verify`, was planned as one change and was set again by the next apply. A table an earlier build left transient was left alone before the build and set to 7 days after it, in one `--mode amend-and-build` apply. A model that keeps building a transient table kept 1 day, with the plan saying why and `fluid verify` failing with the transient reason. A table that another role owned stopped the apply with `003041`, and the change applied once that role was granted to the applying role.
+
 ## CI/CD Pipeline
 
 The Snowflake example uses the exact same Jenkinsfile as GCP and AWS — the [Universal Pipeline](/forge_docs/walkthrough/universal-pipeline). Key stages:
@@ -1124,7 +1264,7 @@ The Snowflake example uses the exact same Jenkinsfile as GCP and AWS — the [Un
 
 ## Snowflake Table Properties
 
-The Snowflake module maps `cluster_by` from `binding.properties` to the table and, since 0.51.0, `comment`. `cluster_by` takes a list of columns:
+The Snowflake module maps `cluster_by` from `binding.properties` to the table and, since 0.51.0, `comment`. *On forge-cli `main`, not yet in a release ([forge-cli #1458](https://github.com/Agenticstiger/forge-cli/pull/1458)).* It maps `data_retention_time_in_days` as well (see [Time Travel retention](#time-travel-retention)). `cluster_by` takes a list of columns:
 
 ```yaml
 binding:
@@ -1138,7 +1278,7 @@ binding:
     cluster_by: ["customer_id", "order_date"]   # must be a list of columns
 ```
 
-*(since 0.51.0, [forge-cli #1357](https://github.com/Agenticstiger/forge-cli/pull/1357))* `fluid validate`, `fluid plan` and `fluid apply` refuse a key under `binding.properties` that forge neither maps nor reads (it reads `table` and the connection settings `account`, `database`, `role`, `schema` and `warehouse`), `table_type`, `data_retention_time_in_days` and `change_tracking` among them, since the table would be created without it. Remove the key or fix its spelling, and set the property on the table with your own tooling. Through 0.50.x those keys passed validation and were not emitted.
+*(since 0.51.0, [forge-cli #1357](https://github.com/Agenticstiger/forge-cli/pull/1357))* `fluid validate`, `fluid plan` and `fluid apply` refuse a key under `binding.properties` that forge neither maps nor reads (it reads `table` and the connection settings `account`, `database`, `role`, `schema` and `warehouse`), `table_type`, `data_retention_time_in_days` and `change_tracking` among them, since the table would be created without it. Remove the key or fix its spelling, and set the property on the table with your own tooling. Through 0.50.x those keys passed validation and were not emitted. *On forge-cli `main`, not yet in a release ([forge-cli #1458](https://github.com/Agenticstiger/forge-cli/pull/1458)).* `data_retention_time_in_days` is no longer one of them: it is applied, and a value that cannot be applied is refused with the reason (see [What is refused](#what-is-refused)). `table_type` and `change_tracking` are still refused.
 
 ## Iceberg Tables via dbt (since 0.13.1)
 
