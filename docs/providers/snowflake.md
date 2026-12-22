@@ -42,6 +42,7 @@ The Snowflake provider turns a FLUID contract into real Snowflake infrastructure
 - ✅ **Names Snowflake cannot take** *(on forge-cli `main`, not yet in a release, [forge-cli #1422](https://github.com/Agenticstiger/forge-cli/pull/1422))*: a name with a double quote, a control or format character, or more than 255 characters is refused before anything is written, and `fluid plan --tofu` and `fluid apply` note a name that Snowflake reads differently quoted and unquoted (see [Names Snowflake cannot take](#names-snowflake-cannot-take))
 - ✅ **Tasks from `orchestration.tasks`, as declared or refused** *(on forge-cli `main`, not yet in a release, [forge-cli #1424](https://github.com/Agenticstiger/forge-cli/pull/1424))*: an entry with a `name` and `sql` becomes a Snowflake task, and a schedule that cannot be written, an entry that would be two tasks or a task with nowhere to be created is refused (see [Tasks from `orchestration.tasks`](#tasks-from-orchestration-tasks))
 - ✅ **Columns selected by tag** *(on forge-cli `main`, not yet in a release, [forge-cli #1425](https://github.com/Agenticstiger/forge-cli/pull/1425))*: a column restriction can write `tag: pii` instead of `columns`, and a restriction whose columns cannot be told is refused (see [Columns selected by tag](#columns-selected-by-tag))
+- ✅ **dbt models that build the declared table** *(on forge-cli `main`, not yet in a release, [forge-cli #1428](https://github.com/Agenticstiger/forge-cli/pull/1428))*: the model forge generates for a Snowflake table takes its declared database, schema and table, so the rows land in the table that carries the grants and policies (see [A dbt model builds the table the module declares](#a-dbt-model-builds-the-table-the-module-declares))
 - ✅ **Universal Pipeline**: the same Jenkinsfile as GCP and AWS
 
 ## Choose Your Starting Path
@@ -745,9 +746,25 @@ The format characters include the zero-width joiner and non-joiner that some scr
   note: expose loans: the table name is a different object quoted and unquoted (it has lower-case letters). The module creates it quoted, as written, so a dbt build or an unquoted client reaches the upper-case name, another object, or none when the name cannot be written unquoted.
 ```
 
-*On forge-cli `main`, not yet in a release ([forge-cli #1428](https://github.com/Agenticstiger/forge-cli/pull/1428)).* For a table with grants, masks or row filters that a dbt build on Snowflake writes, generating the dbt project refuses such a name, and the note says so instead.
+*On forge-cli `main`, not yet in a release ([forge-cli #1428](https://github.com/Agenticstiger/forge-cli/pull/1428)).* For a table with grants, masks or row filters that a dbt build on Snowflake writes, generating the dbt project refuses such a name, and the note says so instead: see [A dbt model builds the table the module declares](#a-dbt-model-builds-the-table-the-module-declares).
 
 A column name is a different case: see [Column names](#column-names).
+
+### A dbt model builds the table the module declares
+
+*On forge-cli `main`, not yet in a release ([forge-cli #1428](https://github.com/Agenticstiger/forge-cli/pull/1428)).* The model that `fluid generate transformation` writes for a Snowflake table takes the `database`, `schema` and `table` of `binding.location` as its dbt config: in the generated `schema.yml`, or, for the dimensional and Data Vault layouts, in `dbt_project.yml`. It is built as a table whatever its stage name reads as. Through 0.53.0 the model was not given the declared table as its config, so where its name, or the database or schema that the dbt profile builds in, differed from `binding.location`, its rows went into another table than the one that carries the grants and policies.
+
+- The project carries a `generate_schema_name` macro (`macros/fluid_generate_schema_name.sql`) that builds these models in their schema as written; every other node keeps dbt's own schema name. A project that defines its own `generate_schema_name` macro beside it does not parse: keep one of the two.
+- A name written as `{{ env.NAME }}` is filled in only when dbt runs. When a part of the relation is then not written with upper-case letters, digits, `_` and `$`, starting with a letter or `_`, the run stops before the model builds: as dbt parses the project for the schema, and through a pre-hook (`macros/fluid_check_declared_relation.sql`) for the database and the table. The message names the part, not its value.
+- A known issue: a database name that dbt fills in as another object unquoted is stopped by the pre-hook, after dbt has created the run's schemas, so an empty schema can be left in the database Snowflake reads that name as. No rows are written.
+
+**Generating the project refuses a governed table it cannot address.** For a table the module puts grants, masking policies or row filters on, and that the build writes, generating the dbt project refuses:
+
+- a database, schema or table name that is a different object quoted and unquoted. Write it with upper-case letters, digits, `_` and `$`, starting with a letter or `_`;
+- a table that no generated model is built for. Where forge writes the `schema.yml`, a model must be named after the expose id (embedded SQL is written to a model named after the build's id, a multi-stage build's to its stages, so the last stage's output takes the expose id). In a dimensional or Data Vault layout a model must be named after the declared table;
+- a name dbt cannot be given, such as a `{{ env.NAME }}` placeholder for a variable whose name reads as a credential's.
+
+A table without grants or policies keeps dbt's own names in these cases. `fluid plan --tofu` and `fluid apply` show a note for each name the first rule refuses, since a project generated before builds another table.
 
 ### When an object already exists
 
