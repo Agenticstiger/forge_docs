@@ -367,7 +367,7 @@ Identity is resolved once at gateway start from `FLUID_MCP_AUTH_MODE`. There are
 | --- | --- | --- |
 | `shared-token` *(default)* | Symmetric bearer token compared with `hmac.compare_digest` (constant-time). One secret, every client uses the same value. | `FLUID_MCP_AUTH_TOKEN` |
 | `jwt` | RFC 7519 bearer. Validates the signature against an issuer's **JWKS** endpoint (`RS256` / `ES256` / `EdDSA`), checks `iss` / `aud` / `exp` / `nbf`, and maps configured claims into `caller_attributes`. Works with Auth0, Okta, Keycloak, AWS Cognito, Google IAP, Azure AD. JWKS keys are cached in-process with a TTL. | `FLUID_MCP_JWT_ISSUER`, `FLUID_MCP_JWT_AUDIENCE`, `FLUID_MCP_JWT_JWKS_URL`, optional `FLUID_MCP_JWT_ALGORITHMS`, `FLUID_MCP_JWT_CLAIM_MAPPING` |
-| `none` | Operator explicitly opts out. Every request is allowed and the gateway logs a startup warning that it is unauthenticated. The `data_access` audit record has no field that says how the caller authenticated, so unauthenticated traffic cannot be told apart in it. *(since 0.15.0)* A contract that pins `sovereignty.jurisdiction` refuses to start in this mode — see below. | — |
+| `none` | Operator explicitly opts out. Every request is allowed and the gateway logs a startup warning that it is unauthenticated. *(since 0.20.0)* Its `data_access` audit records carry `"authKind": "none"`. *(since 0.15.0)* A contract that pins `sovereignty.jurisdiction` refuses to start in this mode — see below. | — |
 | *(unconfigured)* | If `shared-token` has no token, or JWT is missing issuer/audience/JWKS, the gateway runs **unauthenticated** and emits a loud startup warning. *(since 0.15.0)* Same exception: a jurisdiction-pinned contract refuses to start instead. | — |
 
 *(since 0.31.0, [forge-cli #879](https://github.com/Agenticstiger/forge-cli/pull/879))* `fluid mcp serve --transport http` reads the same variables. Over HTTP, `none` and an unconfigured mode serve only on a loopback `--host`: anywhere else the server refuses to start and exits 2, and off loopback a shared token must be at least 32 characters. "Every request is allowed" then means that no credential is checked. A cross-origin browser request still gets 403, and a request whose `Host` is not loopback gets 421, so behind a proxy that forwards its public name every request gets 421. See [The HTTP transport](../cli/mcp.md#the-http-transport). *(since 0.47.0, [forge-cli #1249](https://github.com/Agenticstiger/forge-cli/pull/1249))* A shared token of `***REDACTED***`, the text a redacted value prints as, is refused on loopback too: see [Authentication](../cli/mcp.md#authentication).
@@ -385,11 +385,19 @@ Only a verified JWT binds identity. With `shared-token`, the gateway knows that 
 
 A proxy in front of the gateway can require client certificates, which keeps hosts without one off the network path. The gateway never sees the certificate. It sees two request headers the proxy sets, `X-Client-CN` and `X-Client-Fingerprint`, and what it does with them is narrow:
 
-- It reads them only when an auth mode is enforced: `jwt` with its three settings, or `shared-token` with `FLUID_MCP_AUTH_TOKEN` set. With `none`, or with neither configured, the middleware passes the request on without looking.
-- It copies them, unverified, into the request's caller attributes as `client_cn` and `client_fingerprint`, so the gateway must be reachable only through the proxy, and the proxy must overwrite any copy of those headers the client sends.
+- *(since 0.20.0, [GHSA-x4fj-f8p7-p9f3](https://github.com/Agenticstiger/forge-cli/security/advisories/GHSA-x4fj-f8p7-p9f3))* It reads them only when both of these hold: the request passed `shared-token` or `jwt` auth, and its TCP peer is listed in `FLUID_MCP_TRUSTED_PROXIES`. The variable takes IP addresses or CIDR networks, separated by commas. It is empty by default, so no peer is trusted. The check uses the TCP peer, never `X-Forwarded-For`.
+- *(since 0.20.0, [GHSA-x4fj-f8p7-p9f3](https://github.com/Agenticstiger/forge-cli/security/advisories/GHSA-x4fj-f8p7-p9f3))* It ignores the headers from any other peer, and ignores empty values and values with control characters. It logs `output_port_mtls_headers_ignored` at WARNING, once for each reason and peer, with the value to set when the peer is not listed.
+- It copies the values it accepts into the request's caller attributes as `client_cn` and `client_fingerprint`, and writes them to the audit record as `clientCertCn` and `clientCertFingerprint`. It does not check them against a certificate, so list only the proxy's own address, or the narrowest network that covers its replicas: any peer in a listed range can name any certificate. The proxy must overwrite any copy of those headers that a client sends.
 - *(since 0.41.0, [forge-cli #1107](https://github.com/Agenticstiger/forge-cli/pull/1107))* Neither attribute selects rows. A row filter reads the caller's `principal` and no other attribute, and the gateway no longer resolves the old `${caller.client_cn}` and `${caller.client_fingerprint}` placeholders of `policy.rowFilters`: a certificate is not a principal, so a certificate checked by a proxy does not decide which rows a caller reads. A client that names its own `client_cn` or `client_fingerprint` is ignored, in every auth mode.
 - They never supply `model`, `use_case`, `tenant_id` or `jurisdiction`. Those come from the mapped claims of a verified JWT, or from the client's own declaration when no auth mode is enforced.
-- In 0.18.1 neither header is written to a `data_access` audit record.
+
+*(since 0.20.0, [GHSA-x4fj-f8p7-p9f3](https://github.com/Agenticstiger/forge-cli/security/advisories/GHSA-x4fj-f8p7-p9f3))* `serve --transport http` exits 2 before it listens in these cases:
+
+| Setting | Error |
+| --- | --- |
+| A `FLUID_MCP_TRUSTED_PROXIES` entry that is not an IP address or a CIDR network, is `*`, or is empty | `invalid_trusted_proxies` |
+| A host address with a prefix, such as `10.0.4.17/8`, which would trust the whole network | `invalid_trusted_proxies` |
+| `FLUID_MCP_TRUSTED_PROXIES` set while HTTP auth is off | `refusing to serve unauthenticated` |
 
 Without an auth mode, the gateway is unauthenticated whatever the proxy does: a caller picks its own model, use case and `tenant_id`. *(since 0.41.0, [forge-cli #1107](https://github.com/Agenticstiger/forge-cli/pull/1107))* The principal that a row filter reads does not bind from what a client says about itself, so an expose that declares `policy.authz.rowFilters` refuses every call there, and `serve` refuses to start it (see [Row-level security](#row-level-security-—-policy-authz-rowfilters)). *(since 0.31.0, [forge-cli #879](https://github.com/Agenticstiger/forge-cli/pull/879))* Such a gateway also answers 421 to every request a proxy forwards under its public name, so it serves only callers on its own machine.
 :::
@@ -814,6 +822,7 @@ The record is written for every decision, whether or not `agentPolicy.auditRequi
   "event": "data_access",
   "payload": {
     "argumentSummary": { "limit": 5 },
+    "authKind": "none",
     "callerJurisdiction": null,
     "contractPath": "/work/customers/contract.fluid.yaml",
     "decision": "allow",
@@ -830,7 +839,9 @@ The record is written for every decision, whether or not `agentPolicy.auditRequi
 }
 ```
 
-A denial by the policy gate has the same keys, with `decision: "deny"` and a `reason`. A denial by the rate limit, the circuit breaker or the token budget carries a shorter set (`tool`, `exposeId`, `modelId`, `useCase`, `decision`, `reason`, `policySource`, `argumentSummary`, `runId`): no `contractPath`, `callerJurisdiction` or `policyDigest`, and a `policySource` of `rate-limit`, `circuit-breaker` or `token-budget`.
+*(since 0.20.0)* `authKind` says what the HTTP transport verified: `shared-token` or `jwt`, or `none` when no auth ran, which includes every call over stdio. When a proxy listed in `FLUID_MCP_TRUSTED_PROXIES` forwarded a client certificate, the record also has `clientCertCn` and `clientCertFingerprint`. See [Authentication modes](#authentication-modes).
+
+A denial by the policy gate has the same keys, with `decision: "deny"` and a `reason`. A denial by the rate limit, the circuit breaker or the token budget carries a shorter set (`tool`, `exposeId`, `modelId`, `useCase`, `decision`, `reason`, `policySource`, `argumentSummary`, `runId`, plus the identity fields above): no `contractPath`, `callerJurisdiction` or `policyDigest`, and a `policySource` of `rate-limit`, `circuit-breaker` or `token-budget`.
 
 **Rotation** runs automatically at gateway startup, bounded by two independent knobs:
 
@@ -862,6 +873,8 @@ The HTTP transport has **no built-in TLS or strong identity on its own.** Front 
 - **`Caddyfile`**: Caddy 2.x, with automatic TLS, `client_auth { mode require_and_verify }` mTLS, a proxy-layer bearer-token check, `flush_interval -1` so streamed MCP responses (SSE) are not buffered, and `header_up X-Client-CN {tls_client_subject}` / `X-Client-Fingerprint {tls_client_fingerprint}`, which forward the certificate's subject and fingerprint as the headers described under [Authentication modes](#authentication-modes).
 - **`nginx.conf`**: the equivalent for nginx shops, with `ssl_verify_client on`, `proxy_buffering off` and long read/send timeouts for streamed responses, and the same `X-Client-CN` / `X-Client-Fingerprint` forwarding.
 
+*(since 0.20.0, [GHSA-x4fj-f8p7-p9f3](https://github.com/Agenticstiger/forge-cli/security/advisories/GHSA-x4fj-f8p7-p9f3))* Set `FLUID_MCP_TRUSTED_PROXIES` to the proxy's address, `127.0.0.1` for both templates when the proxy runs on the gateway's host, or the certificate headers are ignored.
+
 *(since 0.31.0, [forge-cli #879](https://github.com/Agenticstiger/forge-cli/pull/879))* Behind either template, keep `FLUID_MCP_AUTH_TOKEN` (or `jwt`) set on the gateway too. Without auth the gateway accepts only a loopback `Host` header, and both templates forward the public name, so every request would get `421 Invalid Host header`.
 
 This is **defence-in-depth** — every layer stops a different failure:
@@ -882,6 +895,7 @@ The `agentPolicy` row and the row-filter row tell a legitimate client from anoth
 
 | Env var | Purpose |
 | --- | --- |
+| `FLUID_MCP_TRUSTED_PROXIES` | The proxies whose `X-Client-CN` / `X-Client-Fingerprint` headers are read. IP addresses or CIDR networks, comma-separated. Empty by default. See [Authentication modes](#authentication-modes). |
 | `FLUID_QUIET=1` | Keep stdout for JSON-RPC frames (route notices to stderr). |
 | `FLUID_MCP_AUTH_MODE` | `shared-token` (default) / `jwt` / `none`. |
 | `FLUID_MCP_AUTH_TOKEN` | Shared bearer token (shared-token mode + HTTP 401 gate). |
