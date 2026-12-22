@@ -129,6 +129,18 @@ Two things differ between the engines, and the rest of this page says which one 
 
 *([forge-cli #714](https://github.com/Agenticstiger/forge-cli/pull/714), since 0.20.0)* The contract check does not differ: both engines validate the contract before they plan, in every mode. See [Contract validation](#contract-validation).
 
+### A platform that no provider serves
+
+*(since 0.26.0, [forge-cli #766](https://github.com/Agenticstiger/forge-cli/pull/766))* When apply runs natively and `--provider` names none, it takes the provider from the contract's platforms: each expose's `binding.platform`, then each build's `execution.runtime.platform`. A platform that no provider serves is not handed to another provider. The run stops with exit `2`:
+
+```text
+❌ apply_platform_unsupported  [ERR_APPLY_PLATFORM_UNSUPPORTED]
+  error: no forge-cli provider applies exposes[0].binding.platform: kubernetes, and fluid apply hands a platform to no other provider
+  providers: aws, databricks, gcp, local, snowflake
+```
+
+A build that runs outside forge-cli, an expose such a build writes, and, on a 0.7.7 contract, an expose with `producer: {kind: external}` are passed over. A build's platform is checked only when the provider is `local`. `--provider` names the provider and skips this check.
+
 ## Apply mode
 
 | `--mode` | What it does |

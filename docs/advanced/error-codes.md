@@ -194,6 +194,29 @@ As of 0.18.1 the second suggestion named `azure`, which no provider serves, and 
 
 *(since 0.31.0, [forge-cli #880](https://github.com/Agenticstiger/forge-cli/pull/880))* The catalog also has a code for each check `fluid validate` runs on a contract, 38 in all, such as `ERR_CONTRACT_SCHEMA_REQUIRED`, `ERR_CONTRACT_GOVERNANCE` and `ERR_CONTRACT_PLACEHOLDER_EMAIL`. They never print as a failure heading: `fluid validate --format json` gives each finding one in `issues`, with a JSON pointer, a fix and an example. [Finding codes and `issues`](../cli/validate.md#finding-codes-and-issues) lists them. *(since 0.45.0, [forge-cli #1187](https://github.com/Agenticstiger/forge-cli/pull/1187))* Two checks on a dbt build add `ERR_CONTRACT_DBT_COLUMN_TYPE` and `ERR_CONTRACT_DBT_RUNTIME_PLATFORM`. *(since 0.46.0, [forge-cli #1240](https://github.com/Agenticstiger/forge-cli/pull/1240))* A repeated build or expose id adds `ERR_CONTRACT_DUPLICATE_BUILD_ID` and `ERR_CONTRACT_DUPLICATE_EXPOSE_ID`, and a rule `fluid test` cannot execute adds `ERR_CONTRACT_DQ_RULE_NOT_EXECUTED`.
 
+## Fragments
+
+*(since 0.26.0)* These come from [`fluid validate --fragment`](../cli/validate.md).
+
+### fragment_file_required
+
+`ERR_FRAGMENT_FILE_REQUIRED`. The documentation link lands on [Production troubleshooting](./production-troubleshooting.md).
+
+- Give the kind, then the file: `fluid validate --fragment expose <file>`
+
+### fragment_bundle_unsupported
+
+`ERR_FRAGMENT_BUNDLE_UNSUPPORTED`. The documentation link lands on [Production troubleshooting](./production-troubleshooting.md).
+
+- Validate the bundle without `--fragment`: `fluid validate <bundle>.tgz`
+
+### schema_version_required
+
+`ERR_SCHEMA_VERSION_REQUIRED`. The documentation link lands on [Typed CLI errors, Validation & schema](./typed-cli-errors.md#validation-schema).
+
+- Name the version: `fluid validate --fragment KIND <file> --schema-version <version>`
+- Run `fluid validate --list-versions` to see the supported versions
+
 ## Bundles
 
 ### bundle_not_found
@@ -236,6 +259,12 @@ The state refusals (`state_shared_with_another_provider`, `state_migration_ambig
 *(since 0.30.0, [forge-cli #861](https://github.com/Agenticstiger/forge-cli/pull/861))* `apply_databricks_sdk_missing` is not catalogued either: its own `hint` line gives the fix. [Running the job from `fluid apply`](../providers/databricks.md#running-the-job-from-fluid-apply) explains it.
 
 *(since 0.37.0)* `spark_release_rolled_back`, `apply_spark_rollback_unsafe`, `apply_spark_no_known_good_config`, `apply_spark_release_failed_earlier` and `apply_spark_artifact_read_denied` are not catalogued either: the outcome or error names the run, the config and the grants. [Rolling back a failed release](./spark-iceberg-aws.md#rolling-back-a-failed-release) says what each means and what to do.
+
+### apply_platform_unsupported
+
+`ERR_APPLY_PLATFORM_UNSUPPORTED`. The documentation link lands on [Production troubleshooting](./production-troubleshooting.md).
+
+- *(since 0.26.0, [forge-cli #766](https://github.com/Agenticstiger/forge-cli/pull/766))* A platform the contract declares has no provider. See [A platform that no provider serves](../cli/apply.md#a-platform-that-no-provider-serves)
 
 ### planner_failed
 
