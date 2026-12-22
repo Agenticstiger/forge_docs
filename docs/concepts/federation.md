@@ -178,7 +178,7 @@ workspaces.
 
 | Key | Required | Values |
 |---|---|---|
-| `id` | yes | 1 to 64 of `A-Z a-z 0-9 _ . -`. Used in file names, so other characters are refused |
+| `id` | yes | 1 to 64 of `A-Z a-z 0-9 _ . -`. Used in file and folder names, so other characters are refused. An `id` made only of dots is refused on forge-cli `main`, not yet in a release ([forge-cli #1473](https://github.com/Agenticstiger/forge-cli/pull/1473)) |
 | `kind` | yes | `git_registry`, `catalog` or `http_registry` |
 | `endpoint` | yes | A URL with an explicit scheme: `https`, `http`, `ssh`, `git`, `git+ssh` or `git+https`. A value starting with `-` is refused, and so is one that [holds a password](#a-password-in-the-endpoint) |
 | `auth.mode` | no | `none` (default), or a mode that the row's `kind` sends a credential for (see [How each kind finds the digest](#how-each-kind-finds-the-digest)). Any other value sends no credential |
@@ -249,6 +249,15 @@ As of 0.18.1:
   be on the `PATH` of the machine that runs `fluid apply`.
 - A manifest row may carry `product_path_template`; it is accepted but not
   used. The git backend tries the three paths above.
+
+*On forge-cli `main`, not yet in a release ([forge-cli #1473](https://github.com/Agenticstiger/forge-cli/pull/1473)).* A cached
+clone is used only from the folder named after the workspace's `id`, directly
+inside `~/.cache/fluid/federation-git/`. When a link stands in its place, nothing
+is fetched, and the upstream reads as `unreachable` unless the
+[digest cache](#the-digest-cache) has its digest. Remove the link, and the next
+fetch clones into a folder there. The cache folder itself may be a link. On
+Windows, do not end an `id` in a dot: the system drops that dot from a folder
+name.
 
 Each git operation is bounded by `FLUID_FEDERATION_TIMEOUT_SECONDS` (default
 30; a non-numeric, zero, negative or infinite value falls back to 30). HTTP
