@@ -166,6 +166,19 @@ With `--format json` the finding's code is `ERR_CONTRACT_DBT_COLUMN_TYPE` (see [
 
 The Databricks tables `fluid apply` creates read the same type table: see [What validate refuses](../providers/databricks.md#what-validate-refuses).
 
+#### Decimals the engine cannot hold
+
+*(since 0.33.0, [forge-cli #988](https://github.com/Agenticstiger/forge-cli/pull/988))* `fluid generate transformation` refuses a `decimal(p,s)` that the dbt adapter's type cannot hold. It exits 1 and writes nothing for the build. The precision is at least 1 and the scale no larger than the precision, within these limits:
+
+| Adapter | Type | Largest precision | Largest scale |
+| --- | --- | --- | --- |
+| Snowflake | `NUMBER` | 38 | 37 |
+| Redshift | `DECIMAL` | 38 | 37 |
+| Databricks | `DECIMAL` | 38 | 38 |
+| DuckDB | `DECIMAL` | 38 | 38 |
+
+The check applies where the command writes a column's type: the casts of a model skeleton, and the `data_type` of a model contract (`--model-contracts`). A build that writes no types is not held to it. BigQuery has its own rule, the one its tables follow: see [Decimal precision and scale](../providers/gcp.md#decimal-precision-and-scale).
+
 #### What the `sql` engine emits
 
 ::: warning Behaviour change in 0.16.0

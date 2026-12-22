@@ -278,11 +278,12 @@ fluid plan runtime/bundle.tgz --env "$FLUID_ENV" --mode "$APPLY_MODE" \
   --out runtime/plan.json --check-sovereignty \
   --tofu --state-backend s3://<your-state-bucket>/<key>
 # -> runtime/plan.json, runtime/plan.tfplan, runtime/plan.tfplan.json,
-#    runtime/plan.gitlab-tofu.json   (all four are artifacts of the plan job)
+#    runtime/plan.gitlab-tofu.json, and runtime/plan.terraform.lock.hcl
+#    when `tofu init` wrote a lock (all are artifacts of the plan job)
 
 # approval: a person reads plan.tfplan.json, or GitLab shows plan.gitlab-tofu.json
 
-# apply job: fetch the four files and the bundle, then
+# apply job: fetch those files and the bundle, then
 fluid apply runtime/plan.json --bundle runtime/bundle.tgz \
   --mode "$APPLY_MODE" --env "$FLUID_ENV" --state-backend s3://<your-state-bucket>/<key> --yes
 ```
@@ -314,6 +315,20 @@ apply_consumes_drift: 1 federated consumes[] entry could not be confirmed in syn
 ```
 
 The payload has `violations[]` with `violation_kind`, `counts_by_kind`, `drift_count` and `unreachable_count`. If the validator itself cannot run, apply logs `federation_gate_error` instead. A pipeline that wants to block on drift has to match `apply_consumes_drift` in the apply log. `--no-verify-federation` silences the check; it does not unblock anything. Each git fetch is bounded by `FLUID_FEDERATION_TIMEOUT_SECONDS` (default 30) and needs the `git` binary on the runner.
+
+## The ship stage journal in CI
+
+*(since 0.33.0, [forge-cli #1003](https://github.com/Agenticstiger/forge-cli/pull/1003))* `fluid ship` can keep a [stage journal](../cli/ship.md#the-stage-journal). After a stage ends with an unknown outcome, such as a killed job, the journal stops a rerun from applying, publishing or scheduling against a target nobody has looked at. It can only do that if the next run reads the same journal, and a fresh runner starts without one.
+
+The files that `fluid generate ci` 0.53.0 writes keep no journal across the stages that change a target. None of them passes `--journal-dir` or `--acknowledge-inspected`. The GitLab pipeline passes `--release-dir` to stages 1 to 6 on the default branch, and runs stages 7 to 11 with neither flag.
+
+To keep a journal, edit the pipeline:
+
+- Pass `--journal-dir DIR` to every `fluid ship` step, stage 6 included, because a new plan has to be on record before a failed apply can run again.
+- Put `DIR` outside the checkout, on storage that lasts beyond the job. One directory serves every product and environment.
+- Do not let a run at a lower trust level write it. A CI cache that a pull request can fill is such a place.
+- Prefer a mounted volume to a cache that is saved when the job ends. A killed or timed out job may never save the cache, and that is the run the journal is for.
+- After an unknown outcome, inspect the target, then run the stage once with `--acknowledge-inspected STAGE`.
 
 ## Non-interactive operation
 
