@@ -268,7 +268,32 @@ A float column is read as the shortest decimal that converts back to the same do
 
 `DAYS_BETWEEN`, `MONTHS_BETWEEN` and `YEARS_BETWEEN` count whole units from the first date to the second, and the result is an exact integer. Age is `YEARS_BETWEEN(birth_date, snapshot_date)`. The as-of date is a column or a `DATE` literal. No function reads the clock.
 
-`ADD_DAYS(d, n)`, `ADD_MONTHS(d, n)` and `ADD_YEARS(d, n)` move a date by a count `n` of scale 0 and give a date. They take a date, not a timestamp: `ADD_DAYS(event_date, -1)` is the day before.
+*(since 0.36.0, [forge-cli #1024](https://github.com/Agenticstiger/forge-cli/pull/1024))* `ADD_DAYS(d, n)`, `ADD_MONTHS(d, n)` and `ADD_YEARS(d, n)` move a date by a count `n` of scale 0 and give a date. They take a date, not a timestamp: `ADD_DAYS(event_date, -1)` is the day before.
+
+A move by months or years keeps the day of the month. When the target month has no such day, it takes that month's last day. The month end itself is not kept:
+
+| Written | Result |
+| --- | --- |
+| `ADD_MONTHS(DATE '2001-01-31', 1)` | 2001-02-28 |
+| `ADD_MONTHS(DATE '2004-01-31', 1)` | 2004-02-29 |
+| `ADD_MONTHS(DATE '2001-02-28', 1)` | 2001-03-28 |
+| `ADD_YEARS(DATE '2000-02-29', -1)` | 1999-02-28 |
+| `ADD_YEARS(DATE '2000-02-29', 4)` | 2004-02-29 |
+
+`ADD_YEARS(d, n)` gives what `ADD_MONTHS(d, 12 * n)` gives. A NULL date or count gives NULL. A result before 0001-01-01 or after 9999-12-31 is NULL, not an error, however large the count.
+
+When a rule is rendered as SQL, the engine adds the count itself. The rendered text first makes the count NULL when the result would leave that range, so adding it raises no error and gives no date outside the range. A count that the rule computes, such as `n * n`, is still computed in the engine's own number type and can overflow there. In this table, `k` is that guarded count:
+
+| Engine | `ADD_DAYS(d, n)` | `ADD_MONTHS(d, n)` | `ADD_YEARS(d, n)` |
+| --- | --- | --- | --- |
+| DuckDB | `d + CAST(k AS INTEGER)` | `CAST(d + to_months(CAST(k AS INTEGER)) AS DATE)` | `CAST(d + to_years(CAST(k AS INTEGER)) AS DATE)` |
+| PostgreSQL | `d + CAST(k AS INTEGER)` | `CAST(d + CAST(k AS INTEGER) * INTERVAL '1 month' AS DATE)` | `CAST(d + CAST(k AS INTEGER) * INTERVAL '1 year' AS DATE)` |
+| Snowflake | `DATEADD(day, k, d)` | `DATEADD(month, k, d)` | `DATEADD(year, k, d)` |
+| BigQuery | `DATE_ADD(d, INTERVAL CAST(k AS INT64) DAY)` | `DATE_ADD(d, INTERVAL CAST(k AS INT64) MONTH)` | `DATE_ADD(d, INTERVAL CAST(k AS INT64) YEAR)` |
+| Databricks | `date_add(d, CAST(k AS INT))` | `add_months(d, CAST(k AS INT))` | `add_months(d, CAST(k AS INT) * 12)` |
+| Athena | `date_add('day', CAST(k AS BIGINT), d)` | `d + CAST(k AS BIGINT) * INTERVAL '1' MONTH` | `d + CAST(k AS BIGINT) * INTERVAL '1' YEAR` |
+
+Snowflake also has an `ADD_MONTHS` function, which keeps the month end, so forge-cli writes `DATEADD` there.
 
 ::: warning MONTHS_BETWEEN is not DATEDIFF
 `DATEDIFF`, `DATE_DIFF` and similar functions count the unit boundaries crossed. `DATEDIFF(month, '2026-01-31', '2026-02-01')` is 1, while `MONTHS_BETWEEN(DATE '2026-01-31', DATE '2026-02-01')` is 0. Oracle, Snowflake and Spark also have a `MONTHS_BETWEEN(d1, d2)` of their own that returns a fraction and takes its arguments the other way round. FLUID's functions are neither of those. The consumers render them from the parsed expression and never pass the name to an engine.
