@@ -278,11 +278,12 @@ fluid plan runtime/bundle.tgz --env "$FLUID_ENV" --mode "$APPLY_MODE" \
   --out runtime/plan.json --check-sovereignty \
   --tofu --state-backend s3://<your-state-bucket>/<key>
 # -> runtime/plan.json, runtime/plan.tfplan, runtime/plan.tfplan.json,
-#    runtime/plan.gitlab-tofu.json   (all four are artifacts of the plan job)
+#    runtime/plan.gitlab-tofu.json, and runtime/plan.terraform.lock.hcl
+#    when `tofu init` wrote a lock (all are artifacts of the plan job)
 
 # approval: a person reads plan.tfplan.json, or GitLab shows plan.gitlab-tofu.json
 
-# apply job: fetch the four files and the bundle, then
+# apply job: fetch those files and the bundle, then
 fluid apply runtime/plan.json --bundle runtime/bundle.tgz \
   --mode "$APPLY_MODE" --env "$FLUID_ENV" --state-backend s3://<your-state-bucket>/<key> --yes
 ```
@@ -299,7 +300,7 @@ Three requirements follow:
 
 1. **A remote state.** Local state in a CI workspace is gone when the apply job starts, so the plan is refused as stale or as made for another target, and from `main` as `apply_plan_digest_tofu_plan_state_missing` when it was made against existing state. *(since 0.33.0, [forge-cli #999](https://github.com/Agenticstiger/forge-cli/pull/999))* With a remote state, the apply job can run on another runner, in another checkout path, and the plan still needs the state the plan job used.
 2. **Protected artifacts.** The plan files are plaintext unless [`FLUID_STATE_ENCRYPTION`](../cli/apply.md#state-and-plan-encryption) is set, and `plan.tfplan.json` holds every sensitive value. Keep them in short-lived job artifacts that only the plan job can write, because the digests are not signatures.
-3. **The same providers.** The apply job's `tofu init` must resolve the provider versions the plan was made with, and the apply job needs the same `tofu` and, if the plan was made with it, the same `FLUID_STATE_ENCRYPTION`. *(since 0.33.0, [forge-cli #999](https://github.com/Agenticstiger/forge-cli/pull/999))* When `tofu init` wrote a lock, the plan job writes one more file, `runtime/plan.terraform.lock.hcl`, beside the four in the example above. Pass it on with them: the apply job installs it before `tofu init`, and refuses a missing or changed one (`apply_plan_digest_tofu_plan_lock_missing`, `_lock_mismatch`).
+3. **The same providers.** The apply job's `tofu init` must resolve the provider versions the plan was made with, and the apply job needs the same `tofu` and, if the plan was made with it, the same `FLUID_STATE_ENCRYPTION`. *(since 0.33.0, [forge-cli #999](https://github.com/Agenticstiger/forge-cli/pull/999))* When `tofu init` wrote a lock, the plan job also writes `runtime/plan.terraform.lock.hcl`. Pass it on with the other four: the apply job installs it before `tofu init`, and refuses a missing or changed one (`apply_plan_digest_tofu_plan_lock_missing`, `_lock_mismatch`).
 
 See [Applying a saved OpenTofu plan](../cli/apply.md#applying-a-saved-opentofu-plan) for the errors and [`fluid plan --tofu`](../cli/plan.md#saving-the-opentofu-plan-tofu) for the files.
 
@@ -314,6 +315,20 @@ apply_consumes_drift: 1 federated consumes[] entry could not be confirmed in syn
 ```
 
 The payload has `violations[]` with `violation_kind`, `counts_by_kind`, `drift_count` and `unreachable_count`. If the validator itself cannot run, apply logs `federation_gate_error` instead. A pipeline that wants to block on drift has to match `apply_consumes_drift` in the apply log. `--no-verify-federation` silences the check; it does not unblock anything. Each git fetch is bounded by `FLUID_FEDERATION_TIMEOUT_SECONDS` (default 30) and needs the `git` binary on the runner.
+
+## The ship stage journal in CI
+
+*(since 0.33.0, [forge-cli #1003](https://github.com/Agenticstiger/forge-cli/pull/1003))* `fluid ship` can keep a [stage journal](../cli/ship.md#the-stage-journal). When `apply`, `policy-apply`, `publish` or `schedule-sync` ends with an unknown outcome, such as a killed job, the journal refuses to run that stage again until someone has inspected the target. An unknown `apply` also blocks the other three. It can only do that if the next run reads the same journal, and a fresh runner starts without one.
+
+The files that `fluid generate ci` 0.53.0 writes keep no journal across the stages that change a target. None of them passes `--journal-dir` or `--acknowledge-inspected`. The GitLab pipeline passes `--release-dir` to stages 1 to 6 on the default branch, and runs stages 7 to 11 with neither flag.
+
+To keep a journal, edit the pipeline:
+
+- In runs on the default branch only, pass `--journal-dir DIR` to stage 6 and to stages 7, 8, 10 and 11. Stage 6 counts because a new plan has to be on record before a failed apply can run again. Pull request runs use the same plan steps, so set the flag through a variable that only default branch runs have.
+- Put `DIR` outside the checkout, on storage that lasts beyond the job. One directory serves every product and environment.
+- Do not let a run at a lower trust level write it. A CI cache that a pull request can fill is such a place.
+- Prefer a mounted volume to a cache that is saved when the job ends. A killed or timed out job may never save the cache, and that is the run the journal is for.
+- After an unknown outcome, inspect the target, then run once with `--acknowledge-inspected STAGE`. After an unknown `apply` of the same release, that is not enough: stage 6 must plan again, with the journal, before stage 7 (`--stage 6-7`; in a generated pipeline, run the plan job again, then the apply job).
 
 ## Non-interactive operation
 
