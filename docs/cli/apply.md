@@ -131,7 +131,7 @@ Two things differ between the engines, and the rest of this page says which one 
 
 ### A platform that no provider serves
 
-*(since 0.26.0, [forge-cli #766](https://github.com/Agenticstiger/forge-cli/pull/766))* When apply runs natively, in a mode that runs no build, and `--provider` names none, it takes the provider from the contract's platforms: each expose's `binding.platform`, then each build's `execution.runtime.platform`. A platform that no provider serves is not handed to another provider. The run stops with exit `2`:
+*(since 0.26.0, [forge-cli #766](https://github.com/Agenticstiger/forge-cli/pull/766))* When apply runs natively in `dry-run`, `create-only`, `amend` or `replace` mode, and `--provider` names none, it takes the provider from the contract's platforms: each expose's `binding.platform`, then each build's `execution.runtime.platform`. A platform that no provider serves is not handed to another provider. The run stops with exit `2`:
 
 ```text
 ❌ apply_platform_unsupported  [ERR_APPLY_PLATFORM_UNSUPPORTED]
