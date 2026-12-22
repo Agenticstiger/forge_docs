@@ -223,6 +223,14 @@ Validation Errors:
 
 The reason names the character or the length: `it has a control character (U+0009)`, `it has a format character (U+202E)`, `it is 300 characters long, more than 255`, and `it is not text` for a value that is a list, a mapping, a boolean or a decimal number. A name with a space, a dot or a `$` passes, since Snowflake takes any text between double quotes. A policy that `policy.authz.columnRestrictions` or `policy.authz.rowFilters` derives gets a name that forge makes, so it is never refused.
 
+### Semantics a semantic view cannot hold
+
+*On forge-cli `main`, not yet in a release ([forge-cli #1462](https://github.com/Agenticstiger/forge-cli/pull/1462)).* A Snowflake expose's `semantics` that a semantic view cannot hold exactly are refused, each with its fix: a measure with a `nonAdditiveDimension`, semantics on a table with column restrictions or row filters, a relationship or an expression the view does not take, and others. The full list is in [What semantic views refuse](../providers/snowflake.md#what-semantic-views-refuse).
+
+```text
+ 1. exposes[loans] semantics.measures[0] (FINE_TOTAL) has a nonAdditiveDimension, which the Snowflake semantic view this release writes cannot hold (provider 2.25.0 has no NON ADDITIVE BY): the view would add up what the contract says does not add up. Remove the nonAdditiveDimension, or the measure, from this Snowflake expose's semantics.
+```
+
 ## Exit codes
 
 | Code | Meaning |

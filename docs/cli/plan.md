@@ -482,6 +482,8 @@ A rename changes metadata only, and the mask, the row access policy and the colu
 
 **A lower-case name.** *On forge-cli `main`, not yet in a release ([forge-cli #1422](https://github.com/Agenticstiger/forge-cli/pull/1422)).* `fluid plan --tofu` and `fluid apply` print a note for a database, schema, table or view name that Snowflake reads as a different object quoted and unquoted, and nothing is renamed. Generating the dbt project of a governed table that a dbt build writes does refuse such a name. See [Names Snowflake cannot take](../providers/snowflake.md#names-snowflake-cannot-take).
 
+**A semantic view.** *On forge-cli `main`, not yet in a release ([forge-cli #1462](https://github.com/Agenticstiger/forge-cli/pull/1462)).* `fluid plan --tofu` and `fluid apply` note each semantic view the module makes from an expose's `semantics`: its name, how many dimensions and metrics it holds, the roles that get `SELECT` on it, and that a change to its definition replaces it, so its queries fail until the apply has created it again. A refusal of the semantics stops `fluid plan` too. See [Semantic views](../providers/snowflake.md#semantic-views).
+
 ## Examples
 
 ### Basic plan
