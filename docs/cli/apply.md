@@ -352,6 +352,10 @@ The kind of the second refusal is `snowflake-column-names-collide`. The dialect 
 
 **forge does not convert an existing column.** A table made before 0.53.0 holds a `VARCHAR` column where the contract declares one of those spellings. `fluid apply` plans no change for it, because the module leaves a table's columns to what builds into it, and names the column as drift. `fluid verify` reports a type mismatch, and `fluid verify --strict` fails on it. To give the column its new type, recreate it as a data migration you run: add a column of the new type, copy the values, drop the old column and rename the new one, or recreate the table. See [Column types](../providers/snowflake.md#column-types).
 
+### Snowflake names and tasks the apply refuses
+
+*On forge-cli `main`, not yet in a release ([forge-cli #1422](https://github.com/Agenticstiger/forge-cli/pull/1422), [forge-cli #1424](https://github.com/Agenticstiger/forge-cli/pull/1424)).* Before it plans, `fluid apply` also refuses a Snowflake name that cannot be quoted (`snowflake-identifier-invalid`), and an `orchestration.tasks` entry that no Snowflake task can be made of as written, or that has no database to be created in (`snowflake-task`). It exits `1` and creates nothing. See [Names Snowflake cannot take](../providers/snowflake.md#names-snowflake-cannot-take) and [Tasks from `orchestration.tasks`](../providers/snowflake.md#tasks-from-orchestration-tasks).
+
 ### Snowflake plan checks
 
 *(since 0.53.0)* On the OpenTofu engine, `fluid apply` stops the plan, before any change, when a role the contract names is not in `SHOW ROLES` (`snowflake-role-missing`), when the account is in another region than the binding's (`snowflake-region`), or when a table the module created earlier holds lower case columns that the module now writes in upper case (`snowflake-column-guard`, with the `ALTER TABLE ... RENAME COLUMN` statements to run once). The event is `opentofu_plan_failed`, and a Snowflake plan note names a region the region tables do not know. See [Snowflake: what the plan reads from the account](./plan.md#snowflake-what-the-plan-reads-from-the-account).
@@ -372,6 +376,8 @@ Warning: build refresh_loans runs on Snowflake as LOAN_BUILDER, which holds ANAL
 - **What it prints.** `CURRENT_ROLE()` and the contract's own build, expose, column and role names, and never an account, user, warehouse, credential or server message. The Snowflake connection still logs the account and role it signs in with at INFO, as it does for every session forge opens.
 
 [A build that runs as a covered role](../providers/snowflake.md#a-build-that-runs-as-a-covered-role) on the provider page has the limits and the structured event. [`fluid plan`](./plan.md#snowflake-what-the-plan-reads-from-the-account) prints a note for the same case, with no session.
+
+*On forge-cli `main`, not yet in a release ([forge-cli #1430](https://github.com/Agenticstiger/forge-cli/pull/1430)).* The warning and the note spell out each character in a contract or role name that a terminal would not show as written.
 
 ## Plan binding
 

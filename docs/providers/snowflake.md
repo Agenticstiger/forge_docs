@@ -39,6 +39,8 @@ The Snowflake provider turns a FLUID contract into real Snowflake infrastructure
 - ✅ **Time Travel retention** *(on forge-cli `main`, not yet in a release, [forge-cli #1458](https://github.com/Agenticstiger/forge-cli/pull/1458))*: `binding.properties.data_retention_time_in_days` sets the days of Time Travel a table keeps, from 0 to 90, and `fluid verify` reads it back. A table that a dbt build left transient keeps 1 day until a build makes it permanent, and the plan says so (see [Time Travel retention](#time-travel-retention)). Through 0.53.0 no release applied the key
 - ✅ **One suggestion for each object that failed to apply** *(on forge-cli `main`, not yet in a release, [forge-cli #1458](https://github.com/Agenticstiger/forge-cli/pull/1458))*: a failed `tofu apply` on Snowflake is read error by error, not at its first error only, and each error that one of the suggestions knows gets it: an object forge does not adopt, a Time Travel retention Snowflake refused, an object the applying role cannot see (`003041`) or a data metric function step that failed (see [When an object already exists](#when-an-object-already-exists))
 - ✅ **Tasks and row access policies that already exist** *(on forge-cli `main`, not yet in a release, [forge-cli #1460](https://github.com/Agenticstiger/forge-cli/pull/1460))*: `fluid apply` imports a task of `orchestration.tasks` and a row access policy that already exist, in a database and a schema the product creates, so an apply after a lost state does not stop on "already exists" for them. A view of the `views` list that already exists still stops the apply, now with a suggestion, and a policy name that cannot be quoted is refused (see [A task or a row access policy that already exists](#a-task-or-a-row-access-policy-that-already-exists))
+- ✅ **Names Snowflake cannot take** *(on forge-cli `main`, not yet in a release, [forge-cli #1422](https://github.com/Agenticstiger/forge-cli/pull/1422))*: a name with a double quote, a control or format character, or more than 255 characters is refused before anything is written, and `fluid plan --tofu` and `fluid apply` note a name that Snowflake reads differently quoted and unquoted (see [Names Snowflake cannot take](#names-snowflake-cannot-take))
+- ✅ **Tasks from `orchestration.tasks`, as declared or refused** *(on forge-cli `main`, not yet in a release, [forge-cli #1424](https://github.com/Agenticstiger/forge-cli/pull/1424))*: an entry with a `name` and `sql` becomes a Snowflake task, and a schedule that cannot be written, an entry that would be two tasks or a task with nowhere to be created is refused (see [Tasks from `orchestration.tasks`](#tasks-from-orchestration-tasks))
 - ✅ **Universal Pipeline**: the same Jenkinsfile as GCP and AWS
 
 ## Choose Your Starting Path
@@ -670,6 +672,82 @@ When you run `fluid apply` on the contract above, the OpenTofu module creates th
 
 *On forge-cli `main`, not yet in a release ([forge-cli #1458](https://github.com/Agenticstiger/forge-cli/pull/1458)).* A table that declares `data_retention_time_in_days` gets that Time Travel retention on the table resource itself (see [Time Travel retention](#time-travel-retention)).
 
+*On forge-cli `main`, not yet in a release ([forge-cli #1424](https://github.com/Agenticstiger/forge-cli/pull/1424)).* An isolated warehouse that the module creates (`containers.warehouse: isolated`) is written as a `STANDARD` warehouse. An account's default type can be adaptive, which ignores a warehouse's size and auto-suspend. The provider already creates a standard one, so a warehouse created earlier plans no change.
+
+### Tasks from `orchestration.tasks`
+
+*On forge-cli `main`, not yet in a release ([forge-cli #1424](https://github.com/Agenticstiger/forge-cli/pull/1424)).* A Snowflake product's planner makes a Snowflake task of each `orchestration.tasks` entry that has a `name` and `sql`, and `fluid apply` creates it with the module.
+
+```yaml
+orchestration:
+  engine: none
+  tasks:
+    - name: ROLLUP_LOANS
+      sql: INSERT INTO LENDING.LOAN_COUNTS SELECT COUNT(*) FROM LENDING.LOANS
+      schedule: 3 HOURS
+      warehouse: SHELF_WH
+    - name: PURGE_LOANS
+      sql: DELETE FROM LENDING.LOANS WHERE RETURNED_ON < DATEADD(year, -2, CURRENT_DATE)
+      schedule: 0 9 * * MON-FRI Europe/Zurich
+      enabled: false
+```
+
+| Key | What it does |
+| --- | --- |
+| `name`, `sql` | The task and its statement. An entry without `sql` makes no Snowflake task |
+| `schedule` | When it runs, in one of the forms below |
+| `warehouse` | The warehouse that runs it |
+| `enabled` | `false` leaves the task suspended. A task is started otherwise |
+
+The task is created in the database and schema of the run's Snowflake settings (`SNOWFLAKE_DATABASE` and `SNOWFLAKE_SCHEMA`, or the connection profile), not in an expose's. With no schema set it goes to `PUBLIC`. With no database set, `fluid plan`, `fluid apply` and `fluid generate iac` stop and name the settings to set. Through 0.53.0 the task was left out of the module without a word.
+
+**Schedule forms.**
+
+- `<n> MINUTE[S]` or `<n> HOUR[S]`, from 1 to 11520 minutes. Hours are written as minutes, so `3 HOURS` is 180 minutes. Through 0.53.0 an hour schedule was written as a cron expression, which Snowflake refuses at apply.
+- A cron expression of five fields and a time zone, with or without `USING CRON`, such as `0 9 * * MON-FRI Europe/Zurich`. The time zone is spelled as IANA spells it, and `L` (day of month) and `<weekday>L` (day of week) work.
+
+**What is refused.** `fluid validate` lists each of these, and `fluid plan`, `fluid apply` and `fluid generate iac` stop on them with the kind `snowflake-task`:
+
+- On an entry with `sql`, a schedule in any other form: a schedule in seconds, a cron expression with no time zone, `?`, `#` or `W` in a field, a weekday of 7, a range that runs backwards, a day that no listed month has (when the day of week is `*`), a value out of its field's range, a time zone not spelled as IANA spells it, or more than 11520 minutes.
+- An entry with `sql` and an Airflow `operator` or `type`. The planner would make a Snowflake task of its `sql` and the Airflow export would read the operator, so one entry would be two tasks. Keep one, or split the entry.
+- An entry with `sql` and no `name`, which made no task.
+- `tasks` that is not a list, or an entry that is not a mapping. The planner stopped on each, and the run then planned none of the product's tasks, views or streams.
+
+```text
+ 1. orchestration.tasks[A_TASK] has sql and an Airflow operator: the Snowflake planner makes a Snowflake task of its sql, and the Airflow export reads the operator, so one entry would be two tasks. Keep sql (a Snowflake task) or the operator (an Airflow task), not both; split the entry in two to have both.
+```
+
+A contract that was accepted before can now be refused: write the schedule in one of the forms above, keep `sql` or the operator, and set the database. A task that already exists in a database and a schema the product creates is imported before the plan: see [A task or a row access policy that already exists](#a-task-or-a-row-access-policy-that-already-exists).
+
+### Names Snowflake cannot take
+
+*On forge-cli `main`, not yet in a release ([forge-cli #1422](https://github.com/Agenticstiger/forge-cli/pull/1422)).* The module writes each name between double quotes. Snowflake takes any text there, up to 255 characters, but a double quote would end the name early, and a control, format, surrogate, line separator or paragraph separator character can make one name read as another. A name with one of those, or a longer one, is refused before anything is written:
+
+- the database, schema, table or view of a Snowflake expose, the warehouse the module creates and an external volume the binding names: `fluid validate` reports these, and `fluid plan`, `fluid apply` and `fluid generate iac` stop on them;
+- the name of an `orchestration.tasks` task and of the warehouse it names: `fluid plan`, `fluid apply` and `fluid generate iac` stop on them, and `fluid validate` does not read them;
+- the name of a masking or row access policy in the top-level `security.policies` block: the schema rejects that block, so `fluid plan` and `fluid apply` stop on the schema error first, `fluid validate` lists the name beside it and `fluid generate iac` stops on the name.
+
+The message says where the name is: a part of the contract, or for a task the planned action that holds it, such as `actions[3] (sf.task.ensure).name`:
+
+```text
+❌ unsupported_binding  [ERR_UNSUPPORTED_BINDING]
+  kind: snowflake-identifier-invalid
+  error: exposes[0].binding.location.table cannot be written as a quoted Snowflake name: it has a double quote.
+  remediation: ['Remove the double quote, control or format character from the name, or shorten it to 255 characters or fewer.']
+```
+
+The format characters include the zero-width joiner and non-joiner that some scripts use inside a word. A space, a dot or a `$` passes. Through 0.53.0 such a name was written into the module as it stood.
+
+**Lower-case names.** A name that Snowflake reads as a different object quoted and unquoted, such as `loans`, is legal, and accounts hold such objects, so `fluid apply` does not refuse it and nothing is renamed. `fluid plan --tofu` and `fluid apply` print a note that names the part of the contract, not the name:
+
+```text
+  note: expose loans: the table name is a different object quoted and unquoted (it has lower-case letters). The module creates it quoted, as written, so a dbt build or an unquoted client reaches the upper-case name, another object, or none when the name cannot be written unquoted.
+```
+
+*On forge-cli `main`, not yet in a release ([forge-cli #1428](https://github.com/Agenticstiger/forge-cli/pull/1428)).* For a table with grants, masks or row filters that a dbt build on Snowflake writes, generating the dbt project refuses such a name, and the note says so instead.
+
+A column name is a different case: see [Column names](#column-names).
+
 ### When an object already exists
 
 *On forge-cli `main`, not yet in a release ([forge-cli #1452](https://github.com/Agenticstiger/forge-cli/pull/1452)).* An apply that stops at `tofu apply` with Snowflake's `002002 (42710): ... already exists` on an object of a type listed below now carries a suggestion that names the object, says why forge does not adopt its type and gives the way on. The suggestion comes ahead of the `tofu state list` one (see [A failed OpenTofu apply](../cli/apply.md#a-failed-opentofu-apply)), and forge changes nothing itself. Through 0.53.0 the failure carried the provider's text and no such suggestion.
@@ -722,7 +800,7 @@ The suggestion was checked live against a Snowflake test account for a warehouse
 
 | Object (provider resource) | Declared by | Import id |
 | --- | --- | --- |
-| Task (`snowflake_task`) | An entry of `orchestration.tasks` that has a `name` and `sql` | `"SHELF_DB"."LENDING"."REFRESH_LOAN_COUNTS"` |
+| Task (`snowflake_task`) | An entry of `orchestration.tasks` that has a `name` and `sql` (see [Tasks from `orchestration.tasks`](#tasks-from-orchestration-tasks)) | `"SHELF_DB"."LENDING"."REFRESH_LOAN_COUNTS"` |
 | Row access policy (`snowflake_row_access_policy`) | `policy.authz.rowFilters`, which makes one policy for each table, named `FLUID_RF_<TABLE>_<hash>`. A policy of the top-level `security.policies` block is read the same way, but `fluid apply` stops on that block | `"SHELF_DB"."LENDING"."FLUID_RF_LOANS_E3C62804"` |
 
 The import id is the quoted database, schema and name. A row access policy sits in the database and schema of its table. A task sits in the database and schema of the run's Snowflake settings (for example `SNOWFLAKE_DATABASE` and `SNOWFLAKE_SCHEMA`), not in an expose's, so it is imported when those settings name the database and the schema that the module creates for an expose. The names are compared as written: with `SNOWFLAKE_SCHEMA=lending` and an expose in `LENDING`, the task is not imported.
@@ -925,7 +1003,7 @@ Warning: build refresh_loans runs on Snowflake as LOAN_BUILDER, which holds ANAL
 
   The other sign-ins are named `a browser sign-in (externalbrowser)`, `a browser sign-in (oauth_authorization_code)`, `an MFA sign-in (username_password_mfa), which asks for an approval`, and, for any other setting, `a sign-in other than a key pair, an OAuth token or workload identity`. To have the role of a build checked, sign its user in with one of the three.
 - **No extra sign-in otherwise.** No session is opened unless a Snowflake expose declares a column restriction or row filter that covers a role and a selected build is one of those above.
-- **What it shows.** `CURRENT_ROLE()` and the contract's own build ids, expose ids, columns and role names, and never an account, user, warehouse, credential or server message. The same facts, less the build ids, are logged as the structured event `snowflake_build_role_covered`.
+- **What it shows.** `CURRENT_ROLE()` and the contract's own build ids, expose ids, columns and role names, and never an account, user, warehouse, credential or server message. The same facts, less the build ids, are logged as the structured event `snowflake_build_role_covered`. *On forge-cli `main`, not yet in a release ([forge-cli #1430](https://github.com/Agenticstiger/forge-cli/pull/1430)).* In the warning, the not-checked note and the `fluid plan` note, each name is shown so that a terminal cannot misread it: a right-to-left override, and every other character a terminal would not show as written, is spelled out (`\u202e`), a line break keeps the next line set deeper, and a lone surrogate, which made the warning fail the apply, is spelled too. The `--log-file` event keeps each name as written.
 - **`fluid plan` prints a note** when a restricted Snowflake expose and such a build meet. It needs no session:
 
   ```text
@@ -1040,7 +1118,7 @@ What 0.53.0 does with each governance field on a Snowflake binding. Before the r
 
 Through 0.50.x the Snowflake module emitted `snowflake_masking_policy`, `snowflake_row_access_policy` and `snowflake_grant_privileges_to_account_role` objects only from a top-level `security:` block (`security.policies`, `security.access_control.grants`). *(since 0.51.0)* It also emits them from `accessPolicy`, `policy.authz.columnRestrictions` and `policy.authz.rowFilters`, attached to the table. The top-level `security:` block works as before: the contract schema rejects it, so a contract carrying it fails `fluid validate`, and even then the policies are created without being attached to a column or table. *([forge-cli #714](https://github.com/Agenticstiger/forge-cli/pull/714), since 0.20.0)* `fluid apply` now validates the contract before it plans and stops on that block with `apply_contract_invalid`, so only `fluid generate iac`, which does not validate, still emits these objects. See [Contract validation](../cli/apply.md#contract-validation).
 
-*On forge-cli `main`, not yet in a release ([forge-cli #1460](https://github.com/Agenticstiger/forge-cli/pull/1460)).* A masking or row access policy name in that block that Snowflake cannot take quoted is refused, where it used to be written into the module as it stood: a name with a double quote, a control, format, surrogate, line separator or paragraph separator character, or more than 255 characters. `fluid validate` lists it beside the error for the block itself, and `fluid generate iac` stops with the kind `snowflake-identifier-invalid` and the part of the contract, such as `security.policies.row_access[0].name`. A policy that `policy.authz.columnRestrictions` or `policy.authz.rowFilters` derives has a name that forge makes, so it is never refused. See [A policy name that cannot be quoted](../cli/validate.md#a-policy-name-that-cannot-be-quoted).
+*On forge-cli `main`, not yet in a release ([forge-cli #1460](https://github.com/Agenticstiger/forge-cli/pull/1460)).* A masking or row access policy name in that block that Snowflake cannot take quoted is refused, where it used to be written into the module as it stood: a name with a double quote, a control, format, surrogate, line separator or paragraph separator character, or more than 255 characters. `fluid validate` lists it beside the error for the block itself, and `fluid generate iac` stops with the kind `snowflake-identifier-invalid` and the part of the contract, such as `security.policies.row_access[0].name`. A policy that `policy.authz.columnRestrictions` or `policy.authz.rowFilters` derives has a name that forge makes, so it is never refused. See [A policy name that cannot be quoted](../cli/validate.md#a-policy-name-that-cannot-be-quoted) and, for the rule on every name the module writes, [Names Snowflake cannot take](#names-snowflake-cannot-take).
 
 ## Quality rules as data metric functions
 
