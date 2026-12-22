@@ -41,6 +41,7 @@ The Snowflake provider turns a FLUID contract into real Snowflake infrastructure
 - ✅ **Tasks and row access policies that already exist** *(on forge-cli `main`, not yet in a release, [forge-cli #1460](https://github.com/Agenticstiger/forge-cli/pull/1460))*: `fluid apply` imports a task of `orchestration.tasks` and a row access policy that already exist, in a database and a schema the product creates, so an apply after a lost state does not stop on "already exists" for them. A policy name that cannot be quoted is refused (see [A task or a row access policy that already exists](#a-task-or-a-row-access-policy-that-already-exists))
 - ✅ **Names Snowflake cannot take** *(on forge-cli `main`, not yet in a release, [forge-cli #1422](https://github.com/Agenticstiger/forge-cli/pull/1422))*: a name with a double quote, a control or format character, or more than 255 characters is refused before anything is written, and `fluid plan --tofu` and `fluid apply` note a name that Snowflake reads differently quoted and unquoted (see [Names Snowflake cannot take](#names-snowflake-cannot-take))
 - ✅ **Tasks from `orchestration.tasks`, as declared or refused** *(on forge-cli `main`, not yet in a release, [forge-cli #1424](https://github.com/Agenticstiger/forge-cli/pull/1424))*: an entry with a `name` and `sql` becomes a Snowflake task, and a schedule that cannot be written, an entry that would be two tasks or a task with nowhere to be created is refused (see [Tasks from `orchestration.tasks`](#tasks-from-orchestration-tasks))
+- ✅ **Columns selected by tag** *(on forge-cli `main`, not yet in a release, [forge-cli #1425](https://github.com/Agenticstiger/forge-cli/pull/1425))*: a column restriction can write `tag: pii` instead of `columns`, and a restriction whose columns cannot be told is refused (see [Columns selected by tag](#columns-selected-by-tag))
 - ✅ **Universal Pipeline**: the same Jenkinsfile as GCP and AWS
 
 ## Choose Your Starting Path
@@ -967,7 +968,7 @@ A principal becomes a Snowflake role through `binding.principals`, for example `
 
 A restriction covers the roles it names and no others, so the role that owns the table and the build that writes it keep reading what they wrote, as long as neither holds a covered role. Membership is `IS_ROLE_IN_SESSION`: a role that holds a covered role through the role hierarchy, such as `SYSADMIN` when the covered role is granted to it, and is active in the session is covered too. A build that runs as such a role reads and writes the masked or filtered values. Before the first apply of a contract that already declares restrictions or filters, exempt the build role, or run builds as a role the policy allows. *(since 0.53.0, [forge-cli #1413](https://github.com/Agenticstiger/forge-cli/pull/1413))* `fluid apply` now checks this before a build runs: see [A build that runs as a covered role](#a-build-that-runs-as-a-covered-role).
 
-Refused with the fix named: `access: allow` (a masking policy names the roles it covers, so a role it does not know would read the column; use `deny` or `mask`), a row filter that reads a column a restriction masks (Snowflake rejects that combination), a mask or filter on a view or an Iceberg table, and two exposes that write one table when either declares grants, restrictions or filters, since each would replace the other's policies. Masking by tag is not set by this release.
+Refused with the fix named: `access: allow` (a masking policy names the roles it covers, so a role it does not know would read the column; use `deny` or `mask`), a row filter that reads a column a restriction masks (Snowflake rejects that combination), a mask or filter on a view or an Iceberg table, and two exposes that write one table when either declares grants, restrictions or filters, since each would replace the other's policies. Masking by tag is not set by this release. *On forge-cli `main`, not yet in a release ([forge-cli #1425](https://github.com/Agenticstiger/forge-cli/pull/1425)).* A restriction can select its columns by tag: see [Columns selected by tag](#columns-selected-by-tag).
 
 Through 0.51.x two fields validated on a Snowflake expose and produced nothing on Snowflake: `policy.privacy.rowLevelPolicy`, which 0.52.0 refuses (see [Declarations Snowflake refuses](#declarations-snowflake-refuses)), and `sensitivity` on a column, which 0.52.0 sets as a column tag (see [Column tags](#column-tags)). Neither ever produced a masking policy, a row access policy or a grant, and a column tag is a label that protects nothing by itself. Do not rely on a column's `sensitivity` to protect it; declare `policy.authz.columnRestrictions` and `policy.authz.rowFilters` instead. `fluid verify` reads those two back and fails a column that carries no masking policy and a table with no row access policy: see [Grants, policies and tags](../cli/verify.md#grants-policies-and-tags). On GCP, `columnRestrictions` becomes [policy tags](./gcp.md#column-restrictions-policy-tags); masking at landing is applied by the DuckDB acquisition runner when it writes a local file, an S3 object or a BigQuery load file.
 
@@ -977,6 +978,45 @@ Through 0.51.x two fields validated on a Snowflake expose and produced nothing o
 
 - **After the upgrade.** A filter whose columns were bound the wrong way round has its policy replaced once at the next apply: the new policy is created before the old one is dropped, and the table moves from one to the other in a single `ALTER TABLE` statement, so it is never without a policy. From then on the filter reads the right columns, so the rows it shows can change. Check such a filter after the upgrade.
 - **A 64-bit OpenTofu.** The provider lists the columns in an order that holds for 64-bit builds only. A row filter over two or more columns is refused, before `tofu init`, when `tofu` is built for a 32-bit platform (`386`, `arm`, `mips` or `mipsle`). Run a 64-bit OpenTofu. When the platform of `tofu` cannot be read, the machine forge runs on decides: a known 64-bit machine is let through, any other is refused. A module that you apply by hand, without forge, is not checked.
+
+#### Columns selected by tag
+
+*On forge-cli `main`, not yet in a release ([forge-cli #1425](https://github.com/Agenticstiger/forge-cli/pull/1425)).* An entry of `policy.authz.columnRestrictions` may write `tag` instead of `columns`. It covers every column of the expose's schema whose `tags` hold that word, in schema order, with the same `principal`, `access` and `mask` as a list. The columns are selected when the contract is compiled, so `fluid apply` writes the policies for exactly those columns and `fluid verify` checks the same ones. A column tagged later is covered at the next `fluid apply`. Each selected column gets its own masking policy. No policy is attached to the Snowflake tag, which every expose of the product shares, so the selector covers this expose's columns and nothing else.
+
+```yaml
+binding:
+  platform: snowflake
+  principals:
+    group:analysts: ANALYST
+policy:
+  authz:
+    columnRestrictions:
+      - principal: group:analysts
+        access: deny
+        tag: pii
+contract:
+  schema:
+    - { name: MEMBER_ID, type: integer }
+    - { name: EMAIL, type: string, tags: [pii] }
+    - { name: PHONE, type: string, tags: [pii, contact] }
+```
+
+This contract gets a masking policy for `EMAIL` and one for `PHONE`, and none for `MEMBER_ID`.
+
+`tag` is a new field of `columnRestrictions` in the `0.7.7` schema. A contract that uses it needs a forge release that has it: an earlier one refuses the unknown key. A `0.7.7` entry names `columns` or `tag`, exactly one of them.
+
+**A restriction whose columns cannot be told is refused.** `fluid validate` names what to change, and `fluid plan` and `fluid apply` stop too:
+
+- both `columns` and `tag`, or neither;
+- a tag that is not a column tag word (lower-case letters, digits and inner hyphens), or a tag no column of the expose carries;
+- a tag that only a nested field carries, since a restriction covers whole top-level columns;
+- while a tag selects, a column whose `tags` are not a list of tag words.
+
+```text
+ 1. exposes[members]: exposes[members].policy.authz.columnRestrictions[0] selects the columns tagged 'secret', and no column of the expose's schema carries that tag, so nothing would be protected. Add 'secret' to the tags of the columns to restrict, or select another tag.
+```
+
+The schema already rejects both `columns` and `tag`, neither, and a malformed tag or column `tags`, so `fluid plan` and `fluid apply` stop on the schema error there. A tag that no column carries, or only a nested field, passes the schema, and they stop with the kind `snowflake-column-restriction-invalid`. `fluid verify` fails its Snowflake masking check on these, and checks an entry with both `columns` and `tag` on the columns of both.
 
 #### A build that runs as a covered role
 
