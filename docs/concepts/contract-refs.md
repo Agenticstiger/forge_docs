@@ -208,8 +208,7 @@ the target is text, not an object. Move those keys into the target, or drop them
 ```
 
 Before 0.25.0 these keys stayed in the contract as a literal `$ref` key and the
-target was never read. If two `$ref` keys appear in one mapping, the last one
-wins, as YAML has it for any repeated key.
+target was never read. Two `$ref` keys in one mapping are refused as a [duplicate key](#duplicate-keys). *(Before 0.41.0 the last one won.)*
 
 ### Same-document pointers
 
@@ -240,10 +239,17 @@ After composition no `$ref` is left anywhere, open objects such as
 resolved fails the command and names the file and the place it was written
 at. There is no fallback to the base contract.
 
-So a contract cannot embed a document that carries its own `$ref` keys, such
-as a JSON Schema or an OpenAPI fragment inside `parameters` or an extension:
-every `$ref` key is read as a contract reference. Keep such a payload as a
-string.
+Every `$ref` key is read as a contract reference, so a document that carries `$ref` keys of its own, such as a JSON Schema or an OpenAPI fragment inside `parameters` or an extension, cannot be written as it is. *(since 0.41.0, [forge-cli #1077](https://github.com/Agenticstiger/forge-cli/pull/1077))* Write such a key `$$ref`: the composed contract holds a literal `$ref` there, and `$$$ref` gives `$$ref`. `fluid bundle` keeps the escape, so a bundle stays a contract input. Before 0.41.0, keep such a payload as a string.
+
+### Duplicate keys
+
+*(since 0.41.0, [forge-cli #1077](https://github.com/Agenticstiger/forge-cli/pull/1077))* A contract, overlay or fragment that writes a key twice fails every command that composes the contract. The message names the file, the key and, in YAML, the line of each copy:
+
+```text
+d.yaml:4: duplicate key 'id' (first at line 3; YAML 1.2 requires unique keys); remove one of them
+```
+
+In `fluid.workspace.yaml`, a duplicate key makes its `ref_root` ignored, with a warning, and its `expected-environments` an error.
 
 ### YAML anchors and `<<` merges
 
