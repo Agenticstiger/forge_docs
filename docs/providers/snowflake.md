@@ -34,6 +34,8 @@ The Snowflake provider turns a FLUID contract into real Snowflake infrastructure
 - ✅ **Dialect column types** *(since 0.53.0, [forge-cli #1405](https://github.com/Agenticstiger/forge-cli/pull/1405))*: each type name of the contract schema maps to the Snowflake type it names, and a type that Snowflake has no column type for is refused (see [Column types](#column-types))
 - ✅ **Build role check** *(since 0.53.0, [forge-cli #1413](https://github.com/Agenticstiger/forge-cli/pull/1413), [forge-cli #1417](https://github.com/Agenticstiger/forge-cli/pull/1417))*: `fluid apply --mode amend-and-build` and `replace-and-build` warn, before a build runs, when the role it runs as holds a role that a column restriction or row filter covers, and `fluid verify` says whether its own session does. The check signs in only with a key pair, an OAuth token or workload identity, and notes any other sign-in without starting it (see [A build that runs as a covered role](#a-build-that-runs-as-a-covered-role))
 - ✅ **Read-only checks** *(since 0.50.2, [forge-cli #1313](https://github.com/Agenticstiger/forge-cli/pull/1313), [forge-cli #1324](https://github.com/Agenticstiger/forge-cli/pull/1324))*: `fluid doctor --live` signs in with the credential in your environment and asks who you are, and `fluid verify` reads the table's grants, masking policies and row access policy back against the contract, and its attribution tags when the contract declares one of those. `fluid apply` creates none of the grants and policies through 0.50.x, and sets the attribution tags. *(since 0.51.0)* It creates the grants, masking policies and row access policy that `fluid verify` reads back, and tags every table and view it creates (see [Check grants, policies and tags after an apply](#check-grants-policies-and-tags-after-an-apply))
+- ✅ **Quality rules as data metric functions** *(on forge-cli `main`, not yet in a release, [forge-cli #1454](https://github.com/Agenticstiger/forge-cli/pull/1454))*: `fluid apply` attaches each `contract.dq.rules` entry that a Snowflake system data metric function measures the way `fluid test` judges it, so Snowflake checks the table itself, and `fluid verify` reads them back. Every rule still runs as a dbt test and in `fluid test` (see [Quality rules as data metric functions](#quality-rules-as-data-metric-functions))
+- ✅ **A reason when an apply stops on an object forge does not adopt** *(on forge-cli `main`, not yet in a release, [forge-cli #1452](https://github.com/Agenticstiger/forge-cli/pull/1452))*: an apply that fails because a stream, masking policy, procedure, function, warehouse, external volume, AWS Glue catalog integration or column masking policy application already exists says why forge does not adopt that type and what to do next (see [When an object already exists](#when-an-object-already-exists))
 - ✅ **Universal Pipeline**: the same Jenkinsfile as GCP and AWS
 
 ## Choose Your Starting Path
@@ -661,6 +663,38 @@ When you run `fluid apply` on the contract above, the OpenTofu module creates th
 | **Schema** | `CRYPTO_DATA.MARKET_DATA` |
 | **Table** | `CRYPTO_DATA.MARKET_DATA.BITCOIN_PRICES` — clustered by `price_timestamp` |
 
+*On forge-cli `main`, not yet in a release ([forge-cli #1454](https://github.com/Agenticstiger/forge-cli/pull/1454)).* A table whose `contract.dq.rules` a Snowflake data metric function can measure also gets those functions, attached with one `snowflake_execute` step each (see [Quality rules as data metric functions](#quality-rules-as-data-metric-functions)).
+
+### When an object already exists
+
+*On forge-cli `main`, not yet in a release ([forge-cli #1452](https://github.com/Agenticstiger/forge-cli/pull/1452)).* An apply that stops at `tofu apply` with Snowflake's `002002 (42710): ... already exists` on an object of a type listed below now carries a suggestion that names the object, says why forge does not adopt its type and gives the way on. The suggestion comes ahead of the `tofu state list` one (see [A failed OpenTofu apply](../cli/apply.md#a-failed-opentofu-apply)), and forge changes nothing itself. Through 0.53.0 the failure carried the provider's text and no such suggestion.
+
+For a stream, the suggestion reads:
+
+```text
+💡 Suggestions:
+  • The stream SHELF_DB.LENDING.LOANS_EVENTS already exists, and forge does not adopt a stream: the provider re-creates a stream after an import, which drops the changes it has not delivered yet. To go on, once its changes are consumed, drop or rename the object in Snowflake, then run 'fluid apply' again; or, where the contract can declare it as referenced, leave it to whoever owns it. Forge changes nothing itself.
+```
+
+The suggestion is produced for these types of resource, named in the failure's `resource:` line:
+
+| Object (provider resource) | Why forge does not adopt it | The way on |
+| --- | --- | --- |
+| Stream (`snowflake_stream_on_table`) | The provider re-creates a stream after an import, which drops the changes it has not delivered yet. | Once its changes are consumed, drop or rename it in Snowflake, then run `fluid apply` again. |
+| Masking policy (`snowflake_masking_policy`) | The provider replaces a masking policy after an import. | Unset it from the columns that use it (`ALTER TABLE ... MODIFY COLUMN ... UNSET MASKING POLICY`), since a policy that is still attached to a column cannot be dropped, then drop or rename it and run `fluid apply` again. Those columns are unmasked until that apply. |
+| Procedure (`snowflake_procedure_sql`), function (`snowflake_function_sql`) | The provider imports it by an id that carries its argument signature, and Snowflake does not return every attribute, so most of its settings would force a re-create after an import. | Drop or rename it in Snowflake, then run `fluid apply` again. |
+| External volume (`snowflake_external_volume`), catalog integration (`snowflake_catalog_integration_aws_glue`) | It is an account level object, and what the plan does after an import of one has not been checked. | Drop or rename it in Snowflake, then run `fluid apply` again. |
+| Warehouse (`snowflake_warehouse`) | Adopting a warehouse is not supported yet. | Once nothing uses it, drop or rename it in Snowflake, then run `fluid apply` again. |
+| Column masking policy application (`snowflake_table_column_masking_policy_application`) | The provider has no import for it. | Unset the masking policy from the column (`ALTER TABLE ... MODIFY COLUMN ... UNSET MASKING POLICY`), then run `fluid apply` again. |
+
+For every type but the procedure, the function and the column masking policy application, the suggestion adds that, where the contract can declare the object as referenced, you can leave it to whoever owns it.
+
+- **An object the applying role cannot see gets no suggestion today.** Snowflake's `003041`, "already exists, but current role has no privileges on it", comes when another role or a build made the object and the applying role neither owns it nor inherits its owner. The failure carries Snowflake's own error and nothing more.
+- **Any other failure, and any type that is not in the table, gets none.**
+- **The suggestion reads the first error of the run.** When `tofu apply` prints more than one error, `more_errors` in the failure counts the others, and the suggestion says nothing about them.
+- **A name that does not print is made visible.** The object's name comes from the provider's text, so a character such as a right-to-left override is written out (`\u202e`) in the suggestion, and a line break stays one with the next line indented, so the name cannot pose as the next line of the message. When the provider's text does not name the object, the suggestion names the resource address instead.
+
+The suggestion was checked live against a Snowflake test account for a warehouse, a stream, a masking policy, a procedure and a function: for each, a re-apply from lost state failed and its suggestions named the object. The other types in the table are covered by offline tests of the text only.
 
 ## Governance Features
 
@@ -966,6 +1000,112 @@ What 0.53.0 does with each governance field on a Snowflake binding. Before the r
 *(since 0.50.2, [forge-cli #1313](https://github.com/Agenticstiger/forge-cli/pull/1313), [forge-cli #1324](https://github.com/Agenticstiger/forge-cli/pull/1324))* `fluid verify` reads `accessPolicy.grants`, `policy.authz.columnRestrictions` and `policy.authz.rowFilters` back from the table, and the attribution tags `fluid apply` sets. It reports a declared grant, masking policy or row access policy that is not on the table, and creates none of them: run `fluid apply` to put them there. See [Grants, policies and tags](../cli/verify.md#grants-policies-and-tags).
 
 Through 0.50.x the Snowflake module emitted `snowflake_masking_policy`, `snowflake_row_access_policy` and `snowflake_grant_privileges_to_account_role` objects only from a top-level `security:` block (`security.policies`, `security.access_control.grants`). *(since 0.51.0)* It also emits them from `accessPolicy`, `policy.authz.columnRestrictions` and `policy.authz.rowFilters`, attached to the table. The top-level `security:` block works as before: the contract schema rejects it, so a contract carrying it fails `fluid validate`, and even then the policies are created without being attached to a column or table. *([forge-cli #714](https://github.com/Agenticstiger/forge-cli/pull/714), since 0.20.0)* `fluid apply` now validates the contract before it plans and stops on that block with `apply_contract_invalid`, so only `fluid generate iac`, which does not validate, still emits these objects. See [Contract validation](../cli/apply.md#contract-validation).
+
+## Quality rules as data metric functions
+
+*On forge-cli `main`, not yet in a release ([forge-cli #1454](https://github.com/Agenticstiger/forge-cli/pull/1454)).* A Snowflake table's `contract.dq.rules` also run inside Snowflake. `fluid apply` attaches each rule that a Snowflake system data metric function (DMF) measures the way `fluid test` judges it, with an expectation, so Snowflake checks the table on its own and reports an expectation that the data violates. Snowflake runs these checks as serverless compute and bills them to the account, and the plan says so. Attaching a rule in Snowflake changes nothing about the dbt tests and `fluid test`, which keep reading the same rules. For a plain table the plan names each rule that is not attached and why, and for a view or an Iceberg table it names the expose. Through 0.53.0 `fluid apply` attached none.
+
+::: warning Before the first apply after upgrading
+A Snowflake table whose `contract.dq.rules` hold a rule that a data metric function measures gets data metric functions on the first `fluid apply` after the upgrade, and Snowflake bills their serverless runs to the account. To attach none for an expose, set `contract.dq.monitoring.enabled: false` on it (see [Turning them off](#turning-them-off)). They need Enterprise Edition, and the role that runs `fluid apply` must own the table (see [What the roles need](#what-the-roles-need)).
+:::
+
+### What becomes a data metric function
+
+| Rule | Attached as | Why it matches `fluid test` |
+| --- | --- | --- |
+| `completeness` with no threshold, or a threshold of 1 with `>=` or `==` | `NULL_COUNT` = 0, on each listed column | An exact count. |
+| `completeness` with a threshold | `NULL_PERCENT` against `100 * (1 - threshold)`, with the operator turned around | The share of NULLs is the complement of the share of values. |
+| `uniqueness` on one column, every value unique | `DUPLICATE_PERCENT` = 0 | It leaves NULLs out, as `fluid test` does. `DUPLICATE_COUNT` counts NULL as a value. |
+| `uniqueness` on a key of required columns | `DUPLICATE_COUNT` = 0 | A required column holds no NULL. |
+| `valid_values` with listed values | `ACCEPTED_VALUES` = 0, written so that a NULL is accepted (`c -> c IS NULL OR c IN (...)`) | `fluid test` skips NULLs. |
+| `freshness` with a window | `FRESHNESS` at most the window in seconds, on a `DATE`, `TIMESTAMP_LTZ` or `TIMESTAMP_TZ` column; with no column named, on the table's last change | Both read the latest value that is not NULL. |
+
+For a rule `member_known` (`completeness` on `MEMBER_ID`) of the table `SHELF_DB.LENDING.LOANS`, the module runs:
+
+```sql
+ALTER TABLE "SHELF_DB"."LENDING"."LOANS" ADD DATA METRIC FUNCTION SNOWFLAKE.CORE.NULL_COUNT ON ("MEMBER_ID") EXPECTATION "MEMBER_KNOWN" (VALUE = 0)
+```
+
+- **An expectation is named after its rule id,** in upper case with any character other than a letter, a digit or `_` turned into `_` (`member_known` becomes `MEMBER_KNOWN`), and the name is written quoted. Two rules that map to one name are told apart, and a rule over several columns gets `NAME`, `NAME__2` and on. Several rules on one DMF and the same columns become one association with several expectations, because Snowflake holds one association per DMF and columns.
+- **Contract text reaches the SQL as a literal.** A listed value is a Snowflake string literal with the quote and the backslash doubled and every character that is not printable ASCII written as `\uXXXX`, so a line break or a direction mark never reaches the SQL, the module or the plan as it is. A column name that cannot be written safely (for example one with a double quote, a control character or a format character) is not attached, and the plan names it.
+- **A rule that names a variable the apply does not fill in is not attached,** and the plan says so. That covers a variable named like a credential, which the module leaves as written.
+
+### What is not attached
+
+A rule that no data metric function measures the way `fluid test` does is never refused. It is left out of Snowflake, the dbt tests and `fluid test` read it as before, and the plan names it with the reason. These are the main cases, not a complete list:
+
+- a `uniqueness` rule that allows repeated values;
+- a `uniqueness` key with a column that is not required, since `DUPLICATE_COUNT` counts NULL as a value where `fluid test` leaves the row out;
+- a `valid_values` rule on a column that also declares a pattern, a range or a reference;
+- a `freshness` rule with no window, and one on a column that is not a `DATE`, `TIMESTAMP_LTZ` or `TIMESTAMP_TZ` (a `TIMESTAMP_NTZ`, for example), which `FRESHNESS` does not take;
+- a rule of any other type, such as `accuracy`, `schema`, `anomaly_detection`, `drift_detection` or `condition`;
+- a rule whose column the contract does not declare, and one the plan cannot read (a `valid_values` rule that lists no values, or a threshold that is not a number, for example).
+
+A view and an Iceberg table get none at all: Snowflake refuses a schedule on change for a view, and the plan says so for both. `fluid apply` prints the plan's notes before it applies, for example:
+
+```text
+  note: exposes[0] (loans): 4 quality rule expectation(s) attached as Snowflake data metric functions, run on every change to the table (unless it has a schedule of its own) as serverless compute billed to the account. An empty table violates none of them
+  note: exposes[0] (loans): Snowflake measures freshness when the table changes, so a table that stops changing is caught by fluid verify, which evaluates it then, or by a timed DATA_METRIC_SCHEDULE set on the table (fluid apply keeps it)
+  note: exposes[0] (loans): rule logged_recently is not attached as a data metric function (its column is a TIMESTAMP_NTZ, and Snowflake's FRESHNESS takes a DATE, TIMESTAMP_LTZ or TIMESTAMP_TZ); it runs as a dbt test and in fluid test
+```
+
+Two more notes can follow. A freshness rule that names no column says it checks the table's last change, which `fluid test` does not run. A table with column masks or row filters says that Snowflake runs data metric functions as the table's owner role, so a mask or filter that does not exempt that role makes them measure masked values and filtered rows (Snowflake documents this, and it was not measured here).
+
+### When they run and what they cost
+
+- **On every change to the table.** The module sets `DATA_METRIC_SCHEDULE = 'TRIGGER_ON_CHANGES'` only on a table that has no schedule of its own (the level of `SHOW PARAMETERS ... IN TABLE` is not `TABLE`). A schedule that the table has, or that you set on it by hand, is kept, and the module never unsets one.
+- **The contract cannot set a schedule.** `contract.dq.monitoring.window` is not read as one: the schema describes it as no more than an ISO duration.
+- **They are serverless compute billed to the account,** and the plan says so.
+
+### A build that creates the table again
+
+Snowflake drops every association, and the table's schedule, when a table is created again, which a dbt `table` model does with `CREATE OR REPLACE TABLE`. The provider has no resource for an association, so each one is a `snowflake_execute` step, and OpenTofu never reads one back. A `terraform_data` therefore holds the table's `created_on`, and every step is replaced when it changes. The apply after the build sees the new `created_on` and attaches everything again, and the plan after that is empty.
+
+`fluid apply --mode amend-and-build` and `replace-and-build` run that apply themselves (see [Governance after a build](#governance-after-a-build)). After a build that `fluid apply` does not run, run `fluid apply`. Until that apply, the table has no data metric function.
+
+- **Replacing the steps loses no data.** An association is configuration on the table, which keeps every row. The data-loss gate does not count these steps, and its line names them: `Not gated: <n> resource(s) that hold no data: Snowflake data metric function steps that a rebuilt table replaces: <addresses>`. Removing a rule drops its association the same way, with no `--allow-data-loss`.
+- **A drop ignores two Snowflake errors.** `510110` (the table has no such association, as after a rebuild) and `002003` (the table is gone), so a removed expose or `tofu destroy` cannot get stuck. Any other error fails the apply.
+- **An add ignores none.** An association that something else attached to the same DMF and columns fails the apply (`510151`), and forge never takes it over.
+
+### What the roles need
+
+- **Enterprise Edition.** On an edition without data metric functions the apply fails with Snowflake's own message.
+- **The role that runs `fluid apply` must own the table.** A dbt build runs as `execution.runtime.resources.role`, else `SNOWFLAKE_ROLE`, and a table it creates again is owned by that role, which may not be the apply role. The add then fails with `003001 Insufficient privileges to operate on TABLE ... must have OWNERSHIP granted on TABLE`. Run the build and `fluid apply` as one role.
+- **The table's owner role needs `EXECUTE DATA METRIC FUNCTION ON ACCOUNT`** for the checks to run. Attaching one does not need it. Snowflake documents an association without it as suspended (`SUSPENDED_INSUFFICIENT_PRIVILEGE_TO_EXECUTE_DATA_METRIC_FUNCTION`), and `fluid verify` fails on a suspended association that a rule asks for.
+
+### What `fluid verify` reads
+
+`snowflake_execute` never reads back, so `fluid verify` is the drift check. A table that gets data metric functions has a `data_metric_functions` row: an association that is missing or suspended, or that holds another value list or an expectation with another condition, fails it, and an expectation that the data violates now is a warning (see [The `data_metric_functions` row](../cli/verify.md#the-data-metric-functions-row)).
+
+### Turning them off
+
+`contract.dq.monitoring.enabled: false` on an expose attaches no data metric function for it, as it already turns off [Databricks data quality monitoring](./databricks.md#data-quality-monitoring). The plan prints no note for such an expose, and its rules still run as dbt tests and in `fluid test`:
+
+```yaml
+exposes:
+  - exposeId: loans
+    contract:
+      dq:
+        monitoring:
+          enabled: false
+        rules:
+          - id: member_known
+            type: completeness
+            selector: MEMBER_ID
+            severity: error
+```
+
+### Known limits
+
+- An empty table, or a freshness column with no value, violates none of these expectations, where `fluid test` fails the rule: Snowflake takes no condition on a NULL value.
+- A table that stops changing is caught by `fluid verify`, which evaluates the expectations when it runs, or by a timed `DATA_METRIC_SCHEDULE` that you set on the table.
+- A key over required columns counts a NULL as a value: a table that holds one there, against the contract, violates the expectation where `fluid test` passes.
+- A freshness rule is attached by the column type the contract declares. A build that writes the column as another type fails the apply after the build, at that step.
+- A DMF that something else attaches to the same columns after a build creates the table again, and before the next `fluid apply`, is replaced by the module's: a drop names the DMF and its columns only.
+- An association dropped by hand comes back when the table is next created, or with `tofu apply -replace` on its step, not on a plain `fluid apply`. `fluid verify` reports it.
+- A changed table comment, or another in-place change to the table, replaces the associations once on that apply: they are dropped, then attached.
+
+The attach, the rebuild and the verify row were checked live against a Snowflake test account: a dbt `table` build that creates the table again, the apply after it that puts all the associations back, a plan with no change after that, a table created again outside forge, a schedule set by hand that survives, and an association dropped by hand that `fluid verify` reports.
 
 ## CI/CD Pipeline
 
