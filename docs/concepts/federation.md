@@ -156,9 +156,15 @@ part of this check.
 
 `fluid contract digest` and the apply-time check hash the **parsed** contract,
 not its bytes: key order, indentation, quoting, comments and line endings do
-not change the digest, and any change to a value does. Neither resolves
-`$ref`, so a contract composed from fragments is hashed with its `$ref` nodes
-as written, and a change inside a fragment does not change the digest.
+not change the digest, and any change to a value does.
+
+Both hash the contract with its `$ref` fragments resolved *(since 0.41.0)*, so
+a change inside a fragment changes the digest, and a contract and its split
+twin have the same one. A `$ref` that cannot be resolved gives no digest:
+`fluid contract digest` fails, and the check reports the upstream as
+`unreachable`. For a `git_registry` upstream, a `$ref` reaches files inside the
+clone only. Releases before 0.41.0 hashed the root file alone, so re-pin an
+upstream that uses `$ref` if its pin is older.
 
 The digest covers the whole contract, so an upstream change that does not
 affect you (a new description, a new expose) also shows up as drift.
@@ -310,16 +316,16 @@ The check runs during `fluid apply`, after the contract is validated and
 before the apply changes anything. `fluid plan` and `fluid validate` do not
 fetch upstream digests.
 
-::: warning As of 0.18.1, only on the native engine
-The check sits on the native apply path, which the `local` provider uses.
-`aws`, `gcp`, `snowflake` and `confluent` apply through the OpenTofu engine,
-which returns before the check is reached: for a contract bound to one of
-those clouds, `fluid apply` fetches no upstream digest and logs no
-`apply_consumes_drift` line, whatever the pins say. Until that changes, check
-pins yourself before a cloud apply, for example by comparing
-`fluid contract digest` on the upstream's current contract with the pinned
-value.
-:::
+The check runs on the native engine, which the `local` provider uses, and
+*(since 0.41.0)* on the OpenTofu engine that `aws`, `gcp` and `snowflake` use,
+and in the build modes such as `--mode amend-and-build`. Three kinds of apply do
+not run it:
+
+- `--mode reconcile` and `--mode maintain`, which deploy nothing;
+- a dry run of a sealed release directory;
+- a contract with nothing in it but
+  [managed Flink](../advanced/managed-flink-iceberg.md) builds and the exposes
+  they write.
 
 Each federated `consumes[]` entry ends in one of these:
 
@@ -375,6 +381,7 @@ directory:
 
 ```json
 {
+  "__digest_of": "composed-contract",
   "__updated_at": "2026-10-05T00:18:07Z",
   "bronze.crm_orders@1": "sha256:92280394b3cdf5de3a4bf2725bd079f3fa8210ac15929cfb6ddff0d74e306ba1"
 }
