@@ -176,6 +176,25 @@ Validation Errors:
 - A region written `{{ env.NAME }}` whose variable name reads as a secret's (password, secret, token, key, auth and the like), such as `{{ env.SHELF_TOKEN }}`. Such a variable is never filled in, so the region could never be compared. It failed only at `fluid apply` before. Write the region, or name a variable that does not read as a secret's.
 - A `sovereignty.jurisdiction` that needs a region the tables cannot place. The tables now know `usgovvirginia` and `usgovarizona` (jurisdiction `US-GOV`, as the AWS GovCloud regions), `qatarcentral` (`QA`), and `italynorth`, `polandcentral` and `spaincentral` (`EU`), for Snowflake and Azure bindings alike. A contract with `jurisdiction: US` in `usgovvirginia` fails the check, or warns under `enforcementMode: advisory`: see [Region tables](../providers/snowflake.md#the-region-is-checked-against-the-account).
 
+### A policy name that cannot be quoted
+
+*On forge-cli `main`, not yet in a release ([forge-cli #1460](https://github.com/Agenticstiger/forge-cli/pull/1460)).* A masking or row access policy name in the top-level `security.policies` block is refused when Snowflake cannot take it quoted: a name with a double quote, a control, format, surrogate, line separator or paragraph separator character (a zero-width character and a right-to-left override are format characters), or more than 255 characters. Through 0.53.0 such a name was written into the module as it stood. The schema rejects the `security` block itself (see [Snowflake-Native Security](../providers/snowflake.md#snowflake-native-security)), so `fluid validate` lists the name beside that error, names the part of the contract, and exits `1`:
+
+```text
+ 2. security.policies.row_access[0].name cannot be written as a quoted Snowflake name: it has a double quote. Remove the double quote, control or format character from the name, or shorten it to 255 characters or fewer.
+```
+
+`fluid generate iac`, which does not validate against the schema, stops on the same name with the kind `snowflake-identifier-invalid`:
+
+```text
+❌ unsupported_binding  [ERR_UNSUPPORTED_BINDING]
+  kind: snowflake-identifier-invalid
+  error: security.policies.row_access[0].name cannot be written as a quoted Snowflake name: it has a double quote.
+  remediation: ['Remove the double quote, control or format character from the name, or shorten it to 255 characters or fewer.']
+```
+
+The reason names the character or the length: `it has a control character (U+0009)`, `it has a format character (U+202E)`, `it is 300 characters long, more than 255`, and `it is not text` for a value that is a list, a mapping, a boolean or a decimal number. A name with a space, a dot or a `$` passes, since Snowflake takes any text between double quotes. A policy that `policy.authz.columnRestrictions` or `policy.authz.rowFilters` derives gets a name that forge makes, so it is never refused.
+
 ## Exit codes
 
 | Code | Meaning |
