@@ -16,7 +16,7 @@ labels:
 metadata:
   layer: Silver
   owner:
-    email: data-eng@company.com
+    email: data-eng@example.com
 
 exposes:
   - exposeId: bitcoin_prices_iceberg_table

@@ -67,7 +67,7 @@ BQ_TABLE = os.environ.get("BQ_TABLE", "bitcoin_prices")
 default_args = {
     "owner": "data-engineering",
     "depends_on_past": False,
-    "email": ["alerts@yourcompany.com"],
+    "email": ["alerts@example.com"],
     "email_on_failure": True,
     "email_on_retry": False,
     "retries": 3,
@@ -336,7 +336,7 @@ graph LR
 
 ## Alerts
 
-- **Email:** alerts@yourcompany.com
+- **Email:** alerts@example.com
 - **On Failure:** Yes
 - **On Retry:** No
 

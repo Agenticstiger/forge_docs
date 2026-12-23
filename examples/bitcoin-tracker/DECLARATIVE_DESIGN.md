@@ -92,10 +92,10 @@ policy:
   
   authz:
     readers:
-      - group:data-analysts@company.com
-      - serviceAccount:airflow@company.iam.gserviceaccount.com
+      - group:data-analysts@example.com
+      - serviceAccount:airflow@your-project.iam.gserviceaccount.com
     writers:
-      - serviceAccount:ingestion@company.iam.gserviceaccount.com
+      - serviceAccount:ingestion@your-project.iam.gserviceaccount.com
 ```
 
 **Declarative benefits:**

@@ -208,7 +208,7 @@ GCP_PROJECT_ID = os.environ["GCP_PROJECT_ID"]  # required: fail at parse time ra
 default_args = {
     "owner": "data-engineering",
     "depends_on_past": False,
-    "email": ["alerts@yourcompany.com"],
+    "email": ["alerts@example.com"],
     "email_on_failure": True,
     "email_on_retry": False,
     "retries": 3,
@@ -443,10 +443,10 @@ email_backend = airflow.utils.email.send_email_smtp
 smtp_host = smtp.gmail.com
 smtp_starttls = True
 smtp_ssl = False
-smtp_user = your-email@gmail.com
+smtp_user = your-email@example.com
 smtp_password = your-app-password
 smtp_port = 587
-smtp_mail_from = airflow@yourcompany.com
+smtp_mail_from = airflow@example.com
 ```
 
 ### Environment Variables

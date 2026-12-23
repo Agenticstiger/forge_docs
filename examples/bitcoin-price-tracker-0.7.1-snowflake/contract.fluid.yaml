@@ -10,7 +10,7 @@ metadata:
   layer: Gold
   owner:
     team: data-engineering
-    email: data-engineering@company.com
+    email: data-engineering@example.com
 
 # Optional tags (supported by schema)
 tags:
@@ -99,7 +99,7 @@ accessPolicy:
         - create
       
     # Looker Service Account - Read Access (if integrating with BI tools)
-    - principal: "user:looker_service@company.com"
+    - principal: "user:looker_service@example.com"
       permissions:
         - read
         - select
@@ -220,7 +220,7 @@ exposes:
           - role:DATA_ANALYST
           - role:FINANCE_ANALYST
           - role:TRADER
-          - user:looker_service@company.com
+          - user:looker_service@example.com
         
         writers:
           - role:DATA_ENGINEER

@@ -175,7 +175,7 @@ accessPolicy:
     grants:
       - role: crypto_reader
         principals:
-          - "user:analyst@company.com"
+          - "user:analyst@example.com"
         permissions: ["SELECT"]
         
       - role: crypto_writer
