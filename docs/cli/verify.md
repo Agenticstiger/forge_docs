@@ -859,7 +859,7 @@ Critical drift fails the run under `--strict` unless `--warn-only` is set; soft 
 
 ## Apply state drift (`--state-drift`)
 
-`--state-drift` runs the pass [`fluid diff`](./diff.md) runs over the state `fluid apply` keeps ([which key, which backend](../concepts/state.md#which-commands-read-the-state)): it refreshes the OpenTofu state and reports resources changed outside the apply. *(since the next release)* It follows Lake Formation resources to their [new addresses](./apply.md#lake-formation-resources-with-a-new-address) as the apply does. Run it from the directory `fluid apply` ran in, or pass `--workspace-dir`; for remote state, name the backend with `--state-backend` or `FLUID_STATE_BACKEND`. With no state in reach, the section prints a note and the run's drift comes from the live checks alone:
+`--state-drift` runs the pass [`fluid diff`](./diff.md) runs over the state `fluid apply` keeps ([which key, which backend](../concepts/state.md#which-commands-read-the-state)): it refreshes the OpenTofu state and reports resources changed outside the apply. *(since the next release)* It follows Lake Formation resources to their [new addresses](./apply.md#lake-formation-resources-with-a-new-address) as the apply does. *(since the next release)* For state that is [another contract's](../concepts/state.md#two-contracts-one-state-location) it reports an error instead of drift. Run it from the directory `fluid apply` ran in, or pass `--workspace-dir`; for remote state, name the backend with `--state-backend` or `FLUID_STATE_BACKEND`. With no state in reach, the section prints a note and the run's drift comes from the live checks alone:
 
 ```text
 ================================================================================

@@ -148,6 +148,8 @@ A change counts as drift when the refresh saw an attribute change outside OpenTo
 
 *(since the next release)* The plan follows Lake Formation resources to their [new addresses](./apply.md#lake-formation-resources-with-a-new-address), as the apply does, and fails with `same_object_destroyed` where the apply would.
 
+*(since the next release)* When the state names only another contract whose id leads to the same location, or the local folder belongs to another spelling of the environment, the pass reports an error instead of drift: see [Two contracts, one state location](../concepts/state.md#two-contracts-one-state-location).
+
 It needs the state the apply used:
 
 - Run `diff` from the directory `fluid apply` ran in, or pass `--workspace-dir` for local state. The workdir is `.fluid/iac/<provider>/<safe-id>/` under it.

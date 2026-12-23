@@ -31,7 +31,7 @@ With no backend configured, state is a file in the contract's OpenTofu workdir:
 <workspace-dir>/.fluid/iac/<provider>/<contract id, with . and - as _>/
 ├── main.tf.json          # the module apply emitted
 ├── terraform.tfstate     # local state
-└── .fluid-contract       # the id of the contract that uses this state
+└── .fluid-contract       # the contract id, since the next release
 ```
 
 `<workspace-dir>` is `--workspace-dir`, which defaults to the directory you run
@@ -40,10 +40,7 @@ provider and per folded id. Ids that differ only in `.`, `-` or `_` fold to the
 same directory; give such products different `--workspace-dir` values. A run for an environment uses a directory of its own
 below this one: see [One state per environment](#one-state-per-environment).
 
-`fluid apply` writes the contract id to `.fluid-contract` beside the local state,
-one file per environment. A second contract that leads to the same folder is
-stopped. After you rename a contract, the stop message has the command that
-corrects the file.
+*(since the next release)* `fluid apply` writes the contract id to a file, `.fluid-contract`, beside the local state, one for each environment. See [Two contracts, one state location](#two-contracts-one-state-location).
 
 Local state suits a laptop. A CI job usually starts from a clean checkout, and a
 wiped local state makes the next apply plan every resource as new. Use a remote
@@ -101,6 +98,29 @@ not locked: run the applies of one state key one at a time. From 0.27.0,
 `tofu init` is asked to lock it; see [Locking](#locking). OpenTofu's own `gcs`
 backend locks state itself.
 :::
+
+## Two contracts, one state location
+
+*(since the next release)* Ids that differ only in `.`, `-`, `_` or case, such as `orders-v1` and `orders_v1`, can lead to one state: in one project's local state (ids that differ only in case meet on a disk that ignores case), and in a bucket-only `--state-backend` when a contract has a `packaging` block.
+
+`fluid apply` and `fluid plan --tofu` read from the state which contract its resources name, before they plan:
+
+| The state names | What happens |
+|---|---|
+| only the other contract | The run stops with `state_of_another_contract`, and nothing is changed. The message names both ids and the state, and how to give the contract a state of its own. State at an older location is checked the same way before it is copied. |
+| both contracts | The run says so and goes on. A plan that would delete or replace a resource that names the other contract stops with `state_removes_another_contract`, unless you pass `--allow-data-loss`, which covers the whole plan. `fluid plan --tofu` warns. |
+
+[`fluid diff`](../cli/diff.md) and `fluid verify --state-drift` report an error for the first case. In the second they go on, and the other contract's resources show as drift.
+
+**The record beside local state.** `fluid apply` writes `.fluid-contract` before it changes anything in the cloud, and it goes along when state kept without an environment is copied to one. It tells two contracts apart when the state names neither, and it counts before what the resources name. State that names no contract, such as Kafka or Confluent state, is recorded for the first of the two contracts that applies, or, for ids that differ only in case, for the one that the folder is spelled for. A run that is stopped prints the command that corrects the record. With OpenTofu workspaces no record is written.
+
+**What is not checked.**
+
+- Only a resource that carries a contract id in its tags, labels, properties or comment can be told apart. Grants, policies, IAM members and some databases carry none, so a plan can delete one that belongs to the other contract without a stop, and `--allow-data-loss` is not asked for a grant.
+- The key `fluid/terraform.tfstate` that contracts without a `packaging` block share, and a key that you write yourself in `--state-backend` or `FLUID_STATE_BACKEND`.
+- Remote state that names no contract.
+
+**Environment names.** On a disk that ignores case, `--env prod` after `--env Prod` leads to the same local folder. The run stops with `state_of_another_environment`. Use the old spelling, or rename the folder with the command in the message. Remote keys keep the two apart.
 
 ## One state per environment
 

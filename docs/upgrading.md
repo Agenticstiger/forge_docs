@@ -2502,6 +2502,18 @@ Where the plan does not settle which address a grant belongs to, the run stops w
 
 `fluid apply --mode amend-and-build` and `replace-and-build` wrote a local file for some exposes on a platform that the local DuckDB engine does not write to, and exited 0. An embedded-SQL build on that engine now refuses the first expose it would write when `binding.platform` is `kafka`, `confluent`, `kubernetes`, `postgres`, `other` or a platform forge-cli does not know, unless `location.path` is an `s3://` URI. Bind the expose as `local` to keep the file, or use an engine that writes to the platform. See [A platform that no provider serves](./cli/apply.md#a-platform-that-no-provider-serves).
 
+### Contracts that lead to one state location
+
+A contract no longer plans against the state of another one whose id leads to the same location, such as `orders-v1` and `orders_v1`: see [Two contracts, one state location](./concepts/state.md#two-contracts-one-state-location). No state is moved and no key changes. A contract that shares its state with no other is planned and applied as before, apart from the spelling of an environment, below.
+
+- **Two such contracts are now stopped.** Give one of them another id, or a state of its own: a project folder of its own for local state, or an explicit key in `--state-backend` for remote state. An explicit key is used for every environment, so name one for each.
+- **One state already holds resources of both.** Before you apply:
+  1. Keep a copy of the state.
+  2. Give the other contract a state of its own.
+  3. Remove its resources from this state with `tofu state rm`, run in the folder that holds this contract's `main.tf.json`, and bring them into its own state with `tofu import`. `tofu state list` shows every resource: look for those that name no contract too, such as grants.
+- **`Prod` and `prod`.** On a disk that ignores case, an environment that you applied as `Prod` and now call `prod` is stopped, also when nothing else is there. Go on with the old spelling, or rename the folder with the command in the message.
+- **A renamed contract** whose new id leads to the same state, such as `orders-v1` to `orders_v1`, is stopped once when the state or `.fluid-contract` names only the old id. The message has the command that records the new id, or the `--state-backend` value to use. For local state that is once for each environment, and a later plan that deletes or replaces a resource still tagged with the old id needs `--allow-data-loss`.
+
 ## Changes in 0.54.0
 
 `0.54.0` moves more of a Snowflake contract into Snowflake: quality rules run as data metric functions, `semantics` become a semantic view where one can answer as the contract says, a table keeps the Time Travel retention it declares, a column restriction can select its columns by tag, and an existing database, schema, table, view, task or row access policy is taken over only when its comment names the product, or with `--adopt-tables`. `fluid apply --require-signed` now needs the digest of the release you mean. On AWS, a planner that fails stops the command, and a partition projection change updates the Glue table in place.
