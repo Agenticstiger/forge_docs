@@ -111,6 +111,8 @@ fluid apply contract.fluid.yaml --no-verify-federation --yes
 | OpenTofu | `aws`, `gcp`, `snowflake`, `confluent` | forge compiles the contract to a `.tf.json` module under `.fluid/iac/<provider>/<safe-id>/` (dots and dashes in the id become `_`), then runs `tofu init`, `tofu plan` and `tofu apply`. Needs the `tofu` binary on `PATH`, or `--ensure-opentofu`. *(since 0.47.0, [forge-cli #1248](https://github.com/Agenticstiger/forge-cli/pull/1248))* A run with an environment compiles into its `<env>/` subdirectory: see [One state per environment](../concepts/state.md#one-state-per-environment). |
 | Native | `local`, and a provider outside the set above | The provider plans actions and runs them itself. |
 
+*(since 0.54.0, [forge-cli #1483](https://github.com/Agenticstiger/forge-cli/pull/1483))* On AWS, when the planner cannot plan the contract, `fluid apply` stops before `tofu init`, as [`fluid generate iac`](./generate-iac.md#refusals-before-a-module-is-written) does.
+
 A cloud provider registered out of tree through the `fluid_build.iac_providers` entry point also applies through OpenTofu. The OpenTofu engine prints which module, state and credentials it is using before it plans. This is real output from a dry run against an AWS contract (the credentials were test values, and the plan itself then failed against AWS, which is why no `tofu plan` summary follows):
 
 ```text
