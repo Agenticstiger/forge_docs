@@ -718,7 +718,7 @@ A second gate runs on the OpenTofu engine, after `tofu plan`, in every mode incl
   error: plan destroys <n> resource(s); `tofu` does not snapshot data — re-run with --allow-data-loss to proceed
 ```
 
-Removing a resource that only grants access is a revocation, not a loss, and passes without the flag. Since 0.17.0 these resource types are exempt, and `apply` lists them (`<n> access grant(s) or policy tag(s) removed (access revoked, no data lost; not gated)`):
+Removing a resource that only grants access is a revocation, not a loss, and passes without the flag. Since 0.17.0 these resource types are exempt, and `apply` lists them (`<n> access grant(s) or policy tag(s) removed (access revoked, no data lost; not gated)`). *On forge-cli `main`, not yet in a release ([forge-cli #1467](https://github.com/Agenticstiger/forge-cli/pull/1467)).* The line ends `the data-loss gate does not count them`:
 
 - `google_bigquery_dataset_iam_member`, `google_bigquery_table_iam_member`, `google_storage_bucket_iam_member`
 - `google_data_catalog_policy_tag_iam_member`, `google_data_catalog_policy_tag`, `google_data_catalog_taxonomy`
@@ -755,23 +755,23 @@ A new `enum` value and a wider integer range pass without the flag. See [Partiti
 *On forge-cli `main`, not yet in a release ([forge-cli #1467](https://github.com/Agenticstiger/forge-cli/pull/1467)).* On the OpenTofu engine, `fluid apply` reads the saved plan and stops before `tofu apply` when it would take a row access or masking policy off a Snowflake table, unless the run passes `--allow-policy-removal`. It stops a plan that:
 
 - unsets a table's row access policy that the contract does not declare, one set outside forge or one the contract no longer declares;
-- replaces such a policy with the one the contract declares. A row access policy of the contract's own that the plan replaces with its new one, as a changed filter does, does not stop;
+- replaces such a policy with the one the contract declares. A row access policy of the contract's own that the plan replaces with its new one, as a filter over other columns does, does not stop;
 - leaves a column without the masking policy it holds, on a table that stays;
 - replaces a table whose columns hold a masking policy that no new mask puts on the same column.
 
 A policy that goes with a table or a view the plan destroys is not part of this gate: the [data-loss gate](#opentofu-data-loss-gate) holds that plan.
 
 ```text
-❌ opentofu_policy_removal_gate
+❌ opentofu_policy_removal_gate  [ERR_OPENTOFU_POLICY_REMOVAL_GATE]
   error: the apply stops before tofu apply, as --allow-policy-removal is not given: <one line for each policy>
 ```
 
-Each line names the table, the column and the policy, and says how to go on: declare the rule in the contract (`policy.authz.rowFilters`, `policy.authz.columnRestrictions`) to keep the policy, or pass `--allow-policy-removal` to take it off, which the apply logs at WARNING.
+Each line names the table and the policy, and the column for a mask, with its way on. For a policy set outside forge: declare its rule in the contract (`policy.authz.rowFilters`, `policy.authz.columnRestrictions`) to keep it, or pass `--allow-policy-removal`. For a policy the contract no longer declares: pass the flag if that is intended. Where the plan would put the contract's policy in place of one set outside forge, the flag allows it. A removal the flag allows is logged at WARNING.
 
 - `--allow-data-loss` does not cover this stop. When both gates refuse, one error under the data-loss event carries both texts.
 - `fluid plan --tofu` says ahead that the apply will stop. `fluid ship --allow-policy-removal` passes the flag to its apply stage.
 - Every apply of a saved plan is checked. The second apply after a build (see [Governance after a build](../providers/snowflake.md#governance-after-a-build)) is not given the flag. When it stops, it says that the build ran. To keep a policy, declare its rule in the contract. To drop one, take it out of the build, then run `fluid apply` with the flag. Until an apply after the build succeeds, what the build took off the table (its grants, masks and tags) stays off.
-- Known limits: with the state lost, a row access policy that forge made for an earlier filter is not in the state, so a changed filter stops as if the policy had been set outside forge. A plan that replaces a table (which needs `--allow-data-loss`) loses the tags set outside the contract with the old table, and the stop names the masking policies only.
+- Known limits: with the state lost, a row access policy that forge made for a filter over other columns is not in the state, so the change stops as it would for a policy set outside forge. A plan that replaces a table (which needs `--allow-data-loss`) loses the tags set outside the contract with the old table, and the stop names the masking policies only.
 
 ### A trashed Databricks alert
 
