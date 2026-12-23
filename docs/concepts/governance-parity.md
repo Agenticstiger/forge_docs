@@ -77,18 +77,19 @@ An `aws` binding whose contract carries `accessPolicy.grants` but no
 `governance.lakeFormation.grants` gets a validate warning: "accessPolicy.grants
 are not enforced on aws binding(s) ...".
 
-::: warning Other platforms apply none of these fields
-As of 0.18.1 the refusals above cover `aws` and `gcp` bindings only. On a
-`snowflake` or `local` binding, `lifecycle.expire`, `encryption.kms`,
-`columnRestrictions` and `accessPolicy.grants` are neither emitted nor refused.
-Measured: the contract from the recipe with a `snowflake` overlay validated
-cleanly, and `fluid generate iac --env snowflake` wrote three resources
-(`snowflake_database`, `snowflake_schema`, `snowflake_table`) and nothing for
-the retention, the restriction or the grants. See
-[Snowflake](../providers/snowflake.md) for what the Snowflake provider manages.
-*(since 0.50.2, [forge-cli #1313](https://github.com/Agenticstiger/forge-cli/pull/1313))*
-`fluid verify` does read a Snowflake table's grants, masking policies and row
-access policy back, for what the contract declares:
+::: warning `local` applies none of these fields, and Snowflake does not apply retention
+The refusals above cover `aws` and `gcp` bindings. On a `local` binding `fluid apply` applies none of them.
+*(since 0.52.0, [forge-cli #1375](https://github.com/Agenticstiger/forge-cli/pull/1375))*
+`fluid validate` prints a note for `accessPolicy.grants`, `columnRestrictions` and
+`lifecycle.expire` there; it passes `encryption.kms` with no note.
+
+On a `snowflake` binding, grants and column restrictions are applied *(since 0.51.0)*
+and `encryption.kms` is refused. `lifecycle.expire` is not read: `fluid validate`
+passes it with no note, and nothing deletes the data. See
+[Snowflake](../providers/snowflake.md#snowflake-native-security). *(since 0.50.2,
+[forge-cli #1313](https://github.com/Agenticstiger/forge-cli/pull/1313))*
+`fluid verify` reads a Snowflake table's grants, masking policies and row access
+policy back, for what the contract declares:
 [Grants, policies and tags](../cli/verify.md#grants-policies-and-tags).
 :::
 

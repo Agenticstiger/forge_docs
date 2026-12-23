@@ -29,7 +29,7 @@ For shared environments, assume the team is using explicit environment-specific 
 
 ### Roles
 
-- **Data engineer** uses `fluid forge` to scaffold the first draft from local SQL, sample data, and a short README.
+- **Data engineer** uses `fluid forge` to scaffold the first draft from a description of the local SQL, sample data and README.
 - **Platform engineer** reviews Snowflake-specific deployment choices, RBAC, retention, and policy outputs.
 - **Reviewer** signs off on the business shape and the deployment impact using the contract diff plus plan output.
 
@@ -53,18 +53,19 @@ customer-orders/
 └── README.md
 ```
 
-Those files are enough for `fluid forge` to infer table names, column types, Snowflake hints, and business vocabulary before generation.
+Those files hold the table names, column types, Snowflake hints and business vocabulary that the data engineer describes to `fluid forge`.
 
 ---
 
 ## Step 2: Data Engineer Drafts The Project
 
-The data engineer starts with discovery-enabled `fluid forge`:
+The data engineer starts with `fluid forge`:
 
 ```bash
+pip install "data-product-forge[litellm]"   # needed by --llm-provider openai
+
 fluid forge \
   --provider snowflake \
-  --discovery-path ./data \
   --llm-provider openai \
   --llm-model gpt-4.1-mini
 
@@ -72,13 +73,15 @@ fluid validate contract.fluid.yaml
 fluid plan contract.fluid.yaml --out runtime/plan.json
 ```
 
-*(since 0.31.0, [forge-cli #881](https://github.com/Agenticstiger/forge-cli/pull/881))* `--discovery-path` is removed; drop it. A coding agent reads the workspace itself.
+At the keyboard, `fluid forge` asks for a description of the product. You can also pass it with `--context`, as text or a file path.
 
-### What Copilot Contributes
+### What `fluid forge` Contributes
 
-- reads metadata from `raw_orders.parquet`, `customers.csv`, `weekly_revenue.sql`, and `README.md`
-- scaffolds the first `contract.fluid.yaml`
+- sends your description and the FLUID skills to the model; on this path it does not read `data/`, `sql/` or `README.md`, so put the sources and columns in the description
+- writes the first `contract.fluid.yaml` and checks it with `fluid validate`
 - gives the data engineer a contract they can refine before opening a PR
+
+With a coding agent instead (`--llm-provider claude-code`, for example), the agent works in the repository and can read those files itself.
 
 The important handoff is not the chat transcript. It is the validated contract plus the generated plan.
 
@@ -97,7 +100,7 @@ feat: add Snowflake weekly revenue data product
 ```md
 This PR adds the first FLUID contract for the Snowflake weekly revenue mart used by finance reporting.
 
-I used `fluid forge` with local discovery against the repo's SQL and sample data, then tightened the generated contract by hand.
+I drafted it with `fluid forge` from a description of the repo's SQL and sample data, then tightened the generated contract by hand.
 
 Changes in this PR:
 - add `contract.fluid.yaml`
@@ -424,12 +427,18 @@ exposes:
 
 At this point the team can merge and continue with the standard execution flow. Preview what the Snowflake provider will create first, then apply:
 
+::: warning Before the first apply: a database or schema that already exists
+*(since 0.54.0, [forge-cli #1472](https://github.com/Agenticstiger/forge-cli/pull/1472), [forge-cli #1484](https://github.com/Agenticstiger/forge-cli/pull/1484))* An existing object that the OpenTofu state does not hold and that does not name this product is refused before anything is applied, and the refusal names it and the `ALTER ... SET COMMENT` statement that marks it. That includes a database or a schema that already exists. `--adopt-tables` takes it over when the plan imports it without replacing it, and nothing of it is compared with the contract. forge writes the product's id as the first line of the comment of each database, schema and table it creates (`FLUID product: <id>`). A database and a schema get it when forge creates them and keep their comment after that, so one that exists is never changed. This contract names the database `ANALYTICS` and the schema `SHARED_MARTS`. See [Taking over an existing object](../providers/snowflake.md#taking-over-an-existing-object).
+
+The other way on is to change those names to ones that do not exist yet. To write into a database that exists without taking it over, declare it as referenced: set `packaging.containers.database` to `shared` with a `packaging.pool`, and raise `fluidVersion` to `0.7.6` or later. The schema still needs a name that does not exist yet.
+:::
+
 ```bash
 fluid apply contract.fluid.yaml --dry-run
 fluid apply contract.fluid.yaml --yes
 ```
 
-`--dry-run` writes the OpenTofu module for Snowflake and runs `tofu plan` with the account's credentials. The module for this contract creates the database, the schema and the table, per the `location` block.
+`--dry-run` writes the OpenTofu module for Snowflake and runs `tofu plan` with the account's credentials. The module for this contract creates the database, the schema and the table, per the `location` block. *(since 0.54.0)* A database or schema that already exists, that the OpenTofu state does not hold and that does not name this product is refused, unless the run passes `--adopt-tables`.
 
 *(since 0.51.0, [forge-cli #1345](https://github.com/Agenticstiger/forge-cli/pull/1345))* The module also grants `SELECT` on the table to `role:FINANCE_ANALYST` and `role:BI_READER`, the write privileges to `role:DATA_ENGINEER`, and `USAGE` on the database and the schema to each of the three roles. The roles must already exist, since `fluid apply` creates none.
 
@@ -439,7 +448,7 @@ fluid apply contract.fluid.yaml --yes
 
 In general, Fluid Forge helps collaboration because everybody reviews the same source of truth: the contract plus the plan generated from it. The data engineer does not hand off scattered SQL, ad hoc Snowflake setup notes, and separate RBAC requests. They hand off one contract that platform and reviewers can validate, plan, and discuss.
 
-Copilot mode shortens the first-draft cycle even more. Instead of starting from a blank YAML file, the data engineer starts from a scaffold grounded in local SQL, sample data, and repo conventions. That means the team spends less time writing boilerplate and more time reviewing the parts that actually matter: schema design, Snowflake bindings, RBAC, and PII exposure.
+`fluid forge` shortens the first-draft cycle even more. Instead of starting from a blank YAML file, the data engineer starts from a scaffold of what they described. That means the team spends less time writing boilerplate and more time reviewing the parts that actually matter: schema design, Snowflake bindings, RBAC, and PII exposure.
 
 ---
 

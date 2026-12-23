@@ -75,7 +75,7 @@ If no explicit credentials are present, browser SSO is only attempted in an inte
 
 ## Working Example: Bitcoin Price Tracker
 
-The contract below provisions a Snowflake table and runs a Python ingestion build. It validates on 0.18.1, and `fluid generate iac` emits a database, a schema and a clustered table from it.
+The contract below provisions a Snowflake table and runs a Python ingestion build. It validates on 0.18.1, and `fluid generate iac` emits a database, a schema and a clustered table from it, with tags and *(since 0.51.0)* grants.
 
 ### Contract
 
@@ -436,7 +436,7 @@ No `USAGE` on the database or schema is compiled. *(since 0.51.0, [forge-cli #13
 An Iceberg expose on `platform: snowflake` compiles to the same Snowflake grant, except with `location.catalog: glue`, which compiles to AWS Glue bindings. When the expose names another catalog outside Snowflake (`lakekeeper`, say), the output also carries a warning that the grant covers Snowflake readers only, and that every other engine needs the grant in that catalog. *(forge-cli [#707](https://github.com/Agenticstiger/forge-cli/pull/707), since 0.20.0)* On 0.19.0 and earlier, an Iceberg expose compiled to AWS S3 and Glue bindings, whatever its platform. *(since 0.50.2, [forge-cli #1316](https://github.com/Agenticstiger/forge-cli/pull/1316))* A Glue-cataloged one now compiles to the Snowflake grant too, beside the grant on the Glue table (in `location.glue_database`, else `location.database`) and, when the binding names a `bucket`, on that bucket: see [A Snowflake Iceberg table in Glue](../cli/policy-compile.md#a-snowflake-iceberg-table-in-glue).
 
 ::: tip Since 0.51.0, `fluid apply` applies Snowflake grants
-*(since 0.51.0, [forge-cli #1345](https://github.com/Agenticstiger/forge-cli/pull/1345))* Each role of `accessPolicy.grants` holds the table privileges that `fluid policy-compile` gives its permissions: `read` is `SELECT`, and `insert`, `update`, `delete` and `write` add the matching privileges. A grant is a resource the provider owns, so a later apply finds nothing to do, and a grant that leaves the contract is removed on the next apply without `--allow-data-loss`, since a grant holds no rows. The roles must already exist: `fluid apply` creates none. A view with a body gets `SELECT` only, and an expose with no table or view for the module to create (a view with no body, or no database and schema) gets no grant while apply logs a warning. A principal maps to a role through `binding.principals` (see [Column restrictions, masking and row filters](#column-restrictions-masking-and-row-filters)), and a principal that the binding does not map to a role is refused by `fluid validate`, `fluid plan` and `fluid apply`.
+*(since 0.51.0, [forge-cli #1345](https://github.com/Agenticstiger/forge-cli/pull/1345))* Each role of `accessPolicy.grants` holds the table privileges that `fluid policy-compile` gives its permissions: `read` is `SELECT`, and `insert`, `update`, `delete` and `write` add the matching privileges. A grant is a resource the provider owns, so a later apply finds nothing to do, and a grant that leaves the contract is removed on the next apply without `--allow-data-loss`, since a grant holds no rows. The roles must already exist: `fluid apply` creates none. A view with a body gets `SELECT` only, and a grant that covers a view with no body is refused, as is an expose with no database and schema (see [Declarations Snowflake refuses](#declarations-snowflake-refuses)). A principal maps to a role through `binding.principals` (see [Column restrictions, masking and row filters](#column-restrictions-masking-and-row-filters)), and a principal that the binding does not map to a role is refused by `fluid validate`, `fluid plan` and `fluid apply`.
 
 `fluid policy-apply` still applies nothing on Snowflake: it exits 0 and prints that the Snowflake provider has no standalone policy applier and that grants are applied during `fluid apply`. *(since 0.52.0, [forge-cli #1399](https://github.com/Agenticstiger/forge-cli/pull/1399))* The message now says what `fluid apply` writes on Snowflake (grants from `accessPolicy` and from `policy.authz` readers and writers, masking policies from column restrictions, and a row access policy from row filters) and points to `fluid verify --strict` to check them. Through 0.50.x the Snowflake module emitted no grant from `accessPolicy` (its only grant source was a top-level `security.access_control` block, which the schema rejects), so `accessPolicy.grants` reached no Snowflake role and `fluid validate` did not warn. On those releases, grant the roles with your own tooling, for example a SQL migration that runs `GRANT SELECT ON TABLE ... TO ROLE ...`, using the compiled bindings as the list.
 :::
@@ -664,7 +664,7 @@ This keeps runtime behavior aligned with the contract and credential settings ac
 
 ## Infrastructure Created
 
-When you run `fluid apply` on the contract above, the OpenTofu module creates three resources (`fluid generate iac` shows the same module). *(since 0.51.0)* `fluid apply` also grants the five roles of `accessPolicy` the table privileges and `USAGE` on the database and schema, and tags the objects it creates (see [Governance Features](#governance-features)). The warehouse named in `execution.runtime.resources` must already exist; it is used, not created.
+When you run `fluid apply` on the contract above, the OpenTofu module creates a database, a schema and a table. *(since 0.51.0)* It also grants the five roles of `accessPolicy` the table privileges and `USAGE` on the database and schema, and tags the objects it creates (see [Governance Features](#governance-features)). `fluid generate iac` shows the same module: 63 resources on 0.54.0. The warehouse named in `execution.runtime.resources` must already exist; it is used, not created.
 
 | Resource | Details |
 |----------|---------|
@@ -1261,6 +1261,8 @@ For a table `LOANS` this makes `LOANS_SEMANTIC_MODEL`.
 
 ::: warning Upgrading: the first apply creates a view
 The first `fluid apply` after the upgrade creates a semantic view for each Snowflake expose whose `semantics` can be written as one *(since 0.54.0, [forge-cli #1489](https://github.com/Agenticstiger/forge-cli/pull/1489))*. A table whose semantics cannot gets no view, and nothing else changes for it: see [Which tables get no semantic view](#which-tables-get-no-semantic-view).
+
+Use 0.54.0 or later on every machine that applies a product with `semantics`: an earlier one plans to remove the semantic view and stops. Run `fluid apply` before the next `fluid verify --strict`, and run `fluid verify` as the role that deploys, or as a role the contract names as a reader of every table the semantic view joins. See [Changes in 0.54.0](../upgrading.md#changes-in-0-54-0).
 :::
 
 | Contract | In the semantic view |
@@ -1281,7 +1283,7 @@ Each expression is parsed in Snowflake's dialect and held to a closed list: name
 
 ### Who can query a semantic view
 
-`SELECT` on the view goes to the roles that hold `SELECT` on every table it names, from `accessPolicy` and the expose's readers. A role that reads only some of the tables gets no access to the view. The grant waits for each of those table grants.
+`SELECT` on the view goes to the roles that hold `SELECT` on every table it names, from `accessPolicy` and the expose's readers and writers. A role that reads only some of the tables gets no access to the view. The grant waits for each of those table grants.
 
 ### When the definition changes
 
@@ -1335,6 +1337,8 @@ What the view does not carry is named by `fluid plan --tofu` and `fluid apply`, 
 
 ::: warning Before the first apply after upgrading
 A Snowflake table whose `contract.dq.rules` hold a rule that a data metric function measures gets data metric functions on the first `fluid apply` after the upgrade, and Snowflake bills their serverless runs to the account. To attach none for an expose, set `contract.dq.monitoring.enabled: false` on it (see [Turning them off](#turning-them-off)). They need Enterprise Edition, and the role that runs `fluid apply` must own the table (see [What the roles need](#what-the-roles-need)).
+
+Use 0.54.0 or later on every machine that applies a product with quality rules: an earlier one plans to remove the data metric functions and stops, and with `--allow-data-loss` it removes them. Run `fluid apply` before the next `fluid verify --strict`. See [Changes in 0.54.0](../upgrading.md#changes-in-0-54-0).
 :::
 
 ### What becomes a data metric function
