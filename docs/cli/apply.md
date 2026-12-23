@@ -410,8 +410,6 @@ When you pass a saved plan (`runtime/plan.json`) instead of a contract, `apply` 
 | Saved OpenTofu plan | `apply_plan_digest_tofu_plan_invalid`, `_missing`, `_mismatch`, `_target`, `_stale` | *(since 0.31.0, [forge-cli #898](https://github.com/Agenticstiger/forge-cli/pull/898))* The `opentofuPlan` record of a plan made with `fluid plan --tofu`. *(since 0.33.0, [forge-cli #999](https://github.com/Agenticstiger/forge-cli/pull/999))* It also covers `_target_mismatch`, `_target_unverified`, `_target_missing`, `_toolchain`, `_lock_missing`, `_lock_mismatch` and `_state_missing`. See [Applying a saved OpenTofu plan](#applying-a-saved-opentofu-plan). |
 | Environment | `apply_env_differs_from_plan` | *(since 0.45.0)* The `contract_metadata.env` recorded in `plan.json` against `--env`, in every mode. The plan digest covers the environment, so another one would write keys the approved plan never held. See [The plan's environment](#the-plan-s-environment). |
 
-*(since 0.31.0, [forge-cli #890](https://github.com/Agenticstiger/forge-cli/pull/890))* In simple mode `fluid apply` runs what it checked: the actions come from the copy of `plan.json` it verified, or of the contract it checked, so a file rewritten after the checks does not change what runs.
-
 This is the Terraform-style "apply consumes exact plan" check. The digests are unkeyed SHA-256, so they guard against an accidental edit or a stale plan, not against someone who can write `plan.json` and recompute them. An edited plan stops here:
 
 ```text
