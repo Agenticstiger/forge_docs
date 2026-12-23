@@ -2498,6 +2498,8 @@ exposes:
 - The connection checks for orchestrators and Iceberg catalogs read the address they are given. For a host the operator neither chose nor listed, a value that is not an IP address is refused and never looked up as a name, and a metadata address inside the local-use NAT64 range (`64:ff9b:1::/48`) is refused.
 - A project `.env` no longer sets the names that decide what a cosign signature check is made against, and masking covers more of what `fluid` prints and writes. Both are in the upgrade notes.
 
+Security advisories for `0.54.0`: [credentials in a recorded contract](https://github.com/Agenticstiger/forge-cli/security/advisories/GHSA-qqfq-f8xp-gr3p), [the project `.env`](https://github.com/Agenticstiger/forge-cli/security/advisories/GHSA-h977-vc57-ww6w), [local output paths](https://github.com/Agenticstiger/forge-cli/security/advisories/GHSA-g9gf-c322-fff7), [the accepted plan](https://github.com/Agenticstiger/forge-cli/security/advisories/GHSA-2vr5-pp97-rrvp), [the plan digest](https://github.com/Agenticstiger/forge-cli/security/advisories/GHSA-j3h2-7hmw-m8p9).
+
 ### Upgrade notes
 
 **Every command line and pipeline**
