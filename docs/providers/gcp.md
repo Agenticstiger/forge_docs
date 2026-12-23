@@ -1,7 +1,7 @@
 # GCP Provider
 
 **Status:** ✅ Production Ready  
-**Docs Baseline:** CLI `0.53.0`, released on 20 December 2026. A part marked *(since …)* names the release that added it, and a part marked *on forge-cli `main`* is not in a release yet.<br>  <!-- cli-version: historical -->
+**Docs Baseline:** CLI `0.54.0`, released on 23 December 2026. A part marked *(since …)* names the release that added it, and a part marked *on forge-cli `main`* is not in a release yet.<br>  <!-- cli-version: historical -->
 **Services:** BigQuery, Cloud Storage, Pub/Sub, IAM, Data Catalog policy tags, Cloud KMS
 
 > **Why it matters**

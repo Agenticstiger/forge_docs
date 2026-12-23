@@ -81,7 +81,7 @@ $ fluid bundle contract.fluid.yaml --format tgz
 ℹ️  --out not specified; defaulting to /work/customer-360/gold.customer.analytics_360_v1.fluid.bundle.tgz
    (derived from contract.id; override with --out <path>)
 ✅ Bundle written to /work/customer-360/gold.customer.analytics_360_v1.fluid.bundle.tgz
-   digest: sha256:7e8e5318810f3359ee9958c2fd49a5dfe21b29a486b0d59f3119691831f8b3af
+   digest: sha256:be260a614ba0e9239b7bb32ac9bf2838717407f92508abf5362f31ede424d690
 ```
 
 The default tgz path gets the same write check an explicit `--out` gets. A

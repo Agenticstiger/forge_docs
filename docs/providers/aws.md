@@ -2,7 +2,7 @@
 
 Deploy data products to Amazon Web Services (S3, Glue, Athena, Lake Formation) with the same contract and CLI commands you use for the other providers.
 
-**Docs Baseline:** CLI `0.53.0`, released on 20 December 2026. A part marked *(since …)* names the release that added it, and a part marked *on forge-cli `main`* is not in a release yet.<br>  <!-- cli-version: historical -->
+**Docs Baseline:** CLI `0.54.0`, released on 23 December 2026. A part marked *(since …)* names the release that added it, and a part marked *on forge-cli `main`* is not in a release yet.<br>  <!-- cli-version: historical -->
 **`fluid apply` creates:** S3 buckets and bucket policies, Glue databases and tables, protected views for masked columns, Lake Formation registrations, grants, tags and data cells filters, KMS keys and S3 lifecycle rules. Depending on the contract it also creates Kinesis streams, Redshift Serverless compute and external schemas, Glue Schema Registry subjects, Glue table optimizers, the jobs of [Spark builds](../advanced/spark-iceberg-aws.md), and the Lambda, Step Functions, EventBridge and S3 notification resources that `orchestration.tasks` names<br>
 **`fluid verify` reads:** Glue, Athena, S3, KMS, Lake Formation
 
