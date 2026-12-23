@@ -230,6 +230,8 @@ Ship checks what it can before stage 1 and exits `2` for: `--sign-key` or `--sig
 
 Check the signature with [`fluid apply DIR --require-signed`](./apply.md#applying-from-a-sealed-release), which reads `release.json` and its signature once, before it reads anything else of the release. Sign and verify with the same cosign major version, since 2.x and 3.x write different bundle formats.
 
+*On forge-cli `main`, not yet in a release ([forge-cli #1480](https://github.com/Agenticstiger/forge-cli/pull/1480)).* `--require-signed` also needs the digest of the release you mean, the one `fluid ship` prints when it publishes: see [Naming the release to apply](./apply.md#naming-the-release-to-apply).
+
 ### Sealing external files
 
 *(since 0.42.0, [forge-cli #1115](https://github.com/Agenticstiger/forge-cli/pull/1115))*

@@ -566,10 +566,13 @@ A model hook can write anywhere you can. Inline SQL is sandboxed, a dbt project 
 
 #### Requiring a signed release
 
-*(since 0.52.0, [forge-cli #1394](https://github.com/Agenticstiger/forge-cli/pull/1394))* A plan digest and a bundle digest are integrity checks: they show that the release's files match `release.json`. They do not show who sealed it. `--require-signed` checks the signature that [`fluid ship --release-dir DIR --sign`](./ship.md#signing-a-release) wrote, `release.json.sigstore.json`, for the signer you name, and a good signature proves who signed this `release.json`. It does not prove that the release is sound, or that it is the release you meant to apply: an older release the same signer signed passes, so pin the release by its path or digest in your pipeline. The signature covers only the files `release.json` pins.
+*(since 0.52.0, [forge-cli #1394](https://github.com/Agenticstiger/forge-cli/pull/1394))* A plan digest and a bundle digest are integrity checks: they show that the release's files match `release.json`. They do not show who sealed it. `--require-signed` checks the signature that [`fluid ship --release-dir DIR --sign`](./ship.md#signing-a-release) wrote, `release.json.sigstore.json`, for the signer you name, and a good signature proves who signed this `release.json`. It does not prove that the release is sound, or that it is the release you meant to apply: the signature of an older release from the same signer verifies too. Name the release you mean, as below; 0.52.0 and 0.53.0 cannot, so there pin it by its path or digest in your pipeline. The signature covers only the files `release.json` pins.
+
+*On forge-cli `main`, not yet in a release ([forge-cli #1480](https://github.com/Agenticstiger/forge-cli/pull/1480)).* `--require-signed` needs [`--expect-release-digest`](#naming-the-release-to-apply), which names the release you mean.
 
 ```bash
-fluid apply releases/gym-1 --env prod --yes --require-signed --verify-key cosign.pub
+fluid apply releases/gym-1 --env prod --yes --require-signed --verify-key cosign.pub \
+  --expect-release-digest "$RELEASE_DIGEST"
 ```
 
 The signature is checked first, before any other part of the release is read, and before the verification above. `release.json` and its signature are each read once, and cosign checks a private copy of those bytes. The plan, the bundle and every other file are then checked against the signed `release.json` as before, so a digest that does not match after a good signature is still a refusal, and `release.json` replaced between the two reads is refused (`apply_release_signature_changed`). Both flags are off by default: a release applied without `--require-signed` is applied as before, signed or not. There is no exemption by environment: with `--require-signed`, an unsigned release is refused for every `--env`.
@@ -587,7 +590,8 @@ A keyless signer is named by its identity and its issuer together, because anyon
 ```bash
 fluid apply releases/gym-1 --env prod --yes --require-signed \
   --certificate-identity 'https://github.com/<org>/<repo>/.github/workflows/release.yml@refs/heads/main' \
-  --certificate-oidc-issuer 'https://token.actions.githubusercontent.com'
+  --certificate-oidc-issuer 'https://token.actions.githubusercontent.com' \
+  --expect-release-digest "$RELEASE_DIGEST"
 ```
 
 The same signer as expressions:
@@ -595,7 +599,8 @@ The same signer as expressions:
 ```bash
 fluid apply releases/gym-1 --env prod --yes --require-signed \
   --identity-regexp '^https://github\.com/<org>/<repo>/\.github/workflows/release\.yml@refs/heads/main$' \
-  --oidc-issuer-regexp '^https://token\.actions\.githubusercontent\.com$'
+  --oidc-issuer-regexp '^https://token\.actions\.githubusercontent\.com$' \
+  --expect-release-digest "$RELEASE_DIGEST"
 ```
 
 An identity without an issuer is refused, and so is an issuer without an identity. So are an empty value (an unset variable names no signer), a key together with a keyless flag, an identity or an issuer given both exactly and as an expression, and a signer flag without `--require-signed`. An expression that matches a sample identity or issuer that names nobody, such as `.*`, is refused, as is one that Python and Go do not both read. A `--trusted-root` that is not a file is refused. These exit `2` with `apply_require_signed_signer`. A refusal never prints a key path or any other value you gave.
@@ -612,6 +617,24 @@ An identity without an issuer is refused, and so is an issuer without an identit
 | `2` | `apply_require_signed_input` | The input is not a release folder. |
 
 Nothing is unpacked or applied after any of these. A key is checked with `--insecure-ignore-tlog`, so it asks no Sigstore service; a keyless check reads the public Sigstore's trusted root unless `--trusted-root` is given. Sign and verify with the same cosign major version. `--no-verify-plan-binding` is refused next to a release, with or without `--require-signed`, so the digest checks cannot be waived for a signed release.
+
+#### Naming the release to apply
+
+*On forge-cli `main`, not yet in a release ([forge-cli #1480](https://github.com/Agenticstiger/forge-cli/pull/1480)).* A signature proves who sealed a release, not which release you meant: an older release of the same signer verifies too. `--expect-release-digest sha256:<64 hex digits>` names the release by its `identity_digest`. `FLUID_EXPECT_RELEASE_DIGEST` does the same, and the flag wins.
+
+`fluid apply` compares the value with the digest it recomputes from the release, after the signature and the intact check, and before the environment check and any unpacking. A dry run compares it too. It is compared with or without `--require-signed`. The digest names the plan, the bundle and the environment; only `--require-signed` checks who sealed them.
+
+Take the digest from the run that sealed the release, which prints it and writes it as `release.identity_digest` in the [run report](./ship.md), or from the approval. Do not take it from the folder you apply: a folder always matches its own digest.
+
+Set the variable only for the step that applies the release. While it is set, a `fluid apply` of a contract, a plan or a bundle is refused, and so is the apply stage of `fluid ship`. Set it in the environment of the step: a value that is only in the file `FLUID_SECRETS_FILE` names is read after the comparison. A project `.env` cannot set it.
+
+| Exit | Event | Meaning |
+|---|---|---|
+| `2` | `apply_expect_release_digest` | On a release folder: `--require-signed` without a digest, an empty value, or a value that is not `sha256:` and 64 lowercase hex digits. |
+| `2` | `apply_expect_release_digest_input` | The input is not a release folder and the flag or the variable is given, even empty or malformed. With `--require-signed`, the run exits with `apply_require_signed_input` instead. |
+| `1` | `apply_release_unexpected` | The release has another digest. The message does not print the one it found. |
+
+Nothing is unpacked or applied after any of these.
 
 **The dbt state sentence.** A dbt build whose DuckDB file is not named in the contract keeps it in the release folder, and `apply` says so in one line. Name a path in the contract to keep the database across releases. dbt always runs with `--no-partial-parse` from a release, and before it starts its parse cache, manifests and compiled and run folders are removed from `target/` (never following a link), so a cache left in a reused folder cannot replace the release's models. The rest of `target/`, the default database included, is kept. That database is your own state: what it holds, persisted macros included, can change what the models compute. A project that moves `target-path` or `log-path` says that it may not be covered.
 
