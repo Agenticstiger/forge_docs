@@ -724,6 +724,8 @@ A second gate runs on the OpenTofu engine, after `tofu plan`, in every mode incl
   error: plan destroys <n> resource(s); `tofu` does not snapshot data — re-run with --allow-data-loss to proceed
 ```
 
+One OpenTofu state can hold resources of two contracts whose ids lead to the same state location, such as `orders-v1` and `orders_v1`. A plan that would delete or replace a resource naming the other contract stops. `--allow-data-loss` lets it go on, and it covers the whole plan.
+
 Removing a resource that only grants access is a revocation, not a loss, and passes without the flag. Since 0.17.0 these resource types are exempt, and `apply` lists them (`<n> access grant(s) or policy tag(s) removed (access revoked, no data lost; not gated)`). *(since 0.54.0, [forge-cli #1467](https://github.com/Agenticstiger/forge-cli/pull/1467))* The line ends `the data-loss gate does not count them`:
 
 - `google_bigquery_dataset_iam_member`, `google_bigquery_table_iam_member`, `google_storage_bucket_iam_member`

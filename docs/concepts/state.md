@@ -30,15 +30,20 @@ With no backend configured, state is a file in the contract's OpenTofu workdir:
 ```text
 <workspace-dir>/.fluid/iac/<provider>/<contract id, with . and - as _>/
 ├── main.tf.json          # the module apply emitted
-└── terraform.tfstate     # local state
+├── terraform.tfstate     # local state
+└── .fluid-contract       # the id of the contract that uses this state
 ```
 
 `<workspace-dir>` is `--workspace-dir`, which defaults to the directory you run
 `fluid apply` in, not the contract's directory. The directory is per
 provider and per folded id. Ids that differ only in `.`, `-` or `_` fold to the
-same directory and so share one local state; give such products different
-`--workspace-dir` values. A run for an environment uses a directory of its own
+same directory; give such products different `--workspace-dir` values. A run for an environment uses a directory of its own
 below this one: see [One state per environment](#one-state-per-environment).
+
+`fluid apply` writes the contract id to `.fluid-contract` beside the local state,
+one file per environment. A second contract that leads to the same folder is
+stopped. After you rename a contract, the stop message has the command that
+corrects the file.
 
 Local state suits a laptop. A CI job usually starts from a clean checkout, and a
 wiped local state makes the next apply plan every resource as new. Use a remote
