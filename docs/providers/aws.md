@@ -165,7 +165,7 @@ fluid generate iac contract.fluid.yaml --provider aws --out ./review
 Wrote OpenTofu module: ./review/main.tf.json  (provider: aws, 7 resources)
 ```
 
-`fluid validate` keeps `{{ env.* }}` placeholders literal. `fluid generate iac` and `fluid apply` resolve them before they write the module. A variable that is unset or empty is an error: both commands stop and name each such variable and the fields that use it, so set both before you generate or apply. A variable whose name looks like a credential is left as written, with a warning.
+`fluid validate` keeps `{{ env.* }}` placeholders literal. `fluid generate iac` and `fluid apply` resolve them before they write the module. A variable that is unset or empty is an error: both commands stop and name each such variable and the fields that use it, so set both before you generate or apply.
 
 ### Infrastructure created
 
