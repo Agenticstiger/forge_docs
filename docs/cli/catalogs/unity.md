@@ -41,7 +41,7 @@ GRANT BROWSE            ON CATALOG main         TO `analyst@example.com`;
 | **`oauth_m2m`** ★ | Service principal (recommended) | Service principal client ID + secret. |
 | `pat` | Local CLI use | Generate a personal access token from the workspace UI. |
 | `azure_ad` | Azure Databricks via Azure AD | Azure tenant ID; uses the local Azure sign-in. |
-| `google_id` | Databricks on Google Cloud | Path to a Google service-account JSON. |
+| `google_id` | Databricks on Google Cloud | The service account to impersonate with this machine's Google sign-in. The wizard's prompt says "path": give the service account, not a file. |
 
 ★ `oauth_m2m` is the wizard default.
 

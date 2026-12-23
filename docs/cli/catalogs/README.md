@@ -20,7 +20,8 @@ walkthrough: privileges to grant, env-vars to set, auth methods,
 end-to-end demo, and error reference.
 
 For the seven catalogs, `from-source` reads tables and their columns. It does not read
-lineage, business glossaries or column tags, and it writes no
+lineage, business glossaries or column tags (on Snowflake a column tag is read as a tag of its
+table), and it writes no
 sensitivity policy (`agentPolicy`). Relationships are guessed from
 column names that end in `_id`; declared foreign keys are not used.
 Views are not read from Snowflake or BigQuery. A table or product that carries a domain fails the run, see each page. Database sources (`--uri`) are different: they keep declared foreign keys, ignore `--technique` and write no audit event.
@@ -29,7 +30,7 @@ Views are not read from Snowflake or BigQuery. A table or product that carries a
 
 | Catalog | What `from-source` reads | Optional install extra |
 |---|---|---|
-| [Snowflake Horizon](snowflake.md) | Base tables, columns, comments, primary keys, table owner, object tags on tables | `pip install "data-product-forge[snowflake]"` |
+| [Snowflake Horizon](snowflake.md) | Base tables, columns, comments, table owner, object tags on tables | `pip install "data-product-forge[snowflake]"` |
 | [Databricks Unity](unity.md) | Tables, columns, comments, table owner, column classifications | `pip install "data-product-forge[databricks]"` |
 | [BigQuery](bigquery.md) | Base tables, columns, descriptions, table labels, primary keys | `pip install "data-product-forge[gcp]"` |
 | [Dataplex](dataplex.md) | Fails in 0.53.0, see the page. Use BigQuery for BigQuery tables. | `pip install "data-product-forge[gcp]"` |
@@ -114,7 +115,7 @@ keyring (macOS Keychain / Windows Credential Manager / Linux
 secret-service); only non-sensitive fields land in that file. If no
 keyring is available, the wizard refuses to save secrets unless you
 set `FLUID_ALLOW_PLAINTEXT_SOURCE_SECRETS=1`, which writes them into
-the file.
+the file. `from-source` needs the same variable to read them from there.
 
 ## Three guarantees that hold across every catalog
 

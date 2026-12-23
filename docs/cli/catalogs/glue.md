@@ -43,10 +43,6 @@ The adapter is **read-only on metadata**. AWS IAM policy:
 }
 ```
 
-The pre-built AWS managed policy `AWSGlueConsoleReadOnlyAccess` is a
-superset of the above: fine for trial / quickstart, more than the
-minimum needed.
-
 For Lake Formation tag reads (optional):
 
 ```json
@@ -69,7 +65,7 @@ reads (forge still works).
 | Method | When to use | Setup |
 |---|---|---|
 | **`iam_role`** ★ | Local dev and CI with a named profile | Uses the profile you name, or the default AWS chain. For a role in another account, set `role_arn` and `source_profile` in that profile (`~/.aws/config`) and give the wizard the profile name. |
-| `instance_profile` | EC2 / Lambda | Inherits the role attached to the compute. |
+| `instance_profile` | EC2 / Lambda | Takes the default AWS chain, so keys in the environment or a default profile come before the role attached to the compute. |
 | `sso` | Federated SSO | `aws sso login --profile <name>`, then give the profile name. |
 | `iam_key` | Legacy | Access key ID, secret access key, optional session token. |
 
@@ -89,6 +85,9 @@ fluid ai setup --source glue --name glue-prod
 # AWS profile name (optional; defaults to 'default')
 # Role ARN to assume (optional)
 ```
+
+At `Role ARN to assume`, leave it empty, and put the role into the profile as shown
+above.
 
 Or env vars:
 
@@ -154,9 +153,8 @@ The adapter returns no lineage for Glue.
 Run `pip install "data-product-forge[aws]"`.
 
 ### `CatalogPermissionError: Catalog denied a metadata read on ...`
-The suggestions include a command that attaches the managed
-`AWSGlueConsoleReadOnlyAccess` policy to a user. The narrower policy
-above also works.
+The suggestions include a command that attaches a managed policy which AWS's policy
+reference does not list. Grant the IAM policy above instead.
 
 ### `CatalogConnectionError: Catalog object not found: ...`
 Verify the database exists in the configured region. Glue databases

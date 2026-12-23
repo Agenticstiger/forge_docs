@@ -64,20 +64,7 @@ Both a server and a key are needed.
 ```bash
 fluid ai setup --source datamesh_manager --name dmm-prod
 
-# Forge from all data products in a domain.
-fluid forge data-model from-source \
-  --source datamesh_manager \
-  --credential-id dmm-prod \
-  --database commerce \
-  --technique dimensional \
-  -o commerce.fluid.yaml
-```
-
-The DMM `database` parameter maps to the DMM `domain` query
-parameter.
-
-```bash
-# Or scope to specific data products by name.
+# Forge from specific data products by name.
 fluid forge data-model from-source \
   --source datamesh_manager \
   --credential-id dmm-prod \

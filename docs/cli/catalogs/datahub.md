@@ -10,7 +10,9 @@ business attributes, and it does not carry tags into the contract.
 ::: warning Dataset names in 0.53.0
 Each dataset is named after the last part of its URN, which is the
 environment (for example `PROD`), not the table. Models forged from
-DataHub have wrong table names. Check the output before you use it.
+DataHub have wrong table names, and tables of one name become one, so with more than
+one dataset the model is wrong. Forge one table per run with `--tables`, then check
+its name in the output and correct it.
 :::
 
 > **Recommended for:** teams running their own DataHub instance, or

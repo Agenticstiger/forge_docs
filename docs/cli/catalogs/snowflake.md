@@ -2,10 +2,10 @@
 
 Source-side catalog adapter for **Snowflake Horizon**. `from-source`
 reads base tables from `INFORMATION_SCHEMA` (columns, comments,
-primary keys, table owner) and object tags on tables from
+table owner) and object tags on tables from
 `ACCOUNT_USAGE.TAG_REFERENCES`. Views are not read.
 
-It does not read lineage or glossaries, keeps no tags per column, does not run
+A tag on a column is read as a tag of its table. It does not read lineage or glossaries, does not run
 `SYSTEM$CLASSIFY`, and does not write sensitivity policies.
 
 > **Recommended for:** Snowflake-first teams that keep table and
@@ -127,7 +127,6 @@ A `domain` table tag is written to `metadata.domain`, which the contract schema 
 |---|---|
 | Table `COMMENT` | `OSIDataset.description` |
 | Column `COMMENT` | `OSIDataset.fields[].description` |
-| Primary key | `OSIDataset.primary_key[]` |
 | Foreign key | Not used. `OSIRelationship[]` comes from `_id` column names. |
 | Table tag `domain` (also `business_domain`, `data_domain`, `subject_area`) | `metadata.domain` (see the warning above) |
 | Table tag `team`, `owner`, `owner_team` and similar | `metadata.owner.team` |
