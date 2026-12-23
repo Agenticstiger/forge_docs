@@ -365,7 +365,7 @@ The columns of this example are `event_date` (a `date`), `country` (a `string` w
 | A key of another type, such as `timestamp` or `decimal(10,2)` | A timestamp or a decimal makes one partition per distinct value. Partition by a coarser column the writer derives, such as `event_date` |
 | A key that is not a declared top-level column, or whose name is not lower-case letters, digits and underscores, or starts with a digit | Hive keeps partition names in lower case, and Athena looks for `<name>=<value>/` |
 | A key named twice, or every column as a key | |
-| `partitionBy` on an Iceberg table in Glue | Their partition spec lives in their own metadata, and the provider sets an Iceberg spec only when it creates the table, so forge would create it unpartitioned and never change it. Drop `partitionBy` and set the spec with an Iceberg engine once the table exists, for example Spark `ALTER TABLE <database>.<table> ADD PARTITION FIELD <column>` |
+| `partitionBy` on an Iceberg table in Glue | Its partition spec lives in the table's own metadata, and the provider sets an Iceberg spec only when it creates the table, so forge would create it unpartitioned and never change it. Drop `partitionBy` and set the spec with an Iceberg engine once the table exists, for example Spark `ALTER TABLE <database>.<table> ADD PARTITION FIELD <column>` |
 | `cluster_by` on any Glue table | Glue has no clustering. Hive bucketing is a different layout. Partition by a low-cardinality column or sort the files in the writer |
 
 An Iceberg-in-Glue contract that set `partitionBy` for a Kafka Connect or Debezium sink now fails `fluid validate`: the sink's default partitioning applies only to a table it creates, and `fluid apply` had already created this one unpartitioned.
@@ -1111,7 +1111,7 @@ Added to the example's module: `aws_kms_key`, `aws_kms_alias`, `aws_s3_bucket_se
 
 | Value | Result |
 |-------|--------|
-| `product` (the default when the block is present) | A customer managed key for each bucket this product owns, with rotation on, the alias `alias/fluid/<contract id>/<bucket>` (other characters of the id written as `_`, dots of the bucket as `-`) and a seven-day deletion window, as the bucket's default SSE-KMS with an S3 Bucket Key. |
+| `product` (the default when the block is present) | A customer managed key for each bucket this product owns, with rotation on, the alias `alias/fluid/<contract id>/<bucket>` (every character of the id but a letter, a digit and `_` written as `_`, dots of the bucket as `-`) and a seven-day deletion window, as the bucket's default SSE-KMS with an S3 Bucket Key. |
 | `alias/<name>`, or a key or alias ARN | An existing key. It is looked up at plan time, so the applying identity needs `kms:DescribeKey` on it, and the plan fails unless the key is `Enabled` and a symmetric encryption key. With `registerLocation` it must be customer managed: `alias/aws/s3` is refused. |
 | `none` | Nothing is emitted; S3 uses its default SSE-S3. |
 
@@ -1273,9 +1273,10 @@ log was the one missing from it.
 
 #### Sovereignty tags
 
-The AWS resources carry `fluid_jurisdiction`, `fluid_residency` (`true` or `false`) and
-`fluid_regulation` from the `sovereignty` block, with values in lower case. No tag lists the
-allowed regions. Key AWS Config rules and tag-based SCPs on these names.
+An S3 bucket and a KMS key that the product owns carry the tags `fluid_jurisdiction`,
+`fluid_residency` (`true` or `false`) and `fluid_regulation` from the `sovereignty` block, with
+values in lower case. No tag lists the allowed regions. Key AWS Config rules and tag-based SCPs
+on these names.
 
 #### Region → jurisdiction *(since 0.15.0)*
 

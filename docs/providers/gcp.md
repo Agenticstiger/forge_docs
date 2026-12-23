@@ -1070,7 +1070,8 @@ Replace `<your-domain>` with the domain of your own groups before `--env gcp` va
 |---|---|---|
 | Dataset grants | BigQuery | `bigquery.datasets.update` on the datasets |
 | Column restrictions | `datacatalog.googleapis.com` | `roles/datacatalog.categoryAdmin` |
-| Column restrictions with `access: mask` | `bigquerydatapolicy.googleapis.com` | `roles/bigquerydatapolicy.admin` |
+| Column restrictions with `access: mask` | `bigquerydatapolicy.googleapis.com` | `bigquery.dataPolicies.*`, which `roles/bigquery.dataOwner` on the project carries |
+| Row filters | BigQuery | `bigquery.rowAccessPolicies.*`, which `roles/bigquery.dataOwner` on the project carries |
 | `encryption.kms: product` | `cloudkms.googleapis.com` | `roles/cloudkms.admin` |
 
 `fluid verify`'s policy-tag check needs `datacatalog.taxonomies.get` and `datacatalog.taxonomies.getIamPolicy`; its row-count query needs `roles/bigquery.jobUser`.
@@ -1115,7 +1116,7 @@ forge-cli's own tests prove the governed module against `tofu validate` and an i
 
 ### "Access Denied" during apply
 
-The identity running `fluid apply` needs permission to create and update datasets, tables and dataset IAM in the target project. Grant it `roles/bigquery.dataOwner` and `roles/bigquery.jobUser` on that project, not `roles/bigquery.admin`, which carries project-wide BigQuery administration that an apply does not need. Add the roles in [Prerequisites for governed resources](#prerequisites-for-governed-resources) for the features the contract uses: `roles/datacatalog.categoryAdmin` for column restrictions, `roles/bigquerydatapolicy.admin` for `access: mask` and `roles/cloudkms.admin` for `encryption.kms: product`.
+The identity running `fluid apply` needs permission to create and update datasets, tables and dataset IAM in the target project. Grant it `roles/bigquery.dataOwner` and `roles/bigquery.jobUser` on that project, not `roles/bigquery.admin`, which carries project-wide BigQuery administration that an apply does not need. Add the roles in [Prerequisites for governed resources](#prerequisites-for-governed-resources) for the features the contract uses: `roles/datacatalog.categoryAdmin` for column restrictions and `roles/cloudkms.admin` for `encryption.kms: product`.
 
 ### A placeholder grant is refused
 
