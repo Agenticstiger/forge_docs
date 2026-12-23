@@ -1007,7 +1007,7 @@ Changing a container's mode changes *who owns it*, but OpenTofu only sees a reso
 | Transition | Behaviour |
 | --- | --- |
 | `isolated` → `shared` (owned → referenced) | **Always blocked** — there is no flag. `apply` fails closed and prints copy-pasteable `tofu -chdir=<workdir> state rm <address>` commands. State surgery touches zero bytes of infrastructure; re-run `apply` afterwards. |
-| `shared` → `isolated` (referenced → owned) | Requires `--adopt-shared-container`. Without the gate, brownfield adoption would `tofu import` the platform's pool into this product's state with `force_destroy` restored — the exact blast radius the feature exists to close. *On forge-cli `main`, not yet in a release ([forge-cli #1472](https://github.com/Agenticstiger/forge-cli/pull/1472)).* On Snowflake it also needs `--adopt-tables`. |
+| `shared` → `isolated` (referenced → owned) | Requires `--adopt-shared-container`. Without the gate, brownfield adoption would `tofu import` the platform's pool into this product's state with `force_destroy` restored, the exact blast radius the feature exists to close. *On forge-cli `main`, not yet in a release ([forge-cli #1472](https://github.com/Agenticstiger/forge-cli/pull/1472)).* On Snowflake it also needs `--adopt-tables`. |
 
 ```bash
 # Blocked — drop the resource from state first, then re-run.
