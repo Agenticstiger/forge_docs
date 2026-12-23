@@ -328,7 +328,7 @@ The block is read the way the FLUX engine reads it, and the fidelity grammar in 
 
 *(since 0.35.0, [forge-cli #1021](https://github.com/Agenticstiger/forge-cli/pull/1021))* A `quantile` property that declares `bins` is answered with `quantile/2`. The group states the declared bin that holds the order statistic at its level, and the records below that bin and through it, and no witness. A reader checks that the rounded counts still put the order statistic in that bin, and a group whose rounded counts do not is withheld. A profile that holds one names format `1-1-0`, and every other profile keeps `1-0-0` and its bytes. A quantile with bins is published beside a histogram that shares its bins, where a `quantile/1` is withheld.
 
-*(since 0.35.0, [forge-cli #1021](https://github.com/Agenticstiger/forge-cli/pull/1021))* `--bundle` reads the bundle's YAML with flux-stats' exact reader and puts its block in the canonical form with flux-stats, where 0.34.0 used a copy of the engine's code. The bounds hold as before and a refusal still names the file, and the line where the reader reports one, never a value. Its words differ in places: a YAML error names the line and column where the reader found it, the most values a document may write out through its aliases is 1,000,000, and the characters it writes out are bounded too. A block whose bins are not strictly increasing grid points is refused before any record is read (`FLX-5004`), as the fidelity check refuses it.
+*(since 0.35.0, [forge-cli #1021](https://github.com/Agenticstiger/forge-cli/pull/1021))* `--bundle` reads the bundle's YAML with flux-stats' exact reader and puts its block in the canonical form with flux-stats, where 0.34.0 used a copy of the engine's code. The bounds hold as before and a refusal still names the file, and the line where the reader reports one, never a value. Its words differ in places: a YAML error names the line and column where the reader found it, the most values a document may write out through its aliases is 1,000,000, and the characters it writes out are bounded too. A block whose bins are not strictly increasing grid points is refused before any record is read (`FLX-5004`), as the fidelity check refuses it. A histogram whose bin edges are not points of the block's grid, or do not strictly increase, is refused before any record is read, as `profile_bundle_block_refused` (FLX-5004).
 
 Through 0.34.0, `--bundle` needed flux-stats 0.6.2 or newer, the first release that holds the fidelity grammar, and the `[profile]` extra asked for `>=0.6.2,<0.7`. *(since 0.35.0, [forge-cli #1021](https://github.com/Agenticstiger/forge-cli/pull/1021))* Every `fluid profile` run needs `flux-stats[yaml]>=0.7.0,<0.8`, the first release that holds the readers and the check below. With an older flux-stats, `fluid profile` stops before it reads anything, whether or not it has `--bundle`:
 
@@ -1427,11 +1427,11 @@ An answer of an integer program is used as a table only after it is checked agai
 On the library with six more members of six versions each, `versionsPerEntity` on 0.41.0 and on 0.42.0:
 
 ```text
-0.42.0: bins 1, 2, 3, 5, 10, 20, and up    cells [85, 90, withheld, withheld, withheld, withheld]
-main:   bins 1, 2, 3, and up               cells [85, 90, 190]
+0.41.0: bins 1, 2, 3, 5, 10, 20, and up    cells [85, 90, withheld, withheld, withheld, withheld]
+0.42.0: bins 1, 2, 3, and up               cells [85, 90, 190]
 ```
 
-On 0.42.0 the six members made the bin of 5 to 9 versions small, and the check withheld every bin from 3 up. Now that small end bin is joined to the bin beside it, and the last bin holds the 190 members of 3 versions or more.
+On 0.41.0 the six members made the bin of 5 to 9 versions small, and the check withheld every bin from 3 up. Now that small end bin is joined to the bin beside it, and the last bin holds the 190 members of 3 versions or more.
 
 `versionLength` of the library has a bin that holds no record, the one of 91 to 180 days, and the check withholds it with the bin beside it. The group's `k` is published:
 
