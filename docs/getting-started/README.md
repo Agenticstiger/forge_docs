@@ -1,15 +1,15 @@
 ---
 title: Getting Started
-description: Install the CLI, scaffold a data product, and validate, plan, apply, verify and test it on your laptop with DuckDB. Run end to end on CLI 0.18.1.
+description: Install the CLI, scaffold a data product, and validate, plan, apply, verify and test it on your laptop with DuckDB. Run end to end on CLI 0.53.0.
 ---
 
 # Getting Started
 
 Build a data product on your laptop: install the CLI, scaffold a contract, then validate, plan, apply, verify and test it on DuckDB. No cloud account and no credentials.
 
-This page was run end to end on CLI `0.18.1`, in an empty directory, with a fresh virtual environment. The `fluid version` box and the pinned install below show what 0.29.0 prints, read from the source rather than re-run. Every command is followed by the output it printed, trimmed with `...` and with absolute paths shortened.
+This page was run end to end on CLI `0.53.0`, in an empty directory, with a fresh virtual environment and Python 3.12. Every command is followed by the output it printed, trimmed with `...` and with absolute paths shortened.
 
-**Time:** about 10 minutes · **Needs:** Python 3.10 or newer, `pip`
+**Time:** about 10 minutes · **Needs:** Python 3.10 or newer, `pip`, and access to PyPI for the install
 
 ## What you build
 
@@ -38,11 +38,11 @@ fluid version
 
 The package is `data-product-forge` and the command is `fluid`. The older `fluid-forge` package stopped at `0.7.9`; do not install it.
 
-The `local` extra installs DuckDB (`duckdb>=1.5.0`), pandas and numpy, which the local engine runs on. Without the extra a local build fails with `duckdb not installed. Install it with: pip install duckdb`. *(since 0.48.0, [forge-cli #1275](https://github.com/Agenticstiger/forge-cli/pull/1275))* The DuckDB range is `duckdb>=1.5.0,<3` (through 0.47.0 it was `<2`), `pytz` comes with the extra, and the message ends `pip install 'duckdb>=1.5,<3'`: see [Installing next to the FLUX engine](#installing-next-to-the-flux-engine). Add an extra for each place you deploy to:
+The `local` extra installs DuckDB (`duckdb>=1.5.0`), pandas, numpy, pytz and botocore, which the local engine runs on. Without the extra a local build fails with `duckdb not installed. Install it with: pip install 'duckdb>=1.5,<3'`. *(since 0.48.0, [forge-cli #1275](https://github.com/Agenticstiger/forge-cli/pull/1275))* The DuckDB range is `duckdb>=1.5.0,<3` (through 0.47.0 it was `<2`), and `pytz` comes with the extra: see [Installing next to the FLUX engine](#installing-next-to-the-flux-engine). Add an extra for each place you deploy to:
 
 | Extra | For | Installs |
 | --- | --- | --- |
-| `local` | Builds on your machine (DuckDB) | `duckdb`, `pandas`, `numpy` |
+| `local` | Builds on your machine (DuckDB) | `duckdb`, `pandas`, `numpy`, `pytz`, `botocore` |
 | `gcp` | BigQuery | Google Cloud client libraries, `dbt-bigquery` |
 | `aws` | S3, Glue, Athena | `boto3` |
 | `iceberg` | *(since 0.47.0, [forge-cli #1251](https://github.com/Agenticstiger/forge-cli/pull/1251))* Publishing a local Iceberg expose to an Iceberg REST catalogue | `pyiceberg`, `pyarrow`, `requests` |
@@ -59,7 +59,7 @@ pip install "data-product-forge[local,gcp]"           # several extras at once
 pip install "data-product-forge[local]==0.53.0"       # an exact version, for CI
 ```
 
-A cloud `fluid apply` runs OpenTofu, so it also needs `tofu` 1.6.0 or newer on your `PATH`, or `fluid apply --ensure-opentofu`, which downloads a pinned build from the OpenTofu release and checks it against that release's `SHA256SUMS` (integrity, not a signature). *(since 0.31.0, [forge-cli #899](https://github.com/Agenticstiger/forge-cli/pull/899))* The minimum is 1.12.0, and the pinned build is 1.13.9. For production CI, install OpenTofu with a cosign- or gpg-verified install instead, and keep `tofu` on the runner image. The local path in this tutorial does not use OpenTofu.
+A cloud `fluid apply` runs OpenTofu, so it also needs `tofu` 1.12.0 or newer on your `PATH`, or `fluid apply --ensure-opentofu`, which downloads a pinned build (1.13.11) from the OpenTofu release and checks it against a SHA-256 digest (integrity, not a signature). *(since 0.31.0, [forge-cli #899](https://github.com/Agenticstiger/forge-cli/pull/899))* For production CI, install OpenTofu with a cosign- or gpg-verified install instead, and keep `tofu` on the runner image. The local path in this tutorial does not use OpenTofu.
 
 Coming from an older release? [Upgrading](../upgrading.md) has a checklist for each version you cross.
 
@@ -82,7 +82,6 @@ fluid init my-first-product --blueprint fluid.starter
 ```
 
 ```text
-Scaffolded team memory at .../fluid-quickstart/.fluid/team-memory.yaml
 Created fluid.workspace.yaml — workspace my-first-product
 
 ╭───────────────────────────────────────── Blueprint Mode ─────────────────────────────────────────╮
@@ -93,10 +92,9 @@ Created fluid.workspace.yaml — workspace my-first-product
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
 
 ✅ Created my-first-product/contract.fluid.yaml from blueprint fluid.starter
+Next: cd my-first-product && fluid validate
 ...
 ```
-
-*(since 0.31.0, [forge-cli #881](https://github.com/Agenticstiger/forge-cli/pull/881))* `fluid init` no longer scaffolds team memory, so this line and `.fluid/team-memory.yaml` in the tree below are 0.29.0 output.
 
 `fluid init` writes into two directories. The one you ran it in becomes the [workspace](../concepts/workspaces.md) root; `my-first-product/` is the product:
 
@@ -105,19 +103,16 @@ fluid-quickstart/
 ├── fluid.workspace.yaml
 ├── .gitignore
 ├── .fluid/
-│   ├── init-receipt.json
-│   └── team-memory.yaml
+│   └── init-receipt.json
 └── my-first-product/
     ├── contract.fluid.yaml
     └── .fluid/
         └── forge-receipt.json
 ```
 
-Commit these files except the two receipts. The generated `.gitignore` already leaves out the receipts, `runtime/` (where local builds write) and per-engineer files under `.fluid/`. [`fluid init`](../cli/init.md#what-fluid-init-writes) describes each file.
+Commit these files except the two receipts. The generated `.gitignore` leaves out `runtime/` (where local builds write) and the receipt beside it. It does not match the product's own `my-first-product/.fluid/forge-receipt.json`, so add the line `**/.fluid/forge-receipt.json` to it. [`fluid init`](../cli/init.md#what-fluid-init-writes) describes each file.
 
-::: warning Why this page does not start from `fluid init --quickstart`
-`fluid init my-project --quickstart` scaffolds the `customer-360` example, which validates and plans. On 0.18.1 the local engine did not run its five-stage SQL build (not re-checked on 0.29.0, which still carries the placeholder writer in `fluid_build/providers/local/local.py`): `fluid apply` prints "Data product deployed successfully" and writes a 24-byte placeholder (`id,value` / `1,materialized`) to each output, and `fluid verify` then exits 1. The `fluid.starter` blueprint used here lands real rows. [Local walkthrough](../walkthrough/local.md#what-the-local-engine-does-on-0-18-1) lists the local engine's other limits.
-:::
+`fluid init my-project --quickstart` scaffolds the larger `customer-360` example, which also runs on the local engine. This page uses the `fluid.starter` blueprint, a single SQL statement that is short enough to read whole.
 
 ## Step 2: Read the contract
 
@@ -180,7 +175,7 @@ fluid validate contract.fluid.yaml
 
 ```text
 ✅ Valid FLUID contract (schema v0.7.4)
-Validation completed in 0.001s
+Validation completed in 0.156s
 ```
 
 ```bash
@@ -225,7 +220,9 @@ Total builds: 1
 ❌ Failed: 0
 ```
 
-`--mode amend-and-build` creates the output and runs every build in `builds[]`. As of 0.18.1, on the local provider, leave the mode off and the apply still prints "Data product deployed successfully", but it writes the placeholder `id,value` / `1,materialized` to `runtime/out/my-first-product.csv` and puts the SQL result in `runtime/out/preview_0.csv`. The modes are listed in [`fluid apply`](../cli/apply.md).
+On Python 3.11 or newer a fresh install gets DuckDB 2.x, and a command that reads or writes local files through it logs a `duckdb_path_check_folds_dotdot` warning, once per run. [The path check on DuckDB 2.0](../advanced/duckdb-sandbox.md#the-path-check-on-duckdb-2-0) says what it means and what you can set.
+
+`--mode amend-and-build` creates the output and runs every build in `builds[]`. It is the mode to name on a cloud target too, where a plain `fluid apply` runs no build. On the local provider a plain `fluid apply` runs this SQL as well, and also writes `runtime/out/preview_0.csv`. The modes are listed in [`fluid apply`](../cli/apply.md).
 
 Look at what landed:
 
@@ -235,7 +232,7 @@ cat runtime/out/my-first-product.csv
 
 ```text
 message,created_at
-Hello from the my-first-product data product,2026-10-05 10:35:49.479853+02
+Hello from the my-first-product data product,2026-12-23 13:49:50.835569+00
 ```
 
 ## Step 5: Verify
@@ -317,7 +314,7 @@ exposes:
         description: Every row names a customer.
 ```
 
-Run the commands from the directory that holds the contract: as of 0.18.1 the path in `read_csv_auto(...)` resolves against your working directory. Contract SQL runs in a sandbox that reads only the contract's directory, its workspace and a few declared locations, so keep source files inside the project ([DuckDB sandbox](../advanced/duckdb-sandbox.md)).
+Run the commands from the directory that holds the contract: the path in `read_csv_auto(...)` resolves against your working directory, so `fluid apply` from another directory fails with `No files found that match the pattern "data/orders.csv"`. Contract SQL runs in a sandbox that reads only the contract's directory, its workspace and a few declared locations, so keep source files inside the project ([DuckDB sandbox](../advanced/duckdb-sandbox.md)).
 
 Apply again and look at the result:
 
@@ -338,7 +335,7 @@ C003,1,210.0
 ## Step 7: Test the data-quality rule
 
 ```bash
-fluid test contract.fluid.yaml --no-cache
+fluid test contract.fluid.yaml
 ```
 
 ```text
@@ -355,29 +352,25 @@ fluid test contract.fluid.yaml --no-cache
 │ 8    │ ⚠️     │ Metadata / governance  │ 1 info/warning(s)           │
 └──────┴────────┴────────────────────────┴─────────────────────────────┘
 
-✅ 7 passed  |  1 warned  |  0 error(s)  |  0 warning(s)  |  0.07s
+✅ 7 passed  |  1 warned  |  0 error(s)  |  0 warning(s)  |  0.59s
 Data-quality rules: 1/1 passed
 ```
 
 Row 7 ran the `dq.rules` you declared against the output. The warning in row 8 is informational: the contract has no `metadata.tags`.
-
-::: warning Why `--no-cache`
-As of 0.18.1 `fluid test` caches the columns it reads for an hour in `~/.fluid/cache`, keyed by the binding's location as written. For a local file that is the relative path, so a second product, or a second run of this tutorial, with the same `path` reads the cached columns of the first. Without `--no-cache`, Step 7 reported `Field 'customer_id' is missing from actual schema` after Step 6 changed the columns.
-:::
 
 Now break the data on purpose. Add a row with no customer, apply, and test again:
 
 ```bash
 echo "6,,9.99" >> data/orders.csv
 fluid apply contract.fluid.yaml --yes --mode amend-and-build
-fluid test contract.fluid.yaml --no-cache
+fluid test contract.fluid.yaml
 ```
 
 ```text
 │ 7    │ ❌     │ Quality tests          │ Every row names a customer. — completeness for          │
 │      │        │                        │ 'customer_id' is 75.00%                                 │
 ...
-❌ 6 passed  |  1 warned  |  1 failed  |  1 error(s)  |  0 warning(s)  |  0.07s
+❌ 6 passed  |  1 warned  |  1 failed  |  1 error(s)  |  0 warning(s)  |  0.38s
 Data-quality rules: 0/1 passed
 ```
 
@@ -390,7 +383,7 @@ Two numbers, two meanings:
 - `fluid version` reports the CLI release you installed.
 - `fluidVersion` inside a contract selects the [contract schema](../reference/README.md) it is written against. `0.7.6` is the latest stable schema, and the one a contract that names no `fluidVersion` is tried against first. `fluidVersion` is required, so that contract still fails validation. `0.7.7` is a preview you opt into by writing `fluidVersion: "0.7.7"`; the [0.7.7 preview delta](../reference/contract-0.7.7-preview.md) lists what it adds.
 
-Each scaffolder writes its own version: `--quickstart` and directory templates write `0.7.5`, the `fluid.starter` blueprint `0.7.4`, and `--blank`, code templates, `--discover`, `fluid product-new` and `fluid import` `0.7.6`. The table is in [Which `fluidVersion` each path writes](../cli/init.md#which-fluidversion-each-path-writes). An older version keeps validating; to move a contract up, change the line and run `fluid validate`. The schema itself is published as the [FLUID specification](https://open-data-protocol.github.io/fluid/).
+Each scaffolder writes its own version: `--quickstart` (without `--provider gcp|snowflake`) and directory templates write `0.7.5`; the `gcp` and `snowflake` quickstarts and the `fluid.starter` blueprint write `0.7.4`; `--blank`, code templates, `--discover`, `fluid product-new` and `fluid import` write `0.7.6`. `fluid import schema-registry`, and a dbt import that carries relationships or a validity window, write `0.7.7`. The table is in [Which `fluidVersion` each path writes](../cli/init.md#which-fluidversion-each-path-writes). An older version keeps validating; to move a contract up, change the line and run `fluid validate`. The schema itself is published as the [FLUID specification](https://open-data-protocol.github.io/fluid/).
 
 ## The AI-assisted path: `fluid forge`
 
@@ -398,12 +391,12 @@ Each scaffolder writes its own version: `--quickstart` and directory templates w
 
 ```bash
 fluid forge
-fluid forge --domain finance
+fluid forge --context "orders per customer for the finance team"
 ```
 
-*(since 0.31.0, [forge-cli #881](https://github.com/Agenticstiger/forge-cli/pull/881))* Removed: `fluid forge --domain`. Use `fluid forge --context "<what the product is for>"`, or name the domain in the prompt.
+With no provider configured, `fluid forge` asks whether to continue in a guided mode that uses no AI. An API-key provider, or Ollama, also needs the `litellm` extra.
 
-A contract it drafts with two or more builds or exposes, or with a `sovereignty` or `accessPolicy` block, can come out as a root file plus a `fragments/` directory; `validate`, `plan` and `apply` resolve the fragments for you ([Contract fragments](../concepts/fragments.md)). See [AI forge and data-model journeys](../walkthrough/ai-forge-data-model.md).
+`fluid forge` writes one contract file. `fluid split` turns it into a root file plus a `fragments/` directory, and `validate`, `plan` and `apply` resolve the fragments ([Contract fragments](../concepts/fragments.md)). See [AI forge and data-model journeys](../walkthrough/ai-forge-data-model.md).
 
 ## Where next
 
@@ -442,7 +435,7 @@ Install the `local` extra: `pip install "data-product-forge[local]"`.
 fluid doctor
 ```
 
-`fluid doctor` prints a summary of its checks, the readiness of the configured LLM provider for `fluid forge`, and where Forge keeps its memory store. *(since 0.31.0, [forge-cli #881](https://github.com/Agenticstiger/forge-cli/pull/881))* Forge copilot memory is removed.
+`fluid doctor` prints a summary of its checks, the readiness of the LLM provider for `fluid forge`, where Forge keeps its store, and the secrets settings. On a machine with no LLM provider set up it reports `Action needed`; this tutorial does not need one.
 
 ---
 

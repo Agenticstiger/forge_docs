@@ -7,8 +7,10 @@ description: Five recorded terminal sessions of Fluid Forge workflows, with the 
 
 Five short demos. Each one starts with a problem and ends with a number from the recording. They are terminal recordings rendered as SVG: some were captured from a live run, some were scripted against the bundled `examples/` fixtures. Click play, read the takeaway banner, move on.
 
-::: warning Recorded against CLI 0.10.0
-The recordings were made with CLI 0.10.0 and have not been re-recorded for 0.18.1. Command names and flags in them still exist in 0.18.1 (the commands shown were checked against `fluid --help`), but the output, timings and costs on screen are what the recording showed, not what 0.18.1 prints today. For current output, follow [Get Started](/forge_docs/getting-started/).
+::: warning Recorded with earlier releases
+The recordings were made with earlier releases and have not been re-recorded. The output, timings and costs on screen are what the recording showed, not what 0.53.0 prints. Two of them show features removed in 0.31.0, marked below. The commands that remain exist in 0.53.0 (checked with `--help`, not replayed). For current output, follow [Get Started](/forge_docs/getting-started/).
+
+To run them yourself you need your own inputs: an LLM provider for the `fluid forge` demos, a Postgres database for `fluid init --discover`, and a project with recorded runs for `fluid runs`.
 :::
 
 ## Pick your problem

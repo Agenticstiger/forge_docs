@@ -5,7 +5,7 @@
   title="Snowflake quickstart — env, validate, plan, apply --mode dry-run"
   caption="The dry version: source the env file, validate --strict, plan against the account, render DDL via apply --mode dry-run. Click play above; full step-by-step below."
   width="920"
-  insight="Snowflake-ready in 4 commands. Live auth, real DDL, zero side effects. | Use --mode dry-run for pre-flight on every PR; drop it for production. | CREATE DATABASE / SCHEMA / TABLE / VIEW DDL is rendered for review before a single statement fires."
+  insight="A recording from an earlier release. | --mode dry-run changes nothing in Snowflake and needs tofu. | Follow the steps below for the current commands."
 />
 
 This is the first-time Snowflake path for Fluid Forge. It assumes you have run the [local quickstart](./README.md) and have a Snowflake account. Install the Snowflake extra first:
@@ -13,6 +13,13 @@ This is the first-time Snowflake path for Fluid Forge. It assumes you have run t
 ```bash
 pip install "data-product-forge[snowflake]"
 ```
+
+The commands on this page need:
+
+- a Snowflake account and a sign-in for it
+- an existing warehouse, named in `SNOWFLAKE_WAREHOUSE`
+- `tofu` 1.12.0 or newer on your `PATH` for `fluid apply`, its dry run included, or `fluid apply --ensure-opentofu`
+- the roles that your contract's grants name, already created in Snowflake
 
 To scaffold a Snowflake contract of your own instead of cloning an example, run `fluid init my-product --quickstart --provider snowflake`. It writes a Bronze starter (`fluidVersion: 0.7.4`) whose binding names placeholder values (`account: your_account`, `database: ANALYTICS_DB`, `schema: PUBLIC`); replace them before you plan. See [`fluid init`](../cli/init.md).
 
@@ -45,7 +52,7 @@ Password auth is still supported as a fallback, but it should not be the default
 Start with the smoke example when you want the smallest path that still proves the full deployment cycle:
 
 ```bash
-git clone https://github.com/Agenticstiger/forge-cli.git
+git clone --branch v0.53.0 https://github.com/Agenticstiger/forge-cli.git
 cd forge-cli/examples/snowflake/smoke
 ```
 
@@ -67,20 +74,22 @@ If you are doing an ad-hoc local smoke test and do not have key-pair or OAuth co
 Run the happy path:
 
 ```bash
-fluid auth status snowflake
+fluid doctor --contract contract.fluid.yaml --operation apply --live
 fluid validate contract.fluid.yaml
 fluid plan contract.fluid.yaml --out runtime/plan.json
-fluid apply contract.fluid.yaml --yes
+fluid apply contract.fluid.yaml --mode amend-and-build --yes
 fluid verify contract.fluid.yaml --strict
 ```
 
 What each command is doing:
 
-- `fluid auth status snowflake` validates the same Snowflake connection model the provider uses for real execution.
+- `fluid doctor --live` signs in with the credential in your environment and asks Snowflake who you are. It changes nothing.
 - `fluid validate` checks the contract shape against the FLUID schema.
 - `fluid plan` previews the Snowflake objects and SQL actions before execution.
-- `fluid apply` creates the database/schema/table path and runs the embedded SQL build.
-- `fluid verify --strict` checks the deployed Snowflake table against the contract schema and fails on drift.
+- `fluid apply --mode amend-and-build` creates the database, schema and table and then runs the embedded SQL build. A plain `fluid apply` runs no build.
+- `fluid verify --strict` checks the deployed Snowflake table against the contract schema and fails on critical drift, such as a missing column or a type mismatch.
+
+`fluid auth status snowflake` is another check. It signs in with the Snowflake connector, and falls back to Snowflake's SnowSQL client only when no password, key, OAuth token or authenticator is set.
 
 ## Enterprise Recommended Path
 
@@ -92,7 +101,7 @@ For production teams, prefer a dbt-snowflake workflow:
 - run `validate`, `plan`, `apply`, and `verify` in CI
 - keep governance and access policy checks in the same contract review flow
 
-The repo example for that pattern is [`examples/snowflake/billing_history`](https://github.com/Agenticstiger/forge-cli/tree/main/examples/snowflake/billing_history).
+The repo example for that pattern is [`examples/snowflake/billing_history`](https://github.com/Agenticstiger/forge-cli/tree/main/examples/snowflake/billing_history). It does not ship a dbt project: point the build's `repository` at yours before you apply. Until then `fluid plan` notes that the dbt project is not bound, and `fluid apply --mode amend-and-build` creates the table, skips the build and exits 1, so the table stays empty.
 
 Recommended review/deploy sequence:
 
@@ -101,22 +110,22 @@ fluid validate contract.fluid.yaml
 fluid plan contract.fluid.yaml --out runtime/plan.json
 fluid policy-check contract.fluid.yaml
 fluid policy-compile contract.fluid.yaml --env dev --out runtime/policy/bindings.json
-fluid apply contract.fluid.yaml --yes
+fluid apply contract.fluid.yaml --mode amend-and-build --yes
 fluid verify contract.fluid.yaml --strict
 fluid test contract.fluid.yaml
 ```
 
 ## Governance Notes
 
-What each command does with a Snowflake contract on 0.18.1:
+What each command does with a Snowflake contract:
 
 - `fluid policy-check` validates the governance declarations in the contract.
 - `fluid policy-compile` lists the grants that `accessPolicy.grants` asks for, as Snowflake RBAC bindings.
-- `fluid policy-apply` applies nothing on Snowflake: it exits 0 and says the provider has no standalone policy applier.
-- `fluid apply` creates the database, schema and table and writes the table COMMENT. It does not grant the roles in `accessPolicy.grants`, and it does not create masking or row-access policies from `policy.authz.columnRestrictions`, `policy.privacy.masking` or `policy.privacy.rowLevelPolicy`; those fields validate and produce nothing on Snowflake.
+- `fluid policy-apply` applies nothing on Snowflake.
+- `fluid apply` creates the database, schema and table. *(since 0.51.0, [forge-cli #1345](https://github.com/Agenticstiger/forge-cli/pull/1345))* It also grants the roles in `accessPolicy.grants` and creates the masking policies and row access policy the contract declares. The roles must already exist.
 - `fluid verify` checks the deployed schema and drift. Through 0.50.1 it does not audit grants. *(since 0.50.2, [forge-cli #1313](https://github.com/Agenticstiger/forge-cli/pull/1313), [forge-cli #1324](https://github.com/Agenticstiger/forge-cli/pull/1324))* It now also reads back the grants, masking policies and row access policy the contract declares, and the attribution tags of a table that declares one of those: see [Grants, policies and tags](../cli/verify.md#grants-policies-and-tags).
 
-Grant the roles with your own tooling, using the compiled bindings as the list. The field-by-field table is in [Snowflake-native security](../providers/snowflake.md#snowflake-native-security), and the team review flow that runs into this is in the [Snowflake walkthrough](../walkthrough/snowflake.md#step-4-platform-engineer-reviews-the-snowflake-details).
+The field-by-field table is in [Snowflake-native security](../providers/snowflake.md#snowflake-native-security), and the team review flow is in the [Snowflake walkthrough](../walkthrough/snowflake.md#step-4-platform-engineer-reviews-the-snowflake-details).
 
 ## Where To Go Next
 
