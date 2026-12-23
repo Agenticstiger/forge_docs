@@ -692,6 +692,7 @@ Each of the first five carries a stable `kind` tag in the error (`tofu-plan-inva
 | Option | Description |
 | --- | --- |
 | `--allow-data-loss` | Required to run `replace` / `replace-and-build`, and to apply an OpenTofu plan that destroys data-bearing resources. |
+| `--allow-policy-removal` | *(since 0.54.0, [forge-cli #1467](https://github.com/Agenticstiger/forge-cli/pull/1467))* On Snowflake, required when the plan takes a row access or masking policy off a table. See [Snowflake policy removal gate](#snowflake-policy-removal-gate). |
 | `--no-verify-plan-binding` | **Emergency escape hatch.** Skip the `bundleDigest` / `planDigest` verification that stage 7 normally enforces on a saved plan. Logged at `WARNING` so audit trails catch it. *(since 0.33.0, [forge-cli #972](https://github.com/Agenticstiger/forge-cli/pull/972), [#985](https://github.com/Agenticstiger/forge-cli/pull/985))* It also skips the packet check and the check of the bundle's [dbt projects](#the-dbt-project). Use only during documented DR procedures. *(since 0.33.0, [forge-cli #999](https://github.com/Agenticstiger/forge-cli/pull/999))* For a saved OpenTofu plan it also skips the comparison of the plan's target and the lock's digest. |
 | `--no-verify-federation` | Skip the federated-`consumes[]` upstream-digest check. Logged at `WARNING`. Unlike plan binding, this check only warns (`apply_consumes_drift`, exit code unchanged), so the flag silences a warning and does not remove a refusal. The digest a downstream product pins comes from [`fluid contract digest`](./contract.md#fluid-contract-digest), which *(since 0.41.0)* covers the composed contract, `$ref` fragments included. `upstreamWorkspace` and `upstreamDigest` exist from schema 0.7.6 on; see [fields that need 0.7.6](../reference/preview-fields.md#federated-upstreams). See [Federated upstream check](#federated-upstream-check), [Federated upstreams](../concepts/federation.md) and [Consume one contract from another](../recipes/consumes-contract-to-contract.md). |
 | `--adopt-shared-container` | *(since 0.13.0)* Confirm taking **ownership** of a container this contract previously referenced as a shared pool (`packaging` `shared` → `isolated`). Emits a structured `packaging_adoption_override` audit event; the data-loss gate still applies. See [Packaging modes](#packaging-modes). |
@@ -722,7 +723,7 @@ A second gate runs on the OpenTofu engine, after `tofu plan`, in every mode incl
   error: plan destroys <n> resource(s); `tofu` does not snapshot data — re-run with --allow-data-loss to proceed
 ```
 
-Removing a resource that only grants access is a revocation, not a loss, and passes without the flag. Since 0.17.0 these resource types are exempt, and `apply` lists them (`<n> access grant(s) or policy tag(s) removed (access revoked, no data lost; not gated)`):
+Removing a resource that only grants access is a revocation, not a loss, and passes without the flag. Since 0.17.0 these resource types are exempt, and `apply` lists them (`<n> access grant(s) or policy tag(s) removed (access revoked, no data lost; not gated)`). *(since 0.54.0, [forge-cli #1467](https://github.com/Agenticstiger/forge-cli/pull/1467))* The line ends `the data-loss gate does not count them`:
 
 - `google_bigquery_dataset_iam_member`, `google_bigquery_table_iam_member`, `google_storage_bucket_iam_member`
 - `google_data_catalog_policy_tag_iam_member`, `google_data_catalog_policy_tag`, `google_data_catalog_taxonomy`
@@ -753,6 +754,29 @@ Reverting the column type in the contract restores reads. A difference in spacin
 ```
 
 A new `enum` value and a wider integer range pass without the flag. See [Partitioned Glue tables](../providers/aws.md#partitioned-glue-tables).
+
+### Snowflake policy removal gate
+
+*(since 0.54.0, [forge-cli #1467](https://github.com/Agenticstiger/forge-cli/pull/1467))* On the OpenTofu engine, `fluid apply` checks the OpenTofu plan and stops before `tofu apply` when it would take a row access or masking policy off a Snowflake table, unless the run passes `--allow-policy-removal`. It stops a plan that:
+
+- unsets a table's row access policy that the contract does not declare, one set outside forge or one the contract no longer declares;
+- replaces such a policy with the one the contract declares. A row access policy of the contract's own that the plan replaces with its new one, as a filter over other columns does, does not stop;
+- leaves a column without the masking policy it holds, on a table that stays;
+- replaces a table whose columns hold a masking policy that no new mask puts on the same column.
+
+A policy that goes with a table or a view the plan destroys is not part of this gate: the [data-loss gate](#opentofu-data-loss-gate) holds that plan.
+
+```text
+❌ opentofu_policy_removal_gate  [ERR_OPENTOFU_POLICY_REMOVAL_GATE]
+  error: the apply stops before tofu apply, as --allow-policy-removal is not given: <one line for each policy>
+```
+
+Each line names the table and the policy, and the column for a mask, with its way on. For a policy set outside forge: declare its rule in the contract (`policy.authz.rowFilters`, `policy.authz.columnRestrictions`) to keep it, or pass `--allow-policy-removal`. For a policy the contract no longer declares: pass the flag if that is intended. Where the plan would put the contract's policy in place of one set outside forge, the flag allows it. A removal the flag allows is logged at WARNING.
+
+- `--allow-data-loss` does not cover this stop. When both gates refuse, one error under the data-loss event carries both texts.
+- `fluid plan --tofu` says ahead that the apply will stop. `fluid ship --allow-policy-removal` passes the flag to its apply stage.
+- The check covers every `tofu apply` that `fluid apply` runs. The second apply after a build (see [Governance after a build](../providers/snowflake.md#governance-after-a-build)) is not given the flag. When it stops, it says that the build ran. To keep a policy, declare its rule in the contract. To drop one, take it out of the build, then run `fluid apply` with the flag. Until an apply after the build succeeds, what the build took off the table (its grants, masks and tags) stays off.
+- Known limits: with the state lost, a row access policy that forge made for a filter over other columns is not in the state, so the change stops as it would for a policy set outside forge. A plan that replaces a table (which needs `--allow-data-loss`) loses the tags set outside the contract with the old table, and the stop names the masking policies only.
 
 ### A trashed Databricks alert
 
@@ -1012,7 +1036,7 @@ Changing a container's mode changes *who owns it*, but OpenTofu only sees a reso
 | Transition | Behaviour |
 | --- | --- |
 | `isolated` → `shared` (owned → referenced) | **Always blocked** — there is no flag. `apply` fails closed and prints copy-pasteable `tofu -chdir=<workdir> state rm <address>` commands. State surgery touches zero bytes of infrastructure; re-run `apply` afterwards. |
-| `shared` → `isolated` (referenced → owned) | Requires `--adopt-shared-container`. Without the gate, brownfield adoption would `tofu import` the platform's pool into this product's state with `force_destroy` restored — the exact blast radius the feature exists to close. |
+| `shared` → `isolated` (referenced → owned) | Requires `--adopt-shared-container`. Without the gate, brownfield adoption would `tofu import` the platform's pool into this product's state with `force_destroy` restored, the exact blast radius the feature exists to close. *(since 0.54.0, [forge-cli #1472](https://github.com/Agenticstiger/forge-cli/pull/1472))* On Snowflake it also needs `--adopt-tables`. |
 
 ```bash
 # Blocked — drop the resource from state first, then re-run.
@@ -1033,6 +1057,8 @@ Structured `packaging_transition_blocked` / `packaging_adoption_override` events
 *(since 0.37.0)* On AWS, a Glue table that the contract names, that already exists and that the OpenTofu state does not hold is not taken over unless you ask. Without `--adopt-tables`, `fluid apply` refuses before the plan, names each table, and writes nothing (`table_adoption_requires_flag`). Before 0.37.0 such a table was imported and rewritten to the contract on every apply.
 
 A table forge made for the same product is re-attached as before when its state was lost or is kept nowhere, so an apply that starts from an empty state on every run keeps working. forge's module marks every Glue table it creates with the parameter `managed_by: fluid` and the product id in the parameter `fluid_product_id`, whatever the contract's size. A table made before that is matched by the id in the contract it records (`fluid_contract`, which is dropped for a contract over 50 KB). A table with neither, or with another product's id, needs the flag. S3 buckets, Glue databases, Kinesis streams and the other brownfield resources are adopted as before.
+
+*(since 0.54.0, [forge-cli #1472](https://github.com/Agenticstiger/forge-cli/pull/1472), [forge-cli #1484](https://github.com/Agenticstiger/forge-cli/pull/1484))* Snowflake has its own rule for an existing database, schema, table, Iceberg table, task or row access policy, and `--adopt-tables` applies to it: see [Taking over an existing object](../providers/snowflake.md#taking-over-an-existing-object).
 
 ### Take over a table
 
@@ -1152,7 +1178,7 @@ Options marked *native* are read only by the native engine. As of 0.18.1 the Ope
 | `--validate-dependencies` | off | Accepted. Nothing in 0.18.1 reads it. |
 | `--force-pattern-drift` | off | Override apply-time plugin hooks that detect drift (for example a scaffold-bundle digest mismatch). Use with care: drift normally means the inputs have changed and a fresh generate is needed. |
 | `--allow-skipped-builds` | off | Exit 0 from a build-augmented mode even when every build was skipped (missing dbt project or driver script). Without this the apply exits 1, because DDL-only success on an empty table is a broken deployment reported green. |
-| `--adopt-tables` | off | *(since 0.37.0)* Take over existing Glue tables that match the contract. Without it, an existing table forge did not make for this product is refused. See [Adopting existing Glue tables](#adopting-existing-glue-tables-since-0-37-0). |
+| `--adopt-tables` | off | *(since 0.37.0)* Take over existing Glue tables that match the contract. Without it, an existing table forge did not make for this product is refused. See [Adopting existing Glue tables](#adopting-existing-glue-tables-since-0-37-0). *(since 0.54.0, [forge-cli #1472](https://github.com/Agenticstiger/forge-cli/pull/1472), [forge-cli #1484](https://github.com/Agenticstiger/forge-cli/pull/1484))* On Snowflake it takes over existing objects the contract names that are not marked for the product: see [Taking over an existing object](../providers/snowflake.md#taking-over-an-existing-object). |
 
 ### Reporting
 
@@ -1209,12 +1235,13 @@ Each failure prints the typed event name and an `[ERR_<EVENT>]` slug, and exits 
 | `apply_build_id_not_found` | *(since 0.27.0, [forge-cli #808](https://github.com/Agenticstiger/forge-cli/pull/808))* A build mode, and a `--build-id` that matches no `builds[].id`. The error lists the ids the contract has. Nothing is applied. See [Build ids](#build-ids). |
 | `apply_databricks_sdk_missing` | *(since 0.30.0, [forge-cli #861](https://github.com/Agenticstiger/forge-cli/pull/861))* A build mode without `--dry-run`, a selected dbt build that runs as a Databricks job and is not continuous, and no `databricks-sdk`. *(since 0.30.0, [forge-cli #872](https://github.com/Agenticstiger/forge-cli/pull/872))* Or a selected build with `engine: lakeflow`, continuous or not. Nothing is applied. Install `data-product-forge[databricks]`, or apply with `--mode amend`. See [Running the job from `fluid apply`](../providers/databricks.md#running-the-job-from-fluid-apply). |
 | `apply_mode_data_loss_blocked` | `replace` or `replace-and-build` without `--allow-data-loss`. |
+| `opentofu_policy_removal_gate` | *(since 0.54.0, [forge-cli #1467](https://github.com/Agenticstiger/forge-cli/pull/1467))* A Snowflake plan takes a row access or masking policy off a table and `--allow-policy-removal` is not set. See [Snowflake policy removal gate](#snowflake-policy-removal-gate). |
 | `opentofu_data_loss_gate` | An OpenTofu plan destroys a resource and `--allow-data-loss` is not set. *(since 0.27.0, [forge-cli #793](https://github.com/Agenticstiger/forge-cli/pull/793))* Also a plan that changes the column types of a Glue table in place. *(since 0.54.0, [forge-cli #1476](https://github.com/Agenticstiger/forge-cli/pull/1476))* Also a change of a Glue table's Athena partition projection that can hide rows. |
 | `table_parameters_not_kept` | *(since 0.54.0, [forge-cli #1476](https://github.com/Agenticstiger/forge-cli/pull/1476))* The plan would remove parameters of a partitioned Glue table that the contract does not write, and the plan made again would remove them too, or could not be read back. Nothing is applied. Run the command again. See [Partitioned Glue tables](../providers/aws.md#partitioned-glue-tables). |
 | `apply_governance_after_build_refused` | *(since 0.50.2, [forge-cli #1323](https://github.com/Agenticstiger/forge-cli/pull/1323))* The second apply after a dbt build into a governed BigQuery table would replace the table, so the data-loss gate refused it and the table stays without its policies. `--allow-data-loss` does not apply. Make the dbt model build the contract's schema. See [Governance after a dbt build](../providers/gcp.md#governance-after-a-dbt-build). |
 | `opentofu_plan_failed` | `tofu plan` failed. *(since 0.27.0, [forge-cli #786](https://github.com/Agenticstiger/forge-cli/pull/786))* A plan that failed on a held state lock suggests `tofu force-unlock <id>`. *(since 0.53.0)* On Snowflake, a `kind` of `snowflake-role-missing`, `snowflake-region` or `snowflake-column-guard` says which check stopped the plan: see [Snowflake plan checks](#snowflake-plan-checks). |
 | `opentofu_apply_failed` | `tofu apply` failed. See [A failed OpenTofu apply](#a-failed-opentofu-apply). |
-| `table_adoption_requires_flag`, `table_adoption_mismatch`, `table_adoption_unavailable` | *(since 0.37.0)* An existing Glue table is not taken over without `--adopt-tables`, differs from the contract, or cannot be looked for. See [Adopting existing Glue tables](#adopting-existing-glue-tables-since-0-37-0). |
+| `table_adoption_requires_flag`, `table_adoption_mismatch`, `table_adoption_unavailable` | *(since 0.37.0)* An existing Glue table is not taken over without `--adopt-tables`, differs from the contract, or cannot be looked for. *(since 0.54.0, [forge-cli #1472](https://github.com/Agenticstiger/forge-cli/pull/1472), [forge-cli #1484](https://github.com/Agenticstiger/forge-cli/pull/1484))* On Snowflake, the first is raised for an existing object that is not marked for the product, and the second when the plan would replace one that the run asked to take over: see [Taking over an existing object](../providers/snowflake.md#taking-over-an-existing-object). See [Adopting existing Glue tables](#adopting-existing-glue-tables-since-0-37-0). |
 | `iceberg_table_update_in_place` | A live Iceberg table would be updated in place. See [Live Iceberg tables are not updated in place](#live-iceberg-tables-are-not-updated-in-place). *(since 0.38.0, [forge-cli #1054](https://github.com/Agenticstiger/forge-cli/pull/1054))* |
 | `opentofu_trashed_not_dropped` | *(since 0.45.0)* A trashed Databricks owner alert could not be removed from the state. Run again with a role that may write the state, or run the printed `tofu state rm` command. See [A trashed Databricks alert](#a-trashed-databricks-alert). |
 | `opentofu_region_moved` | State holds the contract's resources in another region than its bindings name. |
@@ -1254,7 +1281,7 @@ The runner calls `tofu` with `-json`, so every diagnostic arrives as one JSON li
 - A state-lock error adds a suggestion to wait for the other run or run `tofu force-unlock <id>`; see [Locking](../concepts/state.md#locking). A plan that fails on a held lock gets the same suggestion.
 - *(since 0.54.0, [forge-cli #1452](https://github.com/Agenticstiger/forge-cli/pull/1452))* A Snowflake object that already exists, of a type forge does not adopt (a stream, masking policy, procedure, function, warehouse, external volume, AWS Glue catalog integration or column masking policy application), adds a suggestion that names the object (or its resource address when the provider's text does not name it), says why forge leaves its type alone and gives the way on. It comes ahead of the `tofu state list` suggestion, and forge changes nothing itself. See [When an object already exists](../providers/snowflake.md#when-an-object-already-exists).
 - *(since 0.54.0, [forge-cli #1458](https://github.com/Agenticstiger/forge-cli/pull/1458))* A Snowflake failure on several objects gets a suggestion for each of them, in the order of the errors, and an exact duplicate is given once. The failure itself shows what it showed: the first error, with its detail cut at 800 characters, and `more_errors` for the others. Besides an object forge does not adopt, a suggestion can answer a Time Travel retention that Snowflake refused (`001008`, with the way to a permanent table), an object that exists but that the role `fluid apply` runs as cannot see (`003041`, and for a table how to find the role that owns it) and a data metric function step that failed. An error that none of them knows gets none. See [Transient tables](../providers/snowflake.md#transient-tables) and [When a step fails](../providers/snowflake.md#when-a-step-fails).
-- *(since 0.54.0, [forge-cli #1460](https://github.com/Agenticstiger/forge-cli/pull/1460))* A policy that a table or a view still uses and that the plan would replace (`003531`) adds one that says to declare the existing signature in the contract. A task or a row access policy that already exists, in a database and a schema the product creates, is imported before the apply and does not fail it. See [A task or a row access policy that already exists](../providers/snowflake.md#a-task-or-a-row-access-policy-that-already-exists) and [When an object already exists](../providers/snowflake.md#when-an-object-already-exists).
+- *(since 0.54.0, [forge-cli #1460](https://github.com/Agenticstiger/forge-cli/pull/1460))* A policy that a table or a view still uses and that the plan would replace (`003531`) adds one that says to declare the existing signature in the contract. A task or a row access policy that already exists, in a database and a schema the product creates, is imported before the apply and does not fail it. *(since 0.54.0, [forge-cli #1484](https://github.com/Agenticstiger/forge-cli/pull/1484))* One that is not marked for the product is refused unless the run passes `--adopt-tables`. See [A task or a row access policy that already exists](../providers/snowflake.md#a-task-or-a-row-access-policy-that-already-exists) and [When an object already exists](../providers/snowflake.md#when-an-object-already-exists).
 - The raw output tail goes to the log under `--debug`.
 
 Everything a CLI error prints, its context values and its suggestions, now goes through the redactor the logs use. A provider message that carries an access key id, a bearer token or a URL password is masked, and control characters are spelled out.

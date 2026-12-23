@@ -38,7 +38,8 @@ The Snowflake provider turns a FLUID contract into real Snowflake infrastructure
 - ✅ **A reason when an apply stops on an object forge does not adopt** *(since 0.54.0, [forge-cli #1452](https://github.com/Agenticstiger/forge-cli/pull/1452))*: an apply that fails because a stream, masking policy, procedure, function, warehouse, external volume, AWS Glue catalog integration or column masking policy application already exists says why forge does not adopt that type and what to do next (see [When an object already exists](#when-an-object-already-exists))
 - ✅ **Time Travel retention** *(since 0.54.0, [forge-cli #1458](https://github.com/Agenticstiger/forge-cli/pull/1458))*: `binding.properties.data_retention_time_in_days` sets the days of Time Travel a table keeps, from 0 to 90, and `fluid verify` reads it back. A table that a dbt build left transient keeps 1 day until a build makes it permanent, and the plan says so (see [Time Travel retention](#time-travel-retention)). Through 0.53.0 no release applied the key
 - ✅ **One suggestion for each object that failed to apply** *(since 0.54.0, [forge-cli #1458](https://github.com/Agenticstiger/forge-cli/pull/1458))*: a failed `tofu apply` on Snowflake is read error by error, not at its first error only, and each error that one of the suggestions knows gets it: an object forge does not adopt, a Time Travel retention Snowflake refused, an object the applying role cannot see (`003041`) or a data metric function step that failed (see [When an object already exists](#when-an-object-already-exists))
-- ✅ **Tasks and row access policies that already exist** *(since 0.54.0, [forge-cli #1460](https://github.com/Agenticstiger/forge-cli/pull/1460))*: `fluid apply` imports a task of `orchestration.tasks` and a row access policy that already exist, in a database and a schema the product creates, so an apply after a lost state does not stop on "already exists" for them. A policy name that cannot be quoted is refused (see [A task or a row access policy that already exists](#a-task-or-a-row-access-policy-that-already-exists))
+- ✅ **Only marked objects are taken over** *(since 0.54.0, [forge-cli #1472](https://github.com/Agenticstiger/forge-cli/pull/1472), [forge-cli #1484](https://github.com/Agenticstiger/forge-cli/pull/1484))*: forge writes `FLUID product: <contract id>` as the first line of the comment of what it creates, and takes over an existing database, schema, table, Iceberg table, task or row access policy only when that line names the product, or with `--adopt-tables` (see [Taking over an existing object](#taking-over-an-existing-object))
+- ✅ **Tasks and row access policies that already exist** *(since 0.54.0, [forge-cli #1460](https://github.com/Agenticstiger/forge-cli/pull/1460))*: `fluid apply` imports a task of `orchestration.tasks` and a row access policy that already exist, in a database and a schema the product creates, so an apply after a lost state does not stop on "already exists" for the ones marked for the product *(since 0.54.0, [forge-cli #1484](https://github.com/Agenticstiger/forge-cli/pull/1484))*. A policy name that cannot be quoted is refused (see [A task or a row access policy that already exists](#a-task-or-a-row-access-policy-that-already-exists))
 - ✅ **Names Snowflake cannot take** *(since 0.54.0, [forge-cli #1422](https://github.com/Agenticstiger/forge-cli/pull/1422))*: a name with a double quote, a control or format character, or more than 255 characters is refused before anything is written, and `fluid plan --tofu` and `fluid apply` note a name that Snowflake reads differently quoted and unquoted (see [Names Snowflake cannot take](#names-snowflake-cannot-take))
 - ✅ **Tasks from `orchestration.tasks`, as declared or refused** *(since 0.54.0, [forge-cli #1424](https://github.com/Agenticstiger/forge-cli/pull/1424))*: an entry with a `name` and `sql` becomes a Snowflake task, and a schedule that cannot be written, an entry that would be two tasks or a task with nowhere to be created is refused (see [Tasks from `orchestration.tasks`](#tasks-from-orchestration-tasks))
 - ✅ **Columns selected by tag** *(since 0.54.0, [forge-cli #1425](https://github.com/Agenticstiger/forge-cli/pull/1425))*: a column restriction can write `tag: pii` instead of `columns`, and a restriction whose columns cannot be told is refused (see [Columns selected by tag](#columns-selected-by-tag))
@@ -703,6 +704,9 @@ orchestration:
 | `schedule` | When it runs, in one of the forms below |
 | `warehouse` | The warehouse that runs it |
 | `enabled` | `false` leaves the task suspended. A task is started otherwise |
+| `after` | The tasks it runs after, each by its full name, `DATABASE.SCHEMA.NAME` |
+
+*(since 0.54.0, [forge-cli #1484](https://github.com/Agenticstiger/forge-cli/pull/1484))* Tasks that run after one another are created and changed one at a time, each after the tasks it runs after. Tasks of different graphs wait for each other too.
 
 The task is created in the database and schema of the run's Snowflake settings (`SNOWFLAKE_DATABASE` and `SNOWFLAKE_SCHEMA`, or the connection profile), not in an expose's. With no schema set it goes to `PUBLIC`. With no database set, `fluid plan`, `fluid apply` and `fluid generate iac` stop and name the settings to set. Through 0.53.0 the task was left out of the module without a word.
 
@@ -718,11 +722,13 @@ The task is created in the database and schema of the run's Snowflake settings (
 - An entry with `sql` and no `name`, which made no task.
 - `tasks` that is not a list, or an entry that is not a mapping. The planner stopped on each, and the run then planned none of the product's tasks, views or streams.
 
+*(since 0.54.0, [forge-cli #1486](https://github.com/Agenticstiger/forge-cli/pull/1486))* `fluid validate` reads the contract as written, so it leaves a schedule that holds a `{{ env.NAME }}` placeholder to `fluid apply`, which reads it filled in and refuses the same forms.
+
 ```text
  1. orchestration.tasks[A_TASK] has sql and an Airflow operator: the Snowflake planner makes a Snowflake task of its sql, and the Airflow export reads the operator, so one entry would be two tasks. Keep sql (a Snowflake task) or the operator (an Airflow task), not both; split the entry in two to have both.
 ```
 
-A contract that was accepted before can now be refused: write the schedule in one of the forms above, keep `sql` or the operator, and set the database. A task that already exists in a database and a schema the product creates is imported before the plan: see [A task or a row access policy that already exists](#a-task-or-a-row-access-policy-that-already-exists).
+A contract that was accepted before can now be refused: write the schedule in one of the forms above, keep `sql` or the operator, and set the database. *(since 0.54.0, [forge-cli #1484](https://github.com/Agenticstiger/forge-cli/pull/1484))* A task that already exists in a database and a schema the product creates is imported before the plan when it is marked for the product, or with `--adopt-tables`: see [A task or a row access policy that already exists](#a-task-or-a-row-access-policy-that-already-exists).
 
 ### Names Snowflake cannot take
 
@@ -758,6 +764,7 @@ A column name is a different case: see [Column names](#column-names).
 *(since 0.54.0, [forge-cli #1428](https://github.com/Agenticstiger/forge-cli/pull/1428))* The model that `fluid generate transformation` writes for a Snowflake table takes the `database`, `schema` and `table` of `binding.location` as its dbt config: in the generated `schema.yml`, or, for the dimensional and Data Vault layouts, in `dbt_project.yml`. It is built as a table whatever its stage name reads as. Through 0.53.0 the model was not given the declared table as its config, so where its name, or the database or schema that the dbt profile builds in, differed from `binding.location`, its rows went into another table than the one that carries the grants and policies.
 
 - The project carries a `generate_schema_name` macro (`macros/fluid_generate_schema_name.sql`) that builds these models in their schema as written; every other node keeps dbt's own schema name. A project that defines its own `generate_schema_name` macro beside it does not parse: keep one of the two.
+- *(since 0.54.0, [forge-cli #1486](https://github.com/Agenticstiger/forge-cli/pull/1486))* A generated model names the declared database, schema and table, so a run with another dbt target, such as a developer's own profile, writes the declared table too. To keep a development run apart, write the names in `binding.location` as `{{ env.NAME }}` placeholders, generate the project again, and set the variables for that run.
 - A name written as `{{ env.NAME }}` is filled in only when dbt runs. When a part of the relation is then not written with upper-case letters, digits, `_` and `$`, starting with a letter or `_`, the run stops before the model builds: as dbt parses the project for the schema, and through a pre-hook (`macros/fluid_check_declared_relation.sql`) for the database and the table. The message names the part, not its value.
 - A known issue: a database name that dbt fills in as another object unquoted is stopped by the pre-hook, after dbt has created the run's schemas, so an empty schema can be left in the database Snowflake reads that name as. No rows are written.
 
@@ -768,6 +775,55 @@ A column name is a different case: see [Column names](#column-names).
 - a name dbt cannot be given, such as a `{{ env.NAME }}` placeholder for a variable whose name reads as a credential's.
 
 A table without grants or policies keeps dbt's own names in these cases. `fluid plan --tofu` and `fluid apply` show a note for each name the first rule refuses, since a project generated before builds another table.
+
+### Taking over an existing object
+
+*(since 0.54.0, [forge-cli #1472](https://github.com/Agenticstiger/forge-cli/pull/1472), [forge-cli #1484](https://github.com/Agenticstiger/forge-cli/pull/1484))* `fluid apply` and `fluid plan --tofu` take over an object that already exists, and that the OpenTofu state does not hold, only when it is marked for the product. The mark is the first line of the object's comment:
+
+```text
+FLUID product: library.loans
+```
+
+forge writes it on every database, schema, table, Iceberg table, task and row access policy it creates, with the contract's `id`. A database and a schema get it when forge creates them and keep their comment after that, so one that exists is never changed. A table holds it ahead of its description. A table made before the mark is recognised by the contract its comment records. A contract over 50 KB is not recorded, so a table made from one needs the statement or `--adopt-tables`.
+
+| The object | What `fluid apply` does |
+| --- | --- |
+| Its comment names this product | Takes it over. No flag |
+| It has no mark, or its mark names another product | Refuses before anything is applied, unless the run passes `--adopt-tables` |
+| It does not exist | Creates it |
+
+A task or a row access policy is taken over only in a database and a schema the product creates. In one the product only references, the apply stops on it instead.
+
+The refusal names each object, says which product its comment names when that is another one, and prints a statement that marks it:
+
+```text
+2 object(s) the contract names already exist, and this OpenTofu state does not manage them: "SHELF_DB"."LENDING"."LOANS", "SHELF_DB"."LENDING"."ROLLUP_LOANS". forge could not find this product's marker in the comment of any of them, and takes over an existing object only when asked
+```
+
+```sql
+ALTER TABLE "SHELF_DB"."LENDING"."LOANS" SET COMMENT = 'FLUID product: library.loans';
+ALTER TASK "SHELF_DB"."LENDING"."ROLLUP_LOANS" SET COMMENT = 'FLUID product: library.loans';
+```
+
+The ways on:
+
+- **Mark it**, when it is this product's: run the statement once, as a role that owns the object or may change its comment (Snowflake lists ownership, `MODIFY` and `APPLY COMMENT`). The statement replaces the object's comment.
+- **Take it over** with `--adopt-tables`, on `fluid apply`, `fluid plan --tofu` or `fluid ship`. An object is adopted only when the plan imports it without replacing it. Nothing of it is compared with the contract first, and the apply then changes it to the contract. The run prints what changes in place, and names the other product when the comment names one. A database or a schema taken over keeps its comment, and a tag the contract declares in it goes with it.
+- **Keep the state**, or point `--state-backend` at the one that manages the object.
+- **Give the contract's object another name**, when the object is another product's.
+- **Declare the database or the schema as referenced**, when the product writes into one it does not own: set `packaging.containers.database` or `packaging.containers.schema` to `shared`, with `packaging.pool`. forge then neither creates it nor takes it over. Give `database`, `schema` and `warehouse` an entry each, because one without an entry is isolated unless `packaging.mode` is `shared`.
+- **Leave it out**, by removing it from the contract's `exposes`.
+
+**Upgrading.** The next `fluid apply` that has state writes the mark on each table, task and row access policy it manages, as an update of the comment in place: nothing is created again, and a task keeps the run state the contract declares. The comment of a database or a schema that exists is not changed. A run that keeps no state (a fresh workspace each time) therefore stops on a database or a schema that an earlier release made, and on a task or a row access policy without the mark, naming each with the statement that marks it. Run the statements once. `--adopt-tables` does not mark a database or a schema, so a run that keeps no state would need the flag every time. An object made by hand, by another tool or by the earlier Snowflake provider carries no mark either. Taking ownership of a container with `--adopt-shared-container` now also needs `--adopt-tables`.
+
+**Limits of the mark.**
+
+- It is a comment line. It tells products apart and does not prove who wrote it: a role that can create or comment on an object can write it.
+- A tag is adopted when the database and the schema around it are this product's. It is not reviewed itself.
+- A build that creates a table again drops its comment, and the mark with it. A run that keeps no state then needs the statement or `--adopt-tables` until an apply that has the state writes the mark again.
+- Changing the contract's `id` makes the objects marked with the old one another product's.
+- If another role clears the comment of a database or a schema forge made, an apply does not restore it.
+- For an Iceberg table, reading the mark back on import has not been checked: if it is not read, the table needs the statement or the flag.
 
 ### When an object already exists
 
@@ -793,11 +849,11 @@ The suggestion is produced for these types of resource, named in the failure's `
 
 For every type but the procedure, the function and the column masking policy application, the suggestion adds that, where the contract can declare the object as referenced, you can leave it to whoever owns it.
 
-- **An object the applying role cannot see has a suggestion of its own.** *(since 0.54.0, [forge-cli #1458](https://github.com/Agenticstiger/forge-cli/pull/1458))* Snowflake's `003041`, "already exists, but current role has no privileges on it", comes when another role or a build made the object and the applying role neither owns it nor inherits its owner. For a resource the module manages, the suggestion names the object as Snowflake's message does, tells you to grant the role that owns it to the role `fluid apply` runs as, and says that the whole module stops on that object until then:
+- **An object the applying role cannot see has a suggestion of its own.** *(since 0.54.0, [forge-cli #1458](https://github.com/Agenticstiger/forge-cli/pull/1458), [forge-cli #1472](https://github.com/Agenticstiger/forge-cli/pull/1472))* Snowflake's `003041`, "already exists, but current role has no privileges on it", comes when another role or a build made the object and the applying role neither owns it nor inherits its owner. For a resource the module manages, the suggestion names the object as Snowflake's message does, asks you first whose it is, and says that the whole module stops on that object until then:
 
   ```text
   💡 Suggestions:
-    • The table BOOK_LOANS already exists, and the role fluid apply runs as cannot see it: a build, or someone, made it as another role. Grant that role to the role fluid apply runs as, then run fluid apply again. To find that role, run SHOW TABLES as a role that can see the table and read its owner column. Until then the whole module stops on it, not only this table.
+    • The table BOOK_LOANS already exists, and the role fluid apply runs as cannot see it: a build, or someone, made it as another role. First make sure it is this product's: if it is another product's, give the contract's table another name. If it is this product's, grant that role to the role fluid apply runs as, then run fluid apply again. To find that role, run SHOW TABLES as a role that can see the table and read its owner column. Until then the whole module stops on it, not only this table.
   ```
 
   The sentence on finding the owner comes for a table only, and the suggestion never names the owner, because Snowflake's error does not. A view or a schema is named the same way (`The view LOANS_V`, `The schema CIRC`), and any other kind of object reads `The object`. A failure that names no resource, as a delete's does not, gets none. See [The role that runs the apply](#the-role-that-runs-the-apply).
@@ -810,7 +866,7 @@ The suggestion was checked live against a Snowflake test account for a warehouse
 
 ### A task or a row access policy that already exists
 
-*(since 0.54.0, [forge-cli #1460](https://github.com/Agenticstiger/forge-cli/pull/1460))* An apply that lost its state, or a product whose objects were made by hand or by an earlier release, stopped at `tofu apply` with Snowflake's "already exists" for a task or a row access policy that the module creates. Before it plans, `fluid apply` now imports each task and each row access policy that exists, in a database and a schema the product creates, and leaves one that does not exist for the apply to create, so a first apply is unchanged. There is no flag. `fluid plan --tofu` lists each import in the plan (see [Snowflake: what the plan reads from the account](../cli/plan.md#snowflake-what-the-plan-reads-from-the-account)). `fluid apply` prints one line that counts everything it imported, of any type:
+*(since 0.54.0, [forge-cli #1460](https://github.com/Agenticstiger/forge-cli/pull/1460))* An apply that lost its state, or a product whose objects were made by hand or by an earlier release, stopped at `tofu apply` with Snowflake's "already exists" for a task or a row access policy that the module creates. Before it plans, `fluid apply` now imports each task and each row access policy that exists, in a database and a schema the product creates, and leaves one that does not exist for the apply to create, so a first apply is unchanged. *(since 0.54.0, [forge-cli #1484](https://github.com/Agenticstiger/forge-cli/pull/1484))* One whose comment names this product is taken over, and any other is refused unless the run passes `--adopt-tables` (see [Taking over an existing object](#taking-over-an-existing-object)). That holds also when the database and the schema around it are already in the state. `fluid plan --tofu` lists each import in the plan (see [Snowflake: what the plan reads from the account](../cli/plan.md#snowflake-what-the-plan-reads-from-the-account)). `fluid apply` prints one line that counts everything it imported, of any type:
 
 ```text
   brownfield:  adopted 2 pre-existing resource(s) into state
@@ -826,7 +882,7 @@ The suggestion was checked live against a Snowflake test account for a warehouse
 The import id is the quoted database, schema and name. A row access policy sits in the database and schema of its table. A task sits in the database and schema of the run's Snowflake settings (for example `SNOWFLAKE_DATABASE` and `SNOWFLAKE_SCHEMA`), not in an expose's, so it is imported when those settings name the database and the schema that the module creates for an expose. The names are compared as written: with `SNOWFLAKE_SCHEMA=lending` and an expose in `LENDING`, the task is not imported.
 
 - **A task takes the run state the contract declares.** It is started unless its entry sets `enabled: false`. After the import, the plan therefore starts a task that is suspended, and suspends a task that is running when the contract disables it.
-- **An imported object is updated in place.** An imported object whose attributes differ from the contract's is updated in place, and you review that like any plan. An object that this module made comes back as no change. A live run against a Snowflake test account imported a row access policy after a lost state, and a task through the module's import block: each kept its `created_on`, and the plan after the import showed no change.
+- **An imported object is updated in place.** An imported object whose attributes differ from the contract's is updated in place, and you review that like any plan. An object that this module made comes back as no change once it carries the mark. A live run against a Snowflake test account imported a row access policy after a lost state, and a task through the module's import block: each kept its `created_on`, and the plan after the import showed no change.
 - **A row access policy with another signature is not replaced while it is used.** A policy that exists with another signature than the contract declares is replaced by the plan, and Snowflake refuses to replace one that a table or a view uses. The apply then fails, and the policy and its use stay as they were, as a live run showed. The failure carries a suggestion (see [When an object already exists](#when-an-object-already-exists)).
 
 A warehouse, a stream, a masking policy, a procedure, a function, an external volume and an AWS Glue catalog integration are not adopted. The table in [When an object already exists](#when-an-object-already-exists) gives the reason for each.
@@ -982,7 +1038,7 @@ Move the binding to a region in the jurisdiction the contract requires, or chang
 - `policy.authz.columnRestrictions` becomes one masking policy per restricted column. `access: deny` shows the column as `NULL` to the named roles. `access: mask` (contract `0.7.6`) shows the value masked by the rule `last_four`, `first_four` or `nullify`; the first two need a string column, and a column of another type takes `nullify`.
 - `policy.authz.rowFilters` becomes one row access policy per table, attached to the table. A role that no filter names reads every row, and a role in several filtered principals reads the union of their rows.
 - The policies are named `FLUID_MASK_<TABLE>_<COLUMN>_<hash>` and `FLUID_RF_<TABLE>_<hash>`.
-- A masking policy or row access policy that leaves the contract is dropped on the next apply, and the data-loss gate does not stop it, since neither holds rows.
+- A masking policy or row access policy that leaves the contract is dropped on the next apply, and the data-loss gate does not stop it, since neither holds rows. *(since 0.54.0, [forge-cli #1467](https://github.com/Agenticstiger/forge-cli/pull/1467))* That apply stops first unless it is given `--allow-policy-removal`, and so does one that would take a policy set outside forge off a table (see [Snowflake policy removal gate](../cli/apply.md#snowflake-policy-removal-gate)). A masking policy or a tag set outside the contract on a forge table is left as it is by an apply that does not replace the table.
 
 A principal becomes a Snowflake role through `binding.principals`, for example `group:analysts: ANALYST`. A binding with no `binding.principals` takes a principal written `role:<NAME>` as that role. A principal that the binding does not map to a role is refused with its fix; map it to `[]` for no role. A contract older than `0.7.6` has no `binding.principals`, so write each principal as `role:<NAME>`, or move the contract to `0.7.6`. Do not write `role:` into a contract that also binds to GCP or AWS, since those providers refuse a `role:` principal; move such a contract to `0.7.6` and map its principals per cloud.
 
@@ -1129,6 +1185,7 @@ These are refused, each with what to change, where they were ignored or not chec
 
 - **Which builds count.** Inline SQL that declares `execution.runtime.platform: snowflake`; and, with no platform or `snowflake`, a dbt build whose engine names no other adapter (`dbt`, `dbt-core`, `dbt-snowflake`, not `dbt-bigquery`), a script or an acquisition. A build that declares another platform (local, DuckDB, GCP, AWS, Databricks) runs there and does not count, except a build whose engine is `dbt-snowflake`, which counts whatever platform it declares. A build whose platform is still a `{{ env.* }}` template counts only as it resolves. A Databricks job, a Flink job and a streaming connector (Kafka Connect, Debezium) never count. Only the selected build counts (`--build-id`).
 - **The data-loss gate stays on** for the second apply, whatever the run passed. A table the build recreated in a shape the module would replace is refused (`apply_governance_after_build_refused`) with the fix, and `--allow-data-loss` does not apply to this step.
+- **A policy removal is not allowed here.** *(since 0.54.0, [forge-cli #1467](https://github.com/Agenticstiger/forge-cli/pull/1467))* The second apply is not given `--allow-policy-removal`: a build can attach a policy the contract does not declare, and the apply then stops and says that the build ran (see [Snowflake policy removal gate](../cli/apply.md#snowflake-policy-removal-gate)).
 - **A failed build too.** A build that failed part way may already have recreated the table, so the second apply runs after it. The run's exit code is the build's when the build failed, and the second apply's otherwise.
 - **A grant waits for its masks.** On every apply, a table's grants are attached after its column masking policies and removed before them, so a mask that fails to attach leaves the grant unapplied, and a failed mask no longer leaves a reader on an unmasked column.
 - **The Time Travel retention is put back too.** *(since 0.54.0, [forge-cli #1458](https://github.com/Agenticstiger/forge-cli/pull/1458))* A table created again takes its schema's retention, so when the contract declares one, the second apply sets the declared days again, and the line printed before it names the retention (see [The apply after a build](#the-apply-after-a-build)).
@@ -1238,6 +1295,7 @@ What the view does not carry is named by `fluid plan --tofu` and `fluid apply` a
 ### Known limits
 
 - A week grain (`DATE_TRUNC('WEEK', ...)`) follows the querying session's `WEEK_START`: the contract states no week start.
+- *(since 0.54.0, [forge-cli #1486](https://github.com/Agenticstiger/forge-cli/pull/1486))* A new column of a table that exists, declared in the same change as a dimension, a measure or a key that reads it, stops `fluid apply`: the module is applied before the build adds the column, so Snowflake refuses the new semantic view (`invalid identifier`) after the old one is dropped. The view and the grants on it are then gone, the build has not run, and later runs stop the same way. To go on, take out what reads the column, keep the column and apply with `fluid apply --mode amend-and-build`, which brings the view and its grants back and adds the column. Then add what reads it and apply again. To avoid the stop, declare the column alone, apply with the build, and add what reads it in a second change.
 - `fluid verify` compiles a relationship only when the view has a metric and the joined table gives a dimension, and it does not compare comments or synonyms. See [The `semantic_view` row](../cli/verify.md#the-semantic-view-row).
 
 ## Quality rules as data metric functions
@@ -1259,6 +1317,8 @@ A Snowflake table whose `contract.dq.rules` hold a rule that a data metric funct
 | `valid_values` with listed values | `ACCEPTED_VALUES` = 0, written so that a NULL is accepted (`c -> c IS NULL OR c IN (...)`) | `fluid test` skips NULLs. |
 | `freshness` with a window | `FRESHNESS` at most the window in seconds, on a `DATE`, `TIMESTAMP_LTZ` or `TIMESTAMP_TZ` column; with no column named, on the table's last change | Both read the latest value that is not NULL. |
 
+*(since 0.54.0, [forge-cli #1486](https://github.com/Agenticstiger/forge-cli/pull/1486))* `completeness`, `uniqueness` and `valid_values` are attached on a `DATE`, `FLOAT`, `NUMBER`, `TIMESTAMP_LTZ`, `TIMESTAMP_NTZ`, `TIMESTAMP_TZ` or `VARCHAR` column, as the contract types it, and `freshness` on the types its own function takes. A rule on a column of another type, a `BOOLEAN` one for example, is not attached.
+
 For a rule `member_known` (`completeness` on `MEMBER_ID`) of the table `SHELF_DB.LENDING.LOANS`, the module runs:
 
 ```sql
@@ -1267,12 +1327,13 @@ ALTER TABLE "SHELF_DB"."LENDING"."LOANS" ADD DATA METRIC FUNCTION SNOWFLAKE.CORE
 
 - **An expectation is named after its rule id,** in upper case with any character other than a letter, a digit or `_` turned into `_` (`member_known` becomes `MEMBER_KNOWN`), and the name is written quoted. Two rules that map to one name are told apart, and a rule over several columns gets `NAME`, `NAME__2` and on. Several rules on one DMF and the same columns become one association with several expectations, because Snowflake holds one association per DMF and columns.
 - **Contract text reaches the SQL as a literal.** A listed value is a Snowflake string literal with the quote and the backslash doubled and every character that is not printable ASCII written as `\uXXXX`, so a line break or a direction mark never reaches the SQL, the module or the plan as it is. A column name that cannot be written safely (for example one with a double quote, a control character or a format character) is not attached, and the plan names it.
-- **A rule that names a variable the apply does not fill in is not attached,** and the plan says so. That covers a variable named like a credential, which the module leaves as written.
+- **A rule that names a variable the apply does not fill in is not attached,** and `fluid plan --tofu` says so. That covers a variable named like a credential, which the module leaves as written.
 
 ### What is not attached
 
-A rule that no data metric function measures the way `fluid test` does is never refused. It is left out of Snowflake, the dbt tests and `fluid test` read it as before, and the plan names it with the reason. These are the main cases, not a complete list:
+A rule that no data metric function measures the way `fluid test` does is never refused. It is left out of Snowflake, the dbt tests and `fluid test` read it as before, and `fluid plan --tofu` and `fluid apply` name it with the reason. These are the main cases, not a complete list:
 
+- a `completeness`, `uniqueness` or `valid_values` rule on a column of a type its function does not take;
 - a `uniqueness` rule that allows repeated values;
 - a `uniqueness` key with a column that is not required, since `DUPLICATE_COUNT` counts NULL as a value where `fluid test` leaves the row out;
 - a `valid_values` rule on a column that also declares a pattern, a range or a reference;
@@ -1280,7 +1341,7 @@ A rule that no data metric function measures the way `fluid test` does is never 
 - a rule of any other type, such as `accuracy`, `schema`, `anomaly_detection`, `drift_detection` or `condition`;
 - a rule whose column the contract does not declare, and one the plan cannot read (a `valid_values` rule that lists no values, or a threshold that is not a number, for example).
 
-A view and an Iceberg table get none at all: Snowflake refuses a schedule on change for a view, and the plan says so for both. `fluid apply` prints the plan's notes before it applies, for example:
+A view and an Iceberg table get none at all: Snowflake refuses a schedule on change for a view, and `fluid plan --tofu` says so for both. `fluid apply` prints the same notes, for example:
 
 ```text
   note: exposes[0] (loans): 4 quality rule expectation(s) attached as Snowflake data metric functions, run on every change to the table (unless it has a schedule of its own) as serverless compute billed to the account. An empty table violates none of them
@@ -1294,7 +1355,7 @@ Two more notes can follow. A freshness rule that names no column says it checks 
 
 - **On every change to the table.** The module sets `DATA_METRIC_SCHEDULE = 'TRIGGER_ON_CHANGES'` only on a table that has no schedule of its own (the level of `SHOW PARAMETERS ... IN TABLE` is not `TABLE`). A schedule that the table has, or that you set on it by hand, is kept, and the module never unsets one.
 - **The contract cannot set a schedule.** `contract.dq.monitoring.window` is not read as one: the schema describes it as no more than an ISO duration.
-- **They are serverless compute billed to the account,** and the plan says so.
+- **They are serverless compute billed to the account,** and `fluid plan --tofu` says so.
 
 ### A build that creates the table again
 
@@ -1351,7 +1412,8 @@ exposes:
 - An empty table, or a freshness column with no value, violates none of these expectations, where `fluid test` fails the rule: Snowflake takes no condition on a NULL value.
 - A table that stops changing is caught by `fluid verify`, which evaluates the expectations when it runs, or by a timed `DATA_METRIC_SCHEDULE` that you set on the table.
 - A key over required columns counts a NULL as a value: a table that holds one there, against the contract, violates the expectation where `fluid test` passes.
-- A freshness rule is attached by the column type the contract declares. A build that writes the column as another type fails the apply after the build, at that step.
+- A rule is attached by the column type the contract declares. A build that writes the column as a type the function does not take fails the apply after the build, at that step.
+- *(since 0.54.0, [forge-cli #1486](https://github.com/Agenticstiger/forge-cli/pull/1486))* A rule attached over a new column of a table that exists, declared in the same change, stops `fluid apply` at its step: the module is applied before the build adds the column. The build does not run, later runs stop the same way, and the functions attached before stay. To go on, take the rule out, keep the column and apply with `fluid apply --mode amend-and-build`, then add the rule and apply again. To avoid the stop, declare the column alone, apply with the build, and add the rule in a second change.
 - A DMF that something else attaches to the same columns after a build creates the table again, and before the next `fluid apply`, is replaced by the module's: a drop names the DMF and its columns only.
 - An association dropped by hand comes back when the table is next created, or with `tofu apply -replace` on its step, not on a plain `fluid apply`. `fluid verify` reports it.
 - A changed table comment, or another in-place change to the table, replaces the associations once on that apply: they are dropped, then attached.
