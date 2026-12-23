@@ -63,6 +63,8 @@ docs_only_ok:
 # This is the escape hatch for pages that document a genuinely unreleased
 # capability, or a command the core CLI does not register. Say which, and why.
 flag_oracle_ok:
+  # --expect-release-digest is on forge-cli main only; drop at the pin bump that carries it.
+  - docs/cli/apply.md::--expect-release-digest
   - docs/cli/export-odps.md
                      # The whole page documents the retired top-level
                      # `fluid export-odps`; see the docs_only_ok entry above for

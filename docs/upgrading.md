@@ -2472,6 +2472,10 @@ Each of the other changes of this release carries an upgrade note in forge-cli's
 - **OpenTofu keeps its data directory outside the project, and a local apply keeps its state beside the contract.** See [Environment variables](./advanced/environment-variables.md) and [Local provider](./providers/local.md#where-paths-resolve).
 - **Printed text masks a short credential value only at 6 characters or more.** See [Production troubleshooting](./advanced/production-troubleshooting.md).
 
+## Not in a release yet
+
+*On forge-cli `main`, not yet in a release ([forge-cli #1480](https://github.com/Agenticstiger/forge-cli/pull/1480)).* **`fluid apply --require-signed` needs `--expect-release-digest`.** A signature proves who signed a release, not which release was meant. Add the digest to every such command, or set `FLUID_EXPECT_RELEASE_DIGEST` for that step; without it the command exits `2`. Take the digest from the run that sealed the release or from its approval, not from the folder you apply. See [Naming the release to apply](./cli/apply.md#naming-the-release-to-apply).
+
 ## Changes in 0.53.0
 
 `0.53.0` writes the newest version of each standard in stage 3 (ODPS 4.2, Bitol ODPS `v1.1.0` and ODCS 3.2.0) and lets an option choose each version, and reads each document in stage 4 by the version it declares. On Snowflake the module writes a plain column name in upper case, the plan stops when a role the contract names does not exist, `fluid apply` warns when a build runs as a role that a column restriction or row filter covers, and each dialect column type maps to the Snowflake type it names. Exports keep a key that only describes a secret and still leave out a value that holds one, and a credential name that ends in `PAT` is read as a credential's.
