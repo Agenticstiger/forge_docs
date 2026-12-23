@@ -1,7 +1,7 @@
 # Local Provider
 
 **Status:** ✅ Production Ready  
-**Docs Baseline:** CLI `0.18.1`, released on 5 October 2026. The site follows newer releases, and a part marked *(since …)* or *(on forge-cli `main`)* describes a later change.<br>  <!-- cli-version: historical -->
+**Docs Baseline:** CLI `0.53.0`, released on 20 December 2026. A part marked *(since …)* names the release that added it, and a part marked *on forge-cli `main`* is not in a release yet.<br>  <!-- cli-version: historical -->
 **Engine:** DuckDB (1.5.0 or later)
 
 > **Why it matters**
@@ -18,9 +18,9 @@
 pip install "data-product-forge[local]"
 ```
 
-The `local` extra brings DuckDB (`duckdb>=1.5.0`) and pandas. Without it, a build fails with `duckdb not installed. Install it with: pip install duckdb`.
+The `local` extra brings DuckDB (`duckdb>=1.5.0`) and pandas. Without it, a build fails with `duckdb not installed. Install it with: pip install 'duckdb>=1.5,<3'`.
 
-*(since 0.47.0, [forge-cli #1254](https://github.com/Agenticstiger/forge-cli/pull/1254))* The extra asks for `pytz`, which DuckDB 1.5 uses to return a timezone-aware value (`now()`, a `TIMESTAMPTZ` column) and which pandas 3 no longer installs. *(since 0.48.0, [forge-cli #1275](https://github.com/Agenticstiger/forge-cli/pull/1275))* The extra asks for `duckdb>=1.5.0,<3`: DuckDB 1.5.x and 2.x are both supported (2.x needs Python 3.11 or newer; Python 3.10 stays on 1.5.x), and the message for a missing DuckDB reads `Install it with: pip install 'duckdb>=1.5,<3'`. See [Installing next to the FLUX engine](../getting-started/README.md#installing-next-to-the-flux-engine).
+*(since 0.47.0, [forge-cli #1254](https://github.com/Agenticstiger/forge-cli/pull/1254))* The extra asks for `pytz`, which DuckDB 1.5 uses to return a timezone-aware value (`now()`, a `TIMESTAMPTZ` column) and which pandas 3 no longer installs. *(since 0.48.0, [forge-cli #1275](https://github.com/Agenticstiger/forge-cli/pull/1275))* The extra asks for `duckdb>=1.5.0,<3`: DuckDB 1.5.x and 2.x are both supported (2.x needs Python 3.11 or newer; Python 3.10 stays on 1.5.x). See [Installing next to the FLUX engine](../getting-started/README.md#installing-next-to-the-flux-engine).
 
 ### A minimal contract
 
@@ -118,8 +118,8 @@ On the local provider a plain `fluid apply` runs the build's SQL; no `--mode ame
 |---|---|
 | `name` | The view name the SQL uses (`customers_raw` above) |
 | `path` | The file; a glob such as `data/sales_*.csv` works |
-| `format` | `csv`, `parquet` or `json`. Read by a plain `fluid apply`; `--mode amend-and-build` picks the reader from the file extension and ignores it |
-| `schema` | Optional column types for the view |
+| `format` | `csv`, `parquet` or `json`. A plain `fluid apply` reads an input with no `format` as CSV, whatever its suffix, so declare it for Parquet and JSON; `--mode amend-and-build` picks the reader from the file extension and ignores it |
+| `schema` | Accepted and not applied: the types come from the file. Cast in the SQL |
 
 `fluid apply` registers each entry as a DuckDB view before the SQL runs. `fluid generate transformation` writes the same statements to `00_inputs.sql` next to the build's SQL, so the generated script runs on its own:
 
@@ -134,7 +134,7 @@ An expose can have the name of an input table, a copy of that table under the sa
 
 ### Reading another product
 
-A `consumes[]` entry the SQL names by its `exposeId` is bound to the upstream product's output. A `local` upstream is read at its `location.path`, relative to the upstream contract's directory; the upstream contract is found under the nearest `fluid.workspace.yaml` or in `FLUID_UPSTREAM_CONTRACTS`. A `parameters.inputs` entry with the same `name` wins over that lookup. [`fluid apply`](../cli/apply.md) lists the discovery rules. When a `consumes[]` entry is neither resolved nor declared, apply logs `local_consumes_not_bound`.
+With `--mode amend-and-build` or `replace-and-build`, a `consumes[]` entry the SQL names by its `exposeId` is bound to the upstream product's output; a plain `fluid apply` does not resolve `consumes[]`, so declare the file under `parameters.inputs` there. A `local` upstream is read at its `location.path`, relative to the upstream contract's directory; the upstream contract is found under the nearest `fluid.workspace.yaml` or in `FLUID_UPSTREAM_CONTRACTS`. A `parameters.inputs` entry with the same `name` wins over that lookup. [`fluid apply`](../cli/apply.md) lists the discovery rules. An entry the SQL reads that cannot be resolved fails the build; one the SQL does not read is logged (`local_consumes_not_bound`).
 
 ---
 
@@ -152,9 +152,7 @@ Through 0.47.0, run `fluid apply` from the contract's directory: from anywhere e
 
 *(since 0.48.0, [forge-cli #1275](https://github.com/Agenticstiger/forge-cli/pull/1275))* A contract that routes through OpenTofu (a cloud provider) keeps its local state beside the contract in the same way: `fluid apply /path/contract.fluid.yaml` from another folder used to keep it under the folder the command was typed in, and `fluid diff` and `fluid verify` now look beside the contract too. A state an earlier release left under the start folder is not planned past. The run stops with `apply_state_in_start_folder`, which names both folders and the `mv` that moves it, because a plan from the contract's folder would create every resource again. `fluid apply plan.json` refuses a state left in the start folder the same way. A remote backend and a given `--workspace-dir` are unchanged.
 
-::: warning A failed local build can leave a placeholder file
-As of 0.18.1, when the build's SQL fails, the provider still writes a 24-byte placeholder (`id,value` / `1,materialized`, not Parquet) at the output path, although the apply exits 1. A later `fluid verify` then reports `No magic bytes found`. Delete the file, or re-run the build, before trusting the output.
-:::
+When the build's SQL fails, `fluid apply` exits 1 and writes no placeholder file. A file an earlier run left at the output path stays as it was.
 
 A `{{ env.NAME }}` placeholder in an output path resolves the same way in `fluid apply`, `fluid verify` and `fluid diff`, so chained products can share a data directory:
 
@@ -176,7 +174,7 @@ A relative contract path that climbs out of the working directory (`fluid apply 
 
 ## What build SQL can read (since 0.18.0)
 
-Contract SQL runs in a DuckDB sandbox. It can read and write the contract's directory, the FLUID workspace around it, `./runtime`, the run's scratch directory, the declared inputs and outputs inside those directories, and the directories an operator lists in `FLUID_DUCKDB_ALLOWED_DIRS`. On a DuckDB 2.0 release, see [The path check on DuckDB 2.0](../advanced/duckdb-sandbox.md#the-path-check-on-duckdb-2-0). Refused, with the build failing:
+Contract SQL runs in a DuckDB sandbox. It can read and write the contract's directory, the FLUID workspace around it, `./runtime`, the run's scratch directory, the declared inputs and outputs inside those directories, declared files under the roots that `FLUID_UPSTREAM_CONTRACTS` names, the object-store locations the contract declares, and the directories an operator lists in `FLUID_DUCKDB_ALLOWED_DIRS`. On a DuckDB 2.0 release, see [The path check on DuckDB 2.0](../advanced/duckdb-sandbox.md#the-path-check-on-duckdb-2-0). Refused, with the build failing:
 
 | SQL | What you see |
 |---|---|
@@ -348,7 +346,7 @@ A run record under `.fluid/runs/<product id>/<build id>/runs/` names the snapsho
 - **The binding must name the file.** `binding.location.path` must end in `.parquet` or `.pq`, the file the build writes. A path such as `out/loans.csv` is refused for these builds (a SQL build still rewrites its suffix).
 - **A runner that lands no single file is refused by name.** A dlt, Airbyte or Meltano build writes its tables through its own destination, so a local Iceberg expose that one of them writes is refused where it used to pass unpublished. Land the table with a DuckDB acquisition build, a dbt build, a script or a SQL build instead.
 - **The catalogue is asked before the build runs.** A refusal there stops the build before it writes anything.
-- **The file must have changed during the run.** A build that ran but did not write the file during that run fails instead of publishing an earlier file. An incremental DuckDB run that landed no rows leaves the table as it is.
+- **The file must have changed during the run.** A build that names its `outputs` and did not write the file during that run fails instead of publishing an earlier file. An incremental DuckDB run that landed no rows leaves the table as it is, when the last publish sent that same file.
 - **The file is read only from where a SQL build's output may go:** inside the contract's folder, its workspace or a folder `FLUID_DUCKDB_ALLOWED_DIRS` lists, links followed, checked before the build runs and again before the file is read.
 - **The record is kept as `<build id>.publish`.** It sits beside the build's own run record, under a name that the dbt and acquisition checks, which read the newest record of a build, never read. `fluid verify` fails an expose with no recorded publish and names `--mode amend-and-build`.
 
@@ -359,7 +357,7 @@ exposes[0].binding.location.path: build 'land_loans' cannot land the file for th
 ```
 
 ::: warning Known limits
-A DuckDB acquisition build masks at landing, yet its local Iceberg expose is refused while a masking policy is declared. When a publish fails after the runner succeeded, the apply report attaches the runner's record, not the failed publish's. A dbt or script build reports no row count for the publish. `fluid verify` trusts an unsigned publish record, as its other checks do.
+A DuckDB acquisition build masks at landing, yet its local Iceberg expose is refused while a masking policy is declared. When a publish fails after the runner succeeded, the apply report attaches the runner's record, not the failed publish's. A dbt or script build reports no row count for the publish. `fluid verify` uses only a publish record that this machine signed, so a publish made on another machine does not count.
 :::
 
 ### What is refused
@@ -382,6 +380,7 @@ Every refusal has that opening and that ending. The part after `Here the local I
 | The table would be partitioned (`location.partitionBy` or `icebergConfig.partitionSpec`) | `binding.location.partitionBy asks for a partitioned table, and the local writer writes unpartitioned tables only.` |
 | The expose declares `policy.privacy.masking` | `An expose with a masking policy is refused by the Iceberg publish. This expose declares policy.privacy.masking on member_id.` Fix: `Keep policy.privacy.masking on the expose: a build that masks at landing reads it, and without it the rows are published as they are. The Iceberg publish of a masked expose is supported only for a SQL build that writes the masking into its SQL, so declare the columns as they then land. A build that is not a SQL build cannot publish this expose.`  |
 | `location.path` is a URI | `binding.location.path is a URI, and the local writer publishes a file this machine writes.` |
+| A namespace or table name is not plain | `binding.location.table is not a name the writer accepts.` Fix: `Use only letters, digits and _ in binding.location.table.` |
 | Two exposes name one table | `Exposes 'loans', 'loans_copy' name the same table, and each publish replaces its rows, so only the last one's would be left.` |
 | A setting names a variable that looks like a credential | `binding.location.uri names CATALOG_TOKEN, which looks like a credential. The value would be sent to the catalogue and printed, and the local writer sends no credentials.` |
 | The URL holds a user name or password | `The catalogue URL carries a user name or password, and the local writer sends no credentials.` What stands before the `@` is never printed. |
@@ -400,6 +399,8 @@ These stop `fluid apply` before anything is written. Most come from the catalogu
 | The table's storage is not S3 | `The table location is not s3, s3a or s3n, and the local writer writes S3 storage only.` Fix: `Use a warehouse on S3 or an S3-compatible store.` |
 | The storage endpoint is not AWS or on this machine, and the catalogue sent no storage keys | `The catalogue names storage endpoint host 'storage.example.com' and sent no storage keys. This machine's AWS keys go to AWS or to a loopback endpoint only.` Fix: `Have the warehouse send vended credentials (enable STS on its storage).` |
 | The table exists with another schema | `The table iceberg.loans does not match contract.schema: fee is double in the table and decimal(10, 2) in the contract.` Fix: `The local writer does not change a table's schema: change contract.schema to match, or publish to a new table.` |
+| The table holds equality deletes | `The table iceberg.loans holds equality deletes, which a change-data-capture sink that applies changes writes, and the local writer cannot read or replace a table that holds them.` Fix: `Publish to another table, or compact this one (rewrite its data files) with an engine that reads equality deletes first.` |
+| The existing table is partitioned | `The table iceberg.loans is partitioned, and the local writer writes unpartitioned tables only.` Fix: publish to another table, or write this one with an engine that partitions it. |
 | `--mode create-only`, and the table exists | `The table iceberg.loans already exists, and the apply mode is create-only.` Fix: `Apply with a mode that may replace the table's rows.` |
 | A variable would go to a host the operator has not paired it with | `DATA_DIR would go with the publish to 'catalog.example.com', which is not this machine, and the operator has not paired it with that host.` The fix prints the `export` line: see [A variable that leaves this machine](#a-variable-that-leaves-this-machine). |
 
@@ -409,6 +410,8 @@ These stop `fluid apply` while it publishes. The Parquet file has landed. The fi
 | --- | --- |
 | The data and `contract.schema` name different columns | `The data in <file> does not match contract.schema: missing ['fee'], not declared []. Make the build's columns and contract.schema agree, name for name.` |
 | A conversion would change a value | `Column 'loan_id' cannot be converted from int64 to boolean without losing data. Cast 'loan_id' in the build's SQL, or declare the type it holds.` An integer read as a timestamp or a boolean, bytes read as text and a double beyond a float's range are refused the same way, and the message names the column. |
+| A required column holds nulls | `Column 'fee' is required but has 3 null values. Remove the nulls, or declare 'fee' as not required.` |
+| Another writer committed first | `another writer changed the table; run apply again` |
 | The catalogue does not say whether the commit landed | `the catalogue at http://127.0.0.1:8283 did not say whether the commit landed. Read the table before running apply again.` The table may or may not have changed: read it before you apply again. |
 
 A publish that fails is recorded as failed in the run record, and `fluid apply` exits 1.
@@ -455,9 +458,10 @@ Each fails when the file says nothing about the table:
 | --- | --- |
 | No publish is recorded beside the contract | `no publish of iceberg.loans is recorded beside this contract. Run fluid apply, then verify again.` (`fluid verify` only) |
 | The last publish failed | `the last publish of iceberg.loans failed, so the file is not the table. Run fluid apply, then verify again.` |
+| A publish record of the table that this machine did not sign for its build | `a publish record of iceberg.loans ... was found that this machine did not sign for its build, so it is not used; the table is not checkable from it` |
 | The file's content changed after the last publish (touching it does not count) | `the file was written again after the last publish of iceberg.loans. Run fluid apply, then verify again.` |
 
-`fluid test` reports the last two as a failed `Resource exists` check, with the same reason. On its `Target:` line `fluid verify` names the table, `iceberg.loans` after a failed publish, and `no table` for a binding that names none; that expose is skipped, with the refusal text above.
+`fluid test` reports every state but the first as a failed `Resource exists` check, with the same reason. On its `Target:` line `fluid verify` names the table, `iceberg.loans` after a failed publish, and `no table` for a binding that names none; that expose is skipped, with the refusal text above.
 
 ### What it does not do
 
@@ -591,7 +595,7 @@ duckdb -c "SELECT * FROM 'runtime/out/customers.parquet' LIMIT 10"
 
 ## What `fluid verify` checks on a local file
 
-For a local output, `fluid verify` checks column names, the row count, and the shape of masked columns. Data types, constraints and location are not checked. A missing or unreadable file is an error and fails the run.
+For a local output, `fluid verify` checks column names and the shape of masked columns, and reports the row count without judging it. Data types, constraints and location are not checked. A missing or unreadable file is an error and fails the run.
 
 *(since 0.48.0, [forge-cli #1275](https://github.com/Agenticstiger/forge-cli/pull/1275))* The quickstart (`fluid init --quickstart`) passes `fluid verify --strict` as generated: its `high_value_customers` expose declares the four columns (`country`, `industry`, `rfm_score`, `engagement_level`) that the stage filling it already wrote. A test runs `validate`, `apply` and `verify --strict` on every bundled template and on the quickstart.
 
@@ -609,8 +613,6 @@ An `s3://` output is read from the store: see [Local files](../cli/verify.md#loc
 
 ::: warning Masking on a local embedded-SQL build
 *(since 0.47.0, [forge-cli #1255](https://github.com/Agenticstiger/forge-cli/pull/1255))* The default `fluid apply` does not apply `policy.privacy.masking` to what an embedded-SQL build writes. It checks the shape of each masked column and refuses, before any masked file is put in place, when a value does not have the shape of its strategy: see [Masked columns the local apply writes](#masked-columns-the-local-apply-writes). `fluid verify` checks the shape of the file that landed and reports a column that does not have it as CRITICAL (`masked column(s) did not land treated`), and only `fluid verify --strict` exits 1. An acquisition build on DuckDB applies the masking at landing; see [source-aligned acquisition](../advanced/source-aligned-acquisition.md).
-
-As of 0.18.1 and until that change is in a release, an embedded-SQL build that lands a local file neither applies nor refuses the rule, and `fluid apply` exits 0.
 :::
 
 ---
