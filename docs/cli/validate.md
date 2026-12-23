@@ -225,10 +225,12 @@ The reason names the character or the length: `it has a control character (U+000
 
 ### Semantics a semantic view cannot hold
 
-*(since 0.54.0, [forge-cli #1462](https://github.com/Agenticstiger/forge-cli/pull/1462))* A Snowflake expose's `semantics` that a semantic view cannot hold exactly are refused, each with its fix: a measure with a `nonAdditiveDimension`, semantics on a table with column restrictions or row filters, a relationship or an expression the view does not take, and others. The full list is in [What semantic views refuse](../providers/snowflake.md#what-semantic-views-refuse).
+*(since 0.54.0, [forge-cli #1489](https://github.com/Agenticstiger/forge-cli/pull/1489))* A Snowflake expose whose `semantics` cannot be written as a semantic view is still valid. It gets no view and a note that names the table, the reason and what to change, with the code `ERR_CONTRACT_SEMANTIC_VIEW`. `--strict` does not fail on it. A view that joins such a table is not written either. Semantics whose fields have a type the contract schema does not allow are still an error. The full list of reasons is in [Which tables get no semantic view](../providers/snowflake.md#which-tables-get-no-semantic-view).
 
 ```text
- 1. exposes[loans] semantics.measures[0] (FINE_TOTAL) has a nonAdditiveDimension, which the Snowflake semantic view this release writes cannot hold (provider 2.25.0 has no NON ADDITIVE BY): the view would add up what the contract says does not add up. Remove the nonAdditiveDimension, or the measure, from this Snowflake expose's semantics.
+Validation Notes:
+=================
+ 1. exposes[loans] (table LOANS): no semantic view is written for it, as its semantics do not fit one; nothing else of the table changes. exposes[loans] semantics.measures[0] (OPEN_COUNT) takes 'sum' over a boolean value: it takes numbers only. Aggregate a number (a CAST to one counts), or use min, max, count or count_distinct.
 ```
 
 ## Exit codes

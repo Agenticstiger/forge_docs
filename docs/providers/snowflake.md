@@ -44,7 +44,7 @@ The Snowflake provider turns a FLUID contract into real Snowflake infrastructure
 - ✅ **Tasks from `orchestration.tasks`, as declared or refused** *(since 0.54.0, [forge-cli #1424](https://github.com/Agenticstiger/forge-cli/pull/1424))*: an entry with a `name` and `sql` becomes a Snowflake task, and a schedule that cannot be written, an entry that would be two tasks or a task with nowhere to be created is refused (see [Tasks from `orchestration.tasks`](#tasks-from-orchestration-tasks))
 - ✅ **Columns selected by tag** *(since 0.54.0, [forge-cli #1425](https://github.com/Agenticstiger/forge-cli/pull/1425))*: a column restriction can write `tag: pii` instead of `columns`, and a restriction whose columns cannot be told is refused (see [Columns selected by tag](#columns-selected-by-tag))
 - ✅ **dbt models that build the declared table** *(since 0.54.0, [forge-cli #1428](https://github.com/Agenticstiger/forge-cli/pull/1428))*: the model forge generates for a Snowflake table takes its declared database, schema and table, so the rows land in the table that carries the grants and policies (see [A dbt model builds the table the module declares](#a-dbt-model-builds-the-table-the-module-declares))
-- ✅ **Semantic views** *(since 0.54.0, [forge-cli #1462](https://github.com/Agenticstiger/forge-cli/pull/1462))*: an expose's `semantics` become a Snowflake semantic view beside its table, readable by the roles that read every table it names, and what a view cannot hold is refused (see [Semantic views](#semantic-views))
+- ✅ **Semantic views** *(since 0.54.0, [forge-cli #1462](https://github.com/Agenticstiger/forge-cli/pull/1462))*: an expose's `semantics` become a Snowflake semantic view beside its table, readable by the roles that read every table it names. A table whose semantics do not fit a view gets none and a note *(since 0.54.0, [forge-cli #1489](https://github.com/Agenticstiger/forge-cli/pull/1489))* (see [Semantic views](#semantic-views))
 - ✅ **Universal Pipeline**: the same Jenkinsfile as GCP and AWS
 
 ## Choose Your Starting Path
@@ -676,7 +676,7 @@ When you run `fluid apply` on the contract above, the OpenTofu module creates th
 
 *(since 0.54.0, [forge-cli #1458](https://github.com/Agenticstiger/forge-cli/pull/1458))* A table that declares `data_retention_time_in_days` gets that Time Travel retention on the table resource itself (see [Time Travel retention](#time-travel-retention)).
 
-*(since 0.54.0, [forge-cli #1462](https://github.com/Agenticstiger/forge-cli/pull/1462))* A table expose whose `semantics` hold a dimension, a measure or a metric also gets a semantic view (see [Semantic views](#semantic-views)).
+*(since 0.54.0, [forge-cli #1462](https://github.com/Agenticstiger/forge-cli/pull/1462))* A table expose whose `semantics` hold a dimension, a measure or a metric also gets a semantic view, when its semantics fit one *(since 0.54.0, [forge-cli #1489](https://github.com/Agenticstiger/forge-cli/pull/1489))* (see [Semantic views](#semantic-views)).
 
 *(since 0.54.0, [forge-cli #1424](https://github.com/Agenticstiger/forge-cli/pull/1424))* An isolated warehouse that the module creates (`containers.warehouse: isolated`) is written as a `STANDARD` warehouse. An account's default type can be adaptive, which ignores a warehouse's size and auto-suspend. The provider already creates a standard one, so a warehouse created earlier plans no change.
 
@@ -1237,7 +1237,7 @@ Through 0.50.x the Snowflake module emitted `snowflake_masking_policy`, `snowfla
 
 ## Semantic views
 
-*(since 0.54.0, [forge-cli #1462](https://github.com/Agenticstiger/forge-cli/pull/1462))* A Snowflake table expose whose `semantics` hold a dimension, a measure or a metric gets a semantic view named `<TABLE>_SEMANTIC_MODEL`, in the table's database and schema, created by `fluid apply`. Cortex Analyst, Snowsight and `SELECT * FROM SEMANTIC_VIEW(...)` then read the contract's model. A plain name is written in upper case and quoted. A name that exists only quoted in Snowflake, such as a column `Due Date`, keeps its case.
+*(since 0.54.0, [forge-cli #1462](https://github.com/Agenticstiger/forge-cli/pull/1462))* A Snowflake table expose whose `semantics` hold a dimension, a measure or a metric gets a semantic view named `<TABLE>_SEMANTIC_MODEL`, in the table's database and schema, created by `fluid apply`, when its semantics fit one *(since 0.54.0, [forge-cli #1489](https://github.com/Agenticstiger/forge-cli/pull/1489))* (see [Which tables get no semantic view](#which-tables-get-no-semantic-view)). Cortex Analyst, Snowsight and `SELECT * FROM SEMANTIC_VIEW(...)` then read the contract's model. A plain name is written in upper case and quoted. A name that exists only quoted in Snowflake, such as a column `Due Date`, keeps its case.
 
 ```yaml
 semantics:
@@ -1254,20 +1254,24 @@ semantics:
 For a table `LOANS` this makes `LOANS_SEMANTIC_MODEL`.
 
 ::: warning Upgrading: the first apply creates a view
-The first `fluid apply` after the upgrade creates a semantic view for every Snowflake expose whose `semantics` hold a dimension, a measure or a metric. Some semantics that did nothing on Snowflake before are now refused: see [What is refused](#what-semantic-views-refuse).
+The first `fluid apply` after the upgrade creates a semantic view for each Snowflake expose whose `semantics` can be written as one *(since 0.54.0, [forge-cli #1489](https://github.com/Agenticstiger/forge-cli/pull/1489))*. A table whose semantics cannot gets no view, and nothing else changes for it: see [Which tables get no semantic view](#which-tables-get-no-semantic-view).
 :::
 
 | Contract | In the semantic view |
 | --- | --- |
 | `entities` over a column, `dimensions` | Dimensions. A time dimension is read at its grain |
-| `measures` | Metrics: the aggregate over `expr` |
+| `measures` | Metrics: the aggregate over `expr`. A measure that takes `count` over `*` counts the rows *(since 0.54.0, [forge-cli #1489](https://github.com/Agenticstiger/forge-cli/pull/1489))* |
 | A `simple` metric with a `filter` | The aggregate over the rows the filter keeps |
 | A `ratio` metric | `numerator / NULLIF(denominator, 0)` |
 | A `derived` metric | Its `expr` over metrics of the same table |
 | `relationships` to another Snowflake table of the product | A join: the target joins with its own dimensions, keyed by its primary entity or the relationship's `toColumns`. The table is not altered |
 | `description`, `ai-instructions`, `ai-synonyms`, column `description` and `labels.synonyms` | Comments and synonyms |
 
-Each expression is parsed in Snowflake's dialect and held to a closed list: names, literals, operators, `CASE`, a cast to a plain type and pure built-in scalar functions.
+Each expression is parsed in Snowflake's dialect and held to a closed list: names, literals, operators, `CASE`, a cast to a plain type and pure built-in scalar functions. *(since 0.54.0, [forge-cli #1489](https://github.com/Agenticstiger/forge-cli/pull/1489))* The text of a semantic view, its comments and synonyms, is masked.
+
+### What the deploy role needs
+
+*(since 0.54.0, [forge-cli #1489](https://github.com/Agenticstiger/forge-cli/pull/1489))* The role that runs `fluid apply` needs `CREATE SEMANTIC VIEW` on each schema that holds a table that gets a semantic view. A role that creates the schema owns it and has the privilege. Grant it to a role that only creates tables in a schema it does not own. Without it the apply stops after the tables.
 
 ### Who can query a semantic view
 
@@ -1277,25 +1281,46 @@ Each expression is parsed in Snowflake's dialect and held to a closed list: name
 
 Snowflake's provider changes only a view's name and comment in place, so a change to the tables, relationships, dimensions or metrics replaces the view and its grants in the same apply. Queries fail and readers have no access until that apply has finished, and the plan says so. A change to the view's comment alone is made in place; a change to a dimension's or a metric's description replaces the view. Neither the replacement nor taking the semantics out needs `--allow-data-loss`: the view holds no data. The module turns on the provider's preview feature `snowflake_semantic_view_resource`.
 
-### What semantic views refuse
+### Which tables get no semantic view
 
-`fluid validate`, `fluid plan`, `fluid apply` and `fluid generate iac` refuse each of these, naming the field and the fix. On the plan and apply side the kind begins `snowflake-semantic-view-` (`unsupported`, `invalid` or `collision`):
+*(since 0.54.0, [forge-cli #1489](https://github.com/Agenticstiger/forge-cli/pull/1489))* A table whose semantics cannot be written as a semantic view gets no view, and nothing else changes for it: the table, its grants and the rest of the apply are as without the semantics. The contract still validates, plans and applies. A view that joins such a table is not written either, so no view holds only a part of what the contract says.
 
-- a measure with a `nonAdditiveDimension`, and a `ratio` or `derived` metric with a `filter`;
-- a relationship with `joinType: inner`, `asOf`, `sharedColumns` or `minChildren`, one to a table with a validity window, or one to anything but another Snowflake table of the product;
-- semantics on a view or an Iceberg table, or on an expose whose binding names no database, schema and table;
-- semantics on a table with column restrictions or row filters, or a view that joins such a table: not supported yet. Declare them on an expose whose table carries neither;
-- an expression outside the closed list (a user or system function, an aggregate in a dimension, a qualified name, a format string, and some valid functions such as `TO_CHAR`, `TO_NUMBER`, `REGEXP_*` and `INTERVAL`), one the parser reads otherwise than it is written (`IS TRUE`), or one too long or nested too deeply;
-- a dimension or measure over a column that `contract.schema` does not declare, a metric that reads a name its model does not have (such as an earlier period of another metric), and an `hour` or `minute` grain on a `DATE` column;
-- a name that is not a plain identifier, two different definitions under one name in a table (ignoring case), and a dimension or metric named like a column that another expression, key or relationship reads;
-- a view name another table of the product already takes, two tables whose names differ only in punctuation, a double quote or a control character in the name of a key or relationship column, and a backslash or a control character in a description or a synonym.
+You see it in three places:
 
-What the view does not carry is named by `fluid plan --tofu` and `fluid apply` and refused nowhere: `semantics.name` when it is not the table's, `defaultAggTimeDimension`, `aggTimeDimension`, `createMetric: false`, a metric's `owner`, an entity's `lifecycle`, a dimension's `validityParams` (a relationship to a table with a validity window is refused, as above), `tags`, and labels other than `ai-synonyms` and `ai-instructions`.
+- `fluid validate` prints a note (`ERR_CONTRACT_SEMANTIC_VIEW` in `--format json`), which `--strict` does not fail on;
+- `fluid plan --tofu` and `fluid apply` name the table, the reason and what to change;
+- `fluid verify` expects no view for the table, and prints no `semantic_view` row for it.
+
+`fluid generate iac` writes no view for the table. A table gets no view when its semantics:
+
+- **Hold an expression the view does not take:** one outside the plain operators and a closed list of built-in scalar functions (`TO_CHAR`, `TO_NUMBER`, `TO_TIMESTAMP`, `REGEXP_REPLACE`, `LPAD`, `MD5`, `INTERVAL` and a path such as `payload:city` are not on it; neither is a user or system function, a function that asks who is querying, an aggregate in a dimension, a qualified name or a format string), one that reads otherwise than it is written (`IS TRUE`), or one longer than 2000 characters or nested too deeply.
+- **Hold what looks like a secret,** or match a credential of the contract or of the environment: the text of a secret as a literal, a token, a number that is a password, or a comparison of a column named like a credential with a value.
+- **Read what is not there:** a column that `contract.schema` does not declare, or a metric the model does not have.
+- **Take anything but `count` over `*`.**
+- **Take `sum`, `avg`, `median` or `percentile` over anything not known to be a number.** A number is a number column or literal, a `CAST` or `TRY_CAST` to a number type, `LENGTH`, `POSITION`, `CHARINDEX`, `EXTRACT`, a date part such as `YEAR`, `DATEDIFF`, `TIMESTAMPDIFF`, a date minus a date, arithmetic and number functions whose operands are all numbers, a `CASE`, `COALESCE`, `IFF`, `NVL2`, `DECODE`, `GREATEST` or `LEAST` whose values all are, or `NULLIF` of one. So `sum` over `status = 'open'` gives no view, and `sum` over `CASE WHEN status = 'open' THEN 1 ELSE 0 END` gives one.
+- **Give a time dimension a grain over anything not known to be a date, timestamp or time value that takes it:** a column of such a type, `CAST`, `TRY_CAST` or `::` to one, `TO_DATE`, `LAST_DAY`, `CURRENT_DATE`, `CURRENT_TIMESTAMP`, `DATE_TRUNC`, `DATEADD` or `NULLIF` of one, a date plus a number, or a `CASE`, `COALESCE`, `IFF`, `NVL2`, `DECODE`, `GREATEST` or `LEAST` whose values are all of one such kind. A date takes no `hour` or `minute` grain, also not through a cast, and a time takes no other grain.
+- **Use a name the view cannot take:** a name that is not a plain identifier, two different definitions under one name in a table (ignoring case), or a dimension or metric named like a column that another expression, key or relationship reads.
+- **Ask for what a semantic view does not hold:** a measure with a `nonAdditiveDimension`, a `filter` on a `ratio` or `derived` metric, or a relationship other than a plain left join to another Snowflake table of the product that has no validity window (so not `joinType: inner`, `asOf`, `sharedColumns` or `minChildren`), on columns both exposes declare.
+- **Stand on a table no view is written over:** a Snowflake view or an Iceberg table, a binding that names no database, schema and table, a table with column restrictions or row filters, a table that another expose with `semantics` is bound to as well, or one whose view name or keys cannot be written (a view name another table already takes, two tables whose names differ only in punctuation, a double quote or a control character in the name of a key or relationship column).
+- **Hold a backslash or a control character** in a description or a synonym.
+
+### When the apply stops
+
+*(since 0.54.0, [forge-cli #1489](https://github.com/Agenticstiger/forge-cli/pull/1489))* A table with no view does not stop `fluid apply`, except in two cases, both of which would drop a view that an earlier apply created:
+
+- the semantics of that view's expose no longer fit a view, for one of the reasons above;
+- its table, or a table it joins, now has column restrictions or row filters.
+
+The message names the view, says that it and the grants on it would go and that nothing was changed, and gives the reason. No flag passes it. Correct what it names, or take the `semantics` out, which drops the view when no other expose on that table has `semantics`. `fluid plan --tofu` says that the apply will stop. On the plan and apply side the kind begins `snowflake-semantic-view-` (`unsupported`, `invalid` or `collision`).
+
+What the view does not carry is named by `fluid plan --tofu` and `fluid apply`, and does not keep a table from getting a view: `semantics.name` when it is not the table's, `defaultAggTimeDimension`, `aggTimeDimension`, `createMetric: false`, a metric's `owner`, an entity's `lifecycle`, a dimension's `validityParams` (a relationship to a table with a validity window gives no view, as above), `tags`, and labels other than `ai-synonyms` and `ai-instructions`.
 
 ### Known limits
 
 - A week grain (`DATE_TRUNC('WEEK', ...)`) follows the querying session's `WEEK_START`: the contract states no week start.
 - *(since 0.54.0, [forge-cli #1486](https://github.com/Agenticstiger/forge-cli/pull/1486))* A new column of a table that exists, declared in the same change as a dimension, a measure or a key that reads it, stops `fluid apply`: the module is applied before the build adds the column, so Snowflake refuses the new semantic view (`invalid identifier`) after the old one is dropped. The view and the grants on it are then gone, the build has not run, and later runs stop the same way. To go on, take out what reads the column, keep the column and apply with `fluid apply --mode amend-and-build`, which brings the view and its grants back and adds the column. Then add what reads it and apply again. To avoid the stop, declare the column alone, apply with the build, and add what reads it in a second change.
+- *(since 0.54.0, [forge-cli #1489](https://github.com/Agenticstiger/forge-cli/pull/1489))* An expression that Snowflake itself refuses, such as `DATE_TRUNC` over a text column in a dimension without a grain, stops the apply: correct it, or take it out.
+- *(since 0.54.0, [forge-cli #1489](https://github.com/Agenticstiger/forge-cli/pull/1489))* Where the OpenTofu state no longer holds a semantic view, `fluid apply` does not adopt it. A view that the module does not write is neither changed nor dropped, so drop it by hand if it is not wanted. A view that the module does write already exists under its name, so the apply fails when it creates it: drop the view by hand and apply again. The masking and row access policies of its tables still apply to whoever reads it.
 - `fluid verify` compiles a relationship only when the view has a metric and the joined table gives a dimension, and it does not compare comments or synonyms. See [The `semantic_view` row](../cli/verify.md#the-semantic-view-row).
 
 ## Quality rules as data metric functions

@@ -688,6 +688,8 @@ A dbt table build replaces the table (`CREATE OR REPLACE`), which drops the gran
 
 *(since 0.54.0, [forge-cli #1462](https://github.com/Agenticstiger/forge-cli/pull/1462))* A table whose `semantics` build a semantic view gets a `semantic_view` row. It fails when the view is missing, when its tables, primary keys, dimensions or metrics differ from the contract (a change made outside `fluid apply`, which the provider cannot see), when it no longer answers (`SELECT * FROM SEMANTIC_VIEW(...) LIMIT 0` over each table's dimensions with the metrics, so a join with a dimension on the joined table is compiled too), when a role that should read it lacks `SELECT`, or when a role, or anything else, can query it without being a reader of every table it names. A message names the first five differences and how many more there are, and the `--out` report lists every one under `differences`. Names and expressions read back from Snowflake are quoted on one line, with `?` for a character that is not printable, and Snowflake's error text is never shown, only its number.
 
+*(since 0.54.0, [forge-cli #1489](https://github.com/Agenticstiger/forge-cli/pull/1489))* A table whose semantics do not fit a view expects none, so it gets no `semantic_view` row. `fluid plan --tofu` says why. See [Which tables get no semantic view](../providers/snowflake.md#which-tables-get-no-semantic-view).
+
 #### When a read fails
 
 *(since 0.50.2, [forge-cli #1313](https://github.com/Agenticstiger/forge-cli/pull/1313))* The grants and the policies are the access control, so a read of them that cannot run is not a pass:

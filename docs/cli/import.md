@@ -215,7 +215,7 @@ The file name and id come from the project's `default_environment` and the tap (
 
 ## Importing a dbt project
 
-*(since 0.54.0, [forge-cli #1462](https://github.com/Agenticstiger/forge-cli/pull/1462))* A contract that `fluid import dbt` writes from a Snowflake project keeps the project's semantics, which become a semantic view, so `fluid validate` can refuse parts of it (a `nonAdditiveDimension`, a column the schema does not declare, a metric over an earlier period of another). Each message names the field to change. See [Semantic views](../providers/snowflake.md#semantic-views).
+*(since 0.54.0, [forge-cli #1462](https://github.com/Agenticstiger/forge-cli/pull/1462))* A contract that `fluid import dbt` writes from a Snowflake project keeps the project's semantics, which become a semantic view. *(since 0.54.0, [forge-cli #1489](https://github.com/Agenticstiger/forge-cli/pull/1489))* Semantics that say more than a Snowflake semantic view holds (a `nonAdditiveDimension`, a column the schema does not declare, a metric over an earlier period of another) leave the contract valid: that table gets no view, and `fluid validate` prints one note that names the table and the first field. See [Which tables get no semantic view](../providers/snowflake.md#which-tables-get-no-semantic-view).
 
 *(since `0.12.0`)* `fluid import dbt` performs a **faithful brownfield conversion** of a real
 dbt project by reading `target/manifest.json` — the artifact `dbt parse` produces without any
