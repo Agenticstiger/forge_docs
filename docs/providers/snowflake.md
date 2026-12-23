@@ -722,6 +722,8 @@ The task is created in the database and schema of the run's Snowflake settings (
 - An entry with `sql` and no `name`, which made no task.
 - `tasks` that is not a list, or an entry that is not a mapping. The planner stopped on each, and the run then planned none of the product's tasks, views or streams.
 
+*On forge-cli `main`, not yet in a release ([forge-cli #1486](https://github.com/Agenticstiger/forge-cli/pull/1486)).* `fluid validate` reads the contract as written, so it leaves a schedule that holds a `{{ env.NAME }}` placeholder to `fluid apply`, which reads it filled in and refuses the same forms.
+
 ```text
  1. orchestration.tasks[A_TASK] has sql and an Airflow operator: the Snowflake planner makes a Snowflake task of its sql, and the Airflow export reads the operator, so one entry would be two tasks. Keep sql (a Snowflake task) or the operator (an Airflow task), not both; split the entry in two to have both.
 ```
@@ -762,6 +764,7 @@ A column name is a different case: see [Column names](#column-names).
 *On forge-cli `main`, not yet in a release ([forge-cli #1428](https://github.com/Agenticstiger/forge-cli/pull/1428)).* The model that `fluid generate transformation` writes for a Snowflake table takes the `database`, `schema` and `table` of `binding.location` as its dbt config: in the generated `schema.yml`, or, for the dimensional and Data Vault layouts, in `dbt_project.yml`. It is built as a table whatever its stage name reads as. Through 0.53.0 the model was not given the declared table as its config, so where its name, or the database or schema that the dbt profile builds in, differed from `binding.location`, its rows went into another table than the one that carries the grants and policies.
 
 - The project carries a `generate_schema_name` macro (`macros/fluid_generate_schema_name.sql`) that builds these models in their schema as written; every other node keeps dbt's own schema name. A project that defines its own `generate_schema_name` macro beside it does not parse: keep one of the two.
+- *On forge-cli `main`, not yet in a release ([forge-cli #1486](https://github.com/Agenticstiger/forge-cli/pull/1486)).* A generated model names the declared database, schema and table, so a run with another dbt target, such as a developer's own profile, writes the declared table too. To keep a development run apart, write the names in `binding.location` as `{{ env.NAME }}` placeholders, generate the project again, and set the variables for that run.
 - A name written as `{{ env.NAME }}` is filled in only when dbt runs. When a part of the relation is then not written with upper-case letters, digits, `_` and `$`, starting with a letter or `_`, the run stops before the model builds: as dbt parses the project for the schema, and through a pre-hook (`macros/fluid_check_declared_relation.sql`) for the database and the table. The message names the part, not its value.
 - A known issue: a database name that dbt fills in as another object unquoted is stopped by the pre-hook, after dbt has created the run's schemas, so an empty schema can be left in the database Snowflake reads that name as. No rows are written.
 
@@ -1292,6 +1295,7 @@ What the view does not carry is named by `fluid plan --tofu` and `fluid apply` a
 ### Known limits
 
 - A week grain (`DATE_TRUNC('WEEK', ...)`) follows the querying session's `WEEK_START`: the contract states no week start.
+- *On forge-cli `main`, not yet in a release ([forge-cli #1486](https://github.com/Agenticstiger/forge-cli/pull/1486)).* A new column of a table that exists, declared in the same change as a dimension, a measure or a key that reads it, stops `fluid apply`: the module is applied before the build adds the column, so Snowflake refuses the new semantic view (`invalid identifier`) after the old one is dropped. The view and the grants on it are then gone, the build has not run, and later runs stop the same way. To go on, take out what reads the column, keep the column and apply with `fluid apply --mode amend-and-build`, which brings the view and its grants back and adds the column. Then add what reads it and apply again. To avoid the stop, declare the column alone, apply with the build, and add what reads it in a second change.
 - `fluid verify` compiles a relationship only when the view has a metric and the joined table gives a dimension, and it does not compare comments or synonyms. See [The `semantic_view` row](../cli/verify.md#the-semantic-view-row).
 
 ## Quality rules as data metric functions
@@ -1313,6 +1317,8 @@ A Snowflake table whose `contract.dq.rules` hold a rule that a data metric funct
 | `valid_values` with listed values | `ACCEPTED_VALUES` = 0, written so that a NULL is accepted (`c -> c IS NULL OR c IN (...)`) | `fluid test` skips NULLs. |
 | `freshness` with a window | `FRESHNESS` at most the window in seconds, on a `DATE`, `TIMESTAMP_LTZ` or `TIMESTAMP_TZ` column; with no column named, on the table's last change | Both read the latest value that is not NULL. |
 
+*On forge-cli `main`, not yet in a release ([forge-cli #1486](https://github.com/Agenticstiger/forge-cli/pull/1486)).* `completeness`, `uniqueness` and `valid_values` are attached on a `DATE`, `FLOAT`, `NUMBER`, `TIMESTAMP_LTZ`, `TIMESTAMP_NTZ`, `TIMESTAMP_TZ` or `VARCHAR` column, as the contract types it, and `freshness` on the types its own function takes. A rule on a column of another type, a `BOOLEAN` one for example, is not attached.
+
 For a rule `member_known` (`completeness` on `MEMBER_ID`) of the table `SHELF_DB.LENDING.LOANS`, the module runs:
 
 ```sql
@@ -1321,12 +1327,13 @@ ALTER TABLE "SHELF_DB"."LENDING"."LOANS" ADD DATA METRIC FUNCTION SNOWFLAKE.CORE
 
 - **An expectation is named after its rule id,** in upper case with any character other than a letter, a digit or `_` turned into `_` (`member_known` becomes `MEMBER_KNOWN`), and the name is written quoted. Two rules that map to one name are told apart, and a rule over several columns gets `NAME`, `NAME__2` and on. Several rules on one DMF and the same columns become one association with several expectations, because Snowflake holds one association per DMF and columns.
 - **Contract text reaches the SQL as a literal.** A listed value is a Snowflake string literal with the quote and the backslash doubled and every character that is not printable ASCII written as `\uXXXX`, so a line break or a direction mark never reaches the SQL, the module or the plan as it is. A column name that cannot be written safely (for example one with a double quote, a control character or a format character) is not attached, and the plan names it.
-- **A rule that names a variable the apply does not fill in is not attached,** and the plan says so. That covers a variable named like a credential, which the module leaves as written.
+- **A rule that names a variable the apply does not fill in is not attached,** and `fluid plan --tofu` says so. That covers a variable named like a credential, which the module leaves as written.
 
 ### What is not attached
 
-A rule that no data metric function measures the way `fluid test` does is never refused. It is left out of Snowflake, the dbt tests and `fluid test` read it as before, and the plan names it with the reason. These are the main cases, not a complete list:
+A rule that no data metric function measures the way `fluid test` does is never refused. It is left out of Snowflake, the dbt tests and `fluid test` read it as before, and `fluid plan --tofu` and `fluid apply` name it with the reason. These are the main cases, not a complete list:
 
+- a `completeness`, `uniqueness` or `valid_values` rule on a column of a type its function does not take;
 - a `uniqueness` rule that allows repeated values;
 - a `uniqueness` key with a column that is not required, since `DUPLICATE_COUNT` counts NULL as a value where `fluid test` leaves the row out;
 - a `valid_values` rule on a column that also declares a pattern, a range or a reference;
@@ -1334,7 +1341,7 @@ A rule that no data metric function measures the way `fluid test` does is never 
 - a rule of any other type, such as `accuracy`, `schema`, `anomaly_detection`, `drift_detection` or `condition`;
 - a rule whose column the contract does not declare, and one the plan cannot read (a `valid_values` rule that lists no values, or a threshold that is not a number, for example).
 
-A view and an Iceberg table get none at all: Snowflake refuses a schedule on change for a view, and the plan says so for both. `fluid apply` prints the plan's notes before it applies, for example:
+A view and an Iceberg table get none at all: Snowflake refuses a schedule on change for a view, and `fluid plan --tofu` says so for both. `fluid apply` prints the plan's notes before it applies, for example:
 
 ```text
   note: exposes[0] (loans): 4 quality rule expectation(s) attached as Snowflake data metric functions, run on every change to the table (unless it has a schedule of its own) as serverless compute billed to the account. An empty table violates none of them
@@ -1348,7 +1355,7 @@ Two more notes can follow. A freshness rule that names no column says it checks 
 
 - **On every change to the table.** The module sets `DATA_METRIC_SCHEDULE = 'TRIGGER_ON_CHANGES'` only on a table that has no schedule of its own (the level of `SHOW PARAMETERS ... IN TABLE` is not `TABLE`). A schedule that the table has, or that you set on it by hand, is kept, and the module never unsets one.
 - **The contract cannot set a schedule.** `contract.dq.monitoring.window` is not read as one: the schema describes it as no more than an ISO duration.
-- **They are serverless compute billed to the account,** and the plan says so.
+- **They are serverless compute billed to the account,** and `fluid plan --tofu` says so.
 
 ### A build that creates the table again
 
@@ -1405,7 +1412,8 @@ exposes:
 - An empty table, or a freshness column with no value, violates none of these expectations, where `fluid test` fails the rule: Snowflake takes no condition on a NULL value.
 - A table that stops changing is caught by `fluid verify`, which evaluates the expectations when it runs, or by a timed `DATA_METRIC_SCHEDULE` that you set on the table.
 - A key over required columns counts a NULL as a value: a table that holds one there, against the contract, violates the expectation where `fluid test` passes.
-- A freshness rule is attached by the column type the contract declares. A build that writes the column as another type fails the apply after the build, at that step.
+- A rule is attached by the column type the contract declares. A build that writes the column as a type the function does not take fails the apply after the build, at that step.
+- *On forge-cli `main`, not yet in a release ([forge-cli #1486](https://github.com/Agenticstiger/forge-cli/pull/1486)).* A rule attached over a new column of a table that exists, declared in the same change, stops `fluid apply` at its step: the module is applied before the build adds the column. The build does not run, later runs stop the same way, and the functions attached before stay. To go on, take the rule out, keep the column and apply with `fluid apply --mode amend-and-build`, then add the rule and apply again. To avoid the stop, declare the column alone, apply with the build, and add the rule in a second change.
 - A DMF that something else attaches to the same columns after a build creates the table again, and before the next `fluid apply`, is replaced by the module's: a drop names the DMF and its columns only.
 - An association dropped by hand comes back when the table is next created, or with `tofu apply -replace` on its step, not on a plain `fluid apply`. `fluid verify` reports it.
 - A changed table comment, or another in-place change to the table, replaces the associations once on that apply: they are dropped, then attached.
