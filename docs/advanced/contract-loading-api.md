@@ -113,8 +113,8 @@ as a string. The digest coerces keys the same way `plan.json` does.
 ::: warning `digest` is not `fluid contract digest`
 `loaded.digest` is the digest of the **planned** contract: normalised,
 composed and overlaid. It is not the value `fluid contract digest` prints, and
-not what a federation `upstreamDigest` pins: those hash the file as parsed,
-before any alias rewrite, `$ref` or overlay. Do not pin `upstreamDigest` from
+not what a federation `upstreamDigest` pins: those resolve `$ref` *(since
+0.41.0)* but apply no environment overlay and no alias rewrite. Do not pin `upstreamDigest` from
 `loaded.digest`.
 :::
 
