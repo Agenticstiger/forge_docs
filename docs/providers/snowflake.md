@@ -1057,9 +1057,11 @@ Through 0.51.x two fields validated on a Snowflake expose and produced nothing o
 
 #### Columns selected by tag
 
-*(since 0.54.0, [forge-cli #1425](https://github.com/Agenticstiger/forge-cli/pull/1425))* An entry of `policy.authz.columnRestrictions` may write `tag` instead of `columns`. It covers every column of the expose's schema whose `tags` hold that word, in schema order, with the same `principal`, `access` and `mask` as a list. The columns are selected when the contract is compiled, so `fluid apply` writes the policies for exactly those columns and `fluid verify` checks the same ones. A column tagged later is covered at the next `fluid apply`. Each selected column gets its own masking policy. No policy is attached to the Snowflake tag, which every expose of the product shares, so the selector covers this expose's columns and nothing else.
+*(since 0.54.0, [forge-cli #1425](https://github.com/Agenticstiger/forge-cli/pull/1425))* An entry of `policy.authz.columnRestrictions` may write `tag` instead of `columns`. In a `0.7.7` contract, each entry names `columns` or `tag`, exactly one; the schema refuses both and neither. A contract that uses `tag` needs `0.54.0` and `fluidVersion: "0.7.7"`. It covers every column of the expose's schema whose `tags` hold that word, in schema order, with the same `principal`, `access` and `mask` as a list. The columns are selected when the contract is compiled, so `fluid apply` writes the policies for exactly those columns and `fluid verify` checks the same ones. A column tagged later is covered at the next `fluid apply`. Each selected column gets its own masking policy. No policy is attached to the Snowflake tag, which every expose of the product shares, so the selector covers this expose's columns and nothing else.
 
 ```yaml
+fluidVersion: "0.7.7"
+# ... one expose of the contract:
 binding:
   platform: snowflake
   principals:
@@ -1079,7 +1081,7 @@ contract:
 
 This contract gets a masking policy for `EMAIL` and one for `PHONE`, and none for `MEMBER_ID`.
 
-`tag` is a new field of `columnRestrictions` in the `0.7.7` schema. A contract that uses it needs a forge release that has it: an earlier one refuses the unknown key. A `0.7.7` entry names `columns` or `tag`, exactly one of them.
+`tag` is a new field of `columnRestrictions` in the `0.7.7` schema. An earlier forge release refuses the unknown key.
 
 **A restriction whose columns cannot be told is refused.** `fluid validate` names what to change, and `fluid plan` and `fluid apply` stop too:
 

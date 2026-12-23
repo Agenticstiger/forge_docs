@@ -959,7 +959,7 @@ Validation Warnings:
 
 That makes 45 codes a finding can carry, each with a fix and an example.
 
-*(since 0.45.0, [forge-cli #1187](https://github.com/Agenticstiger/forge-cli/pull/1187))* The two dbt checks in the table above add `ERR_CONTRACT_DBT_COLUMN_TYPE` and `ERR_CONTRACT_DBT_RUNTIME_PLATFORM` to those. *(since 0.46.0, [forge-cli #1240](https://github.com/Agenticstiger/forge-cli/pull/1240))* `ERR_CONTRACT_DUPLICATE_BUILD_ID` and `ERR_CONTRACT_DUPLICATE_EXPOSE_ID` add two more, and `ERR_CONTRACT_DQ_RULE_NOT_EXECUTED` a third. *(since 0.54.0, [forge-cli #1464](https://github.com/Agenticstiger/forge-cli/pull/1464))* `ERR_CONTRACT_COMPUTE_CLASS` is one more.
+*(since 0.45.0, [forge-cli #1187](https://github.com/Agenticstiger/forge-cli/pull/1187))* The two dbt checks in the table above add `ERR_CONTRACT_DBT_COLUMN_TYPE` and `ERR_CONTRACT_DBT_RUNTIME_PLATFORM` to those. *(since 0.46.0, [forge-cli #1240](https://github.com/Agenticstiger/forge-cli/pull/1240))* `ERR_CONTRACT_DUPLICATE_BUILD_ID` and `ERR_CONTRACT_DUPLICATE_EXPOSE_ID` add two more, and `ERR_CONTRACT_DQ_RULE_NOT_EXECUTED` a third. *(since 0.54.0, [forge-cli #1464](https://github.com/Agenticstiger/forge-cli/pull/1464))* `ERR_CONTRACT_COMPUTE_CLASS` is one more, and *(since 0.54.0, [forge-cli #1489](https://github.com/Agenticstiger/forge-cli/pull/1489))* `ERR_CONTRACT_SEMANTIC_VIEW` another.
 
 ## Validating a bundle (`.tgz`)
 

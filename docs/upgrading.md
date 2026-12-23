@@ -2527,7 +2527,7 @@ exposes:
 - **A generated dbt model now writes the declared table.** A run with another dbt target, such as a developer's own profile, writes it too. To keep a development run apart, write the names in `binding.location` as `{{ env.NAME }}` placeholders, generate the project again, and set the variables for that run.
 - Generating a dbt project refuses a table with grants, masks or row filters that a dbt build writes, whose database, schema or table name reads differently quoted and unquoted, or that no generated model is named after. Write the name in upper case, or name the model after the expose or the table after the model. A table without grants or policies keeps dbt's names, with a warning.
 - A dbt project that defines its own `generate_schema_name` macro beside the generated one does not parse. Keep one of the two.
-- **Column restrictions.** Each entry of `columnRestrictions[]` names `columns` or `tag`, exactly one. An entry with neither is refused by the schema. A contract that uses `tag` needs `0.54.0` or later. See [Columns selected by tag](./providers/snowflake.md#columns-selected-by-tag).
+- **Column restrictions.** In a `0.7.7` contract, each entry of `columnRestrictions[]` names `columns` or `tag`, exactly one; the schema refuses both and neither. A contract that uses `tag` needs `0.54.0` and `fluidVersion: "0.7.7"`. See [Columns selected by tag](./providers/snowflake.md#columns-selected-by-tag).
 
 **AWS**
 
