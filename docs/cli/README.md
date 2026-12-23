@@ -1,6 +1,6 @@
 # CLI Reference
 
-This section tracks the command surface of `forge-cli` `0.53.0`, the release `pip install data-product-forge` installs. `fluid --help` shows the promoted commands.
+This section tracks the command surface of `forge-cli` `0.54.0`, the release `pip install data-product-forge` installs. `fluid --help` shows the promoted commands.
 
 ::: tip Looking up *how to do something* (not *what a command does*)?
 The page you actually want is [**CLI by task →**](./tasks/) — narrative walkthroughs organized around things you might be trying to accomplish, like "deploy to a new cloud", "add quality rules", "debug a failed run", or "add agent governance". Each task page links to the relevant commands. **This** page is the command index, grouped by purpose — better for lookup, worse for onboarding.
@@ -142,6 +142,7 @@ ODPS and ODCS are **spec exporters**, not cloud providers — they serialize a c
 | [`fluid product-new`](./product-new.md) | Scaffold a new data product |
 | [`fluid product-add`](./product-add.md) | Add a product to an existing workspace |
 | [`fluid workspace`](./workspace.md) | Team collaboration store in `./.fluid-workspace/` (members, versions, change requests); also documents `fluid.workspace.yaml` |
+| [`fluid compute`](./compute.md) | *(since 0.54.0, [forge-cli #1464](https://github.com/Agenticstiger/forge-cli/pull/1464))* Show the compute classes of `fluid.compute.yaml` and which class each Snowflake build uses |
 | [`fluid ide`](./ide.md) | IDE integration helpers |
 | [`fluid ai`](./ai.md) | AI provider configuration |
 | [`fluid memory`](./memory.md) | *(since 0.31.0, [forge-cli #881](https://github.com/Agenticstiger/forge-cli/pull/881))* Removed. Inspect and manage forge memory namespaces |

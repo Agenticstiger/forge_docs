@@ -192,8 +192,10 @@ Exposes in contract.fluid.yaml (1 total):
 #### `doctor`
 
 ```bash
-fluid mcp output-port doctor <contract> [--expose-id EXPOSE_ID] [--env ENVIRONMENT] [--json]
+fluid mcp output-port doctor <contract> [--expose-id EXPOSE_ID] [--env ENVIRONMENT] [--readable-paths PATH[,PATH...]] [--json]
 ```
+
+*(since 0.54.0)* `doctor` reads files only where `serve` may: the contract's directory, or the directories `--readable-paths` names.
 
 Loads the engine driver for one expose and runs its `health_check` (a cheap `SELECT 1` round-trip). Run it **before** wiring a client so credential, network and binding problems surface as a preflight failure instead of a failed `tools/call`. `--expose-id` is optional when the contract has a single expose.
 

@@ -111,6 +111,8 @@ fluid apply contract.fluid.yaml --no-verify-federation --yes
 | OpenTofu | `aws`, `gcp`, `snowflake`, `confluent` | forge compiles the contract to a `.tf.json` module under `.fluid/iac/<provider>/<safe-id>/` (dots and dashes in the id become `_`), then runs `tofu init`, `tofu plan` and `tofu apply`. Needs the `tofu` binary on `PATH`, or `--ensure-opentofu`. *(since 0.47.0, [forge-cli #1248](https://github.com/Agenticstiger/forge-cli/pull/1248))* A run with an environment compiles into its `<env>/` subdirectory: see [One state per environment](../concepts/state.md#one-state-per-environment). |
 | Native | `local`, and a provider outside the set above | The provider plans actions and runs them itself. |
 
+*(since 0.54.0, [forge-cli #1483](https://github.com/Agenticstiger/forge-cli/pull/1483))* On AWS, when the planner cannot plan the contract, `fluid apply` stops before `tofu init`, as [`fluid generate iac`](./generate-iac.md#refusals-before-a-module-is-written) does.
+
 A cloud provider registered out of tree through the `fluid_build.iac_providers` entry point also applies through OpenTofu. The OpenTofu engine prints which module, state and credentials it is using before it plans. This is real output from a dry run against an AWS contract (the credentials were test values, and the plan itself then failed against AWS, which is why no `tofu plan` summary follows):
 
 ```text
@@ -368,7 +370,7 @@ The kind of the second refusal is `snowflake-column-names-collide`. The dialect 
 
 ### Snowflake names and tasks the apply refuses
 
-*On forge-cli `main`, not yet in a release ([forge-cli #1422](https://github.com/Agenticstiger/forge-cli/pull/1422), [forge-cli #1424](https://github.com/Agenticstiger/forge-cli/pull/1424)).* Before it plans, `fluid apply` also refuses a Snowflake name that cannot be quoted (`snowflake-identifier-invalid`), and an `orchestration.tasks` entry that no Snowflake task can be made of as written, or that has no database to be created in (`snowflake-task`). It exits `1` and creates nothing. See [Names Snowflake cannot take](../providers/snowflake.md#names-snowflake-cannot-take) and [Tasks from `orchestration.tasks`](../providers/snowflake.md#tasks-from-orchestration-tasks).
+*(since 0.54.0, [forge-cli #1422](https://github.com/Agenticstiger/forge-cli/pull/1422), [forge-cli #1424](https://github.com/Agenticstiger/forge-cli/pull/1424))* Before it plans, `fluid apply` also refuses a Snowflake name that cannot be quoted (`snowflake-identifier-invalid`), and an `orchestration.tasks` entry that no Snowflake task can be made of as written, or that has no database to be created in (`snowflake-task`). It exits `1` and creates nothing. See [Names Snowflake cannot take](../providers/snowflake.md#names-snowflake-cannot-take) and [Tasks from `orchestration.tasks`](../providers/snowflake.md#tasks-from-orchestration-tasks).
 
 ### Snowflake plan checks
 
@@ -391,7 +393,7 @@ Warning: build refresh_loans runs on Snowflake as LOAN_BUILDER, which holds ANAL
 
 [A build that runs as a covered role](../providers/snowflake.md#a-build-that-runs-as-a-covered-role) on the provider page has the limits and the structured event. [`fluid plan`](./plan.md#snowflake-what-the-plan-reads-from-the-account) prints a note for the same case, with no session.
 
-*On forge-cli `main`, not yet in a release ([forge-cli #1430](https://github.com/Agenticstiger/forge-cli/pull/1430)).* The warning and the note spell out each character in a contract or role name that a terminal would not show as written.
+*(since 0.54.0, [forge-cli #1430](https://github.com/Agenticstiger/forge-cli/pull/1430))* The warning and the note spell out each character in a contract or role name that a terminal would not show as written.
 
 ## Plan binding
 
@@ -568,10 +570,11 @@ A model hook can write anywhere you can. Inline SQL is sandboxed, a dbt project 
 
 *(since 0.52.0, [forge-cli #1394](https://github.com/Agenticstiger/forge-cli/pull/1394))* A plan digest and a bundle digest are integrity checks: they show that the release's files match `release.json`. They do not show who sealed it. `--require-signed` checks the signature that [`fluid ship --release-dir DIR --sign`](./ship.md#signing-a-release) wrote, `release.json.sigstore.json`, for the signer you name, and a good signature proves who signed this `release.json`. It does not prove that the release is sound, or that it is the release you meant to apply: the signature of an older release from the same signer verifies too. Name the release you mean, as below; 0.52.0 and 0.53.0 cannot, so there pin it by its path or digest in your pipeline. The signature covers only the files `release.json` pins.
 
-*On forge-cli `main`, not yet in a release ([forge-cli #1480](https://github.com/Agenticstiger/forge-cli/pull/1480)).* `--require-signed` needs [`--expect-release-digest`](#naming-the-release-to-apply), which names the release you mean.
+*(since 0.54.0, [forge-cli #1480](https://github.com/Agenticstiger/forge-cli/pull/1480))* `--require-signed` needs [`--expect-release-digest`](#naming-the-release-to-apply), which names the release you mean.
 
 ```bash
-fluid apply releases/gym-1 --env prod --yes --require-signed --verify-key cosign.pub
+fluid apply releases/gym-1 --env prod --yes --require-signed --verify-key cosign.pub \
+  --expect-release-digest "$RELEASE_DIGEST"
 ```
 
 The signature is checked first, before any other part of the release is read, and before the verification above. `release.json` and its signature are each read once, and cosign checks a private copy of those bytes. The plan, the bundle and every other file are then checked against the signed `release.json` as before, so a digest that does not match after a good signature is still a refusal, and `release.json` replaced between the two reads is refused (`apply_release_signature_changed`). Both flags are off by default: a release applied without `--require-signed` is applied as before, signed or not. There is no exemption by environment: with `--require-signed`, an unsigned release is refused for every `--env`.
@@ -589,7 +592,8 @@ A keyless signer is named by its identity and its issuer together, because anyon
 ```bash
 fluid apply releases/gym-1 --env prod --yes --require-signed \
   --certificate-identity 'https://github.com/<org>/<repo>/.github/workflows/release.yml@refs/heads/main' \
-  --certificate-oidc-issuer 'https://token.actions.githubusercontent.com'
+  --certificate-oidc-issuer 'https://token.actions.githubusercontent.com' \
+  --expect-release-digest "$RELEASE_DIGEST"
 ```
 
 The same signer as expressions:
@@ -597,7 +601,8 @@ The same signer as expressions:
 ```bash
 fluid apply releases/gym-1 --env prod --yes --require-signed \
   --identity-regexp '^https://github\.com/<org>/<repo>/\.github/workflows/release\.yml@refs/heads/main$' \
-  --oidc-issuer-regexp '^https://token\.actions\.githubusercontent\.com$'
+  --oidc-issuer-regexp '^https://token\.actions\.githubusercontent\.com$' \
+  --expect-release-digest "$RELEASE_DIGEST"
 ```
 
 An identity without an issuer is refused, and so is an issuer without an identity. So are an empty value (an unset variable names no signer), a key together with a keyless flag, an identity or an issuer given both exactly and as an expression, and a signer flag without `--require-signed`. An expression that matches a sample identity or issuer that names nobody, such as `.*`, is refused, as is one that Python and Go do not both read. A `--trusted-root` that is not a file is refused. These exit `2` with `apply_require_signed_signer`. A refusal never prints a key path or any other value you gave.
@@ -617,7 +622,7 @@ Nothing is unpacked or applied after any of these. A key is checked with `--inse
 
 #### Naming the release to apply
 
-*On forge-cli `main`, not yet in a release ([forge-cli #1480](https://github.com/Agenticstiger/forge-cli/pull/1480)).* A signature proves who sealed a release, not which release you meant: an older release of the same signer verifies too. `--expect-release-digest sha256:<64 hex digits>` names the release by its `identity_digest`. `FLUID_EXPECT_RELEASE_DIGEST` does the same, and the flag wins.
+*(since 0.54.0, [forge-cli #1480](https://github.com/Agenticstiger/forge-cli/pull/1480))* A signature proves who sealed a release, not which release you meant: an older release of the same signer verifies too. `--expect-release-digest sha256:<64 hex digits>` names the release by its `identity_digest`. `FLUID_EXPECT_RELEASE_DIGEST` does the same, and the flag wins.
 
 `fluid apply` compares the value with the digest it recomputes from the release, after the signature and the intact check, and before the environment check and any unpacking. A dry run compares it too. It is compared with or without `--require-signed`. The digest names the plan, the bundle and the environment; only `--require-signed` checks who sealed them.
 
@@ -687,7 +692,7 @@ Each of the first five carries a stable `kind` tag in the error (`tofu-plan-inva
 | Option | Description |
 | --- | --- |
 | `--allow-data-loss` | Required to run `replace` / `replace-and-build`, and to apply an OpenTofu plan that destroys data-bearing resources. |
-| `--allow-policy-removal` | *On forge-cli `main`, not yet in a release ([forge-cli #1467](https://github.com/Agenticstiger/forge-cli/pull/1467)).* On Snowflake, required when the plan takes a row access or masking policy off a table. See [Snowflake policy removal gate](#snowflake-policy-removal-gate). |
+| `--allow-policy-removal` | *(since 0.54.0, [forge-cli #1467](https://github.com/Agenticstiger/forge-cli/pull/1467))* On Snowflake, required when the plan takes a row access or masking policy off a table. See [Snowflake policy removal gate](#snowflake-policy-removal-gate). |
 | `--no-verify-plan-binding` | **Emergency escape hatch.** Skip the `bundleDigest` / `planDigest` verification that stage 7 normally enforces on a saved plan. Logged at `WARNING` so audit trails catch it. *(since 0.33.0, [forge-cli #972](https://github.com/Agenticstiger/forge-cli/pull/972), [#985](https://github.com/Agenticstiger/forge-cli/pull/985))* It also skips the packet check and the check of the bundle's [dbt projects](#the-dbt-project). Use only during documented DR procedures. *(since 0.33.0, [forge-cli #999](https://github.com/Agenticstiger/forge-cli/pull/999))* For a saved OpenTofu plan it also skips the comparison of the plan's target and the lock's digest. |
 | `--no-verify-federation` | Skip the federated-`consumes[]` upstream-digest check. Logged at `WARNING`. Unlike plan binding, this check only warns (`apply_consumes_drift`, exit code unchanged), so the flag silences a warning and does not remove a refusal. The digest a downstream product pins comes from [`fluid contract digest`](./contract.md#fluid-contract-digest), which *(since 0.41.0)* covers the composed contract, `$ref` fragments included. `upstreamWorkspace` and `upstreamDigest` exist from schema 0.7.6 on; see [fields that need 0.7.6](../reference/preview-fields.md#federated-upstreams). See [Federated upstream check](#federated-upstream-check), [Federated upstreams](../concepts/federation.md) and [Consume one contract from another](../recipes/consumes-contract-to-contract.md). |
 | `--adopt-shared-container` | *(since 0.13.0)* Confirm taking **ownership** of a container this contract previously referenced as a shared pool (`packaging` `shared` → `isolated`). Emits a structured `packaging_adoption_override` audit event; the data-loss gate still applies. See [Packaging modes](#packaging-modes). |
@@ -718,13 +723,15 @@ A second gate runs on the OpenTofu engine, after `tofu plan`, in every mode incl
   error: plan destroys <n> resource(s); `tofu` does not snapshot data — re-run with --allow-data-loss to proceed
 ```
 
-Removing a resource that only grants access is a revocation, not a loss, and passes without the flag. Since 0.17.0 these resource types are exempt, and `apply` lists them (`<n> access grant(s) or policy tag(s) removed (access revoked, no data lost; not gated)`). *On forge-cli `main`, not yet in a release ([forge-cli #1467](https://github.com/Agenticstiger/forge-cli/pull/1467)).* The line ends `the data-loss gate does not count them`:
+Removing a resource that only grants access is a revocation, not a loss, and passes without the flag. Since 0.17.0 these resource types are exempt, and `apply` lists them (`<n> access grant(s) or policy tag(s) removed (access revoked, no data lost; not gated)`). *(since 0.54.0, [forge-cli #1467](https://github.com/Agenticstiger/forge-cli/pull/1467))* The line ends `the data-loss gate does not count them`:
 
 - `google_bigquery_dataset_iam_member`, `google_bigquery_table_iam_member`, `google_storage_bucket_iam_member`
 - `google_data_catalog_policy_tag_iam_member`, `google_data_catalog_policy_tag`, `google_data_catalog_taxonomy`
 - `aws_lakeformation_permissions`
 
-*On forge-cli `main`, not yet in a release ([forge-cli #1462](https://github.com/Agenticstiger/forge-cli/pull/1462)).* A semantic view that the plan replaces or removes holds no data, so the gate does not count it. The replacement drops readers' access until the apply has finished: see [Semantic views](../providers/snowflake.md#when-the-definition-changes).
+*(since 0.54.0, [forge-cli #1462](https://github.com/Agenticstiger/forge-cli/pull/1462))* A semantic view that the plan replaces or removes holds no data, so the gate does not count it. The replacement drops readers' access until the apply has finished: see [Semantic views](../providers/snowflake.md#when-the-definition-changes).
+
+*(since 0.54.0, [forge-cli #1489](https://github.com/Agenticstiger/forge-cli/pull/1489))* A Snowflake table whose `semantics` do not fit a view gets none, and the apply goes on. It stops only when it would drop a view that an earlier apply created, because the semantics no longer fit one or because the table, or a table it joins, now has column restrictions or row filters. Nothing is changed, and `--allow-data-loss` does not pass it. See [When the apply stops](../providers/snowflake.md#when-the-apply-stops).
 
 A Cloud KMS key's IAM grant is not exempt: without it BigQuery cannot decrypt the table. Any removal of a type not in the list counts, so removing a bucket's lifecycle or server-side-encryption configuration, or a product's KMS key, needs `--allow-data-loss` even though no object is deleted. See [AWS](../providers/aws.md). If the plan's per-resource events do not account for every removal in its summary (an older `tofu`, a truncated stream), the gate counts every removal.
 
@@ -741,7 +748,7 @@ Some governance changes cannot be made to a live BigQuery table in place and pla
 
 Reverting the column type in the contract restores reads. A difference in spacing alone, such as `decimal(10, 2)` and `decimal(10,2)`, is no change and never trips the gate. When an AWS plan has in-place updates and its change list cannot be read back, the gate fails closed and needs the flag as well. Why a table gets new column types after an upgrade is in [AWS column types](../providers/aws.md#column-types).
 
-*On forge-cli `main`, not yet in a release ([forge-cli #1476](https://github.com/Agenticstiger/forge-cli/pull/1476)).* The gate also holds a change of the Athena partition projection of a Glue table that can hide rows, and names the table and what changes:
+*(since 0.54.0, [forge-cli #1476](https://github.com/Agenticstiger/forge-cli/pull/1476))* The gate also holds a change of the Athena partition projection of a Glue table that can hide rows, and names the table and what changes:
 
 ```text
 ❌ opentofu_data_loss_gate  [ERR_OPENTOFU_DATA_LOSS_GATE]
@@ -752,7 +759,7 @@ A new `enum` value and a wider integer range pass without the flag. See [Partiti
 
 ### Snowflake policy removal gate
 
-*On forge-cli `main`, not yet in a release ([forge-cli #1467](https://github.com/Agenticstiger/forge-cli/pull/1467)).* On the OpenTofu engine, `fluid apply` checks the OpenTofu plan and stops before `tofu apply` when it would take a row access or masking policy off a Snowflake table, unless the run passes `--allow-policy-removal`. It stops a plan that:
+*(since 0.54.0, [forge-cli #1467](https://github.com/Agenticstiger/forge-cli/pull/1467))* On the OpenTofu engine, `fluid apply` checks the OpenTofu plan and stops before `tofu apply` when it would take a row access or masking policy off a Snowflake table, unless the run passes `--allow-policy-removal`. It stops a plan that:
 
 - unsets a table's row access policy that the contract does not declare, one set outside forge or one the contract no longer declares;
 - replaces such a policy with the one the contract declares. A row access policy of the contract's own that the plan replaces with its new one, as a filter over other columns does, does not stop;
@@ -1031,7 +1038,7 @@ Changing a container's mode changes *who owns it*, but OpenTofu only sees a reso
 | Transition | Behaviour |
 | --- | --- |
 | `isolated` → `shared` (owned → referenced) | **Always blocked** — there is no flag. `apply` fails closed and prints copy-pasteable `tofu -chdir=<workdir> state rm <address>` commands. State surgery touches zero bytes of infrastructure; re-run `apply` afterwards. |
-| `shared` → `isolated` (referenced → owned) | Requires `--adopt-shared-container`. Without the gate, brownfield adoption would `tofu import` the platform's pool into this product's state with `force_destroy` restored, the exact blast radius the feature exists to close. *On forge-cli `main`, not yet in a release ([forge-cli #1472](https://github.com/Agenticstiger/forge-cli/pull/1472)).* On Snowflake it also needs `--adopt-tables`. |
+| `shared` → `isolated` (referenced → owned) | Requires `--adopt-shared-container`. Without the gate, brownfield adoption would `tofu import` the platform's pool into this product's state with `force_destroy` restored, the exact blast radius the feature exists to close. *(since 0.54.0, [forge-cli #1472](https://github.com/Agenticstiger/forge-cli/pull/1472))* On Snowflake it also needs `--adopt-tables`. |
 
 ```bash
 # Blocked — drop the resource from state first, then re-run.
@@ -1053,7 +1060,7 @@ Structured `packaging_transition_blocked` / `packaging_adoption_override` events
 
 A table forge made for the same product is re-attached as before when its state was lost or is kept nowhere, so an apply that starts from an empty state on every run keeps working. forge's module marks every Glue table it creates with the parameter `managed_by: fluid` and the product id in the parameter `fluid_product_id`, whatever the contract's size. A table made before that is matched by the id in the contract it records (`fluid_contract`, which is dropped for a contract over 50 KB). A table with neither, or with another product's id, needs the flag. S3 buckets, Glue databases, Kinesis streams and the other brownfield resources are adopted as before.
 
-*On forge-cli `main`, not yet in a release ([forge-cli #1472](https://github.com/Agenticstiger/forge-cli/pull/1472), [forge-cli #1484](https://github.com/Agenticstiger/forge-cli/pull/1484)).* Snowflake has its own rule for an existing database, schema, table, Iceberg table, task or row access policy, and `--adopt-tables` applies to it: see [Taking over an existing object](../providers/snowflake.md#taking-over-an-existing-object).
+*(since 0.54.0, [forge-cli #1472](https://github.com/Agenticstiger/forge-cli/pull/1472), [forge-cli #1484](https://github.com/Agenticstiger/forge-cli/pull/1484))* Snowflake has its own rule for an existing database, schema, table, Iceberg table, task or row access policy, and `--adopt-tables` applies to it: see [Taking over an existing object](../providers/snowflake.md#taking-over-an-existing-object).
 
 ### Take over a table
 
@@ -1173,7 +1180,7 @@ Options marked *native* are read only by the native engine. As of 0.18.1 the Ope
 | `--validate-dependencies` | off | Accepted. Nothing in 0.18.1 reads it. |
 | `--force-pattern-drift` | off | Override apply-time plugin hooks that detect drift (for example a scaffold-bundle digest mismatch). Use with care: drift normally means the inputs have changed and a fresh generate is needed. |
 | `--allow-skipped-builds` | off | Exit 0 from a build-augmented mode even when every build was skipped (missing dbt project or driver script). Without this the apply exits 1, because DDL-only success on an empty table is a broken deployment reported green. |
-| `--adopt-tables` | off | *(since 0.37.0)* Take over existing Glue tables that match the contract. Without it, an existing table forge did not make for this product is refused. See [Adopting existing Glue tables](#adopting-existing-glue-tables-since-0-37-0). *On forge-cli `main`, not yet in a release ([forge-cli #1472](https://github.com/Agenticstiger/forge-cli/pull/1472), [forge-cli #1484](https://github.com/Agenticstiger/forge-cli/pull/1484)).* On Snowflake it takes over existing objects the contract names that are not marked for the product: see [Taking over an existing object](../providers/snowflake.md#taking-over-an-existing-object). |
+| `--adopt-tables` | off | *(since 0.37.0)* Take over existing Glue tables that match the contract. Without it, an existing table forge did not make for this product is refused. See [Adopting existing Glue tables](#adopting-existing-glue-tables-since-0-37-0). *(since 0.54.0, [forge-cli #1472](https://github.com/Agenticstiger/forge-cli/pull/1472), [forge-cli #1484](https://github.com/Agenticstiger/forge-cli/pull/1484))* On Snowflake it takes over existing objects the contract names that are not marked for the product: see [Taking over an existing object](../providers/snowflake.md#taking-over-an-existing-object). |
 
 ### Reporting
 
@@ -1230,13 +1237,13 @@ Each failure prints the typed event name and an `[ERR_<EVENT>]` slug, and exits 
 | `apply_build_id_not_found` | *(since 0.27.0, [forge-cli #808](https://github.com/Agenticstiger/forge-cli/pull/808))* A build mode, and a `--build-id` that matches no `builds[].id`. The error lists the ids the contract has. Nothing is applied. See [Build ids](#build-ids). |
 | `apply_databricks_sdk_missing` | *(since 0.30.0, [forge-cli #861](https://github.com/Agenticstiger/forge-cli/pull/861))* A build mode without `--dry-run`, a selected dbt build that runs as a Databricks job and is not continuous, and no `databricks-sdk`. *(since 0.30.0, [forge-cli #872](https://github.com/Agenticstiger/forge-cli/pull/872))* Or a selected build with `engine: lakeflow`, continuous or not. Nothing is applied. Install `data-product-forge[databricks]`, or apply with `--mode amend`. See [Running the job from `fluid apply`](../providers/databricks.md#running-the-job-from-fluid-apply). |
 | `apply_mode_data_loss_blocked` | `replace` or `replace-and-build` without `--allow-data-loss`. |
-| `opentofu_policy_removal_gate` | *On forge-cli `main`, not yet in a release ([forge-cli #1467](https://github.com/Agenticstiger/forge-cli/pull/1467)).* A Snowflake plan takes a row access or masking policy off a table and `--allow-policy-removal` is not set. See [Snowflake policy removal gate](#snowflake-policy-removal-gate). |
-| `opentofu_data_loss_gate` | An OpenTofu plan destroys a resource and `--allow-data-loss` is not set. *(since 0.27.0, [forge-cli #793](https://github.com/Agenticstiger/forge-cli/pull/793))* Also a plan that changes the column types of a Glue table in place. *(on forge-cli `main`, not yet in a release, [forge-cli #1476](https://github.com/Agenticstiger/forge-cli/pull/1476))* Also a change of a Glue table's Athena partition projection that can hide rows. |
-| `table_parameters_not_kept` | *(on forge-cli `main`, not yet in a release, [forge-cli #1476](https://github.com/Agenticstiger/forge-cli/pull/1476))* The plan would remove parameters of a partitioned Glue table that the contract does not write, and the plan made again would remove them too, or could not be read back. Nothing is applied. Run the command again. See [Partitioned Glue tables](../providers/aws.md#partitioned-glue-tables). |
+| `opentofu_policy_removal_gate` | *(since 0.54.0, [forge-cli #1467](https://github.com/Agenticstiger/forge-cli/pull/1467))* A Snowflake plan takes a row access or masking policy off a table and `--allow-policy-removal` is not set. See [Snowflake policy removal gate](#snowflake-policy-removal-gate). |
+| `opentofu_data_loss_gate` | An OpenTofu plan destroys a resource and `--allow-data-loss` is not set. *(since 0.27.0, [forge-cli #793](https://github.com/Agenticstiger/forge-cli/pull/793))* Also a plan that changes the column types of a Glue table in place. *(since 0.54.0, [forge-cli #1476](https://github.com/Agenticstiger/forge-cli/pull/1476))* Also a change of a Glue table's Athena partition projection that can hide rows. |
+| `table_parameters_not_kept` | *(since 0.54.0, [forge-cli #1476](https://github.com/Agenticstiger/forge-cli/pull/1476))* The plan would remove parameters of a partitioned Glue table that the contract does not write, and the plan made again would remove them too, or could not be read back. Nothing is applied. Run the command again. See [Partitioned Glue tables](../providers/aws.md#partitioned-glue-tables). |
 | `apply_governance_after_build_refused` | *(since 0.50.2, [forge-cli #1323](https://github.com/Agenticstiger/forge-cli/pull/1323))* The second apply after a dbt build into a governed BigQuery table would replace the table, so the data-loss gate refused it and the table stays without its policies. `--allow-data-loss` does not apply. Make the dbt model build the contract's schema. See [Governance after a dbt build](../providers/gcp.md#governance-after-a-dbt-build). |
 | `opentofu_plan_failed` | `tofu plan` failed. *(since 0.27.0, [forge-cli #786](https://github.com/Agenticstiger/forge-cli/pull/786))* A plan that failed on a held state lock suggests `tofu force-unlock <id>`. *(since 0.53.0)* On Snowflake, a `kind` of `snowflake-role-missing`, `snowflake-region` or `snowflake-column-guard` says which check stopped the plan: see [Snowflake plan checks](#snowflake-plan-checks). |
 | `opentofu_apply_failed` | `tofu apply` failed. See [A failed OpenTofu apply](#a-failed-opentofu-apply). |
-| `table_adoption_requires_flag`, `table_adoption_mismatch`, `table_adoption_unavailable` | *(since 0.37.0)* An existing Glue table is not taken over without `--adopt-tables`, differs from the contract, or cannot be looked for. *On forge-cli `main`, not yet in a release ([forge-cli #1472](https://github.com/Agenticstiger/forge-cli/pull/1472), [forge-cli #1484](https://github.com/Agenticstiger/forge-cli/pull/1484)).* On Snowflake, the first is raised for an existing object that is not marked for the product, and the second when the plan would replace one that the run asked to take over: see [Taking over an existing object](../providers/snowflake.md#taking-over-an-existing-object). See [Adopting existing Glue tables](#adopting-existing-glue-tables-since-0-37-0). |
+| `table_adoption_requires_flag`, `table_adoption_mismatch`, `table_adoption_unavailable` | *(since 0.37.0)* An existing Glue table is not taken over without `--adopt-tables`, differs from the contract, or cannot be looked for. *(since 0.54.0, [forge-cli #1472](https://github.com/Agenticstiger/forge-cli/pull/1472), [forge-cli #1484](https://github.com/Agenticstiger/forge-cli/pull/1484))* On Snowflake, the first is raised for an existing object that is not marked for the product, and the second when the plan would replace one that the run asked to take over: see [Taking over an existing object](../providers/snowflake.md#taking-over-an-existing-object). See [Adopting existing Glue tables](#adopting-existing-glue-tables-since-0-37-0). |
 | `iceberg_table_update_in_place` | A live Iceberg table would be updated in place. See [Live Iceberg tables are not updated in place](#live-iceberg-tables-are-not-updated-in-place). *(since 0.38.0, [forge-cli #1054](https://github.com/Agenticstiger/forge-cli/pull/1054))* |
 | `opentofu_trashed_not_dropped` | *(since 0.45.0)* A trashed Databricks owner alert could not be removed from the state. Run again with a role that may write the state, or run the printed `tofu state rm` command. See [A trashed Databricks alert](#a-trashed-databricks-alert). |
 | `opentofu_region_moved` | State holds the contract's resources in another region than its bindings name. |
@@ -1274,9 +1281,9 @@ The runner calls `tofu` with `-json`, so every diagnostic arrives as one JSON li
 - Output with no diagnostic (a crash, a timeout) falls back to the text from its first `Error:` on, cut at 800 characters, or to `tofu apply exited <exit code>` when there is none.
 - Fixing the cause and re-running `fluid apply` normally continues where it stopped, because the resources created before the failure are already in state. `tofu state list` in the workdir (`.fluid/iac/<provider>/<safe-id>/`, or its `<env>/` subdirectory for an [environment's state](../concepts/state.md#one-state-per-environment)) shows which.
 - A state-lock error adds a suggestion to wait for the other run or run `tofu force-unlock <id>`; see [Locking](../concepts/state.md#locking). A plan that fails on a held lock gets the same suggestion.
-- *On forge-cli `main`, not yet in a release ([forge-cli #1452](https://github.com/Agenticstiger/forge-cli/pull/1452)).* A Snowflake object that already exists, of a type forge does not adopt (a stream, masking policy, procedure, function, warehouse, external volume, AWS Glue catalog integration or column masking policy application), adds a suggestion that names the object (or its resource address when the provider's text does not name it), says why forge leaves its type alone and gives the way on. It comes ahead of the `tofu state list` suggestion, and forge changes nothing itself. See [When an object already exists](../providers/snowflake.md#when-an-object-already-exists).
-- *On forge-cli `main`, not yet in a release ([forge-cli #1458](https://github.com/Agenticstiger/forge-cli/pull/1458)).* A Snowflake failure on several objects gets a suggestion for each of them, in the order of the errors, and an exact duplicate is given once. The failure itself shows what it showed: the first error, with its detail cut at 800 characters, and `more_errors` for the others. Besides an object forge does not adopt, a suggestion can answer a Time Travel retention that Snowflake refused (`001008`, with the way to a permanent table), an object that exists but that the role `fluid apply` runs as cannot see (`003041`, and for a table how to find the role that owns it) and a data metric function step that failed. An error that none of them knows gets none. See [Transient tables](../providers/snowflake.md#transient-tables) and [When a step fails](../providers/snowflake.md#when-a-step-fails).
-- *On forge-cli `main`, not yet in a release ([forge-cli #1460](https://github.com/Agenticstiger/forge-cli/pull/1460)).* A policy that a table or a view still uses and that the plan would replace (`003531`) adds one that says to declare the existing signature in the contract. A task or a row access policy that already exists, in a database and a schema the product creates, is imported before the apply and does not fail it. *On forge-cli `main`, not yet in a release ([forge-cli #1484](https://github.com/Agenticstiger/forge-cli/pull/1484)).* One that is not marked for the product is refused unless the run passes `--adopt-tables`. See [A task or a row access policy that already exists](../providers/snowflake.md#a-task-or-a-row-access-policy-that-already-exists) and [When an object already exists](../providers/snowflake.md#when-an-object-already-exists).
+- *(since 0.54.0, [forge-cli #1452](https://github.com/Agenticstiger/forge-cli/pull/1452))* A Snowflake object that already exists, of a type forge does not adopt (a stream, masking policy, procedure, function, warehouse, external volume, AWS Glue catalog integration or column masking policy application), adds a suggestion that names the object (or its resource address when the provider's text does not name it), says why forge leaves its type alone and gives the way on. It comes ahead of the `tofu state list` suggestion, and forge changes nothing itself. See [When an object already exists](../providers/snowflake.md#when-an-object-already-exists).
+- *(since 0.54.0, [forge-cli #1458](https://github.com/Agenticstiger/forge-cli/pull/1458))* A Snowflake failure on several objects gets a suggestion for each of them, in the order of the errors, and an exact duplicate is given once. The failure itself shows what it showed: the first error, with its detail cut at 800 characters, and `more_errors` for the others. Besides an object forge does not adopt, a suggestion can answer a Time Travel retention that Snowflake refused (`001008`, with the way to a permanent table), an object that exists but that the role `fluid apply` runs as cannot see (`003041`, and for a table how to find the role that owns it) and a data metric function step that failed. An error that none of them knows gets none. See [Transient tables](../providers/snowflake.md#transient-tables) and [When a step fails](../providers/snowflake.md#when-a-step-fails).
+- *(since 0.54.0, [forge-cli #1460](https://github.com/Agenticstiger/forge-cli/pull/1460))* A policy that a table or a view still uses and that the plan would replace (`003531`) adds one that says to declare the existing signature in the contract. A task or a row access policy that already exists, in a database and a schema the product creates, is imported before the apply and does not fail it. *(since 0.54.0, [forge-cli #1484](https://github.com/Agenticstiger/forge-cli/pull/1484))* One that is not marked for the product is refused unless the run passes `--adopt-tables`. See [A task or a row access policy that already exists](../providers/snowflake.md#a-task-or-a-row-access-policy-that-already-exists) and [When an object already exists](../providers/snowflake.md#when-an-object-already-exists).
 - The raw output tail goes to the log under `--debug`.
 
 Everything a CLI error prints, its context values and its suggestions, now goes through the redactor the logs use. A provider message that carries an access key id, a bearer token or a URL password is masked, and control characters are spelled out.

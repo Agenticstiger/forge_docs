@@ -192,7 +192,7 @@ As of 0.18.1 the second suggestion named `azure`, which no provider serves, and 
 
 ## Contract findings
 
-*(since 0.31.0, [forge-cli #880](https://github.com/Agenticstiger/forge-cli/pull/880))* The catalog also has a code for each check `fluid validate` runs on a contract, 38 in all, such as `ERR_CONTRACT_SCHEMA_REQUIRED`, `ERR_CONTRACT_GOVERNANCE` and `ERR_CONTRACT_PLACEHOLDER_EMAIL`. They never print as a failure heading: `fluid validate --format json` gives each finding one in `issues`, with a JSON pointer, a fix and an example. [Finding codes and `issues`](../cli/validate.md#finding-codes-and-issues) lists them. *(since 0.45.0, [forge-cli #1187](https://github.com/Agenticstiger/forge-cli/pull/1187))* Two checks on a dbt build add `ERR_CONTRACT_DBT_COLUMN_TYPE` and `ERR_CONTRACT_DBT_RUNTIME_PLATFORM`. *(since 0.46.0, [forge-cli #1240](https://github.com/Agenticstiger/forge-cli/pull/1240))* A repeated build or expose id adds `ERR_CONTRACT_DUPLICATE_BUILD_ID` and `ERR_CONTRACT_DUPLICATE_EXPOSE_ID`, and a rule `fluid test` cannot execute adds `ERR_CONTRACT_DQ_RULE_NOT_EXECUTED`.
+*(since 0.31.0, [forge-cli #880](https://github.com/Agenticstiger/forge-cli/pull/880))* The catalog also has a code for each check `fluid validate` runs on a contract, 38 in all, such as `ERR_CONTRACT_SCHEMA_REQUIRED`, `ERR_CONTRACT_GOVERNANCE` and `ERR_CONTRACT_PLACEHOLDER_EMAIL`. They never print as a failure heading: `fluid validate --format json` gives each finding one in `issues`, with a JSON pointer, a fix and an example. [Finding codes and `issues`](../cli/validate.md#finding-codes-and-issues) lists them. *(since 0.45.0, [forge-cli #1187](https://github.com/Agenticstiger/forge-cli/pull/1187))* Two checks on a dbt build add `ERR_CONTRACT_DBT_COLUMN_TYPE` and `ERR_CONTRACT_DBT_RUNTIME_PLATFORM`. *(since 0.46.0, [forge-cli #1240](https://github.com/Agenticstiger/forge-cli/pull/1240))* A repeated build or expose id adds `ERR_CONTRACT_DUPLICATE_BUILD_ID` and `ERR_CONTRACT_DUPLICATE_EXPOSE_ID`, and a rule `fluid test` cannot execute adds `ERR_CONTRACT_DQ_RULE_NOT_EXECUTED`. *(since 0.54.0, [forge-cli #1489](https://github.com/Agenticstiger/forge-cli/pull/1489))* The note on semantics that get no Snowflake semantic view adds `ERR_CONTRACT_SEMANTIC_VIEW`. *(since 0.54.0, [forge-cli #1464](https://github.com/Agenticstiger/forge-cli/pull/1464))* The compute class check adds `ERR_CONTRACT_COMPUTE_CLASS`.
 
 ## Fragments
 
@@ -651,21 +651,21 @@ See [Snowflake checks](../cli/validate.md#snowflake-checks) and [Snowflake: what
 
 ### apply_expect_release_digest
 
-*On forge-cli `main`, not yet in a release ([forge-cli #1480](https://github.com/Agenticstiger/forge-cli/pull/1480)).* `ERR_APPLY_EXPECT_RELEASE_DIGEST`. The documentation link lands on [Production troubleshooting](./production-troubleshooting.md).
+*(since 0.54.0, [forge-cli #1480](https://github.com/Agenticstiger/forge-cli/pull/1480))* `ERR_APPLY_EXPECT_RELEASE_DIGEST`. The documentation link lands on [Production troubleshooting](./production-troubleshooting.md).
 
 - --expect-release-digest, or FLUID_EXPECT_RELEASE_DIGEST, is sha256: and 64 lowercase hex digits. --require-signed needs it: a signature proves who signed a release, not that it is the one you mean
 - Take the digest from the run that sealed the release ('fluid ship --release-dir' prints it) or from its approval, not from the folder you apply
 
 ### apply_expect_release_digest_input
 
-*On forge-cli `main`, not yet in a release ([forge-cli #1480](https://github.com/Agenticstiger/forge-cli/pull/1480)).* `ERR_APPLY_EXPECT_RELEASE_DIGEST_INPUT`. The documentation link lands on [Production troubleshooting](./production-troubleshooting.md).
+*(since 0.54.0, [forge-cli #1480](https://github.com/Agenticstiger/forge-cli/pull/1480))* `ERR_APPLY_EXPECT_RELEASE_DIGEST_INPUT`. The documentation link lands on [Production troubleshooting](./production-troubleshooting.md).
 
 - --expect-release-digest and FLUID_EXPECT_RELEASE_DIGEST name a sealed release; a contract, a plan, a bundle or a folder without release.json is none
 - Apply the release folder 'fluid ship --release-dir &lt;dir&gt;' wrote, or unset the one the message names
 
 ### apply_release_unexpected
 
-*On forge-cli `main`, not yet in a release ([forge-cli #1480](https://github.com/Agenticstiger/forge-cli/pull/1480)).* `ERR_APPLY_RELEASE_UNEXPECTED`. The documentation link lands on [Production troubleshooting](./production-troubleshooting.md).
+*(since 0.54.0, [forge-cli #1480](https://github.com/Agenticstiger/forge-cli/pull/1480))* `ERR_APPLY_RELEASE_UNEXPECTED`. The documentation link lands on [Production troubleshooting](./production-troubleshooting.md).
 
 - The release is not the one --expect-release-digest (or FLUID_EXPECT_RELEASE_DIGEST) names, so nothing was unpacked or applied. An older release of the same signer has a good signature too
 - Apply the release that was approved, or take the digest again from the run that sealed this one, not from the folder you apply

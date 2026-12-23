@@ -1,6 +1,6 @@
 ---
 title: Upgrading
-description: How to upgrade and pin data-product-forge, the checklist for each step from 0.15.x to 0.53.0, and what moving the local engine from DuckDB 1.x to 2.x changes, including what breaks, what to do, and how to check it.
+description: How to upgrade and pin data-product-forge, the checklist for each step from 0.15.x to 0.54.0, and what moving the local engine from DuckDB 1.x to 2.x changes, including what breaks, what to do, and how to check it.
 ---
 
 # Upgrading
@@ -19,7 +19,7 @@ fluid version
 $ fluid version
 ╭─────────────────────────── 📦 Version Information ───────────────────────────╮
 │ FLUID CLI                                                                    │
-│ Version: 0.53.0                                                              │
+│ Version: 0.54.0                                                              │
 │ API: v1                                                                      │
 │                                                                              │
 │ Supported Specifications:                                                    │
@@ -40,7 +40,7 @@ DuckDB.
 **Pin an exact version in CI and production:**
 
 ```bash
-pip install "data-product-forge[local]==0.53.0"
+pip install "data-product-forge[local]==0.54.0"
 ```
 
 A range such as `>=0.16,<0.17` is not safe for CLI behaviour. Patch releases have changed
@@ -56,7 +56,7 @@ through the checklist below.
 ```console
 $ fluid generate ci contract.fluid.yaml --system jenkins
 ...
-  |- FLUID_PACKAGE_SPEC default: data-product-forge[local]==0.53.0
+  |- FLUID_PACKAGE_SPEC default: data-product-forge[local]==0.54.0
 ```
 
 Upgrading the CLI on your machine does not upgrade that pipeline. Regenerate it, or set
@@ -152,6 +152,7 @@ when they apply.
 | `0.50.3` | [Changes in 0.51.0](#changes-in-0-51-0) |
 | `0.51.x` | [Changes in 0.52.0](#changes-in-0-52-0) |
 | `0.52.x` | [Changes in 0.53.0](#changes-in-0-53-0) |
+| `0.53.x` | [Changes in 0.54.0](#changes-in-0-54-0) |
 | Anything before `0.24.0`, if you read forge's ODCS or ODPS output | [Read this first if you consume the exported artifacts](#read-this-first-if-you-consume-the-exported-artifacts) (`0.23.0` and `0.24.0`) |
 | Anything before `0.23.0`, and any DuckDB upgrade | [DuckDB 1.x to 2.x](#duckdb-1-x-to-2-x) (`0.22.0` and `0.23.0`) |
 
@@ -2472,9 +2473,164 @@ Each of the other changes of this release carries an upgrade note in forge-cli's
 - **OpenTofu keeps its data directory outside the project, and a local apply keeps its state beside the contract.** See [Environment variables](./advanced/environment-variables.md) and [Local provider](./providers/local.md#where-paths-resolve).
 - **Printed text masks a short credential value only at 6 characters or more.** See [Production troubleshooting](./advanced/production-troubleshooting.md).
 
-## Not in a release yet
+## Changes in 0.54.0
 
-*On forge-cli `main`, not yet in a release ([forge-cli #1480](https://github.com/Agenticstiger/forge-cli/pull/1480)).* **`fluid apply --require-signed` needs `--expect-release-digest`.** A signature proves who signed a release, not which release was meant. Add the digest to every such command, or set `FLUID_EXPECT_RELEASE_DIGEST` for that step; without it the command exits `2`. Take the digest from the run that sealed the release or from its approval, not from the folder you apply. See [Naming the release to apply](./cli/apply.md#naming-the-release-to-apply).
+`0.54.0` moves more of a Snowflake contract into Snowflake: quality rules run as data metric functions, `semantics` become a semantic view where one can answer as the contract says, a table keeps the Time Travel retention it declares, a column restriction can select its columns by tag, and an existing database, schema, table, view, task or row access policy is taken over only when its comment names the product, or with `--adopt-tables`. `fluid apply --require-signed` now needs the digest of the release you mean. On AWS, a planner that fails stops the command, and a partition projection change updates the Glue table in place.
+
+::: warning Snowflake quality rules cost money from the first apply after the upgrade
+Snowflake quality rules now run as data metric functions. On a plain table that the module manages, including one an earlier release created, each rule in `contract.dq.rules` that a Snowflake system data metric function can measure (`completeness`, `uniqueness`, `valid_values` with listed values, and `freshness` with a window, subject to the column's type) is attached to the table. Snowflake runs these checks on every change to the table, or on the table's own `DATA_METRIC_SCHEDULE` if it has one, as serverless compute that it **bills to your account**. This starts with the first `fluid apply` after the upgrade, with no change to the contract.
+
+**To switch them off,** set this on the expose, before that apply (on every expose of a table that two exposes share):
+
+```yaml
+exposes:
+  - contract:
+      dq:
+        monitoring:
+          enabled: false
+```
+
+`fluid plan --tofu` says how many expectations each table gets, and names each rule that gets none. Data metric functions need Enterprise Edition. The role that runs `fluid apply` must own the table, and the table's owner role needs `EXECUTE DATA METRIC FUNCTION ON ACCOUNT` for the checks to run. A build that creates the table again leaves it owned by the role the build ran as, so run the build and `fluid apply` as one role. See [Quality rules as data metric functions](./providers/snowflake.md#quality-rules-as-data-metric-functions).
+:::
+
+### Security
+
+- The connection checks for orchestrators and Iceberg catalogs read the address they are given. For a host the operator neither chose nor listed, a value that is not an IP address is refused and never looked up as a name, and a metadata address inside the local-use NAT64 range (`64:ff9b:1::/48`) is refused.
+- A project `.env` no longer sets the names that decide what a cosign signature check is made against, and masking covers more of what `fluid` prints and writes. Both are in the upgrade notes.
+
+### Upgrade notes
+
+**Every command line and pipeline**
+
+- **Add `--expect-release-digest` to every `fluid apply --require-signed`,** or set `FLUID_EXPECT_RELEASE_DIGEST` for that step. Without it the command exits `2`. Take the digest from the run that sealed the release or from its approval, not from the folder you apply. Set the variable only for the step that applies the release: while it is set, `fluid apply` of a contract, a plan or a bundle is refused, and so is the apply stage of `fluid ship`. See [Naming the release to apply](./cli/apply.md#naming-the-release-to-apply).
+- A project `.env` that sets any `COSIGN_` name except `COSIGN_PASSWORD` and `COSIGN_PKCS11_PIN`, or `SIGSTORE_ROOT_FILE`, `SIGSTORE_REKOR_PUBLIC_KEY`, `SIGSTORE_CT_LOG_PUBLIC_KEY_FILE`, `SIGSTORE_TSA_CERTIFICATE_FILE`, `SIGSTORE_NO_CACHE`, `TUF_ROOT`, `TUF_MIRROR`, `TUF_ROOT_JSON`, `TRANSIT_SECRET_ENGINE_PATH`, `VAULT_KEY_PREFIX` or `AWS_TLS_INSECURE_SKIP_VERIFY` has that name ignored, with a notice. Set it in the shell, in CI, or in the file `FLUID_SECRETS_FILE` names.
+- A signer expression of `--require-signed` with a POSIX class such as `[[:alpha:]]`, with `[a&&b]`, `[a||b]`, `[a~~b]` or `[a--b]`, or with a `[` that opens a set, is refused with exit `2`. Write the range, or name the signer with `--certificate-identity` and `--certificate-oidc-issuer`.
+- `object-lock:N` on `--release-to-require` now asks that each object was locked for at least N days from its write, so an object can pass with little lock left. To gate a release for N more days from now, extend each object version's retention with `aws s3api put-object-retention`. `fluid runs receipt check --require-locked-days N` still counts from the time of the check.
+- A signed `fluid runs receipt record` and a signed `fluid runs deploy` print one more line. A script that reads their text output line by line should expect it; `--json` output has no new field.
+- A product whose contract `id` is not a valid identifier (a letter or `_` first, then letters, digits, `_`, `.`, `-`, at most 128 characters) now gets no replay marker, with a warning, and no dbt run record for a build in its folder.
+
+**Snowflake: before the first apply**
+
+- **Semantic views.** *(since 0.54.0, [forge-cli #1489](https://github.com/Agenticstiger/forge-cli/pull/1489))* The first apply creates a semantic view for each Snowflake expose whose `semantics` can be written as one. A table gets no view, and nothing else changes for it, when its semantics hold an expression or a name the view does not take, read what is not declared, aggregate or set a time grain over the wrong type, ask for something a semantic view does not hold, or stand on a view, an Iceberg table or a table with column restrictions or row filters: see [the full list](./providers/snowflake.md#which-tables-get-no-semantic-view). `fluid validate` prints a note that `--strict` does not fail on, and `fluid plan --tofu` and `fluid apply` name the table, the reason and what to change. A table with no view stops the apply only when the apply would drop a view an earlier apply created: because its semantics no longer fit one, or because its table, or a table it joins, now has column restrictions or row filters. The deploy role needs `CREATE SEMANTIC VIEW` on each schema that holds a table that gets a view.
+- **Time Travel retention is applied.** `binding.properties.data_retention_time_in_days` was refused since 0.51.0. A contract that declares it on an existing table changes that table's retention on the next apply; `fluid plan --tofu` shows the update. A table that keeps more than a day and that a dbt model rebuilds needs a permanent model (`+transient: false`). A project generated before this release does not have it: add it by hand, or regenerate with `fluid generate transformation --overwrite`, which replaces your edits. A permanent table also has 7 days of Fail-safe, so it costs more storage. Until its build makes it permanent, the table keeps 1 day. See [Time Travel retention](./providers/snowflake.md#time-travel-retention).
+- **Row access and masking policies.** `fluid apply` stops before it takes a row access policy or a masking policy off a table (`opentofu_policy_removal_gate`). Declare the rule in the contract (`policy.authz.rowFilters`, `policy.authz.columnRestrictions`), or pass `--allow-policy-removal` once (also on `fluid ship`). This covers removing a row filter or column restriction from a contract, and a row access policy set outside forge on a table whose contract declares no row filter. `--allow-data-loss` does not cover it.
+- **Existing objects need the product's marker.** forge writes `FLUID product: <id>` as the first line of the comment of what it creates, and re-attaches an existing database, schema, table or view only when its comment names this product. The next apply that has state updates the comment of each table and view the module manages, in place. A database, schema, table or view made by hand, by another tool or by the earlier Snowflake provider needs the `ALTER ... SET COMMENT` statement the refusal prints, or `--adopt-tables`. A run that keeps no state also stops on databases and schemas an earlier release made: run the statements once, or pass `--adopt-tables` on every run. `--adopt-shared-container` now also needs `--adopt-tables`. A table or view an earlier release made is recognised by the contract its comment records. See [Taking over an existing object](./providers/snowflake.md#taking-over-an-existing-object).
+- **Tasks and row access policies need the marker too.** The first `fluid apply` after the upgrade writes it on each task and row access policy the OpenTofu state manages. The comment is updated in place and nothing is created again. One that the state does not hold, such as one made by hand or by an earlier release, needs the `ALTER ... SET COMMENT` statement the refusal prints, or `--adopt-tables`, which takes it over and writes the marker.
+- Tasks and row access policies are taken over only in a database and schema the product creates. A task takes the run state the contract declares, so a task that is taken over may be started or suspended. A row access policy with another signature than the contract declares is replaced, which Snowflake refuses while a table or view uses it.
+- A tag is adopted without a flag when the database and the schema around it are this product's. A warehouse, stream, masking policy, procedure, function, external volume or Glue catalog integration is not adopted.
+- **Run the build and the apply as a role that can read the rebuilt tables.** The role `fluid apply` runs as must own the tables a build recreates, or inherit the role the build runs as, or the whole module fails on them.
+
+**Snowflake: names, tasks and dbt projects**
+
+- A name with a double quote, a control or format character (including the zero-width joiner and non-joiner) or more than 255 characters is now refused. Remove the character or shorten the name. See [Names Snowflake cannot take](./providers/snowflake.md#names-snowflake-cannot-take).
+- `fluid validate` refuses an `orchestration.tasks` entry with `sql` and an Airflow `operator` or `type`, one with `sql` and no `name`, an `orchestration` or `tasks` of the wrong shape, and a schedule forge cannot write for Snowflake (for example a cron expression with no time zone, a schedule in seconds, or more than 11520 minutes). `fluid apply` checks a schedule that holds a `{{ env.NAME }}` placeholder. `fluid apply` and `fluid generate iac` also stop on a product with tasks when the run's settings name no database or schema: set `SNOWFLAKE_DATABASE` and `SNOWFLAKE_SCHEMA`, or remove the entries. See [Tasks from `orchestration.tasks`](./providers/snowflake.md#tasks-from-orchestration-tasks).
+- **A generated dbt model now writes the declared table.** A run with another dbt target, such as a developer's own profile, writes it too. To keep a development run apart, write the names in `binding.location` as `{{ env.NAME }}` placeholders, generate the project again, and set the variables for that run.
+- Generating a dbt project refuses a table with grants, masks or row filters that a dbt build writes, whose database, schema or table name reads differently quoted and unquoted, or that no generated model is named after. Write the name in upper case, or name the model after the expose or the table after the model. A table without grants or policies keeps dbt's names, with a warning.
+- A dbt project that defines its own `generate_schema_name` macro beside the generated one does not parse. Keep one of the two.
+- **Column restrictions.** In a `0.7.7` contract, each entry of `columnRestrictions[]` names `columns` or `tag`, exactly one; the schema refuses both and neither. A contract that uses `tag` needs `0.54.0` and `fluidVersion: "0.7.7"`. See [Columns selected by tag](./providers/snowflake.md#columns-selected-by-tag).
+
+**AWS**
+
+- A contract that the AWS planner cannot read is refused by `fluid generate iac`, `fluid plan` and `fluid apply`, where `generate iac` wrote a module before. With `--provider` naming another cloud, that cloud's module is still written. `fluid plan` still writes its plan while an `{{ env.* }}` value is unset, and for a contract with several clouds and no `--provider`. `generate iac` also checks sovereignty for `platform: glue`, `athena` or `s3` now, so a contract that generated before can be refused. Where one value belongs, write the value, not a list; add an `id` to a contract with none; write `orchestration.tasks` as a list of tasks or names with no empty entry; and let a `provider_action` task depend only on another `provider_action` task. `fluid validate` exits 1 when its AWS plan check stops on an error.
+- For a contract the AWS planner cannot read, `fluid diff --exit-on-drift` now exits 2 and `fluid verify --state-drift` reports an error, because the module to compare with cannot be written.
+- No partitioned Glue table is replaced by the upgrade. Where the contract declares a partition projection, `projection.*` parameters edited by hand are put back to it, and the apply waits for `--allow-data-loss` if that can hide rows: declare the values in the contract. To keep a projection the contract cannot declare, take away what makes it declare one (`required: true`, or the values).
+- A projection that `fluid apply` wrote and the contract no longer declares waits for `--allow-data-loss`. It is kept instead when forge has no record of one for the table (the table had none when `0.53.0` or earlier last made it, or a later release first partitioned it, or the names of its keys changed since); set `projection.enabled: false` to turn it off. A projection set by hand in a form forge writes, on a table where forge has a record, cannot be told apart: declare the values with `required: true` to keep it.
+- A module from `fluid generate iac` that you plan with `tofu` yourself shows the removal of parameters set outside the contract: add `parameters["<name>"]` to the table's `ignore_changes` to keep one. An earlier release run on a table after its projection changed in place plans to replace it.
+
+**dbt, data and local**
+
+- Two bounds or two value lists on one column now both become dbt tests, so a `dbt test` run that passed on the first can fail on the second. A later test whose name clashes with another now has a name of its own, ending in a short hash, and so does the table of its stored failures. If your CI selects or excludes a test by a name that two tests shared, add the new name: the old one now matches only the first test, so a test you excluded may run again.
+- A freshness rule whose `selector` holds a comma fails as `fluid_freshness_columns_<rule id>`: write one rule per column.
+- A local Iceberg table that a Spark build writes is reported as not checked by `fluid test`, and `fluid verify --require-every-port` fails on it.
+
+**Federation, contract tests, MCP and embedding**
+
+- Take the whole `user:password@` part out of an `https://` federation endpoint, the user name too; an `ssh://` endpoint keeps the user name and loses the password. Name the variable that holds the credential in `auth.secret_ref`, change the password (it is in the history of a committed file), and delete the workspace's cached clone and digest cache. A `catalog` workspace with `auth.mode: basic` and `auth.secret_ref` now sends that login, so it needs an `https://` endpoint and an entry in `FLUID_FEDERATION_SECRET_REF_ALLOWLIST`, or remove `auth.secret_ref`. See [Federated upstreams](./concepts/federation.md).
+- If you changed the default branch of a `git_registry` upstream, delete `.fluid/federation/<workspace id>.digest-cache.json` once. *(since 0.54.0, [forge-cli #1488](https://github.com/Agenticstiger/forge-cli/pull/1488))*
+- Give a workspace whose `id` is only dots another id, there and in `upstreamWorkspace`; on Windows, also one whose `id` ends in a dot. Remove any link inside `~/.cache/fluid/federation-git/`.
+- `fluid_build.contract_tests` refuses an action's files when it runs from a home directory, a directory that holds one, a system temp directory or the filesystem root. Run it from the project directory, or list that directory in `FLUID_DUCKDB_ALLOWED_DIRS`.
+- The output port MCP server's `describe` tool and `contract.yaml` and `expose.json` resources show `binding` as `platform`, `format` and `tableReference` only, and credential-named keys, in the singular or the plural, as `<omitted>`. A client that read a location or `credentials` from them must read the contract file.
+- A program that embeds the engine can no longer rely on a name, or on `PYTHON_DOTENV_DISABLED`, that an engine call added to `os.environ`, and `load_dotenv` does nothing while a call runs. `StageResult.stdout` is returned as the stage wrote it, and exception objects keep their raw values; `stderr`, logs and error text are masked.
+
+**Output that changed**
+
+- Strings that hold a known secret, a `key=value` secret, a URL password or a token-shaped value read `***REDACTED***` in the `--json` error document, the JSON and text outputs of commands, logs and tracebacks. In command JSON and text, a string under a credential-named key (`password`, `api_key`, `client_secret` and the like) reads `***REDACTED***` too, whatever it holds. *(since 0.54.0, [forge-cli #1487](https://github.com/Agenticstiger/forge-cli/pull/1487))* A name whose last word is `pwd`, such as `db_pwd`, `DB-PWD` or `dbPwd`, is read as a password in logs, `--json` output and the documents `fluid` writes. The word is set off by `_`, `-` or a capital after a small letter. A path under a longer name, such as `OLD_PWD`, is kept. Control characters and other unprintable characters in contract text are printed spelled (`\x1b`), and a field that spans lines is indented.
+- Generated Airflow, Prefect and Dagster tasks log parameter names, not values: regenerate a DAG to pick this up. The Meltano stderr logs are replaced with a `0600` file on each run.
+
+**Contracts recorded in Glue and Snowflake**
+
+- **Change each password and key that a recorded contract holds.** Earlier releases could record a credential written into a contract, or the value of a variable, in the `fluid_contract` parameter of a Glue table and in the comment of a Snowflake table or view. `fluid apply` leaves the record of an existing table as it is, Glue keeps earlier versions of a table, and the OpenTofu state of the table holds the record too, now and in its earlier versions. A saved `main.tf.json` or plan file and the Snowflake query history can hold one as well. `fluid verify` warns about a Glue record that may hold either; it names the table, not the value, and does not fail.
+- The record now holds the contract as its author wrote it: a variable stays as its `{{ env.NAME }}` placeholder, and a credential that forge recognises is masked. The first apply updates the comment of a Snowflake table or view whose contract has a placeholder or a credential. The description, labels, tags, domain and layer of a table still show the value of a variable they use.
+
+**The MCP output port** (`fluid mcp output-port serve`)
+
+- **If you served an expose whose contract restricts a column with `mask` or `allow`, or has a restriction or masking rule that names a nested field or misspells a column, save the server's audit files (`~/.fluid/store/audit/`, or the directory `FLUID_AUDIT_ROOT` names) before you start it again.** Up to `0.53.0` such a column could reach clients with its real values. Each start deletes audit files older than 30 days, and the oldest ones above 256 MB in all. The `data_access` events for `sample`, `query` and `query_sql` hold the tool, its arguments (credentials masked, SQL text cut at 256 characters) and how the caller signed in, with the name and fingerprint of a client certificate when a trusted proxy forwards them. Apart from a certificate name they hold no user's name, and they do not list the columns that were returned.
+- Restart running output ports: the contract is read when they start.
+- Clients no longer get a column that a restriction names, whatever its `access`, the principal an `allow` names included. The port serves no masked values. A `query` that reads such a column is refused, and so is `sample` on an expose with every column restricted. To serve it on purpose, bind a second expose to a table that holds what the clients may read.
+- An expose with a `mask` or `allow` restriction is now read as one with `deny` is: `query` sees only the columns `contract.schema` declares, so a measure over another column, or one that writes the table's name before a column, is refused, and the table must have every declared column that is not restricted.
+- The server does not start when a restriction or masking rule names a column that cannot be told from the expose's schema, or when `masking` cannot be read. Write the top-level column as the schema does, declare it, or remove a rule for a column that is gone. `fluid mcp output-port doctor` gives the reason too. A rule that names a nested field (`address.city`) restricts the column that holds it.
+- `fluid mcp output-port doctor` reads files only where `serve` may: pass it the `--readable-paths` that `serve` gets.
+
+**A project `.env`**
+
+- A project's dotenv file sets fewer names: more settings that steer OpenTofu, its providers, the cloud CLIs, libraries and programs are ignored, with a notice. Export them in the shell or CI. Look for `GOOGLE_OAUTH_ACCESS_TOKEN` and `GOOGLE_IMPERSONATE_SERVICE_ACCOUNT` first: without them a run signs in with whatever other Google login it finds, which may be your own. The list is in [What a project's `.env` may set](./advanced/project-dotenv-trust.md#more-names-since-0-54-0).
+- A dlt build stops when a project's own Snowflake connection string or `QUERY` holds an option other than `warehouse`, `role`, `private_key` or `private_key_passphrase`.
+
+**Digests, plans and federation**
+
+- A plan or a sealed release that an older release made, and that holds text not in Unicode NFC, is refused (`apply_plan_digest_plan_text_unbound`; `not-intact` for a release). Run `fluid plan` or seal again, and approve the new digest. Use this release on the machine that applies too: an older one does not check `textDigest`.
+- A contract whose text is not all in NFC (a decomposed accent, for example) gets another digest once: run `fluid contract digest` again and set the new value in `consumes[].upstreamDigest`. An upstream that serves its digest (`http_registry` or `catalog`) serves the new value once it has computed it with this release; then delete `.fluid/federation/<workspace id>.digest-cache.json`.
+- The digest cache of an earlier release is not used, so the upstreams must be reachable on the first run. A contract with two keys that are the same key in canonical JSON has no digest, and `fluid plan` refuses it.
+
+**Reading local outputs**
+
+- `fluid test`, `fluid contract-validation` and `fluid diff` read a local output only where `fluid verify` reads it: the contract's directory, its workspace with the folders searched for upstream contracts, and `FLUID_DUCKDB_ALLOWED_DIRS`. Move an output that lies elsewhere, or list its directory there. A contract that lies directly in a home or temporary directory needs a project folder.
+- `fluid verify` no longer treats `*`, `?` or `[` in an output path as a pattern: for `loans[1].csv` it reports that it could not read the output, where it checked `loans1.csv`.
+
+**Snowflake: after the first apply**
+
+- Use this release on every machine that applies a product with quality rules or `semantics`: an earlier one plans to remove the data metric functions and the semantic view and stops, and with `--allow-data-loss` it removes the functions.
+- Run `fluid apply` before the next `fluid verify --strict` of such a product. Until then verify reports the semantic view and the functions as missing and exits `1`.
+- Run `fluid verify` as the role that deploys, or as a role the contract names as a reader of every table the semantic view joins. Do not grant `SELECT` on the view by hand: verify reports a reader the contract does not name.
+- Writing the marker on a task that runs after others suspends the root of its graph for a moment and starts it again, also when the root belongs to another product.
+
+### What changed
+
+- **Snowflake quality rules run as data metric functions,** and `fluid verify` reads them. See the warning above.
+- **A Snowflake expose's `semantics` become a semantic view** that `fluid verify` checks. *(since 0.54.0, [forge-cli #1489](https://github.com/Agenticstiger/forge-cli/pull/1489))* A table whose semantics do not fit one gets no view and a note. See [Semantic views](./providers/snowflake.md#semantic-views).
+- **A column restriction can select its columns by `tag`,** on Snowflake, Databricks, BigQuery and AWS. See [What each target applies](./advanced/governance.md).
+- **A compute policy file, `fluid.compute.yaml`, maps compute classes to Snowflake warehouses.** A build names a class with `execution.runtime.resources.computeClass`, `fluid compute classes` and `fluid compute resolve` answer what it is, and `fluid validate` checks it. A build still runs on the warehouse its settings name. See [`fluid compute`](./cli/compute.md).
+- **A Snowflake view waits for the tables its body reads,** and a grant on a view over a governed table waits for the table's policies. A warehouse the module creates is a `STANDARD` warehouse.
+- **`fluid apply` says why it stops** on an existing object it does not adopt, on a view of `views[]`, and on each failed retention or data metric function step.
+- **A new partition value updates a Glue table in place,** and parameters set outside the contract are kept. See the [AWS provider page](./providers/aws.md).
+- **`fluid apply RELEASE_DIR --expect-release-digest SHA`** applies only the release with that digest.
+- **`--sign` says what it publishes** after a signed write and in its help.
+- **A federation endpoint that holds a password is refused.**
+- **`fluid profile` measures statistics across related tables in DuckDB** where a large Parquet read is held. The profile is unchanged.
+- **A re-run of a release publish under `object-lock:N`** passes for the objects the first run wrote.
+
+- **The MCP output port leaves out every column that a restriction or masking rule names,** not only those with `access: deny`. See [Restricted columns on the query tools](./advanced/mcp.md#restricted-columns-on-the-query-tools).
+- **A column restriction whose columns cannot be told is refused by every reader,** not skipped: both or neither of `columns` and `tag`, a tag no column carries or only a nested field carries, or a `tags` value that is not a list of tag words.
+- **A Snowflake `orchestration.tasks` entry is created as declared or refused.** `<n> HOURS` is written as minutes, and tasks that run `after` one another are changed one at a time.
+- **A generated dbt model writes the declared Snowflake table,** and stops before it builds when a `{{ env.NAME }}` name reads as another object unquoted. Each bound rule keeps its own dbt test.
+- **A plan notice names a table, schema or database whose name differs quoted and unquoted.**
+- **With the OpenTofu engine, `fluid apply plan.json` works on the plan it checked for the whole run,** also if the file is replaced while it runs.
+- **A contract-test action opens its declared files inside the working directory,** under the limits in the upgrade notes.
+- **A federated git upstream is read from the branch that is its default now,** a `catalog` upstream can use `auth.mode: basic`, and `fluid apply` says why a declared upstream workspace is missing.
+- **`fluid marketplace instantiate --output` keeps the contract's references, and `fluid market --format json` writes one valid JSON document.**
+- **Build banners print contract text as written,** so a bracketed word no longer ends a run, and a long failed Snowflake plan output no longer stalls its explanation.
+- **A host name that cannot be looked up is refused with a message,** and a task written as a name alone no longer stops the AWS planner.
+
+### Known issues
+
+- Adding a column to an existing table and, in the same change, a data metric rule, semantic dimension, measure or key over it stops `fluid apply`, because the module is applied before the build adds the column. For a semantic view, the old view and its grants are gone after that run. To go on, take out what reads the column, apply with the build (`fluid apply --mode amend-and-build`), then add it back. Add such a column in one change and what reads it in a second.
+- *(since 0.54.0, [forge-cli #1489](https://github.com/Agenticstiger/forge-cli/pull/1489))* An expression that Snowflake itself refuses, such as `DATE_TRUNC` over a text column in a dimension without a grain, stops the apply.
+- *(since 0.54.0, [forge-cli #1489](https://github.com/Agenticstiger/forge-cli/pull/1489))* A semantic view that the OpenTofu state no longer holds is not adopted: the apply fails when it creates a view that exists, so drop it by hand and apply again. See [Known limits](./providers/snowflake.md#known-limits).
+- An empty table, or a freshness column with no value, violates none of the data metric expectations, where `fluid test` fails the rule. Views and Iceberg tables get no data metric functions. The contract cannot set the data metric schedule, and an association dropped by hand does not come back on a plain `fluid apply`. A key over required columns counts a NULL as a value. Snowflake measures freshness only when the table changes, so it does not catch a table that stops changing: run `fluid verify`, or set a timed `DATA_METRIC_SCHEDULE` on the table. The same data metric function, attached to the same columns by something else, fails the apply; one attached after a build creates the table again, and before the next `fluid apply`, is replaced.
+- A rule is attached by the column type the contract declares: a build that writes the column as a type the function does not take fails the apply after the build, at that step. A rule that names a variable `fluid apply` does not fill in is not attached. On an edition without data metric functions the apply fails with Snowflake's message.
+- A plan that replaces a table loses tags set on it outside the contract, and the stop names only the masking policies.
+- A pinned dbt model whose database name dbt fills in as another object unquoted stops after dbt has created the run's schemas, so an empty schema may be left.
+- The `FLUID product:` marker tells products apart and does not prove who wrote it. A build that creates a table or view again drops it: keep the state with `--state-backend`. Changing the contract's `id` makes marked objects another product's. Setting a comment needs ownership, `MODIFY` or `APPLY COMMENT`.
 
 ## Changes in 0.53.0
 

@@ -566,6 +566,7 @@ export default defineUserConfig({
                 '/cli/workspace.md',
                 '/cli/contract.md',
                 '/cli/config.md',
+                '/cli/compute.md',
                 '/cli/providers.md',
                 '/cli/plugins.md',
                 '/cli/provider-init.md',

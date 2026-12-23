@@ -139,6 +139,21 @@ the operator's call, never a checkout's: set it in the environment of the job th
 `fluid apply`.
 :::
 
+### More names since `0.54.0`
+
+*(since 0.54.0)* A project's dotenv file sets fewer of the settings that steer other tools. Each is ignored with a warning; set it in the shell or CI.
+
+- **Cosign and Sigstore.** Every `COSIGN_*` name except `COSIGN_PASSWORD` and `COSIGN_PKCS11_PIN`, the Sigstore root, log key and timestamp authority files, the TUF settings, `TRANSIT_SECRET_ENGINE_PATH`, `VAULT_KEY_PREFIX` and `AWS_TLS_INSECURE_SKIP_VERIFY`. The [upgrade notes](../upgrading.md#changes-in-0-54-0) name each one.
+- **OpenTofu, its providers and the cloud CLIs.** Endpoints, sign-in, trust, logging, state encryption and program settings in the other spellings these tools read, such as `AWS_S3_ENDPOINT` and `AWS_SHARED_CONFIG_FILE`, plus `KAFKA_CLIENT_KEY`, `GOOGLE_OAUTH_ACCESS_TOKEN`, `GOOGLE_IMPERSONATE_SERVICE_ACCOUNT`, `TF_LOG` and most of gcloud's `CLOUDSDK_*`. A setting forge does not know stays out of OpenTofu when a project file makes it.
+- **Libraries and programs.** `OPENSSL_*`, the Kerberos and GSSAPI, ODBC, SASL, MySQL, MariaDB and Oracle client settings (`KRB5_CONFIG`, `ODBCINI`, `ORACLE_HOME`), ssh, shell, .NET, Git Credential Manager, keyring (`PYTHON_KEYRING_BACKEND`), GLib, Arrow, log4j, JAX and resolver settings, `PYTHONWARNINGS` and `SODA_EXECUTABLE`. `KRB5CCNAME`, `KRB5_KTNAME`, `SASL_USERNAME` and `SASL_PASSWORD` name credentials and load as before.
+
+A project's own credentials still load, and so do names of regions, projects, accounts, profiles, roles and warehouses, with these limits:
+
+- A Google credential from a project file must sign in at Google's own services over https, and name no other `universe_domain`, no program and no certificate setting.
+- A credential's path in a project file is read from the folder `fluid` runs in.
+- An endpoint in a project file does not load beside a Google, gcloud, Azure or Snowflake credential file whose path leads out of the project, or a Google credential that takes its token from a file, an address or the machine. The credential itself still loads, and so does the name of a Snowflake account.
+- dlt takes only `warehouse`, `role`, `private_key` and `private_key_passphrase` as options in a project's own Snowflake connection string or `QUERY`. Put a key file in `SNOWFLAKE_PRIVATE_KEY_PATH`, with an account and not a host.
+
 ### An unlisted name fails closed
 
 A `FLUID_*` name nobody has listed is protected anyway when its shape says it decides

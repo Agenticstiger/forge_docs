@@ -178,7 +178,7 @@ Validation Errors:
 
 ### A name that cannot be quoted
 
-*On forge-cli `main`, not yet in a release ([forge-cli #1422](https://github.com/Agenticstiger/forge-cli/pull/1422)).* The database, schema, table or view of a Snowflake expose, the warehouse the module creates, an external volume the binding names and a `security.policies` name are refused when Snowflake cannot take them quoted: a double quote, a control, format or line separator character, or more than 255 characters. `fluid validate` names the part of the contract and exits `1`:
+*(since 0.54.0, [forge-cli #1422](https://github.com/Agenticstiger/forge-cli/pull/1422))* The database, schema, table or view of a Snowflake expose, the warehouse the module creates, an external volume the binding names and a `security.policies` name are refused when Snowflake cannot take them quoted: a double quote, a control, format or line separator character, or more than 255 characters. `fluid validate` names the part of the contract and exits `1`:
 
 ```text
 Validation Errors:
@@ -190,7 +190,7 @@ Validation Errors:
 
 ### Snowflake tasks
 
-*On forge-cli `main`, not yet in a release ([forge-cli #1424](https://github.com/Agenticstiger/forge-cli/pull/1424)).* `fluid validate` refuses an `orchestration.tasks` entry of a Snowflake product that would be read two ways or could not be scheduled: `sql` with an Airflow `operator` or `type`, `sql` with no `name`, on an entry with `sql` a schedule that is not `<n> MINUTE[S]`, `<n> HOUR[S]` (at most 11520 minutes) or a cron expression of five fields and a time zone, and `tasks` or an entry of the wrong shape. A schedule in seconds is refused too:
+*(since 0.54.0, [forge-cli #1424](https://github.com/Agenticstiger/forge-cli/pull/1424))* `fluid validate` refuses an `orchestration.tasks` entry of a Snowflake product that would be read two ways or could not be scheduled: `sql` with an Airflow `operator` or `type`, `sql` with no `name`, on an entry with `sql` a schedule that is not `<n> MINUTE[S]`, `<n> HOUR[S]` (at most 11520 minutes) or a cron expression of five fields and a time zone, and `tasks` or an entry of the wrong shape. A schedule in seconds is refused too:
 
 ```text
 Validation Errors:
@@ -202,11 +202,11 @@ Validation Errors:
 
 ### Columns selected by tag
 
-*On forge-cli `main`, not yet in a release ([forge-cli #1425](https://github.com/Agenticstiger/forge-cli/pull/1425)).* A `columnRestrictions` entry whose columns cannot be told is refused: both `columns` and `tag`, or neither, a tag that is not a column tag word, a tag no column of the expose carries, a tag that only a nested field carries, and, while a tag selects, a column whose `tags` are not a list of tag words. This holds for Snowflake, Databricks, BigQuery and AWS. See [Columns selected by tag](../providers/snowflake.md#columns-selected-by-tag).
+*(since 0.54.0, [forge-cli #1425](https://github.com/Agenticstiger/forge-cli/pull/1425))* A `columnRestrictions` entry whose columns cannot be told is refused: both `columns` and `tag`, or neither, a tag that is not a column tag word, a tag no column of the expose carries, a tag that only a nested field carries, and, while a tag selects, a column whose `tags` are not a list of tag words. This holds for Snowflake, Databricks, BigQuery and AWS. See [Columns selected by tag](../providers/snowflake.md#columns-selected-by-tag).
 
 ### A policy name that cannot be quoted
 
-*On forge-cli `main`, not yet in a release ([forge-cli #1460](https://github.com/Agenticstiger/forge-cli/pull/1460)).* A masking or row access policy name in the top-level `security.policies` block is refused when Snowflake cannot take it quoted: a name with a double quote, a control, format, surrogate, line separator or paragraph separator character (a zero-width character and a right-to-left override are format characters), or more than 255 characters. Through 0.53.0 such a name was written into the module as it stood. The schema rejects the `security` block itself (see [Snowflake-Native Security](../providers/snowflake.md#snowflake-native-security)), so `fluid validate` lists the name beside that error, names the part of the contract, and exits `1`:
+*(since 0.54.0, [forge-cli #1460](https://github.com/Agenticstiger/forge-cli/pull/1460))* A masking or row access policy name in the top-level `security.policies` block is refused when Snowflake cannot take it quoted: a name with a double quote, a control, format, surrogate, line separator or paragraph separator character (a zero-width character and a right-to-left override are format characters), or more than 255 characters. Through 0.53.0 such a name was written into the module as it stood. The schema rejects the `security` block itself (see [Snowflake-Native Security](../providers/snowflake.md#snowflake-native-security)), so `fluid validate` lists the name beside that error, names the part of the contract, and exits `1`:
 
 ```text
  2. security.policies.row_access[0].name cannot be written as a quoted Snowflake name: it has a double quote. Remove the double quote, control or format character from the name, or shorten it to 255 characters or fewer.
@@ -225,10 +225,12 @@ The reason names the character or the length: `it has a control character (U+000
 
 ### Semantics a semantic view cannot hold
 
-*On forge-cli `main`, not yet in a release ([forge-cli #1462](https://github.com/Agenticstiger/forge-cli/pull/1462)).* A Snowflake expose's `semantics` that a semantic view cannot hold exactly are refused, each with its fix: a measure with a `nonAdditiveDimension`, semantics on a table with column restrictions or row filters, a relationship or an expression the view does not take, and others. The full list is in [What semantic views refuse](../providers/snowflake.md#what-semantic-views-refuse).
+*(since 0.54.0, [forge-cli #1489](https://github.com/Agenticstiger/forge-cli/pull/1489))* A Snowflake expose whose `semantics` cannot be written as a semantic view is still valid. It gets no view and a note that names the table, the reason and what to change, with the code `ERR_CONTRACT_SEMANTIC_VIEW`. `--strict` does not fail on it. A view that joins such a table is not written either. Semantics whose fields have a type the contract schema does not allow are still an error. The full list of reasons is in [Which tables get no semantic view](../providers/snowflake.md#which-tables-get-no-semantic-view).
 
 ```text
- 1. exposes[loans] semantics.measures[0] (FINE_TOTAL) has a nonAdditiveDimension, which the Snowflake semantic view this release writes cannot hold (provider 2.25.0 has no NON ADDITIVE BY): the view would add up what the contract says does not add up. Remove the nonAdditiveDimension, or the measure, from this Snowflake expose's semantics.
+Validation Notes:
+=================
+ 1. exposes[loans] (table LOANS): no semantic view is written for it, as its semantics do not fit one; nothing else of the table changes. exposes[loans] semantics.measures[0] (OPEN_COUNT) takes 'sum' over a boolean value: it takes numbers only. Aggregate a number (a CAST to one counts), or use min, max, count or count_distinct.
 ```
 
 ## Exit codes
@@ -916,6 +918,8 @@ Each of the other checks has one code, whatever its message says:
 | `ERR_CONTRACT_SOVEREIGNTY` | `sovereignty` against the regions the bindings resolve to |
 | `ERR_CONTRACT_AGENT_POLICY` | `exposes[].policy.agentPolicy` |
 | `ERR_CONTRACT_GOVERNANCE` | [Governance binding checks](#governance-binding-checks-since-0-17-0) |
+| `ERR_CONTRACT_COMPUTE_CLASS` | *(since 0.54.0, [forge-cli #1464](https://github.com/Agenticstiger/forge-cli/pull/1464))* A `computeClass` that `fluid.compute.yaml` cannot answer ([What `fluid validate` checks](./compute.md#what-fluid-validate-checks)) |
+| `ERR_CONTRACT_SEMANTIC_VIEW` | *(since 0.54.0, [forge-cli #1489](https://github.com/Agenticstiger/forge-cli/pull/1489))* A note, never a failure: a Snowflake expose whose `semantics` get no semantic view ([Semantics a semantic view cannot hold](#semantics-a-semantic-view-cannot-hold)) |
 | `ERR_CONTRACT_ICEBERG_SINK` | A streaming Iceberg sink ([Iceberg catalog checks](#iceberg-catalog-checks)) |
 | `ERR_CONTRACT_ICEBERG_BINDING` | [Iceberg prerequisite checks](#iceberg-prerequisite-checks-since-0-14-0) |
 | `ERR_CONTRACT_GCP_BINDING` | [GCP binding checks](#gcp-binding-checks-since-0-15-0) |
@@ -949,13 +953,13 @@ Validation Warnings:
 
 ### Other codes
 
-- `ERR_CONTRACT_CHECK_FAILED`: a check crashed, so the contract was not checked for what that check covers. It is an error when the check that crashed reports errors (the Iceberg sink, Confluent, Iceberg binding and Databricks checks, and, *(since 0.52.0, [forge-cli #1399](https://github.com/Agenticstiger/forge-cli/pull/1399))* the governance check), and a warning when the check only warns (the continuous-trigger, build-id and authoring checks). Run `fluid validate <contract> --verbose`, and report the error with the contract. *(since 0.52.0, [forge-cli #1399](https://github.com/Agenticstiger/forge-cli/pull/1399))* The governance check, which refuses the grants, masks and row filters a target cannot apply, used to log its own crash only with `--verbose` and report the contract valid with none of that checked. Its crash is now an error that names the exception's class (never its message, which could quote the contract) and says the governance the contract declares was not checked, so the contract is not reported valid. A contract that already has schema errors gets no such error: its schema errors are the fix.
+- `ERR_CONTRACT_CHECK_FAILED`: a check crashed, so the contract was not checked for what that check covers. It is an error when the check that crashed reports errors (the Iceberg sink, Confluent, Iceberg binding and Databricks checks, and, *(since 0.52.0, [forge-cli #1399](https://github.com/Agenticstiger/forge-cli/pull/1399))* the governance check), and a warning when the check only warns (the continuous-trigger, build-id and authoring checks). Run `fluid validate <contract> --verbose`, and report the error with the contract. *(since 0.52.0, [forge-cli #1399](https://github.com/Agenticstiger/forge-cli/pull/1399))* The governance check, which refuses the grants, masks and row filters a target cannot apply, used to log its own crash only with `--verbose` and report the contract valid with none of that checked. Its crash is now an error that names the exception's class (never its message, which could quote the contract) and says the governance the contract declares was not checked, so the contract is not reported valid. A contract that already has schema errors gets no such error: its schema errors are the fix. *(since 0.54.0, [forge-cli #1483](https://github.com/Agenticstiger/forge-cli/pull/1483))* The AWS plan check is one of these: on a contract with no schema error, `The AWS plan check stopped with <error class>` is an error, and `fluid validate` exits `1`. A missing boto3, AWS account, credentials or network does not cause it.
 - `ERR_CONTRACT_FINDING`: a finding that no check gave a code of its own.
 - Seven findings keep the code the catalog already had for the same failure: `ERR_CONTRACT_FILE_NOT_FOUND`, `ERR_CONTRACT_LOAD_FAILED`, `ERR_CONTRACT_VERSION_UNSUPPORTED`, `ERR_INVALID_SCHEMA_VERSION`, `ERR_SCHEMA_NOT_AVAILABLE`, `ERR_VALIDATION_ERROR` and `ERR_OPTIONAL_DEPENDENCY_MISSING`. Their `docs_url` is the page the [route table](../advanced/error-codes.md#where-the-links-land) gives them, and the `docs_url` of `ERR_CONTRACT_SOVEREIGNTY` is [Sovereignty](../concepts/sovereignty.md).
 
 That makes 45 codes a finding can carry, each with a fix and an example.
 
-*(since 0.45.0, [forge-cli #1187](https://github.com/Agenticstiger/forge-cli/pull/1187))* The two dbt checks in the table above add `ERR_CONTRACT_DBT_COLUMN_TYPE` and `ERR_CONTRACT_DBT_RUNTIME_PLATFORM` to those. *(since 0.46.0, [forge-cli #1240](https://github.com/Agenticstiger/forge-cli/pull/1240))* `ERR_CONTRACT_DUPLICATE_BUILD_ID` and `ERR_CONTRACT_DUPLICATE_EXPOSE_ID` add two more, and `ERR_CONTRACT_DQ_RULE_NOT_EXECUTED` a third.
+*(since 0.45.0, [forge-cli #1187](https://github.com/Agenticstiger/forge-cli/pull/1187))* The two dbt checks in the table above add `ERR_CONTRACT_DBT_COLUMN_TYPE` and `ERR_CONTRACT_DBT_RUNTIME_PLATFORM` to those. *(since 0.46.0, [forge-cli #1240](https://github.com/Agenticstiger/forge-cli/pull/1240))* `ERR_CONTRACT_DUPLICATE_BUILD_ID` and `ERR_CONTRACT_DUPLICATE_EXPOSE_ID` add two more, and `ERR_CONTRACT_DQ_RULE_NOT_EXECUTED` a third. *(since 0.54.0, [forge-cli #1464](https://github.com/Agenticstiger/forge-cli/pull/1464))* `ERR_CONTRACT_COMPUTE_CLASS` is one more, and *(since 0.54.0, [forge-cli #1489](https://github.com/Agenticstiger/forge-cli/pull/1489))* `ERR_CONTRACT_SEMANTIC_VIEW` another.
 
 ## Validating a bundle (`.tgz`)
 

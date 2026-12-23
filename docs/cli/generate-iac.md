@@ -47,6 +47,8 @@ The emitted directory contains `main.tf.json` (the compiled module), provider bl
 
 Since `0.15.0` the requested provider must be among the clouds the contract declares, and a contradiction raises `generate_iac_provider_mismatch`. A contract that declares no cloud at all still falls through untouched, since that is the case the flag exists for.
 
+*(since 0.54.0, [forge-cli #1483](https://github.com/Agenticstiger/forge-cli/pull/1483))* On a contract with several clouds, `--provider gcp` still gives the GCP module when the AWS planner stops on an error. An AWS sovereignty, plan or schedule refusal still holds for every `--provider`.
+
 ::: warning Behavior change in 0.15.0
 On `0.14.1` and earlier, `fluid generate iac <contract> --provider gcp` against an AWS- or local-bound contract emitted a **resource-free `main.tf.json` and exited 0**. Adding `--validate` made it worse rather than catching it: `tofu validate` genuinely reports success for a configuration with no resources, so the operator generated, validated, saw green and had provisioned nothing.
 
@@ -134,6 +136,8 @@ On Databricks, `generate iac` holds the same policy: with a `sovereignty` block,
 
   An Iceberg table that Lakekeeper catalogs is left out, since a query engine enforces the policy there. `fluid validate`, `fluid plan` and `fluid apply` refuse it with the same text.
 - *(since 0.52.0, [forge-cli #1373](https://github.com/Agenticstiger/forge-cli/pull/1373))* **An AWS schedule or trigger that forge cannot run.** `orchestration.schedule` with `engine: none`, or `orchestration.triggers` with any engine, is refused with `AwsScheduleRunsNoBuildError`, before the AWS account is looked up. Through 0.51.x the module held a Lambda function that only logged each task, and an EventBridge Scheduler schedule. A planned AWS operation that lacks a field it needs is refused with `aws-op-missing-fields`, naming the operation and the fields. See [Scheduling without Airflow](../providers/aws.md#scheduling-without-airflow).
+
+*(since 0.54.0, [forge-cli #1483](https://github.com/Agenticstiger/forge-cli/pull/1483))* **An AWS contract that cannot be planned is refused.** The refusals of the AWS planner are read from its plan. When the planner cannot plan the contract, for example because a field holds a list where one value belongs, or because the contract has no `id`, the command exits `1` with `generate_iac_failed` and writes no module. Before, it wrote the module without those checks and exited `0`. The message names the product and the class of the error, not the error's text, and says to run `fluid validate <contract>`; for a contract with no `id` it says to add one. A missing AWS account or provider still leaves the module to the contract's exposes. The first expose that names a platform decides which planner runs.
 
 Principals are refused when they cannot be real identities. A principal in a reserved top-level domain (`.example`, `.test`, `.invalid`, `.localhost`), or one that is not an IAM member at all, fails with kind `principal-placeholder`:
 
