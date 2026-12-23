@@ -1250,6 +1250,8 @@ sovereignty:
   enforcementMode: strict   # advisory and audit do not soften the AWS region check below
 ```
 
+The check covers every AWS expose. When the exposes name several regions, or none, the module goes to the shell's region: `AWS_REGION`, then `AWS_DEFAULT_REGION`, then the profile. That region is checked too. When both variables are set, the refusal names both and shows no value.
+
 #### Which key holds what (since 0.15.0)
 
 | Key | Type | What AWS does with it |

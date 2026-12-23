@@ -281,7 +281,9 @@ Other errors:
 - Under `enforcementMode: strict`, the schema default, the findings that block include a binding outside `allowedRegions`, one in a region of another jurisdiction, and one on AWS, GCP, Azure, Databricks or *(since 0.50.2, [forge-cli #1316](https://github.com/Agenticstiger/forge-cli/pull/1316))* Snowflake that declares no region (the platform would pick it). For a Snowflake binding, set `location.region` to the account's region: [The binding's region](../providers/snowflake.md#the-binding-s-region).
 - In every mode, a binding in a region listed in `deniedRegions` blocks.
 
-A refusal exits 1 with `ERR_SOVEREIGNTY_VIOLATION` and writes no plan. A plan file an earlier run left at `--out` stays as it was. The check builds no provider, so it needs no cloud SDK and no credentials. When nothing blocks it prints nothing, and the plan is written as before: for a contract with no `sovereignty` block, and for one whose findings are only warnings or info lines (under `advisory` or `audit`, every finding but a denied region).
+A refusal exits 1 with `ERR_SOVEREIGNTY_VIOLATION` and writes no plan. A plan file an earlier run left at `--out` stays as it was. The check builds no provider, so it needs no cloud SDK and no credentials. When nothing blocks it prints nothing, and the plan is written as before: for a contract with no `sovereignty` block, and for one whose findings are only warnings or info lines (under `advisory` or `audit`, every finding but a denied region). The exception is a region written as a placeholder: under `advisory` or `audit`, `plan` prints one line for each finding about such a region.
+
+A region written as `{{ env.NAME }}` is checked by the value of the variable. A variable that is not set is named as not set, and is refused under `strict`.
 
 This is the refusal on 0.30.0 for a contract with `enforcementMode: strict`, `allowedRegions: [eu-central-1, eu-west-1]`, `deniedRegions: [us-west-2]` and one binding in `us-west-2`:
 

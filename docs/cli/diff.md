@@ -172,6 +172,8 @@ While the one-time move to the per-provider state key is pending after an upgrad
 
 Without `--exit-on-drift`, `diff` reports and exits 0.
 
+A contract whose `sovereignty` policy blocks a region is the exception, on every cloud: `fluid diff` stops with exit 1 before it compares.
+
 | Exit | When |
 | --- | --- |
 | `0` | No drift: every target is `match`, `evolved`, `pending`, `absent` or `not_checked`, and the state check found nothing outside the apply. |

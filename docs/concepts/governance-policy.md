@@ -60,7 +60,7 @@ exposes:
 |---|---|---|
 | `fluid validate` | Schema checks, the [sovereignty](./sovereignty.md) gate, and refusals of policies a binding cannot apply (see below) | No |
 | `fluid policy-check` | Lints sensitivity, access control, data quality, lifecycle and schema evolution. A column tagged `pii` or `phi` with no `policy.privacy.masking` entry is a critical finding, and the command exits 1 | No |
-| `fluid generate iac` / `fluid apply` | Emit (and, for `apply`, provision) the native resources in the [per-cloud table](#what-gets-emitted-per-cloud). On AWS and GCP they also refuse an out-of-policy region | `apply` only |
+| `fluid generate iac` / `fluid apply` | Emit (and, for `apply`, provision) the native resources in the [per-cloud table](#what-gets-emitted-per-cloud). On AWS, GCP and Snowflake they also refuse an out-of-policy region | `apply` only |
 | `fluid verify` | Checks the live platform against what apply derived: column restrictions, and on 0.7.6 retention and encryption; masked columns hold treated values | Reads only |
 | `fluid policy-compile` | Writes `accessPolicy.grants` as provider-shaped bindings JSON, for review | No |
 | `fluid policy-apply` | Enforces nothing on any provider as of 0.18.1 (see [below](#fluid-policy-apply-enforces-nothing)) | No |
@@ -211,7 +211,7 @@ sovereignty:
   validationRequired: true
 ```
 
-With `jurisdiction: EU` and `enforcementMode: strict`, a binding in `us-central1` fails `fluid validate`, and an AWS, GCP, Azure, Databricks or *(since 0.50.2, [forge-cli #1316](https://github.com/Agenticstiger/forge-cli/pull/1316))* Snowflake binding that names no region fails too. `fluid generate iac` and `fluid apply` refuse the same placements on AWS and GCP. The rules, the exit codes and the query-time gate are on [Sovereignty](./sovereignty.md).
+With `jurisdiction: EU` and `enforcementMode: strict`, a binding in `us-central1` fails `fluid validate`, and an AWS, GCP, Azure, Databricks or *(since 0.50.2, [forge-cli #1316](https://github.com/Agenticstiger/forge-cli/pull/1316))* Snowflake binding that names no region fails too. `fluid generate iac` and `fluid apply` refuse the same placements on AWS, GCP and Snowflake. The rules, the exit codes and the query-time gate are on [Sovereignty](./sovereignty.md).
 
 ## What gets emitted per cloud
 

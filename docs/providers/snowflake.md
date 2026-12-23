@@ -974,6 +974,8 @@ A letter suffix after the region's number that names a deployment in that region
 
 The mode decides, as it does for every other platform: `strict` refuses, `advisory` warns and `fluid validate` exits `0`, `audit` logs. A region in `deniedRegions` refuses in every mode. Through 0.50.1 a Snowflake binding with no region passed without a word, a Snowflake region id resolved to no jurisdiction and only warned, and a region denied in one spelling passed when the binding wrote it in the other.
 
+`fluid generate iac` and `fluid apply` check the policy too. Every Snowflake expose names the same region, the account's, and naming it turns on the module's [check of the account](#the-region-is-checked-against-the-account). For a Glue catalog, write the cloud's spelling (`eu-central-1`). The check does not cover where a bucket or an external volume is.
+
 #### The region is checked against the account
 
 *(since 0.52.0, [forge-cli #1400](https://github.com/Agenticstiger/forge-cli/pull/1400))* `binding.location.region` names the region the account is in, and the sovereignty policy is evaluated on it. Through 0.51.x nothing compared it with the account `fluid apply` signed in to, so a contract that declared an EU region applied to an account in any region. The module now reads the account's region (`CURRENT_REGION()`, through the provider's `snowflake_current_account` data source, which the module enables itself), and the plan stops before any change when the account is in another region, with one line that names both:
