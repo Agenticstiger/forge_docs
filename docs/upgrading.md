@@ -2498,8 +2498,6 @@ exposes:
 - The connection checks for orchestrators and Iceberg catalogs read the address they are given. For a host the operator neither chose nor listed, a value that is not an IP address is refused and never looked up as a name, and a metadata address inside the local-use NAT64 range (`64:ff9b:1::/48`) is refused.
 - A project `.env` no longer sets the names that decide what a cosign signature check is made against, and masking covers more of what `fluid` prints and writes. Both are in the upgrade notes.
 
-TODO-0.54.0-SECURITY-LINKS
-
 ### Upgrade notes
 
 **Every command line and pipeline**
