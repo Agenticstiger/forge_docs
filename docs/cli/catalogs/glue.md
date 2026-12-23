@@ -1,12 +1,14 @@
 # AWS Glue Data Catalog
 
 Source-side catalog adapter for **AWS Glue Data Catalog**. Reads
-tables, databases, partitions, and column-level classifiers, plus
-Lake Formation tags when present.
+tables, columns (including partition key columns), comments, table
+parameters and Lake Formation tags on tables when present.
+
+It does not read classifiers, lineage, glossaries or column tags.
+Relationships are guessed from column names that end in `_id`.
 
 > **Recommended for:** AWS-native teams using Glue as the metadata
-> store for S3 / Athena / Redshift Spectrum / EMR. Glue's metadata
-> is the single source of truth for any AWS analytics stack.
+> store for S3 / Athena / Redshift Spectrum / EMR.
 
 ## Install
 
@@ -15,7 +17,7 @@ pip install "data-product-forge[aws]"
 ```
 
 Adds `boto3`. (Note: many users already have `boto3` installed for
-unrelated reasons — the dep is harmless if duplicated.)
+unrelated reasons; the dep is harmless if duplicated.)
 
 ## Privileges to grant
 
@@ -41,10 +43,6 @@ The adapter is **read-only on metadata**. AWS IAM policy:
 }
 ```
 
-The pre-built AWS managed policy `AWSGlueConsoleReadOnlyAccess` is a
-superset of the above — fine for trial / quickstart, more than the
-minimum needed.
-
 For Lake Formation tag reads (optional):
 
 ```json
@@ -66,42 +64,43 @@ reads (forge still works).
 
 | Method | When to use | Setup |
 |---|---|---|
-| **`instance_profile`** ★ | EC2 / ECS / Lambda / GitHub-Actions-on-AWS | Inherits the role attached to the compute. No setup. |
-| `iam_key` | Local dev, CI without OIDC | `AWS_ACCESS_KEY_ID` + `AWS_SECRET_ACCESS_KEY` env vars. |
-| `iam_role_arn` | Cross-account access | Assume the target role; adapter handles `sts:AssumeRole`. |
-| `aws_profile` | Multi-account local dev | Named profile from `~/.aws/credentials`. |
-| `sso` | Federated SSO | `aws sso login` then run `fluid forge`. |
+| **`iam_role`** ★ | Local dev and CI with a named profile | Uses the profile you name, or the default AWS chain. For a role in another account, set `role_arn` and `source_profile` in that profile (`~/.aws/config`) and give the wizard the profile name. |
+| `instance_profile` | EC2 / Lambda | Takes the default AWS chain, so keys in the environment or a default profile come before the role attached to the compute. |
+| `sso` | Federated SSO | `aws sso login --profile <name>`, then give the profile name. |
+| `iam_key` | Legacy | Access key ID, secret access key, optional session token. |
 
-★ `instance_profile` is the recommended path for any compute
-running in AWS. Local dev should prefer `aws_profile` or `sso` over
-long-lived `iam_key`.
+★ `iam_role` is the wizard default.
 
 ## Setup
 
 ```bash
 fluid ai setup --source glue --name glue-prod
-# ? Catalog: glue
-# ? Region: us-east-1
-# ? Auth method:
-#   ★ instance_profile (recommended on AWS)
-#     iam_key
-#     iam_role_arn
-#     aws_profile
-#     sso
-# ? AWS profile: default            (only for aws_profile)
-# ? Default database: my_db
-# ✓ Saved to ~/.fluid/sources.yaml
+# Auth methods for glue:
+#   1. IAM Role via STS / profile (recommended) ★
+#   2. EC2 / Lambda instance profile
+#   3. AWS SSO (aws sso login)
+#   4. IAM access key + secret (legacy)
+# Pick an auth method [1-4, default=1]:
+# AWS region (e.g. us-east-1)
+# AWS profile name (optional; defaults to 'default')
+# Role ARN to assume (optional)
 ```
+
+At `Role ARN to assume`, leave it empty, and put the role into the profile as shown
+above.
 
 Or env vars:
 
 ```bash
 export AWS_REGION=us-east-1
-export AWS_PROFILE=my-profile     # for aws_profile auth
+export AWS_PROFILE=my-profile     # named profile
 # OR
-export AWS_ACCESS_KEY_ID=...      # for iam_key auth
+export AWS_ACCESS_KEY_ID=...      # access keys
 export AWS_SECRET_ACCESS_KEY=...
 ```
+
+With only a region set, pass `--allow-metadata-service` to let the AWS default
+chain supply the identity.
 
 ## End-to-end demo
 
@@ -120,51 +119,50 @@ fluid generate transformation orders.fluid.yaml -o ./dbt_orders --dbt-validate
 ```
 
 `--database` is required for Glue (Glue tables are
-database-scoped, not catalog-flat). `--tables` is optional — when
+database-scoped, not catalog-flat). `--tables` is optional: when
 omitted, every table in the database is forged into one model.
 
 ## What lands where
 
+::: warning A domain stops the forge in 0.53.0
+A `domain` table parameter or Lake Formation tag is written to `metadata.domain`, which the contract schema refuses. The run fails validation and writes no contract.
+:::
+
 | Glue source | Forge output |
 |---|---|
-| Table `Description` | `OSIDataset.fields[].expression.description` |
-| Column `Comment` | `OSIDataset.fields[].expression.description` |
-| Table `Owner` | `metadata.owner.team` (excluded if it looks like a system role) |
-| Table `Parameters.domain` | `metadata.domain` + industry hint |
-| Table `UpdateTime` | `metadata.lineage.upstream[].timestamp` (when known) |
-| Lake Formation tags | `agentPolicy.sensitiveData[]` (PII / PHI / PCI from LF tag values) |
-| `PartitionKeys` | dbt `partition_by` config |
+| Table `Description` | `OSIDataset.description` |
+| Column `Comment` | `OSIDataset.fields[].description` |
+| Table `Owner` | `metadata.owner.team` (excluded if it looks like a system role); a team or owner parameter or LF tag is used before it |
+| Table `Parameters.domain` or LF tag `domain` | `metadata.domain` (see the warning above); the industry hint reads table parameters only |
+| Other Lake Formation tags | Not written to a sensitivity policy |
+| `PartitionKeys` | Ordinary columns; not carried into dbt `partition_by` |
 
 ## Pagination is honored
 
 Glue's `GetTables` API caps at ~100 tables per page. The adapter
-walks the `NextToken` to exhaustion — large catalogs return every
+walks the `NextToken` to exhaustion: large catalogs return every
 table, not just the first page.
 
 ## Empty by design: no Glue lineage today
 
-Glue itself has no native table lineage (AWS Data Lineage is a
-separate service launched 2024). The adapter's `get_lineage()`
-returns empty for now; lineage will land in v1.6+ via a separate
-AWS Data Lineage adapter that reuses the Glue auth.
+The adapter returns no lineage for Glue.
 
 ## Common errors
 
-### `CatalogConfigError: boto3 missing`
+### `CatalogConfigError: boto3 is not installed`
 Run `pip install "data-product-forge[aws]"`.
 
-### `CatalogPermissionError: User not authorized to perform glue:GetTables`
-Suggestion list contains the IAM policy block above. Attach the
-managed `AWSGlueConsoleReadOnlyAccess` policy for a quick fix.
+### `CatalogPermissionError: Catalog denied a metadata read on ...`
+The suggestions include a command that attaches a managed policy which AWS's policy
+reference does not list. Grant the IAM policy above instead.
 
-### `CatalogConnectionError: EntityNotFoundException: Database my_db not found`
-Verify the database exists in the configured region — Glue
-databases are region-scoped. A `us-east-1` database is invisible
-from a `us-west-2` client unless the region is set correctly.
+### `CatalogConnectionError: Catalog object not found: ...`
+Verify the database exists in the configured region. Glue databases
+are region-scoped: a `us-east-1` database is invisible from a
+`us-west-2` client.
 
-### `CatalogConfigError: database is required for Glue`
-Glue tables are database-scoped. Pass `--database my_db` (no
-default scope concept like Snowflake's database+schema).
+### `CatalogConfigError: Glue CatalogScope requires 'database'`
+Pass `--database my_db`.
 
 ## See also
 
