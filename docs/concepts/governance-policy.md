@@ -196,6 +196,45 @@ fluid policy-check contract.fluid.yaml
 
 And the [MCP output port](./agent-policy.md) replaces tagged column values with a redaction token in the results of the query tools it serves. The tag provisions nothing on any platform by itself.
 
+## What forge recognises as a credential in the texts it publishes
+
+`fluid apply` writes parts of a contract where everyone who can read the catalog reads them: the
+contract recorded beside a Glue or Snowflake table, descriptions, labels and tags. forge masks a
+credential it recognises in the recorded contract and in a description, and refuses a label or a tag
+that holds one. It recognises a value by its form (a password in a URL, a known token format, a
+webhook URL, a private key), by the words right before it (`password:`, `API key:`), or by the name
+of the field that holds it (`password`, `api_key`).
+
+This is a safety net, not a place to keep credentials. Examples of what it does not recognise:
+
+### In a description, a label or a tag
+
+- **A password in a sentence without `password:` right before it.** "The password is ...", "password
+  for ann: ...", "PIN: ...", and the word in another language.
+- **A password of letters only in a sentence that goes on.** "password: hunter for the beds" reads
+  like "password: ask the garden team".
+- **A value from a variable that has no form of a credential.** It is published as its value. forge
+  cannot tell it from a cost centre, unless the contract also holds it under a credential's name.
+- **The texts of a dbt model.** dbt writes them, and forge does not check them.
+
+### In the recorded contract
+
+- **An entry whose name does not say so.** `{name: SOURCE_LOGIN, value: ...}` is recorded as written.
+  `{name: SOURCE_PASSWORD, value: ...}` is masked.
+- **A member of `credentials`.** `credentials: {admin: ...}` is recorded as written, since such a block
+  mostly holds a user, an account or a role. A member called `password` or `token` in it is masked.
+- **A plain word in a mapping of tokens, secrets or keys.** `secrets: {beds: garden-secret}` reads like a
+  name. In a mapping of passwords every member is masked, except a plain word under a name such as
+  `source` or `owner`.
+- **A plain or unusual member of a block of one credential.** In `password: {...}`, `secret: {...}` and
+  `token: {...}` forge masks members such as `value`, `raw`, `prod` and `test`, and any value that looks
+  random. Others are recorded as written, since such a block often holds settings.
+- **Numbers that may be a count.** A number under `tokens` (`tokens: {prompt: 4000}`) and any number
+  under 1000.
+
+A tag such as `token:pii` or `secret:restricted` reads like a credential and its value, and is refused.
+Write it another way, for example `pii-token`.
+
 ## Sovereignty
 
 ```yaml

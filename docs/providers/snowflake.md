@@ -1185,7 +1185,7 @@ These are refused, each with what to change, where they were ignored or not chec
 
 ### The contract in a comment
 
-*(since 0.54.0)* The contract recorded in the comment of a table or view is the one its author wrote: `{{ env.NAME }}` placeholders stay, and a credential that forge recognises is masked. The first apply after the upgrade updates the comment of an object whose contract has either. The description, labels, tags, domain and layer of a table still show the value of a variable they use.
+*(since 0.54.0)* The contract recorded in the comment of a table or view is the one its author wrote: `{{ env.NAME }}` placeholders stay, and a credential that forge recognises is masked. The first apply after the upgrade updates the comment of an object whose contract has either. The description, labels, tags, domain and layer of a table still show the value of a variable they use. What is and is not masked: [What forge recognises as a credential](../concepts/governance-policy.md#what-forge-recognises-as-a-credential-in-the-texts-it-publishes).
 
 ### Governance after a build
 

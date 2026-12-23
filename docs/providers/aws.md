@@ -1321,7 +1321,7 @@ under "The region → jurisdiction table is derived".
 
 ## Verify on AWS
 
-*(since 0.54.0)* The `fluid_contract` parameter of a Glue table holds the contract as its author wrote it: `{{ env.NAME }}` placeholders stay, and a credential that forge recognises is masked. `fluid apply` leaves the record of an existing table as it is, and `fluid verify` warns, without failing, when an earlier record may hold a credential or the value of a variable. See [the upgrade notes](../upgrading.md#changes-in-0-54-0).
+*(since 0.54.0)* The `fluid_contract` parameter of a Glue table holds the contract as its author wrote it: `{{ env.NAME }}` placeholders stay, and a credential that forge recognises is masked. `fluid apply` leaves the record of an existing table as it is, and `fluid verify` warns, without failing, when an earlier record may hold a credential or the value of a variable. See [the upgrade notes](../upgrading.md#changes-in-0-54-0). What is and is not masked: [What forge recognises as a credential](../concepts/governance-policy.md#what-forge-recognises-as-a-credential-in-the-texts-it-publishes).
 
 The checks, the Athena flags, the result-location order and the IAM list are in [`fluid verify`](../cli/verify.md#s3-and-glue-athena). `fluid verify` checks a binding with `platform: aws`, a `format` of `parquet` or an Iceberg table in the Glue catalog, and `location.database`, `location.table` and `location.bucket`. It runs in the binding's region and checks the live account against the contract. Another binding is reported as having no verifier. That fails the run when nothing at all was verified under `--strict` or `--fail-on-warning` (unless `--warn-only` is set), and always under `--require-every-port`.
 
