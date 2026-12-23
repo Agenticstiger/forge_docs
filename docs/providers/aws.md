@@ -3,7 +3,7 @@
 Deploy data products to Amazon Web Services (S3, Glue, Athena, Lake Formation) with the same contract and CLI commands you use for the other providers.
 
 **Docs Baseline:** CLI `0.53.0`, released on 20 December 2026. A part marked *(since …)* names the release that added it, and a part marked *on forge-cli `main`* is not in a release yet.<br>  <!-- cli-version: historical -->
-**`fluid apply` creates:** S3 buckets and bucket policies, Glue databases and tables, protected views for masked columns, Lake Formation registrations, grants, tags and data cells filters, KMS keys and S3 lifecycle rules. Depending on the contract it also creates Kinesis streams, Redshift Serverless compute and external schemas, Glue Schema Registry subjects, Glue table optimizers, Glue ETL jobs, the jobs of [Spark builds](../advanced/spark-iceberg-aws.md), and the Lambda, Step Functions, EventBridge and S3 notification resources that `orchestration.tasks` names<br>
+**`fluid apply` creates:** S3 buckets and bucket policies, Glue databases and tables, protected views for masked columns, Lake Formation registrations, grants, tags and data cells filters, KMS keys and S3 lifecycle rules. Depending on the contract it also creates Kinesis streams, Redshift Serverless compute and external schemas, Glue Schema Registry subjects, Glue table optimizers, the jobs of [Spark builds](../advanced/spark-iceberg-aws.md), and the Lambda, Step Functions, EventBridge and S3 notification resources that `orchestration.tasks` names<br>
 **`fluid verify` reads:** Glue, Athena, S3, KMS, Lake Formation
 
 > **Why it matters**
@@ -43,7 +43,7 @@ The AWS provider turns a FLUID contract into cloud resources.
 
 ## Working example: Bitcoin price tracker
 
-This contract passes `fluid validate --strict` on CLI `0.18.1`. Its read access is Lake Formation grants on the binding, and one of the two grantees has two columns restricted from it.
+This contract passes `fluid validate --strict` on CLI `0.53.0`. Its read access is Lake Formation grants on the binding, and one of the two grantees has two columns restricted from it.
 
 ```yaml
 fluidVersion: "0.7.5"
@@ -58,7 +58,6 @@ metadata:
   layer: Gold
   owner:
     team: data-engineering
-    email: data-eng@company.example.com
 
 # The binding's region must be one of these. With enforcementMode: strict,
 # a region written as an {{ env.* }} placeholder fails `fluid validate`.
@@ -941,7 +940,7 @@ The emitter refuses these, with the error kind `lakeformation-grant-columns`:
 | Puts `SELECT` in `permissionsWithGrantOption` beside `excludedColumns` | Lake Formation takes the grant option on a column-limited `SELECT` only with an allow-list. |
 | Puts `DESCRIBE` in `permissionsWithGrantOption` beside a column limit | Lake Formation will not grant `DESCRIBE` to a principal holding a partial `SELECT`, so no grant can carry its grant option. |
 
-These refusals come from `fluid generate iac` and `fluid apply`, and, *(since 0.45.0, [forge-cli #1188](https://github.com/Agenticstiger/forge-cli/pull/1188))* from `fluid plan`. As of 0.18.1, `fluid validate` does not run them, so a contract with a misspelt `excludedColumns` entry passes `fluid validate --strict` and fails when the module is emitted:
+These refusals come from `fluid generate iac` and `fluid apply`, and, *(since 0.45.0, [forge-cli #1188](https://github.com/Agenticstiger/forge-cli/pull/1188))* from `fluid plan`. In 0.53.0, `fluid validate` does not run them, so a contract with a misspelt `excludedColumns` entry passes `fluid validate --strict` and fails when the module is emitted:
 
 ```text
 CLI command error
