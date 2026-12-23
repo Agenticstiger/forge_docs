@@ -112,8 +112,9 @@ $ fluid validate contract.fluid.yaml
 **4. Apply from the `analytics/` directory.** On the `local` provider the build needs DuckDB: install `data-product-forge[local]` ([DuckDB sandbox](../advanced/duckdb-sandbox.md)). While the upstream is unchanged,
 the check passes silently. After the billing team commits a change to
 `bronze.crm_orders`, an apply that fetches still runs, and says why it could not
-confirm the pin. An apply that finds a cached digest does not fetch and passes
-silently (see [The digest cache](#the-digest-cache)):
+confirm the pin. An apply that finds a cached digest does not fetch, so with a
+digest cached before the change it passes silently (see
+[The digest cache](#the-digest-cache)):
 
 ```console
 $ fluid apply contract.fluid.yaml --yes
@@ -174,7 +175,8 @@ affect you (a new description, a new expose) also shows up as drift.
 ## `federation/upstreams.yaml`
 
 `fluid apply` reads `federation/upstreams.yaml` from the project directory. For a
-YAML contract that is the working directory when the contract is in it or below it,
+YAML contract that is the working directory when the contract is in it or below it
+and the directory is writable,
 and otherwise the contract's own directory *(since 0.48.0)*. For a `plan.json`, a
 bundle or a release folder it is the working directory. A missing file is an empty
 list of workspaces.
