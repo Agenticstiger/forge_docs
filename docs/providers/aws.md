@@ -2,8 +2,8 @@
 
 Deploy data products to Amazon Web Services (S3, Glue, Athena, Lake Formation) with the same contract and CLI commands you use for the other providers.
 
-**Docs Baseline:** CLI `0.18.1`, released on 5 October 2026. The site follows newer releases, and a part marked *(since …)* or *(on forge-cli `main`)* describes a later change.<br>  <!-- cli-version: historical -->
-**`fluid apply` creates:** S3 buckets, Glue databases and tables, Lake Formation registrations and grants, KMS keys, S3 lifecycle rules<br>
+**Docs Baseline:** CLI `0.53.0`, released on 20 December 2026. A part marked *(since …)* names the release that added it, and a part marked *on forge-cli `main`* is not in a release yet.<br>  <!-- cli-version: historical -->
+**`fluid apply` creates:** S3 buckets and bucket policies, Glue databases and tables, protected views for masked columns, Lake Formation registrations, grants, tags and data cells filters, KMS keys and S3 lifecycle rules. Depending on the contract it also creates Kinesis streams, Redshift Serverless compute and external schemas, Glue Schema Registry subjects, Glue table optimizers, the jobs of [Spark builds](../advanced/spark-iceberg-aws.md), and the Lambda, Step Functions, EventBridge and S3 notification resources that `orchestration.tasks` names<br>
 **`fluid verify` reads:** Glue, Athena, S3, KMS, Lake Formation
 
 > **Why it matters**
@@ -31,19 +31,19 @@ The AWS provider turns a FLUID contract into cloud resources.
 
 *(from 0.27.0)* Redshift is part of this provider, not a provider of its own: a contract whose `builds[].execution.runtime.platform` is `redshift` is served by `aws`, and `--provider redshift` exits 2 with `Provider 'redshift' was retired: Redshift is part of the aws provider; use --provider aws`. `binding.platform: redshift` was never valid in any schema; bind to `aws`.
 
-- **Plan and apply** — S3 buckets, Glue databases and Glue tables. No Athena workgroup is created: Athena queries run in a workgroup you already have, and `fluid verify` uses `primary` unless you pass `--athena-workgroup`.
+- **Plan and apply**: S3 buckets, Glue databases and Glue tables. No Athena workgroup is created: Athena queries run in a workgroup you already have, and `fluid verify` uses `primary` unless you pass `--athena-workgroup` or set `FLUID_ATHENA_WORKGROUP`.
 - **Lake Formation governance** — location registration, principal grants, column-limited grants, LF-tags (TBAC), row filters and the bucket policy that goes with the grants. See [Lake Formation](#lake-formation).
-- **Column restrictions** — `policy.authz.columnRestrictions` becomes each Lake Formation grant's excluded columns. See [Column restrictions](#column-restrictions).
-- **Encryption and retention** *(0.7.6)* — a KMS key per bucket and an S3 lifecycle rule. See [Encryption at rest and retention](#encryption-at-rest-and-retention).
+- **Column restrictions**: in `policy.authz.columnRestrictions`, `access: deny` becomes each Lake Formation grant's excluded columns, and `access: mask` *(0.7.6)* a protected Glue view that returns the column masked. See [Column restrictions](#column-restrictions).
+- **Encryption and retention** *(0.7.6)*: SSE-KMS as the bucket default, with a key forge creates (`kms: product`) or one you name, and an S3 lifecycle rule. See [Encryption at rest and retention](#encryption-at-rest-and-retention).
 - **Masking at landing** — the DuckDB runner treats `policy.privacy.masking` columns before they reach S3. See [Masking at landing](#masking-at-landing).
 - **Verification** — `fluid verify` reads Glue, runs an Athena `COUNT(*)` and checks the governance above on the live account. See [Verify on AWS](#verify-on-aws).
 - **Sovereignty validation** — region allow and deny lists are enforced before deployment. See [Data Sovereignty](#data-sovereignty).
 - **IAM policy compilation** — `fluid policy-compile` writes IAM bindings from `accessPolicy`, as advisory output only. See [accessPolicy on AWS](#accesspolicy-on-aws).
-- **Scheduling** *(since 0.52.0, [forge-cli #1373](https://github.com/Agenticstiger/forge-cli/pull/1373))* forge deploys nothing on AWS that runs a product's builds, so `fluid apply` creates no AWS schedule. Schedule the product with an engine that runs it (`orchestration.engine: dagster` or `prefect`, or `airflow` for an Airflow you run, each through `fluid generate schedule`; with `airflow`, leave `orchestration.schedule` out of the contract and let `builds[].execution.trigger` drive the DAGs, because `orchestration.schedule` asks AWS for an MWAA environment and is refused), or run `fluid apply --mode amend-and-build` on that cadence from CI. A schedule or trigger that would need AWS to run the product is refused. See [Scheduling on AWS](#scheduling-on-aws).
+- **Scheduling** *(since 0.52.0, [forge-cli #1373](https://github.com/Agenticstiger/forge-cli/pull/1373))* `fluid apply` creates no AWS schedule that runs a product's builds. (An always-on streaming [Spark build](../advanced/spark-iceberg-aws.md) is different: `fluid apply` starts its job, and `fluid apply --mode reconcile` keeps it running.) Schedule the product with an engine that runs it (`orchestration.engine: dagster` or `prefect`, or `airflow` for an Airflow you run, each through `fluid generate schedule`; with `airflow`, leave `orchestration.schedule` out of the contract and let `builds[].execution.trigger` drive the DAGs, because `orchestration.schedule` asks AWS for an MWAA environment and is refused), or run `fluid apply --mode amend-and-build` on that cadence from CI. A schedule or trigger that would need AWS to run the product is refused. See [Scheduling on AWS](#scheduling-on-aws).
 
 ## Working example: Bitcoin price tracker
 
-This contract passes `fluid validate --strict` on CLI `0.18.1`. Its read access is Lake Formation grants on the binding, and one of the two grantees has two columns restricted from it.
+This contract passes `fluid validate --strict` on CLI `0.53.0`. Its read access is Lake Formation grants on the binding, and one of the two grantees has two columns restricted from it.
 
 ```yaml
 fluidVersion: "0.7.5"
@@ -58,7 +58,6 @@ metadata:
   layer: Gold
   owner:
     team: data-engineering
-    email: data-eng@company.example.com
 
 # The binding's region must be one of these. With enforcementMode: strict,
 # a region written as an {{ env.* }} placeholder fails `fluid validate`.
@@ -166,7 +165,7 @@ fluid generate iac contract.fluid.yaml --provider aws --out ./review
 Wrote OpenTofu module: ./review/main.tf.json  (provider: aws, 7 resources)
 ```
 
-`fluid validate` keeps `{{ env.* }}` placeholders literal. `fluid generate iac` and `fluid apply` resolve them before they write the module, A variable that is unset is not an error: the placeholder is written into the module as literal text, so set both before you generate or apply.
+`fluid validate` keeps `{{ env.* }}` placeholders literal. `fluid generate iac` and `fluid apply` resolve them before they write the module. A variable that is unset or empty is an error: both commands stop and name each such variable and the fields that use it, so set both before you generate or apply.
 
 ### Infrastructure created
 
@@ -183,7 +182,7 @@ The seven resources the example above produces:
 
 Declaring more fields adds resources: the [Lake Formation](#lake-formation) fields add `aws_lakeformation_lf_tag`, `aws_lakeformation_resource_lf_tags` and `aws_lakeformation_data_cells_filter`, and the [0.7.6 fields](#encryption-at-rest-and-retention) add `aws_kms_key`, `aws_kms_alias`, `aws_s3_bucket_server_side_encryption_configuration` and `aws_s3_bucket_lifecycle_configuration`.
 
-The module also looks up the caller's account (`data.aws_caller_identity`) whenever a Lake Formation, KMS or `{account}-fluid-data` bucket reference needs it.
+The module also looks up the caller's account (`data.aws_caller_identity`) whenever a Lake Formation, KMS or `{account}-fluid-data` bucket reference, a Spark build, Glue table maintenance or a custom AWS endpoint needs it.
 
 ::: tip Athena can read the table
 Since `0.16.2`, a `parquet` Glue table carries `MapredParquetInputFormat`, `MapredParquetOutputFormat` and `ParquetHiveSerDe`. Before that, the table had no storage classes and Athena queries on it failed with `HIVE_UNSUPPORTED_FORMAT`. A table created by `0.16.1` or earlier declares them after a re-apply with a current CLI. Iceberg and the other formats are emitted without these classes.
@@ -227,7 +226,7 @@ One function decides for `fluid validate`, `fluid generate iac` and `fluid apply
 | `binary`, `bytes`, `varbinary`, `blob`, `bytea`, `raw` | `binary` |
 | `money` | `decimal(19,4)` |
 | `decimal(p,s)`, `numeric(p,s)`, `dec(p,s)`, `number(p,s)` | `decimal(p,s)`, written without spaces, for p from 1 to 38 and s no larger than p. A bare `decimal`, `numeric`, `dec` or `number` is `decimal(38,9)` |
-| `struct` with `fields` (0.7.7) | `struct<a:string,b:int>`, each field's type mapped as above |
+| `struct` with `fields` (0.7.7) | `struct<a:string,b:int>`; a nested field takes the types listed under [Nested columns](#nested-columns) |
 | `array` with `element` (0.7.7) | `array<string>` |
 | `map` with `key` and `value` (0.7.7) | `map<string,string>`. The key must be a required string |
 
@@ -239,7 +238,7 @@ expose '<exposeId>': column '<column>' is declared 'json', which Hive has no jso
 
 **Refused.**
 
-- `array`, `struct`, `map`, `object`, `record` and `row`, and `array(string)` and the like, written bare. Glue holds them only with element or field types, and a contract before 0.7.7 cannot declare those. On a 0.7.7 contract, a column that declares its `fields`, `element`, or `key` and `value` is exact (see [Nested columns](#nested-columns)); one that declares none is still refused.
+- `array`, `struct`, `map`, `object`, `record` and `row`, and `array(string)` and the like, written bare. Glue holds them only with element or field types, and a contract before 0.7.7 cannot declare those. On a 0.7.7 contract, a column that declares its `fields`, `element`, or `key` and `value` is exact (see [Nested columns](#nested-columns)); one that declares none is still refused, and `object` is refused either way.
 - `bit(n)` with n over 1, which is a bit string, and Hive has none.
 - `geography`, `geometry`, `geom` and `point`. Which encoding a spatial value takes, WKT text or WKB bytes, is the writer's to say; declare `string` (WKT) or `binary` (WKB), whichever the data holds.
 - `hll`, an engine-specific sketch with no Hive column type. Declare `binary` to store its bytes.
@@ -289,7 +288,9 @@ fluidVersion: "0.7.7"
 {"name": "attrs", "type": "map<string,string>"}
 ```
 
-A map key that is not a required string is refused with kind `column-type`, as are other nested types Glue cannot hold. The same declared column on a `gcp` BigQuery table is refused: see [BigQuery column types](./gcp.md#exact-warned-and-refused-types). Without `fluidVersion: "0.7.7"` the schema rejects the `fields`, `element`, `key` and `value` keys.
+A nested field takes a smaller set of types than a top-level column: `string` (or `str`, `text`, `varchar`), `int` (`integer`, `int32`), `long` (`int64`, `bigint`), `float` (`float32`), `double` (`float64`), `boolean` (`bool`), `binary` (`bytes`), `date`, `timestamp` (`datetime`, `timestamptz`, `timestamp_ltz`, and `timestamp(p)` or `timestamp_ltz(p)` with p from 0 to 6), `decimal(p,s)`, `struct` (`record`, `row`), `array` and `map`. Any other nested type, such as `smallint`, `json` or `varchar(255)`, is refused.
+
+A map key that is not a required string is refused with kind `column-type`, as are other nested types Glue cannot hold. On a `gcp` BigQuery table the declared shape is written too, with limits of its own: see [Nested columns](./gcp.md#nested-columns). Without `fluidVersion: "0.7.7"` the schema rejects the `fields`, `element`, `key` and `value` keys.
 
 ::: warning A table an earlier release applied changes in place
 Through 0.26.0 the Glue emitter mapped 22 type names and wrote every other one as `string`. That was 47 of the 79 types the schema admits, among them `smallint`, `tinyint`, `int2`, `int4`, `int8`, `real`, `money`, `bit`, `year`, `datetime2`, `timestamptz`, `varbinary` and `blob`, and every array, struct, map, object, record and row. A table an earlier release applied has `string` columns where the table above now has a Hive type, so the next `fluid apply` changes those column types in place, for example `string` to `smallint`.
@@ -303,7 +304,7 @@ Until that apply, `fluid verify` and `fluid diff` compare the live table with th
 
 *(since 0.33.0, [forge-cli #996](https://github.com/Agenticstiger/forge-cli/pull/996))*
 
-`binding.location.partitionBy` partitions the Glue table that the emitter writes for a Hive file format (`parquet`, `orc`, `avro`, `csv` or `json`). Through 0.32.0 the key never reached the table, and `binding.properties.cluster_by` was read by nobody on AWS: both passed `fluid validate --strict` and were dropped. In 0.33.0:
+`binding.location.partitionBy` partitions the Glue table that the emitter writes for a Hive file format (`parquet`, `csv` or `json`). Through 0.32.0 the key never reached the table, and `binding.properties.cluster_by` was read by nobody on AWS: both passed `fluid validate --strict` and were dropped. In 0.33.0:
 
 ```yaml
 binding:
@@ -333,7 +334,7 @@ The columns of this example are `event_date` (a `date`), `country` (a `string` w
 - **Without projection.** One key with no known values leaves the whole table unprojected, and `fluid validate` and `fluid apply` note why and that the partitions need registering:
 
   ```text
-  exposes[events]: Glue table shop.events is partitioned by (event_id) without Athena partition projection, because event_id may be null (declare required: true). Its partitions need registering: Athena INSERT INTO and CTAS and Spark's saveAsTable/insertInto register theirs, and a duckdb build registers none; after files written another way run MSCK REPAIR TABLE or ALTER TABLE ADD PARTITION, or declare the values to have Athena project them. A projection already on the live table may be kept, and the apply then names it: Athena uses it, not the registered partitions.
+  exposes[events]: Glue table shop.events is partitioned by (event_id) without Athena partition projection, because event_id may be null (declare required: true). Its partitions need registering: Athena INSERT INTO and CTAS and Spark's saveAsTable/insertInto register theirs, and a duckdb build registers none; after files written another way run MSCK REPAIR TABLE or ALTER TABLE ADD PARTITION, or declare the values to have Athena project them.
   ```
 - **Changing the keys replaces the table.** Files laid out under other keys no longer read, so forge does not change partition keys on a live table in place. A `terraform_data` resource, named `<product id>_<database>_<table>_partitioning` with `_` for each other character (here `gold_shop_events_shop_events_partitioning`), holds the keys and the projection, and the table names it in `replace_triggered_by`. On forge-cli `main`, not yet in a release ([forge-cli #1476](https://github.com/Agenticstiger/forge-cli/pull/1476)), the resource ignores changes to the projection (`ignore_changes = ["input.projection"]`), so only the keys replace the table. A live table whose keys change, or that is partitioned for the first time, is replaced, and `fluid apply` refuses that without `--allow-data-loss`. Through 0.53.0 a change of the projection, such as a new `enum` value, replaces the table too. Dropping the keys is an update in place, which the data-loss gate also holds. Lake Formation grants on a replaced table are recreated with it.
 - **A changed projection updates the table in place.** *On forge-cli `main`, not yet in a release ([forge-cli #1476](https://github.com/Agenticstiger/forge-cli/pull/1476)).* The table and its grants stay, and Athena reads the new partitions after the apply. More `enum` values, their order, and an integer range that holds the old one pass without a flag. Every other change can hide rows, so the [data-loss gate](../cli/apply.md#opentofu-data-loss-gate) holds it: a dropped value, a narrower range, a range written with leading zeros, another type, or projection turned on or off. The files stay in S3; Athena does not read those the new projection does not reach. A projection the contract stops declaring is kept in the first case below, and then nothing changes and the gate does not hold it.
@@ -363,7 +364,7 @@ The columns of this example are `event_date` (a `date`), `country` (a `string` w
 | A key of another type, such as `timestamp` or `decimal(10,2)` | A timestamp or a decimal makes one partition per distinct value. Partition by a coarser column the writer derives, such as `event_date` |
 | A key that is not a declared top-level column, or whose name is not lower-case letters, digits and underscores, or starts with a digit | Hive keeps partition names in lower case, and Athena looks for `<name>=<value>/` |
 | A key named twice, or every column as a key | |
-| `partitionBy` on an Iceberg table in Glue, or on `format: delta` | Their partition spec lives in their own metadata, and the provider sets an Iceberg spec only when it creates the table, so forge would create it unpartitioned and never change it. Drop `partitionBy` and set the spec with an Iceberg engine once the table exists, for example Spark `ALTER TABLE <database>.<table> ADD PARTITION FIELD <column>` |
+| `partitionBy` on an Iceberg table in Glue | Its partition spec lives in the table's own metadata, and the provider sets an Iceberg spec only when it creates the table, so forge would create it unpartitioned and never change it. Drop `partitionBy` and set the spec with an Iceberg engine once the table exists, for example Spark `ALTER TABLE <database>.<table> ADD PARTITION FIELD <column>` |
 | `cluster_by` on any Glue table | Glue has no clustering. Hive bucketing is a different layout. Partition by a low-cardinality column or sort the files in the writer |
 
 An Iceberg-in-Glue contract that set `partitionBy` for a Kafka Connect or Debezium sink now fails `fluid validate`: the sink's default partitioning applies only to a table it creates, and `fluid apply` had already created this one unpartitioned.
@@ -395,7 +396,7 @@ The first `fluid apply` after the upgrade updates once, in place, the location o
    ```
 
    The first command prints `None`, and the second lists nothing.
-2. Replace the table: run `tofu taint aws_glue_catalog_table.<address>` before the next apply, or apply with `fluid apply --mode replace`.
+2. Replace the table: run `tofu taint aws_glue_catalog_table.<address>` in the module directory the apply prints, before the next apply. `fluid apply --mode replace` does not recreate it.
 
 A table that already has a `metadata_location` has its metadata, written by an engine, so leave it alone.
 
@@ -406,8 +407,8 @@ By default this product **owns** the S3 bucket and Glue database it creates. A
 [`packaging` block](../cli/generate-iac.md#packaging-modes) can instead declare them `shared` — a
 pre-existing, platform-owned pool that the product writes into but **cannot destroy**. A shared
 bucket becomes `data.aws_s3_bucket` with no `force_destroy`; a shared Glue database is addressed by
-literal name; Lake Formation `registerLocation` scopes to `location.path` and registers nothing when
-a pooled bucket has no prefix. Contracts with no `packaging` block emit exactly as before.
+literal name; Lake Formation `registerLocation` scopes to `location.path`, and a pooled bucket with no
+path is refused (`shared-bucket-requires-path`). Contracts with no `packaging` block emit exactly as before.
 :::
 
 ### Key schema patterns
@@ -417,7 +418,7 @@ The binding schema uses three fields to identify platform resources:
 | Field | Purpose | AWS Values |
 |-------|---------|-----------|
 | `binding.platform` | Cloud provider | `aws` |
-| `binding.format` | Storage format | `parquet`, `csv`, `json`, `avro`, `orc`, `delta` and `iceberg` get a Glue table. An `iceberg` expose whose `location.catalog` names another catalog does not *(forge-cli [#707](https://github.com/Agenticstiger/forge-cli/pull/707), since 0.20.0)*; see [Iceberg catalogs](../advanced/source-aligned-acquisition.md#on-aws-a-table-in-another-catalog) |
+| `binding.format` | Storage format | `parquet`, `csv`, `json` and `iceberg` get a Glue table. `delta_table`, `glue_table` and `athena_table` get none, and the schema accepts no `avro`, `orc` or `delta`. An `iceberg` expose whose `location.catalog` names another catalog gets none either *(forge-cli [#707](https://github.com/Agenticstiger/forge-cli/pull/707), since 0.20.0)*; see [Iceberg catalogs](../advanced/source-aligned-acquisition.md#on-aws-a-table-in-another-catalog) |
 | `binding.location` | Resource coordinates | `bucket`, `path`, `region`, `database`, `table` |
 
 GCP uses `platform: gcp` with `format: bigquery_table`, and Snowflake `platform: snowflake` with `format: snowflake_table`. Retargeting a contract changes `platform`, `format` and `location` together; see [Switch clouds](../recipes/switch-clouds.md).
@@ -445,7 +446,7 @@ That is also what keeps the sovereignty check and the placement of the resources
 |----------------|-----------------|
 | One region code across all AWS bindings | That region |
 | Two or more region codes | The environment's (`AWS_REGION`), with the warning `aws_bindings_span_regions regions=eu-west-1,us-east-1: the provider region comes from the environment` |
-| A jurisdiction (`EU`), a Google region, or a placeholder that is still unresolved when the module is written | The environment's |
+| A jurisdiction (`EU`) or a Google region | The environment's |
 
 `fluid generate iac` and `fluid apply` resolve a placeholder such as `{{ env.AWS_REGION }}` first, so it is pinned when it resolves to a region code. `fluid validate` and `fluid plan` keep it literal. Under `enforcementMode: strict` (the schema default) a literal placeholder fails `fluid validate` with two errors, a region outside `allowedRegions` and a region that does not match the jurisdiction; under `advisory` the same findings are warnings, and `--strict` turns warnings into exit 1. Put the real region in the binding, in an overlay per environment if the environments differ ([per-environment overlays](../recipes/per-environment-overlays.md)).
 
@@ -500,7 +501,7 @@ the contract declares is rejected before anything is written, on both
 
 The aliases the provider detector accepts — `platform: s3`, `glue`, `athena`,
 `redshift` as well as `aws` — are now also what the AWS emitter filters `exposes[]`
-with *(since 0.15.0)*. They used to disagree: one of those aliases auto-detected as
+with *(since 0.15.0)*. The contract schema accepts only `aws`, so `fluid validate`, `fluid plan` and `fluid apply` refuse the other spellings. They used to disagree: one of those aliases auto-detected as
 AWS and was then skipped by every AWS filter, so a correctly detected provider
 emitted an empty module.
 
@@ -530,7 +531,7 @@ fluid verify contract.fluid.yaml --env dev --strict
 fluid policy-compile contract.fluid.yaml --env dev --out runtime/policy/bindings.json
 
 # Generate Airflow DAG
-fluid generate-airflow contract.fluid.yaml --output airflow-dags/bitcoin_aws.py
+fluid generate schedule contract.fluid.yaml --scheduler airflow --output airflow-dags/
 
 # Export standards
 fluid odps export contract.fluid.yaml --out standards/product.odps.json --format json
@@ -539,7 +540,7 @@ fluid odcs export contract.fluid.yaml --output standards/product.odcs.yaml
 
 `fluid diff` reads the Glue table in the region `fluid apply` uses and compares its columns and types with the contract. Since `0.18.1` its live check resolves `{{ env.* }}` placeholders in the binding before it reads the target.
 
-AWS reads go through boto3; install it with `pip install 'data-product-forge[aws]'`. Builds that land data with DuckDB need the `local` extra (`duckdb>=1.5.0`; *(since 0.48.0, [forge-cli #1275](https://github.com/Agenticstiger/forge-cli/pull/1275))* `duckdb>=1.5.0,<3`). boto3 used to arrive through litellm, so a base install no longer has it: `fluid plan`, `fluid validate` and `fluid generate iac` run without it; install `[aws]` before a command that calls AWS. A native AWS plan that cannot resolve the account id is refused, but only for a contract that declares orchestration (`orchestration.schedule`, `triggers` or `tasks`); other contracts skip the native plan. `fluid apply` without boto3 warns that the Glue catalog import blocks are omitted. Setting `AWS_ACCOUNT_ID` avoids the account lookup. *(since 0.28.0, [forge-cli #837](https://github.com/Agenticstiger/forge-cli/pull/837))*
+AWS reads go through boto3; install it with `pip install 'data-product-forge[aws]'`. Builds that land data with DuckDB need the `local` extra (`duckdb>=1.5.0`; *(since 0.48.0, [forge-cli #1275](https://github.com/Agenticstiger/forge-cli/pull/1275))* `duckdb>=1.5.0,<3`). boto3 used to arrive through litellm, so a base install no longer has it: `fluid plan`, `fluid validate` and `fluid generate iac` run without it; install `[aws]` before a command that calls AWS. A native AWS plan that cannot resolve the account id is refused, but only for a contract with an `orchestration.schedule` that Airflow runs or with `orchestration.tasks`; other contracts skip the native plan. `fluid apply` without boto3 warns that the Glue catalog import blocks are omitted. Setting `AWS_ACCOUNT_ID` avoids the account lookup. *(since 0.28.0, [forge-cli #837](https://github.com/Agenticstiger/forge-cli/pull/837))*
 
 ## Where a build lands data
 
@@ -556,9 +557,9 @@ The path is bucket-relative and always treated as a prefix, with or without a tr
 
 These rules apply to a build that reads one stream (`source.streams` lists one stream or none). A build with several streams writes each to `out/<stream>.<ext>`.
 
-The bucket value has to resolve when the build runs. A `{{ env.S3_BUCKET }}` that is unset leaves the acquisition runner with no bucket to compose a URI from, and it writes `location.path` under the contract directory instead of failing. An embedded-SQL build refuses an unset bucket variable.
+The bucket value has to resolve when the build runs. A `{{ env.S3_BUCKET }}` that is unset or empty stops the build with an error that names the variable, for acquisition and embedded-SQL builds alike.
 
-An embedded-SQL build (`engine: sql`) lands its result the same way when the first expose is an S3 binding: in `s3://<bucket>/<path>/<location.table or exposeId>.<ext>`, inside the Glue table's location. It writes `parquet`, `csv` or `json`, and refuses another format on an S3 binding.
+An embedded-SQL build (`engine: sql`) lands its result the same way when the first expose its `outputs` name is an S3 binding: in `s3://<bucket>/<path>/<location.table or exposeId>.<ext>`, inside the Glue table's location. It writes `parquet`, `csv` or `json`, and refuses another format on an S3 binding, as well as a partitioned Glue table.
 
 Contract SQL on the DuckDB engine can read and write only the contract's own directory and the locations the contract declares. For S3 that means the declared `s3://` locations: an `s3://` URL in SQL that the contract does not declare is refused, and `http(s)://`, `gs://` and Azure URLs cannot be read from contract SQL at all. Land remote data with an acquisition build first. The rules are in [DuckDB sandbox for contract SQL](../advanced/duckdb-sandbox.md); `$ref` composition is confined the same way, see [Contract references](../concepts/contract-refs.md).
 
@@ -566,7 +567,7 @@ For acquisition build properties, see [Source-aligned acquisition](../advanced/s
 
 ## Scheduling on AWS
 
-*(since 0.52.0, [forge-cli #1373](https://github.com/Agenticstiger/forge-cli/pull/1373))* forge deploys nothing on AWS that runs a product's builds, so a contract that asks AWS to run the product on a schedule or event is refused: the MWAA case below, and `orchestration.schedule` with `engine: none` or `orchestration.triggers` as [Scheduling without Airflow](#scheduling-without-airflow) describes. `fluid plan`, `fluid generate iac`, `fluid diff` and `fluid apply` all refuse it. Through 0.51.x, `fluid plan` turned a refusal from the AWS schedule planner into a warning (`plan_emitter_check_skipped` or `schedule_planner_failed`) and wrote the plan, while `fluid generate iac` and `fluid apply` refused. A schedule that `dagster`, `prefect`, `kubeflow` or `custom` runs is not refused: AWS plans nothing for it, and the plan needs no AWS account.
+*(since 0.52.0, [forge-cli #1373](https://github.com/Agenticstiger/forge-cli/pull/1373))* forge creates no AWS schedule or event trigger that runs a product's builds, so a contract that asks for one is refused: the MWAA case below, and `orchestration.schedule` with `engine: none` or `orchestration.triggers` as [Scheduling without Airflow](#scheduling-without-airflow) describes. `fluid plan`, `fluid generate iac`, `fluid diff` and `fluid apply` all refuse it. Through 0.51.x, `fluid plan` turned a refusal from the AWS schedule planner into a warning (`plan_emitter_check_skipped` or `schedule_planner_failed`) and wrote the plan, while `fluid generate iac` and `fluid apply` refused. A schedule that `dagster`, `prefect`, `kubeflow` or `custom` runs is not refused: AWS plans nothing for it, and the plan needs no AWS account.
 
 *([forge-cli #715](https://github.com/Agenticstiger/forge-cli/pull/715), since 0.20.0)* An `aws` contract with `orchestration.engine: airflow` and an `orchestration.schedule` asks for an Amazon MWAA environment, and `fluid apply` and `fluid generate iac` refuse it:
 
@@ -589,7 +590,7 @@ fluid generate iac contract.fluid.yaml --out ./review
 
 `fluid apply contract.fluid.yaml` prints the same refusal before `tofu init` and writes no module, and `fluid generate iac` writes no output directory. Before this change the module had no `aws_mwaa_environment`, `fluid apply` reported success, and no Airflow environment existed. The OpenTofu engine cannot create one: `aws_mwaa_environment` needs a VPC `network_configuration` (private subnets and security groups), and a contract carries no network.
 
-The environment is named `mwaa-<contract id>`, or `orchestration.mwaa.environmentName` when the contract sets it. The DAG is generated into `dags/<contract id>/`, because `fluid schedule-sync` mirrors one directory per product and refuses loose files; a contract id that is not a valid directory name prints `dags/<product-id>` for you to fill in. A contract that names one is told to push to that environment rather than create it, with `--destination` filled in from `orchestration.mwaa.dagS3Path`:
+The environment is named `mwaa-<contract id>` (a character MWAA does not allow, such as a dot, becomes `-` and a short hash is appended), or `orchestration.mwaa.environmentName` when the contract sets it. The DAG is generated into `dags/<contract id>/`, because `fluid schedule-sync` mirrors one directory per product and refuses loose files; a contract id that is not a valid directory name prints `dags/<product-id>` for you to fill in. A contract that names one is told to push to that environment rather than create it, with `--destination` filled in from `orchestration.mwaa.dagS3Path`:
 
 ```text
   remediation: [..., "Your contract names the existing MWAA environment 'shared-airflow': push this contract's DAG to it with `fluid generate schedule --scheduler airflow --output dags/sales_orders_daily` and `fluid schedule-sync --scheduler mwaa --dags-dir dags --destination s3://acme-airflow-dags/dags/`. fluid apply still plans the environment while the contract has orchestration.schedule, so apply a copy of the contract without it."]
@@ -684,7 +685,7 @@ To keep Airflow, run the DAGs on an MWAA environment you create in your own VPC,
 | `redshift.ensure_table` | A table expose bound to platform `redshift` with `binding.table` | The same |
 | `events.ensure_schedule` | `execution.trigger` of type `schedule` | Remove `execution.trigger`. Run the product from a scheduler that runs it (`fluid generate schedule` for airflow, dagster or prefect), or run `fluid apply --mode amend-and-build` on that cadence from CI |
 
-`format: redshift_serverless` provisions Redshift Serverless compute only: a namespace and a workgroup. It never creates a schema or a table, so those come from a build step.
+`format: redshift_serverless` provisions Redshift Serverless compute only: a namespace and a workgroup. It never creates a schema or a table, so those come from a build step. `format: redshift_external_schema` does create one thing inside Redshift: an external schema over a Glue database, from `location.external_schema`, `workgroup`, `glue_database` and `iam_role_arn`.
 
 Seen on `fluid generate iac` for a contract with `execution.trigger` of type `schedule`:
 
@@ -699,7 +700,7 @@ Two kinds of planned operation are still only warned about, and the apply goes o
 
 | Warning | What it names |
 |---|---|
-| `aws_orchestration_task_not_emitted` | An `orchestration.tasks` entry. Tasks run in the scheduler, and the module provisions nothing for them |
+| `aws_orchestration_task_not_emitted` | An `orchestration.tasks` entry the module has no resource for. Tasks run in the scheduler, and the module provisions nothing for such a one. It does create what these actions name: `aws.glue.ensure_job`, `aws.stepfunctions.ensure_state_machine`, `aws.lambda.ensure_function`, `aws.lambda.add_permission`, `aws.lambda.create_event_source_mapping`, `aws.eventbridge.ensure_schedule`, `aws.eventbridge.ensure_rule` and `aws.s3.ensure_notification` |
 | `planned_op_not_emitted` | An operation the AWS module does not know, such as another cloud's under `--provider aws` on a multi-cloud contract |
 
 ```text
@@ -786,7 +787,7 @@ For DuckDB builds:
 - The store is addressed path-style unless its host ends in `.amazonaws.com`.
 - `AWS_IGNORE_CONFIGURED_ENDPOINT_URLS=true` turns the override off.
 - *(since 0.46.0, [forge-cli #1238](https://github.com/Agenticstiger/forge-cli/pull/1238))* The same variables name an S3-compatible store for OpenTofu state: see [State on an S3-compatible store](../concepts/state.md#state-on-an-s3-compatible-store).
-- With an override set, a DuckDB `CREATE SECRET` that fails (for example because the `aws` extension cannot load) fails the run with `ObjectStoreEndpointError`. Without that, the build would read and write real AWS while the infrastructure was in the emulator. Make the DuckDB `httpfs` and `aws` extensions loadable, or unset the variable.
+- With an override set, a DuckDB `CREATE SECRET` that fails (for example because the `httpfs` extension cannot load) fails the run with `ObjectStoreEndpointError`. Without that, the build would read and write real AWS while the infrastructure was in the emulator. Make the DuckDB `httpfs` extension loadable, or unset the variable.
 
 ## Governance on AWS
 
@@ -796,7 +797,9 @@ For DuckDB builds:
 |----------------|----------------------------------|----------------------------|--------|
 | `binding.governance.lakeFormation.grants` | `aws_lakeformation_permissions`, one per grant | Not checked on their own; see the column-restrictions check | `0.7.5` |
 | `exposes[].policy.authz.columnRestrictions` | Excluded columns on each read grant | No principal reaches a restricted column through Lake Formation | `0.7.5` |
-| `binding.governance.lakeFormation.rowFilter` | `aws_lakeformation_data_cells_filter` | Not checked | `0.7.5` |
+| `binding.governance.lakeFormation.rowFilter` | `aws_lakeformation_data_cells_filter`, granted to nobody | Not checked | `0.7.5` |
+| `exposes[].policy.authz.rowFilters` | A data cells filter per filter, and `SELECT` on it for the read grants of the principal it names | Not checked on its own | `0.7.6` |
+| `exposes[].policy.authz.columnRestrictions` with `access: mask` | A protected Glue view `<table>_masked` and its grants | The restricted columns, as above | `0.7.6` |
 | `binding.governance.lakeFormation.bucketPolicy` | Which grantees get an S3 bucket-policy statement | Not checked | `0.7.6` |
 | `exposes[].lifecycle {retention, expire: true}` | An S3 lifecycle rule on the binding's prefix | The enabled rule and its days | `0.7.6` |
 | `binding.encryption.kms` | SSE-KMS as the bucket default, and the key for `product` | The key is `Enabled`, and the objects use it | `0.7.6` |
@@ -805,7 +808,7 @@ For DuckDB builds:
 | `accessPolicy.grants` | Nothing | Not checked | `0.7.5` |
 | `policy.privacy.rowLevelPolicy` | Nothing: refused (*(since 0.52.0, [forge-cli #1375](https://github.com/Agenticstiger/forge-cli/pull/1375))*), see below | Not checked | `0.7.5` |
 
-Forge emits no platform-native dynamic data masking on AWS. *(since 0.52.0, [forge-cli #1375](https://github.com/Agenticstiger/forge-cli/pull/1375))* `policy.privacy.rowLevelPolicy` is a declaration the AWS emitter does not read, so an expose that declares it is refused, with kind `aws-governance-unmapped`, by `fluid validate`, `fluid plan`, `fluid generate iac` and `fluid apply`: applied anyway, the table would be readable without the row-level restriction the contract promises. Through 0.51.x the module was applied with exit `0`. Write the rule as `policy.authz.rowFilters`, which AWS Glue tables enforce as Lake Formation data cells filters (they need `governance.lakeFormation` grants), or use `lakeFormation.rowFilter`. An Iceberg table that Lakekeeper catalogs is left out, since a query engine enforces the policy there.
+AWS has no dynamic data masking for Glue tables: a column restriction with `access: mask` is served by a protected view instead (see [Column restrictions](#column-restrictions)). *(since 0.52.0, [forge-cli #1375](https://github.com/Agenticstiger/forge-cli/pull/1375))* `policy.privacy.rowLevelPolicy` is a declaration the AWS emitter does not read, so an expose that declares it is refused, with kind `aws-governance-unmapped`, by `fluid validate`, `fluid plan`, `fluid generate iac` and `fluid apply`: applied anyway, the table would be readable without the row-level restriction the contract promises. Through 0.51.x the module was applied with exit `0`. Write the rule as `policy.authz.rowFilters`, which AWS Glue tables enforce as Lake Formation data cells filters (they need `governance.lakeFormation` grants). An Iceberg table that Lakekeeper catalogs is left out, since a query engine enforces the policy there.
 
 A policy the binding cannot apply is refused rather than dropped: `fluid validate`, `fluid generate iac` and `fluid apply` refuse a column restriction on an aws binding that has no Lake Formation grants or no Glue table. *(forge-cli [#707](https://github.com/Agenticstiger/forge-cli/pull/707), since 0.20.0)* An Iceberg expose whose table lives in a catalog other than Glue (`location.catalog: lakekeeper`, say) has its `governance.lakeFormation`, column restrictions and row filters refused by catalog name, because Lake Formation governs only Glue tables; see [On AWS: a table in another catalog](../advanced/source-aligned-acquisition.md#on-aws-a-table-in-another-catalog).
 
@@ -821,7 +824,9 @@ On AWS, access and row- and column-level governance are implemented through **La
 | `binding.governance.lakeFormation.grants` | `aws_lakeformation_permissions` (column-limited grants use `table_with_columns`) |
 | `binding.governance.lakeFormation.bucketPolicy` | Controls the `aws_s3_bucket_policy` written beside the grants *(0.7.6)* |
 | `binding.governance.lakeFormation.tags` | `aws_lakeformation_resource_lf_tags` (TBAC) |
-| `binding.governance.lakeFormation.rowFilter` | `aws_lakeformation_data_cells_filter` (row filter and optional column projection) |
+| `binding.governance.lakeFormation.rowFilter` | `aws_lakeformation_data_cells_filter` (row filter and optional column projection), with no grant |
+| `exposes[].policy.authz.rowFilters` | `aws_lakeformation_data_cells_filter`, and `SELECT` on it for each read grant of the principal the filter names *(0.7.6)* |
+| `binding.governance.lakeFormation.maskedViews` | The `definer` and validation connection of the views that serve `access: mask` *(0.7.6)* |
 
 The grants are on the Glue table, or on the database when the binding names no `location.table`. A grant's `principal` is an IAM principal ARN.
 
@@ -845,8 +850,8 @@ exposes:
 
 `rowFilter` takes a `name` and a `rowExpression`, both required. `expression` is not a field and fails validation. Optional `columnNames`, `excludedColumnNames` or `allColumns` set which columns the filter shows; with none of them every column is visible.
 
-::: warning The row filter is not granted to anyone
-As of 0.18.1, Forge writes the data cells filter and no grant on it: `grants[]` entries are grants on the table, and a table-level `SELECT` reads every row. A principal reads through the filter only after a grant on the filter that you make outside the contract.
+::: warning `lakeFormation.rowFilter` is not granted to anyone
+Forge writes the data cells filter and no grant on it: `grants[]` entries are grants on the table, and a table-level `SELECT` reads every row. A principal reads through this filter only after a grant on the filter that you make outside the contract. Use `policy.authz.rowFilters` to have the grant written.
 :::
 
 #### Account-wide Lake Formation objects
@@ -899,7 +904,7 @@ A grant whose principal Lake Formation checks against IAM can still fail at `Gra
 
 Two changes in the module follow from this:
 
-- **Every data cells filter writes `excluded_column_names`**, an empty list when nothing is excluded. Without it `tofu apply` failed on real AWS with `Provider produced inconsistent result after apply`, so a filter that only restricted rows could not be applied before.
+- **Every data cells filter without a column list writes `excluded_column_names`**, an empty list when nothing is excluded. Without it `tofu apply` failed on real AWS with `Provider produced inconsistent result after apply`, so a filter that only restricted rows could not be applied before.
 - **A masked view is built only for a grant that reads and is emitted.** A `DESCRIBE`-only grant no longer gets one, so a contract that had one sees the later `<table>_masked_N` names renumber. The next apply then changes those addresses in state.
 
 #### Column-limited grants
@@ -926,6 +931,7 @@ The emitter refuses these, with the error kind `lakeformation-grant-columns`:
 | What the grant does | Why it is refused |
 |---------------------|-------------------|
 | Names both `columns` and `excludedColumns` | Lake Formation takes a column list or a wildcard, not both. |
+| Lists `columns` for a principal that a `policy.authz.rowFilters` entry names | A data cells filter takes excluded columns, not a column list. |
 | Names a column the expose's `contract.schema` does not declare | A misspelt `excludedColumns` entry would leave the real column readable. |
 | Excludes every column | The grant would give nothing to read. |
 | Limits columns on a binding with no `location.table` | The grant would be on the database and the limit would be dropped. |
@@ -934,7 +940,7 @@ The emitter refuses these, with the error kind `lakeformation-grant-columns`:
 | Puts `SELECT` in `permissionsWithGrantOption` beside `excludedColumns` | Lake Formation takes the grant option on a column-limited `SELECT` only with an allow-list. |
 | Puts `DESCRIBE` in `permissionsWithGrantOption` beside a column limit | Lake Formation will not grant `DESCRIBE` to a principal holding a partial `SELECT`, so no grant can carry its grant option. |
 
-These refusals come from `fluid generate iac` and `fluid apply`, and, *(since 0.45.0, [forge-cli #1188](https://github.com/Agenticstiger/forge-cli/pull/1188))* from `fluid plan`. As of 0.18.1, `fluid validate` does not run them, so a contract with a misspelt `excludedColumns` entry passes `fluid validate --strict` and fails when the module is emitted:
+These refusals come from `fluid generate iac` and `fluid apply`, and, *(since 0.45.0, [forge-cli #1188](https://github.com/Agenticstiger/forge-cli/pull/1188))* from `fluid plan`. In 0.53.0, `fluid validate` does not run them, so a contract with a misspelt `excludedColumns` entry passes `fluid validate --strict` and fails when the module is emitted:
 
 ```text
 CLI command error
@@ -964,6 +970,7 @@ Review with `tofu plan`, not only `tofu validate`. `tofu validate` accepts an `e
 and a plain table grant for `data-analyst`. The rules:
 
 - `deny` hides the columns from the principal. `allow` makes the columns readable only by the principals an `allow` names. A deny beats an allow.
+- `mask` *(0.7.6)*, with `mask: last_four`, `first_four` or `nullify`, returns the column masked through a protected Glue view named `<table>_masked`. It needs `governance.lakeFormation.maskedViews` with a `definer` and a `validationConnection`; without them the contract is refused (`column-mask-unenforceable`).
 - A restriction never grants access. The readers are the principals with a Lake Formation `SELECT` or `ALL` grant on the binding. An allowed principal with no read grant is logged, not added.
 - A restriction needs Lake Formation grants. On an aws binding with none, `fluid validate`, `fluid generate iac` and `fluid apply` refuse it, because nothing would enforce it:
 
@@ -1011,7 +1018,7 @@ exposes:
             access: deny
 ```
 
-A value is one ARN, a list of them, or `[]` for no identity on this cloud. With `binding.principals` present, every principal the contract names in `accessPolicy.grants` and `columnRestrictions` for the expose must be mapped; an unmapped one is refused. `lakeFormation.grants[].principal` stays an ARN.
+A value is one ARN, a list of them, or `[]` for no identity on this cloud. With `binding.principals` present, every principal named in `columnRestrictions` and `rowFilters` for the expose must be mapped; an unmapped one is refused. AWS does not read the principals of `accessPolicy.grants`. `lakeFormation.grants[].principal` stays an ARN.
 
 #### Bucket policy
 
@@ -1030,9 +1037,9 @@ governance:
 | `none` | No bucket policy. Use it when the location is registered and every reader goes through a Lake Formation integrated engine. |
 | `all-grantees` | Every `arn:` grantee, same-account ones included. Reopens the direct S3 read path. |
 
-The emitted bucket policy is **authoritative**: it replaces every other statement on the bucket. When no grantee is left in `cross-account` mode, the resource gets a plan-time `count` of zero, so the bucket's own policy is untouched. Two exposes with grants on one bucket must use the same `bucketPolicy` value, and their statements are merged into the bucket's one policy.
+The emitted bucket policy is **authoritative**: it replaces every other statement on the bucket. When no grantee is left in `cross-account` mode, the resource gets a plan-time `count` of zero, so the bucket's own policy is untouched. Exposes on one bucket that each add statements must use the same `bucketPolicy` value, and their statements are merged into the bucket's one policy. An expose set to `none` adds none and does not block the others.
 
-`bucketPolicy` exists only in schema `0.7.6`. A `0.7.5` contract gets the `cross-account` behaviour and cannot opt back.
+`bucketPolicy` exists in schema `0.7.6` and later. A `0.7.5` contract gets the `cross-account` behaviour and cannot opt back.
 
 ::: warning Upgrading from before 0.16.3
 Grants used to put every grantee, same-account ones included, into the bucket policy. The default is now `cross-account`, so a same-account principal that read the objects directly from S3 (not through Athena or another Lake Formation engine) loses that access on the next apply. Set `bucketPolicy: all-grantees` under `fluidVersion: "0.7.6"` to restore the old policy.
@@ -1065,7 +1072,9 @@ exposes:
 
 *(since 0.49.0, [forge-cli #1279](https://github.com/Agenticstiger/forge-cli/pull/1279))* A rule's `params.saltEnv` or `params.keyEnv` must name a variable that starts with `FLUID_PII_` (for example `FLUID_PII_MEMBERS_SALT`), and a project `.env` cannot set one: export it in the shell or CI environment.
 
-The build is refused, before any rows move, for `k_anonymity` (a property of a whole table, not of one value), for parameters the strategy does not take, for a literal `salt` or `key` in `params`, for an unset or too-short secret, and for a column whose declared type is not a string, because a treated column always lands as a string. Set the secret in the environment that runs the build, never in the contract. Quality gates run on the source values, before the rewrite.
+The build is refused, before any rows move, for `k_anonymity` (a property of a whole table, not of one value), for parameters the strategy does not take, for a literal `salt` or `key` in `params`, for an unset or too-short secret, and for a column whose declared type is not a string, because `hash`, `mask`, `tokenize` and `encrypt` land a string. Set the secret in the environment that runs the build, never in the contract. Quality gates run on the source values, before the rewrite.
+
+With `fluidVersion: "0.7.7"` (preview), `scale`, `shift` and `permute` also apply at landing and keep the column's type; see [Masking that keeps a column's type](../concepts/masking-distortions.md), including what `fluid verify` cannot check for them.
 
 `fluid verify` fails (CRITICAL) a masked column whose landed values lack the strategy's shape, so a table that declares masking but holds cleartext in that column, loaded by a `python` build or by hand, fails the check. See [Verify on AWS](#verify-on-aws). For the strategies in full, see [masking at landing](../advanced/source-aligned-acquisition.md#masking-at-landing) and [tag PII](../recipes/tag-pii.md). What the platform enforces across clouds is on [Governance](../advanced/governance.md#what-the-platform-enforces).
 
@@ -1073,7 +1082,7 @@ The build is refused, before any rows move, for `k_anonymity` (a property of a w
 
 ### Encryption at rest and retention
 
-*0.7.6.* Both fields need `fluidVersion: "0.7.6"` and apply to a bucket this product owns.
+*0.7.6.* Both fields need `fluidVersion: "0.7.6"` or later and apply to a bucket this product owns.
 
 ```yaml
 fluidVersion: "0.7.6"
@@ -1101,7 +1110,7 @@ Added to the example's module: `aws_kms_key`, `aws_kms_alias`, `aws_s3_bucket_se
 
 | Value | Result |
 |-------|--------|
-| `product` (the default when the block is present) | A customer managed key for each bucket this product owns, with rotation on, the alias `alias/fluid/<contract id>/<bucket>` and a seven-day deletion window, as the bucket's default SSE-KMS with an S3 Bucket Key. |
+| `product` (the default when the block is present) | A customer managed key for each bucket this product owns, with rotation on, the alias `alias/fluid/<contract id>/<bucket>` (every character of the id but a letter, a digit and `_` written as `_`, dots of the bucket as `-`) and a seven-day deletion window, as the bucket's default SSE-KMS with an S3 Bucket Key. |
 | `alias/<name>`, or a key or alias ARN | An existing key. It is looked up at plan time, so the applying identity needs `kms:DescribeKey` on it, and the plan fails unless the key is `Enabled` and a symmetric encryption key. With `registerLocation` it must be customer managed: `alias/aws/s3` is refused. |
 | `none` | Nothing is emitted; S3 uses its default SSE-S3. |
 
@@ -1121,7 +1130,7 @@ Removing the block, or naming another key, removes the product key while the buc
 
 The lifecycle configuration is **authoritative for the whole bucket**: S3 keeps one, so rules Forge did not write are replaced. Forge therefore writes it only on a bucket the product owns. On a shared pool bucket nothing is written, the pool's owner holds the rule, and `fluid verify` checks it. An existing bucket's rules and default encryption are imported with the bucket, so the plan shows them changing in place.
 
-Removing `expire`, or the key, removes a resource that holds policy. `fluid apply` refuses that plan without `--allow-data-loss`; removing a Lake Formation grant is a revocation and is not gated.
+Removing the last `expire` on a bucket, or the key, removes a resource that holds policy. `fluid apply` refuses that plan without `--allow-data-loss`; removing a Lake Formation grant is a revocation and is not gated.
 
 `exposes[].lifecycle.retention` is separate from the top-level `retention:` block that sweeps run state and logs; see [`fluid retention`](../cli/retention.md).
 
@@ -1193,15 +1202,12 @@ fluid policy-compile contract.fluid.yaml --out runtime/policy/bindings.json
 
 Each principal gets one entry for the bucket and one for the Glue table. *(forge-cli [#707](https://github.com/Agenticstiger/forge-cli/pull/707), since 0.20.0)* An Iceberg expose in a catalog other than Glue gets the bucket entry only, and a warning (`Iceberg expose 'orders' is cataloged in 'lakekeeper', not AWS Glue, so no table grant was compiled ...`). *([forge-cli #710](https://github.com/Agenticstiger/forge-cli/pull/710), since 0.20.0)* The command also prints the warning, at WARNING level; see [Warnings](../cli/policy-compile.md#warnings). *(since 0.33.0, [forge-cli #993](https://github.com/Agenticstiger/forge-cli/pull/993))* A table that Lakekeeper catalogs also gets a Lakekeeper binding, and that warning is no longer printed. When the binding lacks a location key, a different warning names the missing keys; see [Lakekeeper tables](../cli/policy-compile.md#lakekeeper-tables). The permissions map to two action sets: any of `write`, `insert`, `update` or `delete` selects the write set (`s3:PutObject`, `s3:DeleteObject`, `s3:GetObject`, `s3:ListBucket`, and `glue:CreateTable`, `glue:UpdateTable`, `glue:DeleteTable`); every other permission selects the read set shown above. Placeholders in the bucket stay literal, and the principals are written as the contract names them.
 
-`fluid policy-apply` enforces nothing on AWS. As of 0.18.1 the aws provider has no standalone policy applier, and the command exits 0:
+`fluid policy-apply` enforces nothing for AWS tables: the aws provider has no standalone policy applier, and the command exits 0. (Bindings for a table that Lakekeeper catalogs are applied to Lakekeeper.)
 
 ```console
 $ fluid policy-apply runtime/policy/bindings.json --mode enforce
 ...
-⚠️  No policy bindings were enforced — the 'aws' provider has no standalone
-policy applier. For cloud providers, IAM/GRANT, masking and row-access policies
-are emitted and applied during `fluid apply` (stage 7), so `fluid policy-apply`
-is a no-op for this provider.
+⚠️  No policy bindings were enforced: the 'aws' provider has no standalone policy applier. `fluid apply` (stage 7) writes access on AWS only as the binding's governance.lakeFormation grants (and the column restrictions and row filters that narrow them); accessPolicy grants on a binding with no Lake Formation grants are applied by neither command.
 ```
 
 ### Data Sovereignty
@@ -1216,7 +1222,7 @@ sovereignty:
   deniedRegions: [us-east-1, us-west-2]
   crossBorderTransfer: false
   regulatoryFramework: [GDPR]
-  enforcementMode: advisory  # or strict (blocks deployment)
+  enforcementMode: strict   # advisory and audit do not soften the AWS region check below
 ```
 
 #### Which key holds what (since 0.15.0)
@@ -1227,7 +1233,7 @@ sovereignty:
 | `deniedRegions` | list of regions | Refused outright, and deny beats allow *(since 0.15.0 — it was never consulted before)* |
 | `dataResidency` | boolean | "Must this data stay inside the declared jurisdiction?" It is **not** a region list, and it does not gate `allowedRegions` |
 | `jurisdiction` | e.g. `EU`, `UK`, `US` | Checked against the jurisdiction the binding region resolves to |
-| `enforcementMode` | `strict` / `advisory` / `audit` | Decides the severity a violation carries — see [Sovereignty enforcement modes](../advanced/governance.md#sovereignty-enforcement-modes-since-0-15-0) |
+| `enforcementMode` | `strict` / `advisory` / `audit` | Decides the severity in the checks `fluid validate` runs, see [Sovereignty enforcement modes](../advanced/governance.md#sovereignty-enforcement-modes-since-0-15-0). The AWS region check of `fluid plan`, `fluid generate iac` and `fluid apply` blocks in every mode, and refuses `jurisdiction: Global` too |
 
 ::: warning Newly blocking in `0.15.0`
 The AWS util read the region allow-list *out of* `dataResidency`, which every
@@ -1266,14 +1272,10 @@ log was the one missing from it.
 
 #### Sovereignty tags
 
-`fluid:data_jurisdiction`, `fluid:data_residency` and `fluid:allowed_regions` are
-attached to the emitted resources. Get them wrong and detective controls downstream
-go with them — an AWS Config rule or a tag-based SCP keys on exactly these tags. The
-same `dataResidency` confusion reached them: joining the boolean raised, and joining
-the dict shape emitted its **keys**, so one tag read
-`fluid:allowed_regions = "allowedRegions"`. Fixed in `0.15.0`; `fluid:data_residency`
-now reads `enforced` or `regions-pinned`, and an omitted `dataResidency` tags as the
-schema says it behaves (`default: true`).
+An S3 bucket and a KMS key that the product owns carry the tags `fluid_jurisdiction`,
+`fluid_residency` (`true` or `false`) and `fluid_regulation` from the `sovereignty` block, with
+values in lower case. No tag lists the allowed regions. Key AWS Config rules and tag-based SCPs
+on these names.
 
 #### Region → jurisdiction *(since 0.15.0)*
 
@@ -1292,7 +1294,7 @@ under "The region → jurisdiction table is derived".
 
 ## Verify on AWS
 
-The checks, the Athena flags, the result-location order and the IAM list are in [`fluid verify`](../cli/verify.md#s3-and-glue-athena). `fluid verify` checks a binding with `platform: aws`, a `format` Athena can read through a Hive SerDe (`parquet`, as of 0.18.1), and `location.database`, `location.table` and `location.bucket`. It runs in the binding's region and checks the live account against the contract. Another binding is reported as having no verifier, which never fails the run.
+The checks, the Athena flags, the result-location order and the IAM list are in [`fluid verify`](../cli/verify.md#s3-and-glue-athena). `fluid verify` checks a binding with `platform: aws`, a `format` of `parquet` or an Iceberg table in the Glue catalog, and `location.database`, `location.table` and `location.bucket`. It runs in the binding's region and checks the live account against the contract. Another binding is reported as having no verifier. That fails the run when nothing at all was verified under `--strict` or `--fail-on-warning` (unless `--warn-only` is set), and always under `--require-every-port`.
 
 ```bash
 fluid verify contract.fluid.yaml --env dev --strict --out runtime/verify-report.json
@@ -1305,21 +1307,22 @@ fluid verify contract.fluid.yaml --env dev --strict --out runtime/verify-report.
 | The table reads the binding's prefix | Glue `StorageDescriptor.Location` against `s3://<bucket>/<path>` | CRITICAL |
 | Athena can read it | `SELECT COUNT(*)`, polled until it finishes or times out | A failed, cancelled or timed-out query is an error, exit 1. |
 | It holds what the build landed | The count against the run records of the acquisition build that writes the expose | CRITICAL, by the rule below. |
+| It is fresh | Iceberg only, `qos.freshnessSLO` against the age of the newest write in `$snapshots` | CRITICAL, or a warning with `--warn-only`. |
 | It is not empty | The same count | CRITICAL. INFO in a reference-only contract that has no run of its own to compare with. |
 | Masked columns landed treated | For `policy.privacy.masking`: counts of values that lack the strategy's shape; no value leaves the query | One such value is CRITICAL. |
 | Retention | For `lifecycle {retention, expire: true}`: `s3:GetLifecycleConfiguration`, the earliest `Expiration.Days` of the enabled rules covering the prefix, against `retention` | No such rule, another number of days, or a rule that expires some objects sooner: CRITICAL. |
 | Encryption | For `binding.encryption`: `kms:DescribeKey` must answer `Enabled`, then `s3:HeadObject` on up to 1000 objects under the prefix | A key that is not `Enabled`, or an object that is not `aws:kms` with that key: CRITICAL. No object yet: INFO. |
 | Column restrictions | For `columnRestrictions`: `lakeformation:ListPermissions` on tables. No `SELECT` of a read grantee, of a denied principal or of `IAM_ALLOWED_PRINCIPALS` reaches a column it may not read, including grants made outside the contract | CRITICAL. |
 
-CRITICAL fails `--strict`. INFO fails only with `--fail-on-warning`. An error fails the command with or without `--strict`.
+CRITICAL fails `--strict`. `--fail-on-warning` also fails a mismatch that is not critical, such as an extra column. A check that only reports that there was nothing to compare, such as no object yet, does not fail the run. An error fails the command with or without `--strict`.
 
 The column-restrictions check lists the permissions the caller can see, so **it must run as a Lake Formation administrator**. When the contract's own grants are missing from the listing, it reports an error, not a pass, because a partial listing cannot be trusted.
 
-**Which run the count is held to.** A build writes a run record under `.fluid/runs/<contract id>/<build id>/runs/<run id>.json` in the contract directory. A CI pipeline that runs verify in a separate stage must carry that directory over. Verify takes the newest run that landed in this table and compares by the mode that run recorded:
+**Which run the count is held to.** A build writes a run record under `.fluid/runs/<contract id>/<build id>/runs/<run id>.json` in the contract directory. A CI pipeline that runs verify on another machine must carry over that directory and the trust folder under `FLUID_USER_HOME` (default `~/.fluid`): a record that this machine did not sign is not used, so the count is then reported without a comparison and only an empty table fails. Verify takes the newest run that landed in this table and compares by the mode that run recorded:
 
 | Recorded mode | Rule |
 |---------------|------|
-| `full_refresh` | The count equals that run's row count. |
+| `full_refresh` | The count equals that run's row count. For a partitioned Parquet table it is at least that count. |
 | `incremental_append` | The count is at least the sum of the runs back to and including the last `full_refresh`. |
 | Anything else | Reported, never gated: a merge, dedup, CDC or streaming load can update or delete rows. Only an empty table fails. |
 
@@ -1341,7 +1344,7 @@ The flag wins over the variable. A workgroup that enforces its own output locati
 - `s3:ListBucket`, `s3:GetBucketLocation` and `s3:ListBucketMultipartUploads` on the bucket.
 - With a registered location: `lakeformation:GetDataAccess` and a Lake Formation `SELECT` grant on the table.
 - With declared retention: `s3:GetLifecycleConfiguration`. With a declared key: `kms:DescribeKey`, and `kms:GenerateDataKey` and `kms:Decrypt` on it for the result file.
-- For the column check: `lakeformation:ListPermissions`, as a Lake Formation administrator.
+- For the column check: `lakeformation:ListPermissions`, as a Lake Formation administrator, and `lakeformation:GetDataCellsFilter` when a grant goes through a data cells filter.
 
 ## Upgrading an existing AWS contract
 
@@ -1357,7 +1360,7 @@ The release notes for [`0.16.0`](../RELEASE_NOTES_0.16.0.md) and [`0.17.0`](../R
 - **since 0.20.0, [forge-cli #714](https://github.com/Agenticstiger/forge-cli/pull/714):** `fluid apply` validates the contract against its schema before it plans, in every mode. A contract `fluid validate` rejects used to reach `tofu` and could apply with exit 0; it now stops with `apply_contract_invalid`. Run `fluid validate contract.fluid.yaml --env <env>` before you upgrade. See [Contract validation](../cli/apply.md#contract-validation).
 - **since 0.20.0, [forge-cli #715](https://github.com/Agenticstiger/forge-cli/pull/715):** a contract with `orchestration.engine: airflow` and an `orchestration.schedule` fails `fluid apply` and `fluid generate iac` with `unsupported_binding`, kind `mwaa-environment-not-emitted`. It used to apply with exit 0 and create no MWAA environment. Through 0.51.x the fix was `orchestration.engine: none`, which scheduled through EventBridge Scheduler; since 0.52.0 that is refused too. Run the DAGs on an MWAA environment you own, or use a scheduler or CI; see [Scheduling on AWS](#scheduling-on-aws). Planned operations the module does not create are now named in a WARNING line.
 - **Since 0.27.0, [forge-cli #787](https://github.com/Agenticstiger/forge-cli/pull/787):** S3 state is locked on OpenTofu 1.10 or newer. Every role that plans or applies needs `s3:GetObject`, `s3:PutObject` and `s3:DeleteObject` on `<key>.tflock`, or `FLUID_TOFU_S3_LOCKFILE=0`; see [Locking](../concepts/state.md#locking).
-- **Since 0.27.0, [forge-cli #793](https://github.com/Agenticstiger/forge-cli/pull/793):** column types reach Glue faithfully or are refused. A column typed `array`, `struct`, `map`, `object`, `record` or `row` now fails `fluid validate`, `fluid generate iac` and `fluid apply` with `column-type`, where it validated and was written as `string`. The first apply on a table an earlier release created changes the types of columns that were `string`, and needs `--allow-data-loss`. See [Column types](#column-types).
+- **Since 0.27.0, [forge-cli #793](https://github.com/Agenticstiger/forge-cli/pull/793):** column types reach Glue faithfully or are refused. A bare `array`, `struct`, `map`, `object`, `record` or `row` column fails `fluid validate`, `fluid generate iac` and `fluid apply` with `column-type`, where it validated and was written as `string`; from contract 0.7.7 a `struct`, `record`, `row`, `array` or `map` column that declares its `fields`, `element`, or `key` and `value` is written as the nested type. The first apply on a table an earlier release created changes the types of columns that were `string`, and needs `--allow-data-loss`. See [Column types](#column-types).
 - **Since 0.27.0, [forge-cli #794](https://github.com/Agenticstiger/forge-cli/pull/794):** a schedule is never dropped silently. A dotted or long contract id gets a valid, hashed name; an AWS plan the validator refuses now fails `fluid generate iac` and `fluid apply` even without a schedule; a plan that emitted the scheduled Lambda warned `schedule_placeholder_lambda` (the Lambda and the warning are gone since 0.52.0). See [Schedule names and refusals](#schedule-names-and-refusals).
 
 - *(since 0.31.0, [forge-cli #897](https://github.com/Agenticstiger/forge-cli/pull/897))* *(since 0.31.0, [forge-cli #900](https://github.com/Agenticstiger/forge-cli/pull/900))* *(since 0.31.0, [forge-cli #907](https://github.com/Agenticstiger/forge-cli/pull/907))* Three kinds of contract that used to be accepted are refused. A row filter or column restriction with a read grant that could undo it fails with `row-filter-unenforceable` or `column-restriction-unenforceable`; a contract that plans `iam.bind_glue_database`, `iam.bind_s3_bucket`, `athena.create_view`, `redshift.ensure_schema`, `redshift.ensure_table` or `events.ensure_schedule` fails with `aws-op-not-emitted`; and `governance.lakeFormation.admins`, or `tagDefinitions` without `packaging.containers.lfTagVocabulary: isolated`, fails with `lakeformation-admins-not-in-a-product` or `lakeformation-tag-vocabulary-not-owned`. See [Who a grant, a row filter and a column restriction name](#who-a-grant-a-row-filter-and-a-column-restriction-name), [Planned operations the module does not create](#planned-operations-the-module-does-not-create) and [Account-wide Lake Formation objects](#account-wide-lake-formation-objects).
@@ -1376,12 +1379,12 @@ The AWS example uses the same Jenkinsfile as GCP and Snowflake, the [Universal P
 |-------|---------|---------------------|
 | 2 Validate | `fluid validate --strict` | Contract checked against the bundled schema; an aws binding with `accessPolicy` and no Lake Formation grants is a warning, so `--strict` fails |
 | 3 Generate artifacts | `fluid generate artifacts` | Writes `policy/bindings.json`, which is advisory on AWS |
-| 5 Drift gate | `fluid diff --env aws --exit-on-drift` | Compares the deployed Glue table's columns with the contract |
+| 5 Drift gate | `fluid diff --env aws --exit-on-drift` | Compares the deployed Glue table's columns with the contract and, when the apply state is reachable, reports resources changed outside the apply |
 | 6 Plan | `fluid plan` | Execution plan generated |
 | 7 Apply | `fluid apply` | S3 bucket, Glue database and table, Lake Formation, KMS and lifecycle resources; with `--mode amend-and-build`, the build then runs and writes its output to S3 |
-| 8 Policy apply | `fluid policy-apply` | No-op on AWS; exits 0 |
+| 8 Policy apply | `fluid policy-apply` | No-op for AWS tables (Lakekeeper tables are granted); exits 0 |
 | 9 Verify | `fluid verify --env aws --strict` | Glue columns, Athena count, masking, retention, encryption, column restrictions |
-| Orchestration | `fluid generate-airflow` | Production DAG generated |
+| Orchestration | `fluid generate schedule --scheduler airflow` | Airflow DAG generated |
 
 See the [11-stage pipeline](../walkthrough/11-stage-pipeline.md) for what each stage does.
 
