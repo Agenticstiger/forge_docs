@@ -342,7 +342,7 @@ overlay file, then same-document pointers.
 | `fluid publish` | Composes the contract (measured with `--dry-run`). The payload is the resolved document. |
 | `fluid diff` | Compares composed documents, so moving content between the root and its fragments is no change. |
 | MCP `validate_contract`, `score_contract_quality`, `enrich_contract_suggestions` (the `contract_path` form) | *(since 0.31.0, [forge-cli #881](https://github.com/Agenticstiger/forge-cli/pull/881))* `score_contract_quality` and `enrich_contract_suggestions` are removed; `validate_contract` stays. Compose the contract, with fragments confined to the contract's directory unless widened. |
-| `fluid contract digest` | **Hashes the root as written**, without composing (see [Digests](#digests)). |
+| `fluid contract digest` | *(since 0.41.0)* Composes the contract, with no environment overlay (see [Digests](#digests)). |
 | `fluid status`, `stats`, `viz-graph`'s workspace view, the workspace product listing, the forge welcome scan, the copilot's contract tools and `forge --refine` | **Read the root as written**, so they do not see what fragments hold. *(since 0.31.0, [forge-cli #881](https://github.com/Agenticstiger/forge-cli/pull/881))* The copilot's contract tools are removed. |
 
 A library caller gets the same document from `fluid_build.loader.load_contract`
@@ -489,31 +489,28 @@ fluid diff contract.fluid.yaml --baseline /tmp/base/customer-360/contract.fluid.
 
 ## Digests
 
-There are two different digests, and they treat fragments differently.
+There are two different digests, and neither depends on how the contract is
+split into files.
 
 **`bundleDigest` does not depend on the layout.** It is computed over the
 resolved document, so the flat contract and its split layout give the same tgz
-digest (`sha256:7e8e53…` for the quickstart product without an overlay).
+digest (`sha256:2c5811…` for the quickstart product without an overlay).
 
-**`fluid contract digest` hashes the file as parsed, without resolving refs.**
-For a fragment root it hashes the `$ref` strings, not the fragments, so an
-edit inside a fragment does not change it. The same holds for a federation
-`upstreamDigest` pin, which is computed the same way from the upstream's
-contract file: an upstream written as fragments does not change its pin when
-it edits a fragment, so the apply-time federation check cannot see that
-change. Keep the contract of a product that others pin flat. (`LoadedContract.digest`
-in the library does cover the composed contract. Changing the CLI digest
-would change existing pins, so it waits for a decision.) To get the digest of
-the resolved document, bundle it and digest the bundle's YAML; for the
-quickstart product that equals the flat file's digest:
+**`fluid contract digest` resolves the refs first** *(since 0.41.0)*, with no
+environment overlay and with `{{ env.* }}` left as written. An edit inside a
+fragment changes the digest, and the flat contract and its split layout give
+the same one. For a `git_registry` upstream,
+the apply-time federation check computes the digest the same way from the
+upstream's contract file, so when it fetches it sees a change inside a
+fragment. A `catalog` or `http_registry` upstream serves its own digest (see
+[Federated upstreams](./federation.md)). Releases before 0.41.0 hashed the root file alone: take the
+pin again for an upstream written as fragments if the pin is older.
 
 ```console
-$ fluid bundle contract.fluid.yaml --out runtime/contract.bundled.yaml
-...
-$ fluid contract digest runtime/contract.bundled.yaml
-sha256:d86a03af64f3ff55257bd0386d4c9a6664c1c429acc4fd8166a2e0f4be796b39
+$ fluid contract digest contract.fluid.yaml
+sha256:e3d9586ed45cc0bb96fd2bafe7f348cb17f72a116aa1d53706ba967fb694936c
 $ fluid contract digest ../customer-360-flat/contract.fluid.yaml
-sha256:d86a03af64f3ff55257bd0386d4c9a6664c1c429acc4fd8166a2e0f4be796b39
+sha256:e3d9586ed45cc0bb96fd2bafe7f348cb17f72a116aa1d53706ba967fb694936c
 ```
 
 ## Sharing a contract outside the CLI
@@ -536,13 +533,12 @@ resolves the refs the way the CLI does.
 
 ## Limits as of 0.26.0
 
-- `fluid contract digest` and federation pins do not see fragment edits.
 - `fluid status`, `stats`, the workspace views, the forge welcome scan, the
   copilot's contract tools and `forge --refine` read the root as written.
   *(since 0.31.0, [forge-cli #881](https://github.com/Agenticstiger/forge-cli/pull/881))* The copilot's contract tools are removed.
 - A contract that embeds a document carrying its own `$ref` keys (a JSON
   Schema or OpenAPI fragment in `parameters` or an extension) fails to
-  compose; keep such a payload as a string.
+  compose; write those keys `$$ref` *(since 0.41.0)*, as in [Composing a contract with `$ref`](./contract-refs.md#no-ref-survives).
 - `fluid split` splits parts it knows. See [`fluid split`](../cli/split.md)
   for what it refuses.
 

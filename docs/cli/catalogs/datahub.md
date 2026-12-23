@@ -1,15 +1,22 @@
 # DataHub Catalog
 
 Source-side catalog adapter for **DataHub** (Acryl Data / open-source
-DataHub). Reads datasets, schemas, lineage, business glossary,
-ownership, tags, domains, and business attributes via the
+DataHub). Reads dataset properties, schema, ownership and tags via the
 DataHubGraph client.
 
-> **Recommended for:** open-source-first teams running their own
-> DataHub instance, or Acryl Cloud customers. DataHub is the most
-> portable governance layer (works across Snowflake, Databricks,
-> BigQuery, Redshift, Postgres, Kafka, dbt) — and forge-cli reads
-> all of it through one adapter.
+`from-source` does not read lineage, business glossary, domains or
+business attributes, and it does not carry tags into the contract.
+
+::: warning Dataset names in 0.53.0
+Each dataset is named after the last part of its URN, which is the
+environment (for example `PROD`), not the table. Models forged from
+DataHub have wrong table names, and tables of one name become one, so with more than
+one dataset the model is wrong. Forge one table per run with `--tables`, then check
+its name in the output and correct it.
+:::
+
+> **Recommended for:** teams running their own DataHub instance, or
+> Acryl Cloud customers.
 
 ## Install
 
@@ -25,37 +32,34 @@ The adapter is **read-only on metadata**. DataHub's permission
 model is policy-based:
 
 1. Open the DataHub UI as an admin → Permissions → Policies.
-2. Create or assign a policy that grants the user/group:
-   - **`View Entity Page`** on every dataset/glossary you want
-     forge-cli to see.
-   - **`View Dataset Profile`** (optional — needed if you want
-     statistical metadata, not yet consumed by V1.5).
-   - **`View Lineage`** (recommended — without it, lineage reads
-     return empty and DV2 link inference falls back to FK only).
+2. Create or assign a policy that lets the user/group view the
+   metadata of every dataset you want forge-cli to see
+   (**`View Entity Page`**).
 
-The pre-built **`Reader`** role policy is the simplest fit — assign
-to the `forge-cli` user/group.
+The pre-built **`Reader`** role is the simplest fit: assign it to the
+`forge-cli` user/group.
 
 ## Authentication methods
 
 | Method | When to use | Setup |
 |---|---|---|
-| **`pat`** ★ | Default for production / CI | Personal Access Token from the DataHub UI (Profile → Generate token). |
-| `none` | Self-hosted dev DataHub | No auth — for sandbox instances only. The adapter logs a warning at construction time so production users don't accidentally pick this. |
+| **`pat`** ★ | Recommended | Personal Access Token from the DataHub UI (Profile → Generate token). |
+| `oauth` | Not recommended in 0.53.0 | The wizard default. Choose `pat` instead. |
+| `none` | Self-hosted dev DataHub | No auth, for sandbox instances only. |
 
-★ `pat` is the recommended path. The wizard pre-fills it.
+★ Pick `pat`. In the wizard it is option 2, not the default.
 
 ## Setup
 
 ```bash
 fluid ai setup --source datahub --name datahub-corp
-# ? Catalog: datahub
-# ? Server URL: https://datahub.corp.example.com
-# ? Auth method:
-#   ★ pat (recommended)
-#     none (sandbox only)
-# ? Token: ******                    (stored in OS keyring)
-# ✓ Saved to ~/.fluid/sources.yaml
+# Auth methods for datahub:
+#   1. OAuth (recommended for production) ★
+#   2. Personal Access Token
+#   3. No auth (dev / local only)
+# Pick an auth method [1-3, default=1]:  choose 2
+# DataHub GMS server
+# Personal access token:
 ```
 
 Or env vars:
@@ -65,97 +69,95 @@ export DATAHUB_SERVER=https://datahub.corp.example.com
 export DATAHUB_TOKEN=eyJhbGc...     # PAT from the DataHub UI
 ```
 
+`DATAHUB_GMS_HOST` and `DATAHUB_GMS_TOKEN` also work. When
+you sign in with a token, unset `DATAHUB_OAUTH_CLIENT_ID` and
+`DATAHUB_OAUTH_CLIENT_SECRET`.
+
 ## End-to-end demo
 
 ```bash
 fluid ai setup --source datahub --name datahub-corp
 
-# Forge from a DataHub container scope (database.schema syntax).
 fluid forge data-model from-source \
   --source datahub \
   --credential-id datahub-corp \
-  --database snowflake_db \
-  --schema  analytics \
+  --database snowflake \
+  --schema analytics_db \
   --technique data-vault-2 \
   -o analytics.fluid.yaml
-
-# Or pass DataHub URNs directly:
-fluid forge data-model from-source \
-  --source datahub \
-  --credential-id datahub-corp \
-  --tables 'urn:li:dataset:(urn:li:dataPlatform:snowflake,db.schema.orders,PROD)' \
-           'urn:li:dataset:(urn:li:dataPlatform:snowflake,db.schema.customers,PROD)' \
-  -o orders.fluid.yaml
 ```
+
+For DataHub, `--database` is the **platform** (`snowflake`,
+`bigquery`, ...) and `--schema` is the **platform instance**. There is
+no `--platform` flag.
+
+`--tables` matches the last dotted part of the dataset name (for
+example `orders`). Full URNs match nothing.
 
 ## URN normalisation: type the short form
 
-Operators don't have to type DataHub's verbose URNs. The adapter
-accepts three forms and normalises:
+This applies to the `fqn` of the MCP `source_catalog` tool, not to
+`from-source`:
 
 | You type | Adapter expands to |
 |---|---|
 | `urn:li:dataset:(urn:li:dataPlatform:snowflake,db.schema.orders,PROD)` | unchanged (full URN) |
 | `snowflake.db.orders` | `urn:li:dataset:(urn:li:dataPlatform:snowflake,db.orders,PROD)` |
-| `db.schema.orders` (no platform prefix) | rejected — needs platform; use `--platform snowflake` to default |
 
-The normalisation is a pure function: see
+With three or more dotted parts, the first is read as the platform. See
 `DataHubCatalogAdapter._normalise_urn` for the exact mapping.
 
 ## What lands where
 
 | DataHub source | Forge output |
 |---|---|
-| Dataset description | `OSIDataset.fields[].expression.description` |
-| Schema column descriptions | `OSIDataset.fields[].expression.description` |
-| Primary key constraint | `OSIDataset.primary_key[]` |
-| Upstream / downstream lineage | `metadata.lineage.upstream[]` + DV2 link inference |
-| Business glossary terms | `OSI.ai_context.synonyms` + `examples` |
-| Ownership (technical / business) | `metadata.owner.team` (technical) + `metadata.steward` (business) |
-| Tags | `metadata.labels.tags[]` |
-| Domains | `metadata.domain` + industry hint |
-| Business attributes | `OSIDataset.fields[].expression.description` (appended) |
+| Dataset description | `OSIDataset.description` |
+| Schema column descriptions | `OSIDataset.fields[].description` |
+| Ownership | `metadata.owner.team` (the owner URNs, joined with commas) |
+| Tags | Not carried into the contract |
+| Lineage, glossary terms, domains, business attributes, primary keys | Not read by `from-source` |
+
+The exposed table's binding is the local parquet default, not the
+source platform.
 
 ## Common errors
 
-### `CatalogConfigError: acryl-datahub missing`
+### `CatalogConfigError: acryl-datahub is not installed`
 Run `pip install "data-product-forge[datahub]"`.
 
-### `CatalogPermissionError: 401 Unauthorized: token invalid`
-Suggestion list:
+### `CatalogPermissionError: Catalog denied a metadata read on ...`
 - Generate a new PAT from the DataHub UI (Profile → Generate token).
-- Verify the policy assigned to your user includes
-  `View Entity Page` for the datasets you want to forge.
+- Verify the policy assigned to your user lets you view the datasets
+  you want to forge.
 
-### `CatalogConnectionError: 404 Not Found`
-Verify the DataHub server URL is reachable AND the path you pass
-(database / schema / URN) actually exists in DataHub. The adapter
-distinguishes 401 (permission) from 404 (not found) so you don't
-go hunting for IAM grants when the issue is a typo'd URN.
+### `CatalogConnectionError: Catalog object not found: ...`
+Verify the DataHub server URL is reachable and that the platform and
+platform instance exist in DataHub.
 
 ### `none` auth warning at startup
-You picked the `none` auth method. The adapter logs a warning so
-production users don't ship to prod with no auth. Switch to `pat`
-for any non-sandbox deployment.
-
-### Lineage tab empty in the forged contract
-Likely missing the `View Lineage` policy. DV2 link inference falls
-back to FK constraints only — forge still works.
+You picked the `none` auth method. Switch to `pat` for any
+non-sandbox deployment.
 
 ## Publishing to DataHub
 
-The page above covers the **source-side** read adapter (`fluid forge data-model from-source --source datahub`). `v0.8.3` added a **publish-side** DataHub registrar — contracts can register themselves with DataHub at apply / publish time so that the catalog reflects the data product alongside the underlying datasets.
+The page above covers the **source-side** read adapter (`fluid forge data-model from-source --source datahub`). `v0.8.3` added a **publish-side** DataHub registrar: `fluid publish` registers a contract with DataHub so that the catalog reflects the data product alongside the underlying datasets.
 
 ### Opt in
 
-Add `datahub` to the contract's catalog register list:
+Use `--target datahub` (see [Publish to DataHub](#publish-to-datahub)). An acquisition build can also list it:
 
 ```yaml
-# contract.fluid.yaml
-properties:
-  catalog:
-    register: [datahub]
+# contract.fluid.yaml (fragment: other build fields omitted)
+builds:
+  - id: ingest_orders
+    pattern: acquisition
+    outputs: [orders]
+    properties:
+      catalog:
+        register: [datahub]
 ```
+
+That list is honoured by `fluid publish` with any `--target`, never by `fluid apply`.
 
 ### Environment variables
 
@@ -164,6 +166,8 @@ properties:
 | `FLUID_CATALOG_DATAHUB_URL` | DataHub GMS endpoint (e.g. `https://datahub.corp.example.com/api/gms`). Falls back to `DATAHUB_GMS_URL`, `DATAHUB_GMS_HOST`, then `DATAHUB_SERVER`. |
 | `FLUID_CATALOG_DATAHUB_TOKEN` | DataHub PAT used for the publish path. Falls back to `DATAHUB_GMS_TOKEN`, then `DATAHUB_TOKEN`. |
 | `FLUID_CATALOG_DATAHUB_SPEC_BASE_URL` | Optional base URL for the contract and ODPS spec files. When set, the registrar links to `<base>/<product-id>/contract.fluid.yaml` and `spec.odps.yaml` instead of inlining them. See [What gets emitted](#what-gets-emitted). |
+
+For a build's `register` list, when `FLUID_CATALOG_DATAHUB_URL` or `DATAHUB_GMS_URL` is set, `DATAHUB_TOKEN` and `FLUID_CATALOG_DATAHUB_SPEC_BASE_URL` are not read. They apply to `--target datahub`.
 
 With no endpoint set, the registrar is not configured: it does not fall back to a default host.
 
@@ -176,7 +180,7 @@ The publish requests go through the CLI's guarded HTTP client, which does not fo
 | Data product | `DataProduct` (canonical MCP) |
 | Output ports (datasets) | `Dataset` per port with full schema, ownership, tags, descriptions |
 | Per-port contract | `DataContract` linked to the `Dataset` |
-| `metadata.domain` | `Domain` (created if absent) |
+| `domain` (the contract's root field) | `Domain`, written on every publish. Its description is set to `FLUID domain: <domain>`, replacing an existing one. |
 | `metadata.layer` / `metadata.productType` | Structured properties `fluid.layer` and `fluid.productType`, when the server supports structured properties. Otherwise only the `customProperties` below carry them. |
 | Quality assertions | `Assertion` MCPs linked to the parent dataset |
 
@@ -194,7 +198,7 @@ The rule is to inline a document only when it would otherwise be unreadable. Wit
 The `customProperties` keys were `fluid.layer`, `fluid.productType` and `fluid.version` before 0.15.0, and `fluid_domain` is new. A saved search, dashboard or ingestion rule keyed on the dotted names needs updating. The structured properties keep their dotted `qualifiedName`: that is a different namespace.
 :::
 
-The registrar writes are idempotent: re-publishing the same contract is a no-op against DataHub.
+The writes are upserts: publishing the same contract again writes the same entities.
 
 ### Publish to DataHub
 
@@ -204,11 +208,11 @@ export FLUID_CATALOG_DATAHUB_TOKEN=$(cat ~/.datahub-pat)
 fluid publish contract.fluid.yaml --target datahub
 ```
 
-A contract with `properties.catalog.register: [datahub]` also registers at apply time. If the registrar can't reach DataHub there, the publish step logs a warning and the apply continues.
+For a build that lists `datahub` in `register`, the output also has one line per output, `acquisition publish <product-id>/<output> → datahub`. A failure there does not change the exit code.
 
 ## See also
 
-- [Catalog overview](./overview.md) — the unified publish-side flow
-- [Catalog index](README.md) — source-side catalog reading
-- [DataHub upstream docs](https://datahubproject.io/docs/) — for
+- [Catalog overview](./overview.md): the unified publish-side flow
+- [Catalog index](README.md): source-side catalog reading
+- [DataHub upstream docs](https://datahubproject.io/docs/): for
   installing / configuring DataHub itself.

@@ -1,12 +1,12 @@
 # GCP Provider
 
 **Status:** ✅ Production Ready  
-**Docs Baseline:** CLI `0.18.1`, released on 5 October 2026. The site follows newer releases, and a part marked *(since …)* or *(on forge-cli `main`)* describes a later change.<br>  <!-- cli-version: historical -->
+**Docs Baseline:** CLI `0.53.0`, released on 20 December 2026. A part marked *(since …)* names the release that added it, and a part marked *on forge-cli `main`* is not in a release yet.<br>  <!-- cli-version: historical -->
 **Services:** BigQuery, Cloud Storage, Pub/Sub, IAM, Data Catalog policy tags, Cloud KMS
 
 > **Why it matters**
 > Ship the same contract to BigQuery without a GCP-specific rewrite.
-> Set `binding.platform: gcp` and `fluid apply` compiles the contract to an OpenTofu module for the `hashicorp/google` provider, runs it, and lands the build's rows in the table it created.
+> Set `binding.platform: gcp` and `fluid apply` compiles the contract to an OpenTofu module for the `hashicorp/google` provider and runs it; with `--mode amend-and-build` it also lands the build's rows in the table it created.
 
 A GCP binding goes through three stages, each driven by the contract:
 
@@ -25,7 +25,7 @@ A GCP binding goes through three stages, each driven by the contract:
 # and land the result in BigQuery (see "Loading data").
 pip install "data-product-forge[gcp,local]"
 
-# OpenTofu 1.6 or later on PATH: `fluid apply` delegates to it.
+# OpenTofu 1.12 or later on PATH: `fluid apply` delegates to it.
 tofu version
 
 # Application Default Credentials, read by both OpenTofu and fluid's own BigQuery client.
@@ -34,11 +34,13 @@ gcloud auth application-default login
 gcloud services enable bigquery.googleapis.com
 # Only when the contract uses them:
 gcloud services enable storage.googleapis.com      # Cloud Storage bindings
+gcloud services enable pubsub.googleapis.com       # Pub/Sub bindings
 gcloud services enable datacatalog.googleapis.com  # column restrictions (policy tags)
+gcloud services enable bigquerydatapolicy.googleapis.com  # column restrictions with access: mask
 gcloud services enable cloudkms.googleapis.com     # binding.encryption.kms (0.7.6)
 ```
 
-*(since 0.31.0, [forge-cli #899](https://github.com/Agenticstiger/forge-cli/pull/899))* The floor is OpenTofu 1.12.
+*(since 0.31.0, [forge-cli #899](https://github.com/Agenticstiger/forge-cli/pull/899))* OpenTofu 1.12 is the floor; earlier releases took 1.6.
 
 ### A minimal contract
 
@@ -91,17 +93,17 @@ fluid apply contract.fluid.yaml --yes
 `fluid generate iac` prints what it wrote:
 
 ```text
-Wrote OpenTofu module: infra/main.tf.json  (provider: gcp, 3 resources)
+Wrote OpenTofu module: infra/main.tf.json  (provider: gcp, 4 resources)
 
 Review and apply with OpenTofu:
   tofu -chdir=infra init
   tofu -chdir=infra plan
 ```
 
-The three resources are the dataset (`location: europe-west3`, `project: my-project-id`), the table with its schema (`INTEGER` becomes `INT64`), and one `google_bigquery_dataset_iam_member` granting `roles/bigquery.dataViewer` to the group. `--provider gcp` is optional: the provider is read from `binding.platform`.
+The four resources are the dataset (`location: europe-west3`, `project: my-project-id`), the table with its schema (`INTEGER` becomes `INT64`), one `google_bigquery_dataset_iam_member` granting `roles/bigquery.dataViewer` to the group, and the contract's [decimal marker](#decimal-precision-and-scale), a `terraform_data`. `--provider gcp` is optional: the provider is read from `binding.platform`.
 
 ::: tip A starter contract
-`fluid init <name> --quickstart --provider gcp` writes a GCP starter from the bundled `fluid.starter-gcp` blueprint, offline. As of 0.18.1 it declares `fluidVersion: 0.7.4`, a placeholder `project: your-gcp-project` and no region; set both before you apply.
+`fluid init <name> --quickstart --provider gcp` writes a GCP starter from the bundled `fluid.starter-gcp` blueprint, offline. It declares `fluidVersion: 0.7.4`, a placeholder `project: your-gcp-project` and no region; set both before you apply.
 :::
 
 ---
@@ -118,7 +120,7 @@ fluid's BigQuery and Data Catalog clients and OpenTofu's `hashicorp/google` prov
 
 ### Keyless from AWS (Workload Identity Federation)
 
-A pipeline that runs on AWS (an EC2 agent or an ECS task with an IAM role) can deploy to GCP without a service-account key. Create a workload identity pool with an AWS provider, let the AWS role impersonate a deploy service account, then write the credential configuration:
+A pipeline that runs on an EC2 instance with an IAM role can deploy to GCP without a service-account key. `fluid apply` hands `tofu` no `AWS_*` variable for a GCP module, unless the state backend or its encryption key is on AWS, so an identity that reaches Google's library only through `AWS_*` variables is not used. Create a workload identity pool with an AWS provider, let the AWS role impersonate a deploy service account, then write the credential configuration:
 
 ```bash
 gcloud iam workload-identity-pools create-cred-config \
@@ -139,7 +141,7 @@ The file holds no secret: it tells the Google auth library to exchange the insta
 
 ### Project and region are binding fields
 
-`binding.location.project` and `binding.location.region` decide where each expose is provisioned, whatever project `gcloud` is set to. The project is written onto the dataset, the table, their IAM members, the key ring and the taxonomy, and the build's load job runs in it. Two exposes can target two projects from one contract.
+`binding.location.project` and `binding.location.region` decide where a BigQuery expose is provisioned, whatever project `gcloud` is set to. The project is written onto the dataset, the table, their IAM members, the key ring and the taxonomy, and the build's load job runs in it, so two BigQuery exposes can target two projects from one contract. A Cloud Storage bucket, an Iceberg warehouse bucket and a Pub/Sub topic take no project from the binding: they go to the provider's project.
 
 | Field | When it is omitted |
 |---|---|
@@ -152,7 +154,7 @@ The file holds no secret: it tells the Google auth library to exchange the insta
 
 ### Sovereignty fails closed
 
-With a [`sovereignty`](../concepts/sovereignty.md) block, a GCP binding that names no region is refused, because the platform would choose where the data lives. `fluid validate` reports it:
+With a [`sovereignty`](../concepts/sovereignty.md) block in `strict` mode (the default), a GCP binding that names no region is refused, because the platform would choose where the data lives. Under `advisory` it is a warning, and under `audit` it is only logged. `fluid validate` reports it:
 
 ```text
 ❌ Invalid FLUID contract (1 error(s)) (schema v0.7.5)
@@ -162,7 +164,7 @@ against the sovereignty policy (the platform would choose)
    💡 Set binding.location.region to one of: europe-west3
 ```
 
-`fluid generate iac` and `fluid apply` refuse the same binding (`ERR_GENERATE_IAC_FAILED`, "GCP placement refused by the sovereignty policy"). BigQuery's `EU` and `US` multi-regions count as the EU and US jurisdictions.
+`fluid generate iac` (`ERR_GENERATE_IAC_FAILED`) and `fluid apply` refuse the same binding with "GCP placement refused by the sovereignty policy". BigQuery's `EU` and `US` multi-regions count as the EU and US jurisdictions.
 
 ### One project per environment
 
@@ -179,13 +181,13 @@ binding:
     region: europe-west3
 ```
 
-`fluid apply`, `fluid plan`, `fluid verify` and, since 0.18.1, `fluid diff`'s live check resolve the placeholder before they touch BigQuery. On 0.18.0, `fluid diff` read the unresolved value and refused the binding as "not a valid id", so a generated pipeline's `--exit-on-drift` stage failed on every run. As of 0.18.1, `fluid generate iac` writes an unset variable into the module verbatim (`"project": "{{ env.FLUID_GCP_PROJECT }}"`) and exits 0, so set it before you generate. See [per-environment overlays](../recipes/per-environment-overlays.md).
+`fluid apply`, `fluid plan`, `fluid verify` and, since 0.18.1, `fluid diff`'s live check resolve the placeholder before they touch BigQuery. On 0.18.0, `fluid diff` read the unresolved value and refused the binding as "not a valid id", so a generated pipeline's `--exit-on-drift` stage failed on every run. `fluid generate iac` and `fluid apply` stop on a variable that is unset or empty, naming it and the field, and write no module. See [per-environment overlays](../recipes/per-environment-overlays.md).
 
 ### State
 
 See [OpenTofu state](../concepts/state.md) for the key and the one-time move from the pre-0.17.0 key.
 
-`fluid apply` keeps OpenTofu state locally unless you name a backend. `--state-backend gcs://<bucket>/<prefix>` (or `FLUID_STATE_BACKEND`) puts it in Cloud Storage. With no key named, the default key includes the provider, `fluid/<id>/gcp/terraform.tfstate`, so a contract applied to AWS and GCP through overlays keeps two states. An earlier per-contract default is migrated with `tofu init -migrate-state`; a state at that key that belongs to another provider is left in place and logged.
+`fluid apply` keeps OpenTofu state locally unless you name a backend. `--state-backend gcs://<bucket>/<prefix>` (or `FLUID_STATE_BACKEND`) puts it in Cloud Storage. A bucket with no prefix gets the prefix `fluid/<id>/gcp` when the spec comes from `FLUID_STATE_BACKEND` or the contract has a `packaging` block, so a contract applied to AWS and GCP through overlays keeps two states. Without `--env`, a bucket-only `--state-backend` on any other contract keeps the state at the bucket's root, which every such contract shares: name a prefix, or use `FLUID_STATE_BACKEND`. An earlier per-contract default is migrated with `tofu init -migrate-state`; a state at that key that belongs to another provider is left in place and logged.
 
 *(since 0.47.0, [forge-cli #1248](https://github.com/Agenticstiger/forge-cli/pull/1248))* With `--env` the state is [that environment's own](../concepts/state.md#one-state-per-environment): a per-contract prefix becomes `fluid/<id>/gcp/<env>`, and local state moves into `.fluid/iac/gcp/<id>/<env>/`. State written before is [asked about once](../concepts/state.md#state-kept-without-an-environment). *(since 0.47.0, [forge-cli #1252](https://github.com/Agenticstiger/forge-cli/pull/1252))* A bucket-only `--state-backend gcs://<bucket>` on a contract without a `packaging` block takes the environment too, with the prefix `fluid/<id>/gcp/<env>` and the id as written. State at the bucket's root, which every such contract shared, is [asked about once and checked before it is copied](../concepts/state.md#the-shared-key).
 
@@ -196,16 +198,16 @@ See [OpenTofu state](../concepts/state.md) for the key and the one-time move fro
 | Contract | Emitted resource |
 |---|---|
 | An expose that resolves to a BigQuery table | `google_bigquery_dataset` + `google_bigquery_table` with the contract schema |
-| An expose that resolves to a BigQuery view | `google_bigquery_dataset` + `google_bigquery_table` with `view.query` from `location.query` |
 | An expose that resolves to Cloud Storage | `google_storage_bucket` |
-| An expose that resolves to Pub/Sub | `google_pubsub_topic` |
+| An expose that resolves to Pub/Sub | `google_pubsub_topic`, and a `google_pubsub_subscription` for `location.subscription` |
 | An Iceberg expose | the warehouse bucket (see [Iceberg](#iceberg-on-bigquery-via-dbt-since-0-14-0)) |
-| `binding.labels` | resource labels, next to `managed_by: fluid` and `fluid_contract: <id>` |
-| `accessPolicy.grants` | `google_bigquery_dataset_iam_member` / `google_storage_bucket_iam_member` ([Access grants](#access-grants-accesspolicy)) |
-| `policy.authz.columnRestrictions` | Data Catalog taxonomy, policy tags and reader grants ([Column restrictions](#column-restrictions-policy-tags)) |
+| `labels` on the contract and the expose, and the classification and sovereignty fields | resource labels, next to `managed_by: fluid` and `fluid_contract: <id>`. `binding.labels` is accepted and not read |
+| `accessPolicy.grants` | `google_bigquery_dataset_iam_member` / `google_storage_bucket_iam_member`; `google_bigquery_table_iam_member` for a grant that names only some exposes of a dataset, or on a pooled dataset ([Access grants](#access-grants-accesspolicy)) |
+| `policy.authz.columnRestrictions` | Data Catalog taxonomy, policy tags and reader grants; with `access: mask` a `google_bigquery_datapolicy_data_policy` and its masked readers ([Column restrictions](#column-restrictions-policy-tags)) |
 | `policy.authz.rowFilters` *(0.7.6)* | A `google_bigquery_row_access_policy` per filter, and one that selects every row for the other readers ([Row filters](#row-filters)) |
 | `exposes[].lifecycle.expire` *(0.7.6)* | DAY partitions with `expiration_ms` ([Retention](#retention-0-7-6)) |
-| `binding.encryption.kms` *(0.7.6)* | Cloud KMS key ring and key, used by the dataset and table ([Encryption](#encryption-at-rest-cmek-0-7-6)) |
+| `binding.encryption.kms` *(0.7.6)* | Cloud KMS key ring and key, used by the dataset and table, and the BigQuery service agent's role on the key ([Encryption](#encryption-at-rest-cmek-0-7-6)) |
+| Any BigQuery table | One `terraform_data` marker per contract ([Decimal precision and scale](#decimal-precision-and-scale)) |
 
 ### Column types
 
@@ -258,7 +260,7 @@ Through 0.32.0, BigQuery decimal precision and scale were not emitted: `decimal(
 **Warned.** `fluid validate` warns, and the column is written as shown:
 
 - `geometry` and `geom` become `GEOGRAPHY`. They are planar and `GEOGRAPHY` is spherical, so the same coordinates mean other shapes and distances. Declare `geography` if the coordinates are on the sphere.
-- A `decimal(p,s)`, `numeric(p,s)`, `dec(p,s)` or `number(p,s)` wider than a `NUMERIC` holds, which is 29 integer and 9 fractional digits, becomes `NUMERIC` and would overflow at load. Declare `bignumeric` if the values need that range. *(since 0.33.0, [forge-cli #988](https://github.com/Agenticstiger/forge-cli/pull/988))* A decimal that a `BIGNUMERIC` holds becomes `BIGNUMERIC(p,s)` with no warning, and one wider than that is written as a bare `BIGNUMERIC` with a warning that advises a decimal within that range, or `string`.
+- A `decimal(p,s)`, `numeric(p,s)`, `dec(p,s)` or `number(p,s)` wider than a `BIGNUMERIC` holds is written as a bare `BIGNUMERIC`, with a warning that advises a decimal within that range, or `string`. *(since 0.33.0, [forge-cli #988](https://github.com/Agenticstiger/forge-cli/pull/988))* A decimal wider than a `NUMERIC` holds (29 integer and 9 fractional digits) that a `BIGNUMERIC` holds becomes `BIGNUMERIC(p,s)` with no warning.
 
 ```text
 expose '<exposeId>': column '<column>' is declared 'geometry', which is planar, and BigQuery has only the spherical GEOGRAPHY; it is written as 'GEOGRAPHY'. Declare geography if the coordinates are on the sphere.
@@ -266,7 +268,7 @@ expose '<exposeId>': column '<column>' is declared 'geometry', which is planar, 
 
 **Refused.**
 
-- `array`, `struct`, `map`, `object`, `record` and `row`, and `array(string)` and the like. BigQuery holds them only as a REPEATED column of an element type or a RECORD with fields. *(since 0.27.0, [forge-cli #784](https://github.com/Agenticstiger/forge-cli/pull/784))* A 0.7.7 contract can declare a column's `fields`, `element`, or `key` and `value`, and BigQuery still refuses it: the emitter writes neither a REPEATED column nor a RECORD yet.
+- `array`, `struct`, `map`, `object`, `record` and `row`, and `array(string)` and the like, when the column declares no `fields`, `element`, or `key` and `value`. BigQuery holds them only as a REPEATED column of an element type or a RECORD with fields. From contract 0.7.7 a column can declare that shape, and then it is written: see [Nested columns](#nested-columns). `object` is refused either way.
 - `bit(n)` with n over 1, which is a bit string, and BigQuery has none.
 - A type no table maps, and a type whose parameters are not ASCII.
 
@@ -275,13 +277,11 @@ One refusal names the expose, every column it cannot hold with its declared type
 ```text
 ❌ unsupported_binding  [ERR_UNSUPPORTED_BINDING]
   kind: column-type
-  error: expose '<exposeId>': BigQuery cannot hold its columns as declared: '<column>' is declared 'array', which BigQuery holds only as a REPEATED column of an element type or a RECORD with fields, and this emitter does not write either yet.
-  remediation: ["Column '<column>': Declare json or string instead."]
+  error: expose '<exposeId>': BigQuery cannot hold its columns as declared: '<column>' is declared 'array', which BigQuery holds only with its element or field types, and none is declared (fields, element, or key and value need contract 0.7.7 or later).
+  remediation: ["Column '<column>': Declare the type's fields, element, or key and value (contract 0.7.7 or later), or declare json or string."]
 ```
 
-The BigQuery emitter no longer falls back to the ODCS table for these types. A contract with an `array` or `struct` column that validated before now fails with `column-type`; declare the column `json`, which BigQuery stores as its JSON type, or `string`.
-
-*(since 0.33.0, [forge-cli #968](https://github.com/Agenticstiger/forge-cli/pull/968))* A 0.7.7 column that declares its shape is no longer refused. See [Nested columns](#nested-columns).
+A bare `array` or `struct` column fails with `column-type`. Declare its shape *(contract 0.7.7, since 0.33.0, [forge-cli #968](https://github.com/Agenticstiger/forge-cli/pull/968))*, see [Nested columns](#nested-columns), or declare the column `json`, which BigQuery stores as its JSON type, or `string`.
 
 #### Nested columns
 
@@ -341,7 +341,7 @@ The Glue emitter reads the shape of a declaration through the same parser, so a 
 expose 'orders': column 'scores' is declared 'array', where scores may be NULL, which BigQuery stores as an empty array; and an element of scores may be NULL, which BigQuery cannot hold in an array; it is written as 'REPEATED INT64'. Set required: true on scores if it is never NULL. Set required: true on scores.element if no element is NULL.
 ```
 
-**What is refused**, naming the field: an array of arrays, a map whose `key` is not a required string, a struct nested more than 15 levels deep, a leaf type BigQuery cannot hold, and a column restriction on a RECORD column (BigQuery puts policy tags on leaf fields only). A bare `array`, `struct` or `map` is still refused; its fix now says to declare the shape (`element`, `fields`, or `key` and `value`), or to declare `json` or `string`.
+**What is refused**, naming the field: an array of arrays or of maps, a map whose `key` is not a required string, a struct nested more than 15 levels deep, a leaf type BigQuery cannot hold, and a column restriction on a RECORD column (BigQuery puts policy tags on leaf fields only). A bare `array`, `struct` or `map` is still refused; its fix now says to declare the shape (`element`, `fields`, or `key` and `value`), or to declare `json` or `string`.
 
 `fluid verify` compares a nested column with the type and mode `fluid apply` wrote, and `fluid diff` reads a map as it reads an array and every spelling of a struct (`struct`, `record`, `row`) as the RECORD BigQuery reports.
 
@@ -373,10 +373,10 @@ Each contract with a BigQuery table gains one `terraform_data` resource, named a
 
 ### Not emitted
 
-These are not produced by the 0.18.1 GCP module. A contract key for them is either absent from the schema or accepted and ignored:
+These are not produced by the GCP module. A contract key for them is either absent from the schema or accepted and ignored:
 
 - VPC Service Controls.
-- Partitioning, clustering, table expiration, materialized or authorized views from `binding.properties` (`partitioning`, `clustering`, `materialized`, `authorized`). `binding.properties` passes validation and the module ignores these keys. Partitioning comes only from [retention](#retention-0-7-6). *(since 0.33.0, [forge-cli #973](https://github.com/Agenticstiger/forge-cli/pull/973))* `binding.location.partitionBy` and `binding.properties.cluster_by` are read; see [Partitioning and clustering](#partitioning-and-clustering).
+- Views of any kind, and table expiration. `binding.properties` passes validation, and the module ignores the keys `partitioning`, `clustering`, `materialized` and `authorized`. Partitioning comes from `binding.location.partitionBy` and [retention](#retention-0-7-6), and clustering from `binding.properties.cluster_by`; see [Partitioning and clustering](#partitioning-and-clustering).
 - Service accounts, routines, external tables and Cloud Run services.
 
 BigQuery row-level security and data-policy masking are not in this list, because 0.19.0 added both. A contract's [row filters](#row-filters) become BigQuery row access policies, and a column restriction with `access: mask` becomes a BigQuery data policy; see [Data Masking](#data-masking).
@@ -387,7 +387,7 @@ BigQuery row-level security and data-policy masking are not in this list, becaus
 
 ### Provider Settings
 
-The GCP provider needs no contract-level provider block. It is selected from each expose's `binding.platform`, so `--provider gcp` is optional for `plan`, `apply`, and `verify`. What you configure per output is the `binding`: the `format`, the `location` coordinates and, on 0.7.6, `encryption` and `principals`.
+The GCP provider needs no contract-level provider block. It is selected from each expose's `binding.platform`, so `--provider gcp` is optional for `plan` and `apply`; `verify` takes no `--provider`. What you configure per output is the `binding`: the `format`, the `location` coordinates and, on 0.7.6, `encryption` and `principals`.
 
 BI Engine reservations, query cost limits (`max_bytes_billed`) and networking have no contract field. Manage them with `gcloud` or your platform's own configuration.
 
@@ -400,7 +400,7 @@ through it, so the stages cannot disagree about what an expose *is*:
 
 | Step | What is read | Outcome |
 |------|--------------|---------|
-| 1 | An explicit GCP `binding.format` | `bigquery_table` / `bigquery_view` → BigQuery, `gcs_bucket` → Cloud Storage, `pubsub_topic` → Pub/Sub, an Iceberg format with a derivable bucket → the Iceberg warehouse bucket |
+| 1 | An explicit GCP `binding.format` | `bigquery_table` → BigQuery, `pubsub_topic` → Pub/Sub, an Iceberg format with a derivable bucket → the Iceberg warehouse bucket. Name a Cloud Storage expose with `gcs_file` and `location.bucket` (step 2) |
 | 2 | Otherwise, the shape of `binding.location` on a GCP-platform binding | a `dataset` key → BigQuery, `bucket` → Cloud Storage, `topic` → Pub/Sub |
 | 3 | Neither matched | the expose resolves to no GCP resource, and `fluid validate` reports it |
 
@@ -421,9 +421,11 @@ which name the specific missing input instead of reporting the same cause twice.
 The emitter dispatched on `binding.format` alone, so a schema-valid expose such as
 `platform: gcp`, `format: gcs_file`, `location.bucket: acme-raw` validated clean and
 emitted **nothing**. As of `0.15.0` that expose emits its bucket, and a GCP expose that
-still resolves to nothing is reported at validate time: an **error** when a format
-names a container while `binding.location` omits the key that container needs, a
-**warning** otherwise. A resource-free module is a hard `generate_iac_empty_module`
+still resolves to nothing is reported at validate time: an **error** for `gcs_file`
+without `location.bucket`, a **warning** otherwise. A `bigquery_table` with no
+`location.dataset` goes to a dataset named `default`, and a `pubsub_topic` with no
+`location.topic` to a topic named `<contract id>-topic`, where every character of the id
+but a letter, a digit and `_` is written as `_`. A resource-free module is a hard `generate_iac_empty_module`
 failure unless you pass `--allow-empty`.
 :::
 
@@ -470,7 +472,7 @@ exposes:
   bucket's `force_destroy` is dropped, so one product's destroy cannot take another
   product's data with it.
 
-Retention, keys and column restrictions are refused on an Iceberg binding: they apply only to a BigQuery table.
+Retention, keys, column restrictions and row filters are refused on an Iceberg binding: they apply only to a BigQuery table.
 
 **A table in another catalog.** *(forge-cli [#707](https://github.com/Agenticstiger/forge-cli/pull/707), since 0.20.0)* BigLake metastore is the catalog this section describes, and the one an Iceberg expose gets with no `location.catalog` or with `catalog: bigquery`. An expose that names another catalog (`lakekeeper`, `rest`, `nessie`, ...) is not a BigLake table: `catalogs.yml` leaves it out, with a warning, instead of having dbt write a second table under the name that catalog owns. `fluid validate` accepts that catalog's warehouse name (`warehouse: analytics`), and refuses a warehouse in another object store (`s3://`, `abfss://`), since a `platform: gcp` table cannot live there. *([forge-cli #711](https://github.com/Agenticstiger/forge-cli/pull/711), since 0.20.0)* When a Kafka Connect or embedded Debezium Server build writes a `lakekeeper`, `polaris` or `unity` expose, a `gs://` warehouse is refused too, because those catalogs address a warehouse by name; see [What a Lakekeeper, Polaris or Unity sink needs](../advanced/source-aligned-acquisition.md#what-a-lakekeeper-polaris-or-unity-sink-needs). A streaming sink with no `location.catalog` on GCP writes through a REST catalog, not BigLake. See [Iceberg catalogs](../advanced/source-aligned-acquisition.md#iceberg-catalogs-location-catalog). On 0.19.0 and earlier, an expose naming another catalog became a BigLake table, and a warehouse name failed validation.
 
@@ -512,7 +514,7 @@ With no warehouse to derive, the config sets none and `fluid validate` warns: a 
 
 ## Loading data
 
-Rows reach BigQuery through a build run in `--mode amend-and-build` (a plain `fluid apply` provisions only). Two kinds of build load a BigQuery table, and both use the same load.
+Rows reach BigQuery through a build run in `--mode amend-and-build` or `replace-and-build` (a plain `fluid apply` provisions only). Two kinds of build load a BigQuery table through the same load job, and a dbt build writes BigQuery tables through dbt-bigquery.
 
 ### SQL on DuckDB, landed in BigQuery
 
@@ -571,7 +573,7 @@ exposes:
 fluid apply contract.fluid.yaml --mode amend-and-build --yes
 ```
 
-The SQL runs on the local DuckDB engine, inside the [DuckDB sandbox](../advanced/duckdb-sandbox.md). The result is written as Parquet under `.fluid/staging/<build>/` and one load job moves it into the table `tofu` created: `WRITE_TRUNCATE`, `CREATE_NEVER`, with the table's own schema. A `TIMESTAMP` column holding DuckDB's zone-less timestamp is loaded as UTC. A failed load, a missing table or a short load fails the build, and the run is recorded under `.fluid/runs/` so `fluid verify` holds the table to the rows it landed. Add `.fluid/` to `.gitignore`.
+The SQL runs on the local DuckDB engine, inside the [DuckDB sandbox](../advanced/duckdb-sandbox.md). The result is written as Parquet under `.fluid/staging/<build>/` and one load job moves it into the table `tofu` created: `WRITE_TRUNCATE_DATA` (`WRITE_TRUNCATE` against an emulator), `CREATE_NEVER`, with the table's own schema. A `TIMESTAMP` column holding DuckDB's zone-less timestamp is loaded as UTC. A failed load, a missing table or a short load fails the build, and the run is recorded under `.fluid/runs/` so `fluid verify` holds the table to the rows it landed. Add `.fluid/` to `.gitignore`.
 
 The SQL can also read an upstream product's BigQuery table. Name it in `consumes[]` and refer to it by its `exposeId`; the upstream contract is found under the nearest `fluid.workspace.yaml` or in `FLUID_UPSTREAM_CONTRACTS`, and read with the same `--env` overlay as this run. The table is read through the BigQuery API into a staged Parquet file, which the view reads. [`fluid apply`](../cli/apply.md) documents the discovery rules.
 
@@ -582,7 +584,7 @@ Refused before the SQL runs (`EmbeddedSqlLandingError`):
 - a landing that is one of the build's own inputs;
 - an expose with `policy.privacy.masking` (`MaskingNotAppliedError`): this path does not apply masking, so a masked gold table must be built another way.
 
-With a `sovereignty` block, every BigQuery table the build reads or loads must name a region inside the policy (`EmbeddedSqlSovereigntyError`).
+With a `sovereignty` block, the table the build loads is checked against `allowedRegions`, `deniedRegions` and `jurisdiction`, and a BigQuery table it reads for a missing region and for a transfer to another jurisdiction (not checked when `crossBorderTransfer` is `true` or `dataResidency` is `false`). In `strict` mode (the default) a finding stops the build (`EmbeddedSqlSovereigntyError`), `advisory` warns and `audit` logs; a load into a region in `deniedRegions` is stopped in every mode.
 
 ### Acquisition into BigQuery
 
@@ -602,7 +604,7 @@ builds:
           database: "{{ env.PGDATABASE }}"
           user: "{{ env.PGUSER }}"
           password: "{{ env.PGPASSWORD }}"
-        mode: full_refresh          # WRITE_TRUNCATE; incremental_append is WRITE_APPEND
+        mode: full_refresh          # WRITE_TRUNCATE_DATA; incremental_append is WRITE_APPEND
         streams:
           - public.orders
       sink:
@@ -667,7 +669,9 @@ google_bigquery_dataset_iam_member  ..._roles_bigquery_dataEditor_serviceAccount
 |---|---|---|
 | `read`, `select`, `query` | `roles/bigquery.dataViewer` | `roles/storage.objectViewer` (`read`) |
 | `write`, `insert`, `update`, `delete` | `roles/bigquery.dataEditor` | `roles/storage.objectCreator` (`write`), `roles/storage.objectAdmin` (`delete`) |
-| `admin`, `owner` | `roles/bigquery.dataOwner` | `roles/storage.admin` |
+| `admin` | `roles/bigquery.dataOwner` | `roles/storage.admin` |
+| `create` | none | `roles/storage.objectCreator` |
+| `manage` | none | none |
 
 A principal is `<type>:<identity>` (`user:`, `group:`, `serviceAccount:`, `domain:`), and the member resource name carries a hash of role and member, so `data.eng`, `data-eng` and `data_eng` keep one grant each.
 
@@ -675,7 +679,7 @@ Because the grants are members, not the dataset's whole access list:
 
 - BigQuery's default entries (the project's owners, writers and readers) stay on the dataset. Keep basic project roles away from projects that hold restricted data; [policy tags](#column-restrictions-policy-tags) still protect restricted columns.
 - A grant made outside the contract is not removed by the next apply.
-- `fluid verify` does not check dataset grants yet.
+- `fluid verify` does not compare dataset grants with the contract. With `--state-drift` it reports a grant the apply made that was removed since, but not a grant added outside the contract.
 
 To grant a consumer in another project, name its identity:
 
@@ -788,7 +792,7 @@ Map such a logical principal to a real identity in [`binding.principals`](#logic
 
 #### First apply after upgrading from 0.16.x or earlier
 
-Before 0.17.0 the grants were the dataset's authoritative `access` list. The first `fluid apply` on a dataset whose state still holds that list sets `access`, for that one apply, to the list minus the entries no member resource covers, which revokes them; the apply prints the dataset and the revoked entries. Entries added to the dataset by hand since the last apply are removed too, as the old module removed them. Special groups, views and routines are kept. `fluid diff` shows the same change, so run it first to preview the revocation. Later applies leave `access` alone.
+Before 0.17.0 the grants were the dataset's authoritative `access` list. The first `fluid apply` on a dataset whose state still holds that list sets `access`, for that one apply, to the list minus the entries no member resource covers, which revokes them; the apply prints the dataset and the revoked entries. Entries added to the dataset by hand since the last apply are removed too, as the old module removed them. Special groups, views and routines are kept. `fluid diff` shows the same change, so run it first to preview the revocation. Later applies leave `access` alone once the dataset has a dataset member. A dataset with none (no grants, or only grants scoped to some exposes) keeps the old list, and each apply revokes an entry added to it by hand.
 
 *(since 0.50.0, [forge-cli #1299](https://github.com/Agenticstiger/forge-cli/pull/1299))* The revocation never removes an OWNER entry: the state does not say which one belongs to the identity that applies, and BigQuery refuses a dataset access list with no owner. It revokes the reader and writer entries that no grant of the contract makes on the whole dataset, and, when it revokes a reader or writer entry, the notice names the stale owner entries it kept:
 
@@ -798,7 +802,7 @@ Before 0.17.0 the grants were the dataset's authoritative `access` list. The fir
 
 A dataset whose access list holds a special group (the project owners, writers and readers that BigQuery puts on every dataset it creates) is left alone, since the old emitter never wrote one: it is a dataset created with BigQuery's default list, or one adopted with entries granted by hand. A dataset adopted from outside forge-cli whose list holds no special group cannot be told from an old list, and is read as one: its user, group and domain entries that no grant names are revoked by the second apply, the owner entries aside, so add them to `accessPolicy` first. A list that holds no owner entry is refused with `opentofu_dataset_access_unreconciled`. Through 0.49.0 that refusal also stopped a dataset whose every entry was a grant the contract no longer makes.
 
-Revoking a grant deletes no data, so it applies without `--allow-data-loss`; the [OpenTofu data-loss gate](../cli/apply.md#opentofu-data-loss-gate) lists what that flag does cover. The role table is also in [`fluid generate iac`](../cli/generate-iac.md#access-grants-on-gcp-0-17-0). For the AWS side of the same fields, see [`accessPolicy` on AWS](./aws.md#accesspolicy-on-aws).
+Removing a grant or a policy tag deletes no data, so it applies without `--allow-data-loss`; removing a row access policy, a data policy of `access: mask` or a masked reader does need the flag; the [OpenTofu data-loss gate](../cli/apply.md#opentofu-data-loss-gate) lists what that flag does cover. The role table is also in [`fluid generate iac`](../cli/generate-iac.md#access-grants-on-gcp-0-17-0). For the AWS side of the same fields, see [`accessPolicy` on AWS](./aws.md#accesspolicy-on-aws).
 
 #### `metadata.policies` is deprecated
 
@@ -874,7 +878,7 @@ A denied principal gets an error on the restricted columns, and `SELECT * EXCEPT
 User has neither fine-grained reader nor masked get permission to get data protected by policy tag "<taxonomy> : <tag>" on column <project>.<dataset>.<table>.<column>.
 ```
 
-`fluid policy-apply` is a different path, and in 0.18.1 it changes nothing on GCP: it reports the compiled bindings and returns `applied: 0`. Both the dataset IAM and the policy tags that enforce column restrictions are provisioned by `fluid apply`. See [`fluid policy apply`](../cli/policy-apply.md#what-each-provider-does).
+`fluid policy-apply` is a different path, and it changes nothing on GCP: it reports the compiled bindings and returns `applied: 0`. Both the dataset IAM and the policy tags that enforce column restrictions are provisioned by `fluid apply`. See [`fluid policy apply`](../cli/policy-apply.md#what-each-provider-does).
 
 ### Row filters
 
@@ -888,7 +892,7 @@ policy:
         where: "region = 'EU'"        # region is a column of contract.schema
 ```
 
-For each filter, `fluid apply` emits a `google_bigquery_row_access_policy` whose `filter_predicate` is the predicate and whose grantees are every identity of the principal. It emits one more, `fluid_all_rows` with the predicate `TRUE`, for every other reader and writer of the expose, because BigQuery shows a principal that no row access policy names no row at all. An identity a filter names is never in that policy: BigQuery shows a principal the union of the policies that name it. *(since 0.42.0, [forge-cli #1117](https://github.com/Agenticstiger/forge-cli/pull/1117))* The identities are compared with the case folded, so a grant or a reader spelled in another case than a filter's principal does not make that principal a grantee of `fluid_all_rows`. Before this, `fluid apply` could add it, and the principal then read every row. That was present since 0.19.0.
+For each filter, `fluid apply` emits a `google_bigquery_row_access_policy` whose `filter_predicate` is the predicate and whose grantees are every identity of the principal. It emits one more, `fluid_all_rows` with the predicate `TRUE`, for every other principal that has an `accessPolicy` grant on the expose or is in `policy.authz.readers`, because BigQuery shows a principal that no row access policy names no row at all. An identity a filter names is never in that policy: BigQuery shows a principal the union of the policies that name it. *(since 0.42.0, [forge-cli #1117](https://github.com/Agenticstiger/forge-cli/pull/1117))* The identities are compared with the case folded, so a grant or a reader spelled in another case than a filter's principal does not make that principal a grantee of `fluid_all_rows`. Before this, `fluid apply` could add it, and the principal then read every row. That was present since 0.19.0.
 
 - **The predicate is parsed**, not trusted. A statement separator, a comment, a subquery, or a column the expose's schema does not declare is refused with kind `row-filter`, so the text written into the policy is the predicate and nothing else.
 - **A filter on a view is refused** (`row-filter-view`): row access policies attach to tables, so filter the table the view reads. A filter on a GCP binding that is not a BigQuery table is refused too, as `gcp-governance-unsupported-target`. A principal filtered twice in one expose is refused as `row-filter`: combine the two predicates with `AND`.
@@ -956,7 +960,7 @@ policy:
 
 *(since 0.49.0, [forge-cli #1279](https://github.com/Agenticstiger/forge-cli/pull/1279))* A rule's `saltEnv` or `keyEnv` must name a variable that starts with `FLUID_PII_`, and a project `.env` cannot set one: export it in the shell or CI environment.
 
-A treated column lands as a string. `k_anonymity` is refused at landing, as are unknown params (`algorithm` among them), a literal salt or key in `params`, an unset secret, and a masked column declared with a non-string type. An embedded-SQL build refuses a masked expose. The params are typed in `fluidVersion: "0.7.6"` and accepted untyped on 0.7.5.
+A column treated by `hash`, `mask`, `tokenize` or `encrypt` lands as a string. With `fluidVersion: "0.7.7"` (preview), `scale`, `shift` and `permute` also apply at landing and keep the column's type; see [Masking that keeps a column's type](../concepts/masking-distortions.md), including what `fluid verify` cannot check for them. `k_anonymity` is refused at landing, as are unknown params (`algorithm` among them), a literal salt or key in `params`, an unset secret, and a non-string column under one of those four strategies. An embedded-SQL build refuses a masked expose. The params are typed in `fluidVersion: "0.7.6"` and accepted untyped on 0.7.5.
 
 ### Retention (0.7.6)
 
@@ -982,7 +986,7 @@ exposes:
 
 The table gets `time_partitioning: {type: DAY, field: scored_at, expiration_ms: 7776000000}`, so each daily partition is deleted 90 days after its date. Without `partitionBy` it is partitioned by ingestion time and a row lives at least `retention` after it landed. With `partitionBy`, retention counts from the column's date: a backfill of rows older than `retention` lands in expired partitions and is deleted at once (`fluid apply` logs `bigquery_retention_event_time`). Retention does not set a table-level expiration.
 
-BigQuery cannot partition an existing table. The first apply that adds `expire: true` to a live table plans the table's replacement, which `fluid apply` refuses without `--allow-data-loss`; the next build lands the data again. Changing `retention` later is an in-place update. `partitionBy` must be a list; a scalar fails validation.
+BigQuery cannot partition an existing table. Adding `expire: true` to a live table that is not partitioned plans the table's replacement, which `fluid apply` refuses without `--allow-data-loss`; the next build lands the data again. On a table forge already partitions on the same column, and when `retention` changes later, it is an in-place update. `partitionBy` must be a list; a scalar fails validation.
 
 ### Partitioning and clustering
 
@@ -1038,7 +1042,7 @@ binding:
 
 | `kms` value | Result |
 |---|---|
-| `product` | `google_kms_key_ring` `fluid-<id>-<dataset>` and `google_kms_crypto_key` `bigquery` (`rotation_period: 7776000s`, 90 days) in the dataset's location; `roles/cloudkms.cryptoKeyEncrypterDecrypter` for the BigQuery service agent; the key as the dataset default and the table's `encryption_configuration` |
+| `product` | `google_kms_key_ring` `fluid-<id>-<dataset>` and `google_kms_crypto_key` `bigquery` (`rotation_period: 7776000s`, 90 days) in the dataset's location; `roles/cloudkms.cryptoKeyEncrypterDecrypter` for the BigQuery service agent; the key as the table's `encryption_configuration`, and as the dataset's default when the product owns the dataset |
 | `projects/<p>/locations/<l>/keyRings/<r>/cryptoKeys/<k>` | that existing key |
 | `none` | Google-managed keys |
 
@@ -1058,7 +1062,7 @@ exposes:
         group:analysts@northwind.example: group:analysts@<your-domain>
 ```
 
-Replace `<your-domain>` with the domain of your own groups before `--env gcp` validates. A value is one identity, a list, or `[]` (no identity on this cloud, nothing granted). With `binding.principals` present, every principal the expose names must be mapped (`principal-unmapped`). The same mapping drives dataset grants and policy-tag readers.
+Replace `<your-domain>` with the domain of your own groups before `--env gcp` validates. A value is one identity, a list, or `[]` (no identity on this cloud, nothing granted). With `binding.principals` present, every principal GCP acts on must be mapped (`principal-unmapped`): those of the grants, column restrictions and row filters that cover the expose, and `readers` when column restrictions or row filters are declared. The same mapping drives dataset grants and policy-tag readers.
 
 ### Prerequisites for governed resources
 
@@ -1066,6 +1070,8 @@ Replace `<your-domain>` with the domain of your own groups before `--env gcp` va
 |---|---|---|
 | Dataset grants | BigQuery | `bigquery.datasets.update` on the datasets |
 | Column restrictions | `datacatalog.googleapis.com` | `roles/datacatalog.categoryAdmin` |
+| Column restrictions with `access: mask` | `bigquerydatapolicy.googleapis.com` | `bigquery.dataPolicies.*`, which `roles/bigquery.dataOwner` on the project carries |
+| Row filters | BigQuery | `bigquery.rowAccessPolicies.*`, which `roles/bigquery.dataOwner` on the project carries |
 | `encryption.kms: product` | `cloudkms.googleapis.com` | `roles/cloudkms.admin` |
 
 `fluid verify`'s policy-tag check needs `datacatalog.taxonomies.get` and `datacatalog.taxonomies.getIamPolicy`; its row-count query needs `roles/bigquery.jobUser`.
@@ -1081,16 +1087,16 @@ fluid verify contract.fluid.yaml --env gcp --strict
 | Check | Fails as |
 |---|---|
 | The table exists | error |
-| Columns and types match the contract | CRITICAL (missing column or changed type) |
+| Columns and types match the contract | CRITICAL (missing column or changed type); a nullable or required mismatch is a warning, an extra column information |
 | The dataset's location matches `location.region` | CRITICAL |
-| Row count equals the last recorded load (`full_refresh`) | CRITICAL |
+| Row count equals the last recorded load (`full_refresh`), or is at least what the runs landed since the last full load (`incremental_append`) | CRITICAL |
 | The table is not empty | CRITICAL |
 | Masked columns hold treated values | CRITICAL |
 | Partition type, field and expiry; no table expiration *(retention)* | CRITICAL |
 | The table's and the owned dataset's `kmsKeyName` *(encryption)* | CRITICAL |
 | Each restricted column carries a tag whose fine-grained readers are exactly the derived set | CRITICAL |
 
-The table is addressed as the load addresses it, with `{{ env.* }}` resolved. A GCS bucket, Pub/Sub topic or Iceberg warehouse reports `unsupported`. See [`fluid verify`](../cli/verify.md).
+Row access policies, the data policies of `access: mask` and their masked readers are not checked. The table is addressed as the load addresses it, with `{{ env.* }}` resolved. A GCS bucket, Pub/Sub topic or Iceberg warehouse reports `unsupported`. See [`fluid verify`](../cli/verify.md).
 
 ### What `fluid test` finds on BigQuery
 
