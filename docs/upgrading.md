@@ -2498,6 +2498,10 @@ Where the plan does not settle which address a grant belongs to, the run stops w
 - **Do not go back to 0.54.0 or earlier.** It does not know the new addresses, so its plan destroys each grant and creates it again, in no set order, and a grant can end up revoked. If you must, run `fluid apply` once more with it afterwards and check the grants.
 - **Make a saved plan again.** One from an earlier release still has the old addresses.
 
+### Embedded-SQL builds refuse a platform they cannot write to
+
+`fluid apply --mode amend-and-build` and `replace-and-build` wrote a local file for some exposes on a platform that the local DuckDB engine does not write to, and exited 0. An embedded-SQL build on that engine now refuses the first expose it would write when `binding.platform` is `kafka`, `confluent`, `kubernetes`, `postgres`, `other` or a platform forge-cli does not know, unless `location.path` is an `s3://` URI. Bind the expose as `local` to keep the file, or use an engine that writes to the platform. See [A platform that no provider serves](./cli/apply.md#a-platform-that-no-provider-serves).
+
 ## Changes in 0.54.0
 
 `0.54.0` moves more of a Snowflake contract into Snowflake: quality rules run as data metric functions, `semantics` become a semantic view where one can answer as the contract says, a table keeps the Time Travel retention it declares, a column restriction can select its columns by tag, and an existing database, schema, table, view, task or row access policy is taken over only when its comment names the product, or with `--adopt-tables`. `fluid apply --require-signed` now needs the digest of the release you mean. On AWS, a planner that fails stops the command, and a partition projection change updates the Glue table in place.

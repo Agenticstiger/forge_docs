@@ -143,7 +143,7 @@ Two things differ between the engines, and the rest of this page says which one 
 
 A build that runs outside forge-cli and an expose such a build writes are passed over, as is *(since 0.49.0)*, on a 0.7.7 contract, a `topic` or `stream` expose with `producer: {kind: external}`. A build's platform is checked only when the provider is `local`. `--provider` names the provider and skips this check.
 
-The modes `amend-and-build` and `replace-and-build` skip it on the native engine too: the build runs, and can write a local file for such an expose.
+The modes `amend-and-build` and `replace-and-build` skip it on the native engine too: the build runs, and can write a local file for such an expose. *(since the next release)* An embedded-SQL build on the local DuckDB engine no longer does: it refuses the first expose it would write when `binding.platform` is `kafka`, `confluent`, `kubernetes`, `postgres`, `other` or a platform forge-cli does not know, unless `location.path` is an `s3://` URI. The refusal comes before the SQL runs, with `--dry-run` too, and names the expose, its platform and what to do. A dbt project or an acquisition build writes as before.
 
 ## Apply mode
 
