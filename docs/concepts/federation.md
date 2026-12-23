@@ -235,7 +235,7 @@ request that is not refused logs in as `reader` with an empty password.
 
 | `kind` | Request | Authentication |
 |---|---|---|
-| `git_registry` | Clones `endpoint` (depth 1) into `~/.cache/fluid/federation-git/<id>`, or fetches and resets an existing clone, then reads the first of `<productId>/contract.fluid.yaml`, `<productId with dots as slashes>/contract.fluid.yaml`, `<productId>.fluid.yaml` and digests it | `github_token`, `http_token` or `basic`: the variable holds the token itself, sent as an HTTP Basic login with the user name `x-access-token`. For a server that expects another user name, use an `ssh://` deploy key or a git credential helper |
+| `git_registry` | Clones `endpoint` (depth 1) into `~/.cache/fluid/federation-git/<id>`, or fetches and resets an existing clone (to the branch that is the upstream's default now *(since 0.54.0, [forge-cli #1488](https://github.com/Agenticstiger/forge-cli/pull/1488))*), then reads the first of `<productId>/contract.fluid.yaml`, `<productId with dots as slashes>/contract.fluid.yaml`, `<productId>.fluid.yaml` and digests it | `github_token`, `http_token` or `basic`: the variable holds the token itself, sent as an HTTP Basic login with the user name `x-access-token`. For a server that expects another user name, use an `ssh://` deploy key or a git credential helper |
 | `http_registry` | `GET <endpoint>/<productId>/<version>/digest`, expecting the digest as plain text | `basic`: `Authorization: Basic <secret>`, where the variable holds the base64 form of `user:password`; `oidc`, `bearer`, `http_token`, `token`: `Authorization: Bearer <secret>` |
 | `catalog` | `GET <endpoint>/products/<productId>/versions/<version>`, expecting JSON `{"digest": "sha256:..."}` | `oidc`, `bearer`, `http_token`, `token`, `catalog_token`: `Authorization: Bearer <secret>`. `basic`: as for `http_registry` *(since 0.54.0, [forge-cli #1468](https://github.com/Agenticstiger/forge-cli/pull/1468))* |
 
@@ -414,6 +414,8 @@ rm .fluid/federation/billing.digest-cache.json
 
 On a CI runner that starts from a clean checkout each time, the cache does not
 survive between builds and every apply fetches.
+
+*(since 0.54.0, [forge-cli #1488](https://github.com/Agenticstiger/forge-cli/pull/1488))* A refresh of an existing clone reads the branch that is the upstream's default now. Earlier releases read the branch that was the default when the clone was made. If an upstream changed its default branch, delete its digest cache file once: a cached digest can be the one of the old branch.
 
 ### Upgrading pins made before 0.15.0
 
