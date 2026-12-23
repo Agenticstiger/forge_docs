@@ -571,7 +571,8 @@ A model hook can write anywhere you can. Inline SQL is sandboxed, a dbt project 
 *(since 0.54.0, [forge-cli #1480](https://github.com/Agenticstiger/forge-cli/pull/1480))* `--require-signed` needs [`--expect-release-digest`](#naming-the-release-to-apply), which names the release you mean.
 
 ```bash
-fluid apply releases/gym-1 --env prod --yes --require-signed --verify-key cosign.pub
+fluid apply releases/gym-1 --env prod --yes --require-signed --verify-key cosign.pub \
+  --expect-release-digest "$RELEASE_DIGEST"
 ```
 
 The signature is checked first, before any other part of the release is read, and before the verification above. `release.json` and its signature are each read once, and cosign checks a private copy of those bytes. The plan, the bundle and every other file are then checked against the signed `release.json` as before, so a digest that does not match after a good signature is still a refusal, and `release.json` replaced between the two reads is refused (`apply_release_signature_changed`). Both flags are off by default: a release applied without `--require-signed` is applied as before, signed or not. There is no exemption by environment: with `--require-signed`, an unsigned release is refused for every `--env`.
@@ -589,7 +590,8 @@ A keyless signer is named by its identity and its issuer together, because anyon
 ```bash
 fluid apply releases/gym-1 --env prod --yes --require-signed \
   --certificate-identity 'https://github.com/<org>/<repo>/.github/workflows/release.yml@refs/heads/main' \
-  --certificate-oidc-issuer 'https://token.actions.githubusercontent.com'
+  --certificate-oidc-issuer 'https://token.actions.githubusercontent.com' \
+  --expect-release-digest "$RELEASE_DIGEST"
 ```
 
 The same signer as expressions:
@@ -597,7 +599,8 @@ The same signer as expressions:
 ```bash
 fluid apply releases/gym-1 --env prod --yes --require-signed \
   --identity-regexp '^https://github\.com/<org>/<repo>/\.github/workflows/release\.yml@refs/heads/main$' \
-  --oidc-issuer-regexp '^https://token\.actions\.githubusercontent\.com$'
+  --oidc-issuer-regexp '^https://token\.actions\.githubusercontent\.com$' \
+  --expect-release-digest "$RELEASE_DIGEST"
 ```
 
 An identity without an issuer is refused, and so is an issuer without an identity. So are an empty value (an unset variable names no signer), a key together with a keyless flag, an identity or an issuer given both exactly and as an expression, and a signer flag without `--require-signed`. An expression that matches a sample identity or issuer that names nobody, such as `.*`, is refused, as is one that Python and Go do not both read. A `--trusted-root` that is not a file is refused. These exit `2` with `apply_require_signed_signer`. A refusal never prints a key path or any other value you gave.
