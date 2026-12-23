@@ -21,7 +21,7 @@ ODPS and ODCS are spec exporters, not providers ([`fluid exporters`](../cli/expo
 
 ## Governance by provider
 
-"Available" covers provisioning and builds. Governance is not the same on every cloud. In 0.53.0:
+"Available" covers provisioning and builds. Governance is not the same on every cloud. In 0.54.0:
 
 | Contract field | GCP | AWS | Snowflake | Databricks (from 0.27.0) |
 |---|---|---|---|---|
@@ -37,7 +37,7 @@ ODPS and ODCS are spec exporters, not providers ([`fluid exporters`](../cli/expo
 
 ## Not built yet
 
-Not emitted in 0.53.0 (checked against the GCP and Snowflake emitters):
+Not emitted in 0.54.0 (checked against the GCP and Snowflake emitters):
 
 - **GCP:** BigQuery dynamic data masking from `policy.privacy.masking`, and VPC Service Controls. Row-level security, a data policy for a column restriction with `access: mask` *(0.19.0)*, and partitioning and clustering *(0.33.0, [Partitioning and clustering](./gcp.md#partitioning-and-clustering))* are built.
 - **Snowflake:** retention from `lifecycle.expire`, which is not read, and anything from `policy.privacy.masking`, `policy.privacy.rowLevelPolicy`, `binding.encryption` or `binding.governance`, which are refused. Grants, column masks, row access policies and tags are built ([Snowflake](./snowflake.md#snowflake-native-security)).

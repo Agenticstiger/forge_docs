@@ -188,7 +188,7 @@ This table lists the dimensions each verifier reports. A blank cell means the di
 | Schema structure (column names) | yes | yes | yes | yes |
 | Data types | | yes | yes | yes |
 | Constraints (`nullable` vs `required`) | | yes | | yes |
-| Location | | region | S3 location | |
+| Location | | region | S3 location | `region`, when declared *(since 0.52.0, [forge-cli #1400](https://github.com/Agenticstiger/forge-cli/pull/1400))* |
 | `row_count` against the build's run records | | yes | yes | |
 | `masking` | yes | yes | yes | |
 | `retention` | | yes | yes | |
@@ -196,8 +196,11 @@ This table lists the dimensions each verifier reports. A blank cell means the di
 | `columnRestrictions` | | yes | yes | |
 | `freshness` (Iceberg on AWS, with `qos.freshnessSLO`) | | | yes | |
 | `grants`, `masking_policies`, `row_access_policy`, `tags` *(since 0.50.2, [forge-cli #1313](https://github.com/Agenticstiger/forge-cli/pull/1313), [forge-cli #1324](https://github.com/Agenticstiger/forge-cli/pull/1324))* | | | | when declared |
+| `data_metric_functions` *(since 0.54.0, [forge-cli #1454](https://github.com/Agenticstiger/forge-cli/pull/1454))* | | | | when a rule is measured by one |
+| `time_travel` *(since 0.54.0, [forge-cli #1458](https://github.com/Agenticstiger/forge-cli/pull/1458))* | | | | when declared |
+| `semantic_view` *(since 0.54.0, [forge-cli #1462](https://github.com/Agenticstiger/forge-cli/pull/1462))* | | | | when the `semantics` build one |
 
-`retention`, `encryption` and `columnRestrictions` run only when the expose declares the matching field. Each one reads the live platform, so a check that cannot run is an error: it fails `fluid verify` with or without `--strict`. *(since 0.50.2, [forge-cli #1313](https://github.com/Agenticstiger/forge-cli/pull/1313), [forge-cli #1324](https://github.com/Agenticstiger/forge-cli/pull/1324))* The Snowflake dimensions follow the same rule, except `tags`: a tag read that cannot run leaves that row not checked and fails nothing.
+`retention`, `encryption` and `columnRestrictions` run only when the expose declares the matching field. Each one reads the live platform, so a check that cannot run is an error: it fails `fluid verify` with or without `--strict`. *(since 0.50.2, [forge-cli #1313](https://github.com/Agenticstiger/forge-cli/pull/1313), [forge-cli #1324](https://github.com/Agenticstiger/forge-cli/pull/1324))* The Snowflake dimensions follow the same rule, except `tags` and `data_metric_functions`: a tag read that cannot run leaves that row not checked and fails nothing, and *(since 0.54.0)* a data metric function read that cannot run is a warning.
 
 ### Severity
 
@@ -205,7 +208,7 @@ Each mismatch is scored:
 
 | Severity | When it fires | Remediation |
 | --- | --- | --- |
-| CRITICAL | A missing column, a type mismatch, a region or location mismatch, an empty table, a row count that breaks the build's rule, a cleartext value in a masked column, a retention, encryption or column-restriction mismatch. *(since 0.50.2, [forge-cli #1313](https://github.com/Agenticstiger/forge-cli/pull/1313), [forge-cli #1324](https://github.com/Agenticstiger/forge-cli/pull/1324))* On Snowflake, also a declared grant, masking policy or row access policy that is missing, and, on an expose that declares one of those, a missing or different attribution tag. For a local file, any column mismatch, extra columns included. | Manual intervention (table recreation, migration, or a rebuild of the output). |
+| CRITICAL | A missing column, a type mismatch, a region or location mismatch, an empty table, a row count that breaks the build's rule, a cleartext value in a masked column, a retention, encryption or column-restriction mismatch. *(since 0.50.2, [forge-cli #1313](https://github.com/Agenticstiger/forge-cli/pull/1313), [forge-cli #1324](https://github.com/Agenticstiger/forge-cli/pull/1324))* On Snowflake, also a declared grant, masking policy or row access policy that is missing, and, on an expose that declares one of those, a missing or different attribution tag. *(since 0.54.0)* Also a data metric function that is missing, suspended or changed, a Time Travel retention other than the declared one, and a failed `semantic_view` row. For a local file, any column mismatch, extra columns included. | Manual intervention (table recreation, migration, or a rebuild of the output). |
 | WARNING | `nullable` vs `required` mismatch (BigQuery and Snowflake). | Manual recommended; non-breaking but worth addressing. |
 | INFO | A column in a warehouse or Glue table that the contract does not declare. An empty table in a reference-only contract with no run of its own. | Update the contract if the column is intentional. |
 | SUCCESS | Everything matches. | No action. |
