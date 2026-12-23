@@ -28,6 +28,10 @@ Deploy data products to Databricks Unity Catalog (a schema, a managed Delta tabl
 - ✅ **Described in Unity Catalog**: table and column comments from the contract, the product's identity as table tags, a column's `sensitivity` as a column tag, and Unity Catalog's certification (see [Comments and product tags](#comments-and-product-tags) and [Certification](#certification)) *(since 0.28.0, [forge-cli #831](https://github.com/Agenticstiger/forge-cli/pull/831))*
 - ✅ **Scoped grants**: an `accessPolicy` grant with `resources` is placed only on the tables it names (see [Scoping a grant to an expose](#scoping-a-grant-to-an-expose))
 - ✅ **Data quality monitoring**: *(since 0.30.0, [forge-cli #864](https://github.com/Agenticstiger/forge-cli/pull/864))* An expose that states a freshness or completeness SLO turns on Databricks data quality monitoring for its schema, and Catalog Explorer shows the table's Quality indicator (see [Data quality monitoring](#data-quality-monitoring))
+- ✅ **Owner alerts**: *(since 0.44.0, [forge-cli #1160](https://github.com/Agenticstiger/forge-cli/pull/1160))* a Databricks SQL alert emails `metadata.owner.email` when a monitored table is judged unhealthy (see [Emailing the owner](#emailing-the-owner))
+- ✅ **Genie spaces**: *(since 0.30.0, [forge-cli #863](https://github.com/Agenticstiger/forge-cli/pull/863))* `extensions.databricksGenie` gives the product one Genie space (see [Genie spaces](#genie-spaces))
+- ✅ **Primary and foreign keys**: *(since 0.30.0, [forge-cli #860](https://github.com/Agenticstiger/forge-cli/pull/860))* `primary-key` columns that are `required: true`, and `foreign-key` columns with `labels.references`, become Unity Catalog keys, which are not enforced (see [The keys task](#the-keys-task) for dbt jobs)
+- ✅ **`fluid test`**: *(since 0.30.0)* reads the live table's columns and runs the row count and most `dq.rules` as SQL on the warehouse, and names the rules it does not run (see [`fluid test`](../cli/test.md))
 - ❌ **Iceberg, `packaging`, and the governance fields that are not mapped**: `fluid validate` refuses them rather than apply something that is not enforced (see [What validate refuses](#what-validate-refuses))
 
 ## Prerequisites
@@ -36,11 +40,11 @@ On Azure, give the [Azure Databricks setup checklist](../getting-started/azure-d
 
 | You need | Why |
 | --- | --- |
-| OpenTofu `1.6.0` or newer on `PATH` | `fluid apply` runs `tofu`. An older one stops the run. *(since 0.31.0, [forge-cli #899](https://github.com/Agenticstiger/forge-cli/pull/899))* The floor is `1.12.0`. |
+| OpenTofu `1.12.0` or newer on `PATH` | `fluid apply` runs `tofu`. An older one stops the run. *(since 0.31.0, [forge-cli #899](https://github.com/Agenticstiger/forge-cli/pull/899))* The floor is `1.12.0`. Before, it was `1.6.0`. |
 | A Unity Catalog workspace with an existing catalog | The catalog is read, never created. The identity that applies needs `USE CATALOG` and `CREATE SCHEMA` on it. |
 | A SQL warehouse, its id in `DATABRICKS_WAREHOUSE_ID` | Every table statement runs on it, and so do the dbt jobs. Find the id under SQL Warehouses, Connection details. The id is not a secret. |
 | A Unity Catalog volume of its own, `/Volumes/<catalog>/<schema>/<volume>` in `DATABRICKS_STAGING_VOLUME` | Only for a DuckDB acquisition that lands in Databricks (see [Landing a DuckDB acquisition](#landing-a-duckdb-acquisition)). |
-| `pip install 'data-product-forge[databricks]'` | The extra brings `databricks-sdk`. `fluid verify` needs it, and so does `fluid apply` to bind [column masks and row filters](#column-masks-and-row-filters) and to [land a DuckDB acquisition](#landing-a-duckdb-acquisition). *(since 0.30.0, [forge-cli #861](https://github.com/Agenticstiger/forge-cli/pull/861))* An apply that [runs a dbt job](#running-the-job-from-fluid-apply) needs it too. *(since 0.30.0, [forge-cli #872](https://github.com/Agenticstiger/forge-cli/pull/872))* So does one that [runs a Lakeflow pipeline](#running-it-from-fluid-apply). |
+| `pip install 'data-product-forge[databricks]'` | The extra brings `databricks-sdk`. `fluid verify` needs it, and so does `fluid apply` to bind [column masks and row filters](#column-masks-and-row-filters) and to [land a DuckDB acquisition](#landing-a-duckdb-acquisition). *(since 0.30.0, [forge-cli #861](https://github.com/Agenticstiger/forge-cli/pull/861))* An apply that [runs a dbt job](#running-the-job-from-fluid-apply) needs it too. *(since 0.30.0, [forge-cli #872](https://github.com/Agenticstiger/forge-cli/pull/872))* So does one that [runs a Lakeflow pipeline](#running-it-from-fluid-apply). `fluid apply` also needs it for primary and foreign keys, [metric views](#metric-views) and a [Genie space](#genie-spaces), and `fluid test` needs it. |
 
 ## Credentials
 
@@ -149,10 +153,10 @@ fluid generate iac contract.fluid.yaml --out iac
 ```text
 ✅ Valid FLUID contract (schema v0.7.5)
 
-Wrote OpenTofu module: iac/main.tf.json  (provider: databricks, 4 resources)
+Wrote OpenTofu module: iac/main.tf.json  (provider: databricks, 12 resources)
 ```
 
-The four resources are the schema, the table and two grants for `data-analysts`: `SELECT` on the table and `USE_SCHEMA` on the schema. The catalog is a `databricks_catalog` data source, not a resource. The module pins `databricks/databricks` to `~> 1.140.0`, and `tofu init` checks it against a lock file shipped with forge-cli.
+The twelve resources are the schema, the table, two grants for `data-analysts` (`SELECT` on the table and `USE_SCHEMA` on the schema) and eight tags on the table, one `databricks_entity_tag_assignment` each: `fluid_product_id`, `fluid_product_hash`, `fluid_product_name`, `fluid_product_version`, `fluid_domain`, `fluid_layer`, `fluid_version` and `fluid_owner_team` (see [Comments and product tags](#comments-and-product-tags)). With `--env`, a ninth tag, `fluid_env`, makes thirteen. The catalog is a `databricks_catalog` data source, not a resource. The module pins `databricks/databricks` to `~> 1.140.0`, and `tofu init` checks it against a lock file shipped with forge-cli.
 
 Then deploy:
 
@@ -171,11 +175,17 @@ fluid verify contract.fluid.yaml
 | --- | --- |
 | `location.database` | The catalog, read with `data.databricks_catalog`. A missing catalog fails `tofu plan`, `--mode dry-run` included, before anything is created. |
 | `location.schema` | A `databricks_schema` the product owns. It is never force-destroyed: removing a schema that still holds tables fails. |
-| `location.table`, `contract.schema` | A managed Delta `databricks_sql_table`. `delta.columnMapping.mode=name` is set, since Delta drops and renames columns only under column mapping. |
-| `accessPolicy.grants`, `policy.authz.readers` and `writers` | One `databricks_grant` per principal on the table, plus `USE_SCHEMA` on the schema. |
+| `location.table`, `contract.schema` | A managed Delta `databricks_sql_table`. `delta.columnMapping.mode=name` is set, since Delta drops and renames columns only under column mapping. On a table a dbt build writes, column mapping is not set (see [Tables a dbt build writes](#tables-a-dbt-build-writes)). |
+| `accessPolicy.grants`, `policy.authz.readers` and `writers` | One `databricks_grant` per principal on the table, plus `USE_SCHEMA` on the schema. For a table a Lakeflow pipeline creates, a reader gets `SELECT` and `USE_SCHEMA` on the schema instead. |
 | A dbt build with `runtime.platform: databricks` | A serverless job and the workspace files it needs (see [dbt builds as jobs](#dbt-builds-as-jobs)). |
 | `qos.freshnessSLO`, `qos.completenessTarget` or another freshness or completeness SLO | *(since 0.30.0, [forge-cli #864](https://github.com/Agenticstiger/forge-cli/pull/864))* A `databricks_data_quality_monitor` on the schema (see [Data quality monitoring](#data-quality-monitoring)). |
 | A build with `engine: lakeflow` | *(since 0.30.0, [forge-cli #872](https://github.com/Agenticstiger/forge-cli/pull/872))* A serverless Lakeflow pipeline and its source file, and no table resource: the pipeline creates its table (see [Lakeflow pipelines](#lakeflow-pipelines)). |
+| `labels`, the product's identity, `sensitivity`, certification | Unity Catalog tags, one `databricks_entity_tag_assignment` each (see [Governance tags](#governance-tags) and [Comments and product tags](#comments-and-product-tags)). A Lakeflow pipeline's table gets its tags from `fluid apply` after an update. |
+| A monitored expose and `metadata.owner.email` | A `databricks_alert_v2` that emails the owner (see [Emailing the owner](#emailing-the-owner)). |
+| An expose's `semantics` | A metric view, created by `fluid apply` outside OpenTofu (see [Metric views](#metric-views)). |
+| `primary-key` columns that are `required: true`, and `foreign-key` columns with `labels.references` | Primary and foreign key constraints, declared outside OpenTofu. |
+| `columnRestrictions`, `rowFilters` | Mask and row filter functions, bound by `fluid apply` outside OpenTofu (see [Column masks and row filters](#column-masks-and-row-filters)). |
+| `extensions.databricksGenie` | A Genie space, made through the Genie API (see [Genie spaces](#genie-spaces)). |
 
 Permissions map to table privileges: `read`, `select` and `query` to `SELECT`; `write`, `insert`, `update` and `delete` to `MODIFY`; `admin` and `manage` to `ALL_PRIVILEGES`. `create` has no table privilege and is skipped.
 
@@ -239,7 +249,7 @@ data-analysts also need USE CATALOG on catalog main, which forge-cli never grant
 | A revoked grant | Not refused. |
 | A removed label (its tag assignment) | Not refused: it holds no data. The apply prints it. |
 | A removed data quality monitor | *(since 0.30.0, [forge-cli #864](https://github.com/Agenticstiger/forge-cli/pull/864))* Not refused: it holds no table data. The apply prints it (see [Data quality monitoring](#data-quality-monitoring)). |
-| A missing catalog, missing credentials or an unreachable workspace | Fails at plan, naming the catalog, the variables to set or the host. |
+| A missing catalog, missing credentials or an unreachable workspace | Missing credentials are refused before `tofu` runs, naming the variables to set. A missing catalog or an unreachable workspace fails at plan, naming the catalog or `DATABRICKS_HOST`. |
 
 An apply that stops before it applies anything (`--mode dry-run`, a refusal, the data-loss gate, a failed plan) hands back any object it imported with `tofu state rm`. The objects stay as they are, and the next apply adopts them again.
 
@@ -267,7 +277,7 @@ What it drops, and what it leaves:
 
 ### Adopting an existing table
 
-A table that already exists is imported before the first apply, not replaced. Its existing grants are imported with it, so a privilege the contract does not name shows in the plan as an update that removes it.
+A table that already exists is imported before the first apply, not replaced. The existing grants of the principals the contract names are imported with it, so a privilege of one of them that the contract does not name shows in the plan as an update that removes it.
 
 - **With column mapping** (`delta.columnMapping.mode=name`): adopted.
 - **Without it**: refused, with or without `--allow-data-loss`. Setting the property upgrades the table's Delta protocol, which older readers and some external engines cannot read, and unsetting it does not undo that. The message gives the statement its owner runs once every reader can read column mapping:
@@ -368,9 +378,9 @@ The tags a contract carries are its and the expose's `labels`, plus `fluid_class
 Two rules shape the keys:
 
 - **A `-` in a key becomes `_`.** A Unity Catalog tag key may not contain `. , - = / :`, and a governance label key is lower-case letters, digits, `_` and `-`. `data-classification` is the tag `data_classification`; `fluid_jurisdiction` stays as it is.
-- **Nothing is dropped, nothing is overwritten.** Two labels that become one key (`cost-center` and `cost_center`) are refused as `databricks-tag-collision`. More than the 50 tags a Unity Catalog securable holds is refused as `databricks-tags-too-many`. `fluid validate` reports both. *(since 0.28.0, [forge-cli #831](https://github.com/Agenticstiger/forge-cli/pull/831))* On a table, the product's own tags (see [Comments and product tags](#comments-and-product-tags)) count toward the 50 with the governance labels, and a label that becomes one of their keys is also `databricks-tag-collision`.
+- **Labels that meet at one key.** Before the tag key is built, a label key is lower-cased, each character other than a letter a to z, a digit, `_` or `-` becomes `-`, a key that does not start with a letter gets `l_`, and it is cut at 63 characters. So `Team` and `team`, or `cost center` and `cost-center`, are one label, and one value silently replaces the other. An expose label replaces a contract label with the same key. Two labels that differ only by `-` and `_` (`cost-center` and `cost_center`) are refused as `databricks-tag-collision`. More than the 50 tags a Unity Catalog securable holds is refused as `databricks-tags-too-many`. `fluid validate` reports both. *(since 0.28.0, [forge-cli #831](https://github.com/Agenticstiger/forge-cli/pull/831))* On a table, the product's own tags (see [Comments and product tags](#comments-and-product-tags)) count toward the 50 with the governance labels, and a label that becomes one of their keys is also `databricks-tag-collision`.
 
-**Values.** *([forge-cli #868](https://github.com/Agenticstiger/forge-cli/pull/868), since 0.30.0)* A tag value is the contract's text, less the surrounding whitespace Unity Catalog refuses. It keeps case, spaces and punctuation, and `fluid_regulation` joins the frameworks with `, `. A value over 256 characters is refused as `databricks-tag-value-too-long` rather than cut, and `fluid validate` reports it too. Up to 0.29.0 a value went through the label alphabet as well: lower-cased, with each character other than a letter, a digit, `_` or `-` turned into `-`, and cut at 63 characters. GCP labels and AWS tags still do.
+**Values.** *([forge-cli #868](https://github.com/Agenticstiger/forge-cli/pull/868), since 0.30.0)* A tag value is the contract's text, less the surrounding whitespace Unity Catalog refuses. It keeps case, spaces and punctuation, and `fluid_regulation` joins the frameworks with `, `. A value over 256 characters is refused as `databricks-tag-value-too-long` rather than cut, and `fluid validate` reports it too. The cost attribution keys are the exception: in `fluid_product_id`, `fluid_env` and `fluid_domain`, any character other than a letter, a digit, a space or `_ . : / = + - @` becomes `_`, and the value is cut at 256 characters. Up to 0.29.0 a value went through the label alphabet as well: lower-cased, with each character other than a letter, a digit, `_` or `-` turned into `-`, and cut at 63 characters. GCP labels and AWS tags still do.
 
 These labels and `sovereignty` fields, compiled offline with `fluid generate iac` on each release, give the same keys and these values:
 
@@ -416,13 +426,15 @@ Databricks does not document whether a table keeps its tags across the `CREATE O
 - A column's comment is its `contract.schema[].description`.
 - A description with a backslash is refused as `databricks-comment-unsafe`: the provider escapes only quotes when it writes `COMMENT '...'`, and Databricks reads a backslash in a literal as an escape, so a trailing one, or one before a quote, would break the literal. One with `${` is refused as `databricks-comment-unsafe` too, because Spark may replace it with a variable, setting or environment value before the comment is stored.
 
-**Product tags.** Each table carries these tags, built from the contract. A field the contract does not state makes no tag. Only `fluid_domain`, `fluid_layer`, `fluid_product_type` and `fluid_version` are keys AWS Glue and Snowflake already use; `fluid_product_id`, `fluid_product_name`, `fluid_product_version` and `fluid_owner_team` are new.
+**Product tags.** Each table carries these tags, built from the contract. A field the contract does not state makes no tag. *(since 0.45.0)* `fluid_product_id`, `fluid_product_hash`, `fluid_env` and `fluid_domain` are the cost attribution keys forge-cli writes on every cloud.
 
 | Tag | From |
 | --- | --- |
 | `fluid_product_id` | `id` |
+| `fluid_product_hash` | *(since 0.45.0)* the first 12 hex characters of the SHA-256 of `id` |
+| `fluid_env` | *(since 0.45.0)* the run's environment: `--env`, else the one of the bundle or approved plan being applied; no tag without one |
 | `fluid_product_name` | `name` |
-| `fluid_domain` | `domain` |
+| `fluid_domain` | `domain`, else `metadata.domain` |
 | `fluid_layer` | `metadata.layer` |
 | `fluid_product_type` | `metadata.productType` |
 | `fluid_product_version` | the expose's `version` |
@@ -435,7 +447,7 @@ The table's owner is unchanged. The deploy identity keeps owning it, which the m
 
 **Column tags.** A column the contract classifies with `sensitivity` carries it as the column tag `fluid_sensitivity`. A table holds at most 1,000 column tags, and more is refused as `databricks-tags-too-many`. A `sensitivity` over 256 characters is refused as `databricks-tag-value-too-long`.
 
-A contract with one classified column and two labels, validated and compiled offline (`fluid generate iac`), gave these table tags, with the column tag on `email`:
+A contract with one classified column and two labels, validated and compiled offline (`fluid generate iac`), gave these table tags, with the column tag on `email` (the listing is from before 0.45.0, which adds `fluid_product_hash` and, with `--env`, `fluid_env`):
 
 ```text
 cost_center            cc42
@@ -603,6 +615,7 @@ Refused rather than dropped, since a table applied without them would be readabl
 | `databricks-principal-kind`: a principal with no prefix, or a `domain:` one | There is no Unity Catalog identity to test for. Write `group:<name>`, `user:<email>` or `serviceAccount:<name>` and map it in `binding.principals`. |
 | `databricks-row-filter-invalid` | A predicate outside the allowlist above. |
 | `databricks-enforcement-outside-module` | `fluid generate iac` (above). |
+| `databricks-lakeflow-enforcement`: column restrictions or row filters on a table a lakeflow build writes | Lakeflow binds masks and row filters only in the pipeline's definition, which forge-cli does not write yet (see [Next to the pipeline's table](#next-to-the-pipeline-s-table)). |
 | `databricks-governance-unmapped`: `policy.privacy.rowLevelPolicy`, `binding.governance` | Not mapped. ABAC policies are not; enforce access with grants and with `columnRestrictions` and `rowFilters`. |
 | `databricks-governance-unmapped`: `policy.privacy.masking` on an expose that a DuckDB acquisition does not alone write | Landing-time masking is applied only by the acquisition runner, so an expose written by a dbt build or by no build would hold the unmasked values. Write it with a DuckDB acquisition build (see [Landing a DuckDB acquisition](#landing-a-duckdb-acquisition)), or remove the masking and use `columnRestrictions`. |
 
@@ -654,7 +667,7 @@ Any one of these on a Databricks expose:
 | `observability.defaultSLIs.freshness` or `observability.defaultSLIs.completeness` | The block is there, and neither it nor `defaultSLIs` says `enabled: false`. A `latency` block does not count. |
 | `contract.dq.rules[]` | An entry's `type` is `freshness`, `completeness` or `anomaly_detection`. |
 
-`contract.dq.monitoring.enabled: false` turns it off for that expose, whatever SLOs it states. `enabled: true` on its own turns nothing on.
+`contract.dq.monitoring.enabled: false` turns it off for that expose, whatever SLOs it states. `enabled: true` on its own turns nothing on. A table a [Lakeflow pipeline](#lakeflow-pipelines) publishes is not monitored, and `fluid validate` warns when its expose asks through `qos` or `observability`.
 
 ```yaml
 exposes:
@@ -736,7 +749,7 @@ The monitor itself notifies no one: the pinned provider's anomaly detection sett
 
 ### Emailing the owner
 
-*(since 0.44.0, [forge-cli #1160](https://github.com/Agenticstiger/forge-cli/pull/1160))* Each expose that turns monitoring on, in a contract with `metadata.owner.email`, gets one `databricks_alert_v2`, a Databricks SQL alert named `fluid <product id>: <exposeId> data quality`. *(since 0.46.0, [forge-cli #1238](https://github.com/Agenticstiger/forge-cli/pull/1238))* The name is `fluid <catalog>.<schema>.<table> data quality` (see [Object names and two deployments](#object-names-and-two-deployments)). No contract field is added: whatever turns the monitor on ([above](#what-turns-it-on)) turns the alert on, and `contract.dq.monitoring.enabled: false` turns both off.
+*(since 0.44.0, [forge-cli #1160](https://github.com/Agenticstiger/forge-cli/pull/1160))* Each expose that turns monitoring on, in a contract with `metadata.owner.email`, gets one `databricks_alert_v2`, a Databricks SQL alert. *(since 0.46.0, [forge-cli #1238](https://github.com/Agenticstiger/forge-cli/pull/1238))* Its name is `fluid <catalog>.<schema>.<table> data quality`. Through 0.45.0 it was `fluid <product id>: <exposeId> data quality` (see [Object names and two deployments](#object-names-and-two-deployments)). No contract field is added: whatever turns the monitor on ([above](#what-turns-it-on)) turns the alert on, and `contract.dq.monitoring.enabled: false` turns both off.
 
 - **What it reads.** Every hour (UTC) it reads the table's latest verdict in `system.data_quality_monitoring.table_results` and counts it when it is `Unhealthy`. An expose that asks for freshness only watches `freshness.status`, one that asks for completeness only watches `completeness.status`, and any other watches the table's `status`. The query selects names and verdicts only, never the sample values that table also holds, so no data goes out in an email.
 - **Who it tells.** Only `metadata.owner.email`, as the alert's one user recipient. It emails when the verdict turns `Unhealthy`, again once a day while the table stays so, and once more on recovery.
@@ -748,7 +761,7 @@ For an `orders` expose that states `qos.freshnessSLO: PT6H` and no `completeness
 "databricks_alert_v2": {
   "sales_orders_dbx_main_sales_orders": {
     "custom_summary": "sales.orders_dbx orders: main.sales.orders freshness is unhealthy",
-    "display_name": "fluid sales.orders_dbx: orders data quality",
+    "display_name": "fluid main.sales.orders data quality",
     "evaluation": {
       "comparison_operator": "GREATER_THAN",
       "empty_result_state": "ERROR",
@@ -820,7 +833,7 @@ The plan then creates the alert again, or leaves it in the trash when the contra
 
 Do not restore the trashed copy after the apply has created the alert again. That leaves two alerts of the same name, and `fluid verify` fails it: `Keep the one in the apply's state and delete the others`.
 
-**Known issue in 0.44.0: an alert in the workspace trash blocks `fluid apply`.** The Databricks Terraform provider still reads a trashed `databricks_alert_v2` as present. `fluid verify --strict` then reports the alert missing, while `fluid apply` does not recreate it and cannot change or remove it: the apply fails with `failed to delete alert_v2` (`Alert <id> is already trashed`) or `failed to update alert_v2`. Delete the alert permanently with `DELETE /api/2.0/alerts/<id>?purge=true` (the id is in the error), then run `fluid apply`, which recreates it. *(since 0.45.0, [forge-cli #1175](https://github.com/Agenticstiger/forge-cli/pull/1175))* The next release fixes it. The workaround stays valid for 0.44.0.
+**Known issue in 0.44.0: an alert in the workspace trash blocks `fluid apply`.** The Databricks Terraform provider still reads a trashed `databricks_alert_v2` as present. `fluid verify --strict` then reports the alert missing, while `fluid apply` does not recreate it and cannot change or remove it: the apply fails with `failed to delete alert_v2` (`Alert <id> is already trashed`) or `failed to update alert_v2`. Delete the alert permanently with `DELETE /api/2.0/alerts/<id>?purge=true` (the id is in the error), then run `fluid apply`, which recreates it. *(since 0.45.0, [forge-cli #1175](https://github.com/Agenticstiger/forge-cli/pull/1175))* 0.45.0 fixes it. The workaround stays valid for 0.44.0.
 
 ### What it costs
 
@@ -837,7 +850,7 @@ The scans run on serverless compute, billed as `DATA_QUALITY_MONITORING`, as oft
   ```
 
   When the schema goes as well, the monitor is deleted first.
-- **A refused monitor fails the apply, after the tables.** Databricks documents that monitoring needs serverless compute in the workspace and `MANAGE` on the schema or its catalog (the schema's owner has it). When Databricks refuses the create, the tables are already in place, since they come first: fix the cause or opt out, and run `fluid apply` again. The run fails with `opentofu_apply_failed`, and the suggestions say what monitoring needs and how to turn it off. Captured against the stand-in, which refused the create with `feature not enabled`:
+- **A refused monitor fails the apply, after the tables.** Databricks documents that monitoring needs serverless compute in the workspace and `MANAGE` on the schema or its catalog (the schema's owner has it). When Databricks refuses the create, the tables are already in place, since they come first: fix the cause or opt out, and run `fluid apply` again. The run fails with `opentofu_apply_failed`, and the suggestions say what monitoring needs and how to turn it off. *(since 0.48.0)* When forge-cli chose the OpenTofu data directory, the `tofu state list` suggestion below ends with `(with TF_DATA_DIR=<that directory> set)`. Captured against the stand-in, which refused the create with `feature not enabled`:
 
   ```text
   ❌ opentofu_apply_failed  [ERR_OPENTOFU_APPLY_FAILED]
@@ -978,7 +991,7 @@ Not carried: `aggTimeDimension` and `defaultAggTimeDimension` (MetricFlow's `met
 - **Exactly the table's readers.** `SELECT` on the view goes to each principal the contract lets read the table. `SELECT` and `ALL PRIVILEGES` are revoked from anyone else, except the view's owner and the deploying identity.
 - **Revokes come first.** They run before `tofu apply`, and first again after it, so no failure leaves a removed reader able to read.
 - **The table's row filter still applies.** A query through the view was filtered by it, measured on Free Edition with the deploying user's token, not as a reader. Masks through a view were not measured.
-- **A view reads its table with its owner's rights.** So when a restricted table's masks or row filter cannot be bound after `tofu apply`, `SELECT` and `ALL PRIVILEGES` on the views over it are revoked before the run fails, from everyone but the view's owner and the deploying identity, its readers included.
+- **A view reads its table with its owner's rights.** So when a restricted table's masks or row filter cannot be bound after `tofu apply`, `SELECT` and `ALL PRIVILEGES` on the views over every table with masks or a row filter are revoked before the run fails, from everyone but the view's owner and the deploying identity, its readers included.
 
 ### Why `fluid apply` creates it, outside OpenTofu
 
@@ -1045,7 +1058,7 @@ What the space holds, from the contract:
 
 - **Sample questions:** each expose's `semantics.labels.ai-example-questions`, separated by `|`.
 - **The tables:** each with its description and, for each column, its description, business definition, allowed values (an `enum` validation rule), range, example (left out for a column that is not public, internal or none, which gets its sensitivity instead) and synonyms (`businessName`, `labels.synonyms`). Genie learns the values from the contract, and does not sample the data.
-- **One instruction:** the grain, the key, the time dimension, each metric as the product defines it, the products it is built from (`consumes`), the expose's `policy.agentPolicy`, its classification and how access works.
+- **One instruction:** the expose's `semantics.labels.ai-instructions` and `ai-synonyms`, the grain, the key, the time dimension, the non-additive rule of the measures, each metric as the product defines it, the products it is built from (`consumes`), the expose's `policy.agentPolicy`, its classification and how access works.
 - **Measures:** each simple metric as SQL, when the space holds one table.
 
 ### Who can ask
@@ -1076,7 +1089,7 @@ A second apply prints `'Library books': no change (<space id>)`. The space is up
 
 There is no local record. The space's description ends with `[fluid-genie:<product id>]`. Each apply adopts the space that carries it in the deploying identity's own folder, so a fresh CI runner finds the same space. A space with the marker anywhere else is left alone with a note, so a copy someone plants is never filled, shared or trashed. Two spaces in the adopted folder that carry one product's marker stop the apply.
 
-When the product is deployed from more than one identity (a laptop and CI), each would make its own space in its own folder. Set `parentPath` to one workspace folder instead. A space inherits its folder's permissions, so that folder is the trust boundary, and the apply refuses a folder in which the `users` group holds `CAN_EDIT` or `CAN_MANAGE`. `/Shared` is such a folder, and `fluid validate` refuses it before any apply:
+When the product is deployed from more than one identity (a laptop and CI), each would make its own space in its own folder. Set `parentPath` to one workspace folder instead. A space inherits its folder's permissions, so that folder is the trust boundary, and the apply refuses a folder in which the `users` or `account users` group holds `CAN_EDIT` or `CAN_MANAGE`. `/Shared` is such a folder, and `fluid validate` refuses it before any apply:
 
 ```text
  1. extensions.databricksGenie.parentPath is '/Shared/library', in /Shared, where every workspace user holds CAN_MANAGE (the users group, granted on /Shared itself and inherited by every folder in it). Each of them could then edit the Genie space's instructions, read every reader's conversations, and make a space there that the apply takes for the product's. Use a folder outside /Shared that a workspace admin creates (/genie/<domain> at the workspace root, say, which only admins can write) and gives CAN_MANAGE only to the identities that deploy the product.
@@ -1090,7 +1103,7 @@ A Lakeflow pipeline's table is left out of the space, and a product whose tables
 
 ## Object names and two deployments
 
-*(since 0.46.0, [forge-cli #1238](https://github.com/Agenticstiger/forge-cli/pull/1238))* One module builds every name forge-cli gives a Databricks object, and each name carries what the object serves. A product deployed twice into one workspace, such as a team's own schema, a blue and green copy, or a test schema beside a dev one, now gets two of each object. Through 0.45.0 the owner alert, the dbt job and the Lakeflow pipeline were named after the product alone, and every deployment of a product uploaded its dbt project and pipeline source into one folder. The second apply then failed on the alert's name, `fluid verify` reported two jobs of one name, and the second upload overwrote the first one's models.
+*(since 0.46.0, [forge-cli #1238](https://github.com/Agenticstiger/forge-cli/pull/1238))* One module builds every name forge-cli gives a Databricks object, and each name carries what the object serves. A product deployed twice into one workspace, such as a team's own schema, a blue and green copy, or a test schema beside a dev one, now gets two of each object named below. Through 0.45.0 the owner alert, the dbt job and the Lakeflow pipeline were named after the product alone, and every deployment of a product uploaded its dbt project and pipeline source into one folder. The second apply then failed on the alert's name, `fluid verify` reported two jobs of one name, and the second upload overwrote the first one's models.
 
 | Object | Name through 0.45.0 | Name since 0.46.0 |
 | --- | --- | --- |
@@ -1116,7 +1129,7 @@ Through 0.45.0
    job   | fluid library.loans_dbx transform
    folder| <home>/.fluid/library_loans_dbx_<digest>/transform_<digest>/files
 
-On main
+Since 0.46.0
 --env branch_a
    alert | fluid main.branch_a.loans data quality
    job   | fluid library.loans_dbx transform (main.branch_a)
@@ -1127,17 +1140,19 @@ On main
    folder| <home>/.fluid/library_loans_dbx_<digest>/main_branch_b_<digest>/transform_<digest>/files
 ```
 
-The state of an apply is per product id, so two deployments that live side by side keep one workdir each (`--workspace-dir`, see [OpenTofu state](../concepts/state.md)).
+The Genie space is the exception: it is found by the product id alone, so a second deployment of the product under the same identity, or the same `parentPath`, shares that space and rewrites it. Metric views and keys build their own names.
+
+The state of an apply is kept per product id and `--env`: each `--env` has its own workdir and state. Two deployments that live side by side with the same `--env`, or none, need a workdir each (`--workspace-dir`, see [OpenTofu state](../concepts/state.md)).
 
 **From an older apply.** The next `fluid apply` from state that an older forge-cli wrote renames each alert, job and pipeline in place, and replaces each upload folder, since the provider's folder path cannot change in place: the files are deleted and uploaded again. No table data is touched, so the data-loss gate does not count it and `--allow-data-loss` is not asked for. The empty `.fluid/<product>/<build>` folder that an older apply made stays and can be deleted. Until that apply, `fluid verify` reports the alert and the job as missing, and nothing else that finds them by name has a fallback for the old names.
 
-**The results alert.** `fluid test --results-alert` keeps its alert in no state, so it finds it by name in the folder. When the new name is missing, it renames the alert that an earlier forge-cli made under the product's name in the same folder, in place, and points it at the results table it is given, so one alert is left. When both exist, the run changes neither and names the earlier one so it can be moved to the trash. Two under the earlier name are refused as a duplicate. This was not run against a workspace here: it is read from forge-cli's changelog and its tests.
+**The results alert.** `fluid test --results-alert` keeps its alert in no state, so it finds it by name in the folder. When the new name is missing, it renames the alert that an earlier forge-cli made under the product's name in the same folder, in place, and points it at the results table it is given, so one alert is left. When both exist, the run keeps the one under the new name in step, leaves the earlier one as it is, and names it so it can be moved to the trash. Two under the earlier name are refused as a duplicate. This was not run against a workspace here: it is read from forge-cli's changelog and its tests.
 
 A name another alert already holds in the folder gets its own hint, where the old hint blamed the recipient. The new names, which hold dots and parentheses, were checked on `fluid generate iac` and not on a live workspace.
 
 ## dbt builds as jobs
 
-A build with an `engine` of `dbt` or `dbt-databricks` and `execution.runtime.platform: databricks` runs in the workspace, not on the machine that applies. `fluid apply` provisions one serverless job per build with a dbt task. Databricks runs it on the SQL warehouse `DATABRICKS_WAREHOUSE_ID` names, in the catalog and schema of the first Databricks expose the build writes (`builds[].outputs`). The job is named `fluid <product> <build>`. *(since 0.46.0, [forge-cli #1238](https://github.com/Agenticstiger/forge-cli/pull/1238))* It is named `fluid <product> <build> (<catalog>.<schema>)`.
+A build with an `engine` of `dbt` or `dbt-databricks` and `execution.runtime.platform: databricks` runs in the workspace, not on the machine that applies. `fluid apply` provisions one serverless job per build with a dbt task. Databricks runs it on the SQL warehouse `DATABRICKS_WAREHOUSE_ID` names, in the catalog and schema of the first Databricks expose the build writes (`builds[].outputs`). *(since 0.46.0, [forge-cli #1238](https://github.com/Agenticstiger/forge-cli/pull/1238))* The job is named `fluid <product> <build> (<catalog>.<schema>)`. Through 0.45.0 it was `fluid <product> <build>`.
 
 The job runs `dbt deps`, then `dbt build` with the selectors and vars a local run uses. It runs in a serverless environment (version 2) with `dbt-databricks>=1.8.0,<2.0.0`.
 
@@ -1225,9 +1240,9 @@ A job runs as the identity that applies it. A contract can name a service princi
 
 `fluid validate` and `fluid generate iac` refuse what the job would take and not honour:
 
-- an event or dataset trigger, or a cron and a `schedule` that disagree;
+- a trigger of any type but `schedule`, `continuous` or `manual`, or a cron and a `schedule` that disagree;
 - a backoff that is not fixed, or a `maxDelay`;
-- a Slack notification, or an email target that is not an address;
+- a notification of any type but `email`, or an email target that is not an address;
 - *(since 0.44.0, [forge-cli #1160](https://github.com/Agenticstiger/forge-cli/pull/1160))* an `observability.onBreach[]` entry on a Databricks expose that does not email `metadata.owner.email`, or that sits on an expose nothing watches, naming its index. This holds with or without a dbt build (see [Emailing the owner](#emailing-the-owner));
 - `runtime.image`, `environment`, `executor`, or `resources.cpu`, `memory`, `disk`;
 - a `vars` value holding an `{{ env.* }}` template, which the job settings would store in clear. *(since 0.44.0, [forge-cli #1156](https://github.com/Agenticstiger/forge-cli/pull/1156))* `fluid generate iac`, `fluid plan --tofu` and `fluid apply` refuse it as `fluid validate` does. Before, they rendered the template first, so a value whose variable name did not look like a credential (`DB_PASS`) reached `main.tf.json`, the OpenTofu state and the job's settings in clear. A dbt run on your own machine still renders its own vars;
@@ -1315,9 +1330,11 @@ Under `--mode amend-and-build` and `--mode replace-and-build`, `fluid apply` sta
 
 `--build-id <id>` starts only that build's job. A continuous job (`trigger.type: continuous`) is never started: Databricks keeps it running, so a run of it never ends. The apply says so and goes on.
 
-- **The job is the one this apply provisioned.** The apply finds it in its own OpenTofu state by the job's `fluid_product` and `fluid_build` tags, never by its name: two environments of one contract in one workspace each own a job of that name. When the state holds no such job, or more than one, no run starts and the build fails.
+- **The job is the one this apply provisioned.** The apply finds it in its own OpenTofu state by the job's `fluid_product` and `fluid_build` tags, never by its name, which two jobs in one workspace can share. When the state holds no such job, or more than one, no run starts and the build fails.
 - **The run changes nothing on the job.** The apply starts the run and, at the time limit or on an interrupt (below), cancels it. It writes nothing else. The job's settings, schedule and pause state stay as they are, so a scheduled job keeps its schedule and a job [created paused](#a-job-that-writes-a-table-not-yet-protected) stays paused. The `--full-refresh` of `replace-and-build` goes with that run only, and the job's own commands keep none.
 - **A busy job queues the run.** The run waits in the job's queue, instead of being skipped, when the job is busy (it runs one run at a time, and a scheduled run may be going) or the workspace is at its limit. The start request carries an idempotency token and is retried with the same token, so a retry never starts a second run.
+
+*(since 0.46.0, [forge-cli #1238](https://github.com/Agenticstiger/forge-cli/pull/1238))* The job name in these lines, the dry run's included, ends with `(<catalog>.<schema>)`. The captures below are older.
 
 What a run prints, captured live on Databricks Free Edition on 2026-11-12 for a one-model dbt product, with the workspace host and id replaced:
 
@@ -1448,7 +1465,7 @@ A rule makes one singular dbt test, or several (see `<name>` below). Each test i
 
 - `<test path>` is the first entry of `test-paths` in `dbt_project.yml`, or `tests` when the key is absent.
 - `<model>` is the dbt model that writes the expose: the build's `properties.model` when the build writes one table, otherwise the model named after the expose's table (`binding.location.table`).
-- `<name>` is the rule's `id`, lower-cased, with each run of characters other than ASCII letters, digits and `_` turned into one `_`, and any leading or trailing `_` removed. It is the test's name in dbt and in the run's output. If two rules would get the same name, the later one gets `__<expose>` added. A `selector` that lists several columns makes one test per column, named `<name>__<column>` (the column lower-cased and cleaned the same way). A `valid_values` rule whose column makes several declarations (see [What a `valid_values` rule allows](#what-a-valid-values-rule-allows)) makes one test per declaration, named `<name>__<kind>`, where `<kind>` is `accepted_values`, `regex`, `bounds` or `reference`.
+- `<name>` is the rule's `id`, lower-cased, with each run of characters other than ASCII letters, digits and `_` turned into one `_`, and any leading or trailing `_` removed. It is the test's name in dbt and in the run's output. If two rules would get the same name, the later one gets `__<expose>` added. A `selector` that lists several columns makes one test per column, named `<name>__<column>` (the column lower-cased and cleaned the same way). *(since 0.46.0, [forge-cli #1240](https://github.com/Agenticstiger/forge-cli/pull/1240))* A `uniqueness` rule is the exception: its columns are one key and one test, named `<name>`. A `valid_values` rule whose column makes several declarations (see [What a `valid_values` rule allows](#what-a-valid-values-rule-allows)) makes one test per declaration, named `<name>__<kind>`, where `<kind>` is `accepted_values`, `regex`, `bounds` or `reference`.
 
 A dbt test passes when its query returns no row. Two of the four files above:
 
@@ -1472,7 +1489,7 @@ To read the tests before an apply, run `fluid generate iac`: each file is a `dat
 - **Only the job runs them.** A dbt build that runs on your machine, without `runtime.platform: databricks`, runs the project as it is.
 - **Change the contract, not the files.** Each file starts with a comment that says so. The next apply uploads the set of tests the contract describes.
 - **They count toward the upload limit.** The generated files count toward the 1000 files in [Where the dbt project comes from](#where-the-dbt-project-comes-from).
-- **No dbt package is installed.** `dbt deps` installs what your `packages.yml` names and nothing more, and nothing is merged into that file. The tests for `unique`, `not_null`, `accepted_values` and `relationships` call dbt's own test SQL, as a YAML test of that name calls it. The regex, range, freshness, schema and share tests are SQL of forge-cli's own, because a serverless job's `dbt deps` may not reach hub.getdbt.com: Databricks Free Edition limits outbound traffic to trusted domains.
+- **No dbt package is installed.** `dbt deps` installs what your `packages.yml` names and nothing more, and nothing is merged into that file. The tests for `unique`, `not_null`, `accepted_values` and `relationships` call dbt's own test SQL, as a YAML test of that name calls it. The regex, range, freshness, schema, share, composite key and declared rule tests are SQL of forge-cli's own, because a serverless job's `dbt deps` may not reach hub.getdbt.com: Databricks Free Edition limits outbound traffic to trusted domains.
 - **Each file carries its severity and a tag.** `config()` sets `severity`, which wins over `dbt_project.yml`, and the tag `fluid_dq`, so `dbt build --select tag:fluid_dq` selects the rules' tests alone.
 
 #### What each rule runs
@@ -1487,6 +1504,7 @@ To read the tests before an apply, run `fluid generate iac`: each file is a `dat
 | `schema` | Every contract column, or each selected one, exists in the table dbt built, with its declared type as Databricks reports it (`bigint`, `string`, `decimal(18,2)`). Columns the contract does not declare are left alone. |
 | `anomaly_detection` | No test. Databricks data quality monitoring runs it (below). |
 | `drift_detection` | Refused: it is judged against the table's history. |
+| `condition` | *(since 0.49.0)* A check every covered row must satisfy. It runs as a declared rule test named `fluid_dq_<id>` (see [Declared rules about valid data](#declared-rules-about-valid-data)). |
 
 A `threshold` other than `1.0` with `>=` or `==` turns `uniqueness`, `completeness` and `valid_values` into share tests (see [Severity and thresholds](#severity-and-thresholds)).
 
@@ -1514,7 +1532,7 @@ AS SELECT `book_id`, `loaned_at`, count(*) AS _fluid_rows FROM `loans`
  WHERE `book_id` IS NOT NULL AND `loaned_at` IS NOT NULL GROUP BY `book_id`, `loaned_at`;
 ```
 
-Both came from `fluid generate iac` on forge-cli `main`, for a `loans` table with a `book_id` and a `loaned_at` column. They were not run in a workspace.
+Both came from `fluid generate iac` for the change released in 0.46.0, for a `loans` table with a `book_id` and a `loaned_at` column. They were not run in a workspace.
 
 #### Severity and thresholds
 
@@ -1535,7 +1553,7 @@ A rule has no field for its allowed values, so a `valid_values` test reads them 
 - the first `enum` validationRule, written `A | B` or `A,B`: dbt's `accepted_values`;
 - the first `regex` validationRule: forge-cli's regex test. The value, cast to a string, must match the pattern with Spark's `rlike`, which looks for the pattern anywhere in the value. Write `^` and `$` to require the whole value to match;
 - the first `range` validationRule, written `>= 0`, `>= 0 and <= 100` or `between 0 and 100`: a bounds test;
-- `labels.references: <product id>.<column>`: dbt's `relationships` against the dbt source table the project declares for that product.
+- `labels.references: <product id>[.<expose id>].<column>`: dbt's `relationships` against the dbt source table the project declares for that product. *(since 0.48.0)* The reference may name the expose.
 
 A `custom` validationRule declares no allowed values. A rule that lists none, on a column that declares none, is refused. A null never fails these tests: `completeness` is the rule for nulls.
 
@@ -1576,7 +1594,7 @@ Validation completed in 0.013s
 
 Validation Errors:
 ==================
- 1. builds[0] (transform) expose 'orders': rule 'orders_drift' (drift_detection) has no check of the table as it stands here: an anomaly or a drift is judged against the table's history. Check it with fluid test against the deployed table (it reads an anomaly_detection threshold as a row count), or remove it from this expose.
+ 1. builds[0] (transform) expose 'orders': rule 'orders_drift' (drift_detection) has no check of the table as it stands here: an anomaly or a drift is judged against the table's history. Check it with fluid test against the deployed table (it reads an anomaly_detection threshold as a row count, and runs no rule that names a window), or remove it from this expose.
 ```
 
 `fluid generate iac` and `fluid apply` stop with `unsupported_binding`, and the code of the refusal is the `kind`:
@@ -1585,7 +1603,7 @@ Validation Errors:
 ❌ unsupported_binding  [ERR_UNSUPPORTED_BINDING]
   kind: databricks-job-dq-rule
   error: builds[0] (transform) expose 'orders': rule 'orders_drift' (drift_detection) has no check of the table as it stands here: an anomaly or a drift is judged against the table's history.
-  remediation: ['Check it with fluid test against the deployed table (it reads an anomaly_detection threshold as a row count), or remove it from this expose.']
+  remediation: ['Check it with fluid test against the deployed table (it reads an anomaly_detection threshold as a row count, and runs no rule that names a window), or remove it from this expose.']
 ```
 
 **A rule no test can run as written** is `databricks-job-dq-rule`. Each message names the build, the expose and the rule:
@@ -1606,7 +1624,7 @@ Validation Errors:
 | *(since 0.47.0, [forge-cli #1244](https://github.com/Agenticstiger/forge-cli/pull/1244))* is `accuracy` over a column the schema declares as text, date, time, timestamp, boolean or binary, whatever the rule's severity | Select numeric columns only. |
 | has an `operator` outside `>=`, `>`, `<=`, `<`, `==` and `!=` (the schema refuses it first), or is a `freshness` rule with an `operator` other than `<=` or `<` | Use one of the six; a freshness rule takes `<=` or `<`. |
 | has a `severity` other than `critical`, `error`, `warn` or `info` | Set one of the four. |
-| has `labels.references` that is not `<product id>.<column>`, that names its own product, or that names a product `consumes[]` lists by several exposes | Write the `<product id>.<column>` of another product, and list that product in `consumes[]` once. |
+| has `labels.references` that is not `<product id>[.<expose id>].<column>`, that names its own product, that names a product `consumes[]` lists by several exposes without naming one, or that names an expose `consumes[]` does not list for a product it lists | Reference another product and list it in `consumes[]`; name the expose (`<product id>.<expose id>.<column>`) when it is listed by several. |
 | has an `id`, or allowed values, holding a control character or an unpaired surrogate | Write it in plain text. |
 
 *(since 0.47.0, [forge-cli #1244](https://github.com/Agenticstiger/forge-cli/pull/1244))* An `accuracy` rule over a column the schema declares as text, date, time, timestamp, boolean or binary is refused at every severity, because these checks refuse every rule they cannot lower, and `fluid validate` reports it as an error, beside the finding that `fluid test` reports it as not executed (a note for `warn` and `info`, a warning for `error` and `critical`; see [Rules that are not executed](../cli/test.md#rules-that-are-not-executed)). For a `warn` rule on `book_id`, a string column, `fluid generate iac` and `fluid apply` stop with:
@@ -1618,7 +1636,7 @@ Validation Errors:
   remediation: ['Select numeric columns only.']
 ```
 
-A Lakeflow build gets the same refusal as `databricks-lakeflow-rule-unexpressible`, with the message `rule 'book_bound' (accuracy) bounds 'book_id' (text), which is not numeric (a bound compares numbers)`. Through 0.46.0 `fluid generate iac` accepted both contracts. An `anomaly_detection` rule stays refused as needing the table's history, and a monitored expose still skips it, as [above](#anomaly-detection-and-data-quality-monitoring). The messages came from forge-cli `main`, on a dbt job and a Lakeflow pipeline for a `library.loans` table, with `fluid generate iac` and a placeholder `DATABRICKS_WAREHOUSE_ID`; nothing ran in a workspace.
+A Lakeflow build gets the same refusal as `databricks-lakeflow-rule-unexpressible`, with the message `rule 'book_bound' (accuracy) bounds 'book_id' (text), which is not numeric (a bound compares numbers)`. Through 0.46.0 `fluid generate iac` accepted both contracts. An `anomaly_detection` rule stays refused as needing the table's history, and a monitored expose still skips it, as [above](#anomaly-detection-and-data-quality-monitoring). The messages came from the change released in 0.47.0, on a dbt job and a Lakeflow pipeline for a `library.loans` table, with `fluid generate iac` and a placeholder `DATABRICKS_WAREHOUSE_ID`; nothing ran in a workspace.
 
 **The build or the project** is refused with these:
 
@@ -1639,7 +1657,7 @@ A selection that forge-cli cannot evaluate (by tag, config or state) is not refu
 
 *(since 0.33.0, [forge-cli #997](https://github.com/Agenticstiger/forge-cli/pull/997))*
 
-A `fluidVersion: 0.7.7` contract can declare rules about valid data: invariants, identifier formats, bounded placeholder declarations, shared columns and shared attributes (see [Rules about valid data](../concepts/data-rules.md)). Each one that sits on an expose the build writes becomes one more singular test in the uploaded project, at `<test path>/fluid_dq/<model>/fluid_dq_<id>.sql`, next to the tests of `dq.rules`:
+A `fluidVersion: 0.7.7` contract can declare rules about valid data: invariants, identifier formats, bounded placeholder declarations, shared columns and shared attributes (see [Rules about valid data](../concepts/data-rules.md)). Each one that sits on an expose the build writes becomes one more singular test in the uploaded project, at `<test path>/fluid_dq/<model>/fluid_dq_<id>.sql`, next to the tests of `dq.rules`. *(since 0.49.0)* A `dq.rules[]` entry of `type: condition` becomes such a test too:
 
 ```text
 tests/fluid_dq/orders/fluid_dq_amount_positive.sql
@@ -1666,7 +1684,7 @@ The run's report names each one by that name, with the rule's own text, as it do
      ! fluid_dq_status_known: WARN 3 rows - status IN ('NEW', 'SHIPPED') holds, severity warn
 ```
 
-Three things are refused when the build is planned, as any rule the job cannot run is:
+Four things are refused when the build is planned, as any rule the job cannot run is:
 
 - A rule with no exact Databricks SQL (`databricks-job-dq-rule`). The message names the build, the expose and the rule, and gives the reason, such as `FLUID SQL/1 has no pattern matching`. Restate the rule in FLUID SQL/1 that Databricks runs, or remove it.
 - A rule that reads an expose the build does not write (`databricks-job-dq-rule`), for example through a relationship. The dbt project has no model for it. Write those exposes in the same build, or test the rule with `fluid generate dbt-tests` in a project that holds every model it reads.
@@ -1765,9 +1783,9 @@ Each test is rendered in a stand-in for dbt's Jinja context, and a real dbt-core
 
 ## Tables a dbt build writes
 
-dbt's `table` materialization rebuilds a table with `CREATE OR REPLACE`. So after the apply creates a table that a dbt build writes (locally or as a job), the module leaves its definition to dbt. It ignores the table's columns, partitions, clustering, properties and comment, and sets no column mapping. Each apply reports the column drift it no longer reconciles, and `fluid verify` is the gate. *(since 0.28.0, [forge-cli #831](https://github.com/Agenticstiger/forge-cli/pull/831))* The comment is left to dbt too, so the contract's descriptions are not written there; `fluid validate` warns and says so (see [Comments on a dbt-written table](#comments-on-a-dbt-written-table)). The tags are still set.
+dbt's `table` materialization rebuilds a table with `CREATE OR REPLACE`. So after the apply creates a table that a dbt build writes (locally or as a job), the module leaves its definition to dbt. It ignores the table's columns, partitions, clustering, properties and comment, and sets no column mapping. Each apply reports the column drift it no longer reconciles, and `fluid verify` is the gate. *(since 0.28.0, [forge-cli #831](https://github.com/Agenticstiger/forge-cli/pull/831))* The comment is left to dbt too, so the contract's descriptions are not written there; `fluid validate` says so in a note (see [Comments on a dbt-written table](#comments-on-a-dbt-written-table)). The tags are still set.
 
-::: warning Known limitation in 0.26.0: the rebuild drops NOT NULL
+::: warning Known limitation since 0.26.0: the rebuild drops NOT NULL
 The rebuild drops a contract's `required: true`, so `fluid verify` reports the column as a nullability mismatch. The column stays `NOT NULL` only if the dbt model declares it: an enforced model contract with a `not_null` constraint.
 
 ```yaml
@@ -1937,7 +1955,7 @@ A null passes the value checks. `completeness` is the rule for nulls.
 | `error` | `ON VIOLATION DROP ROW`: the row is not written, and the drop is counted. | Counted only. A check view has no row of the product to drop. |
 | `critical` | `ON VIOLATION FAIL UPDATE`: the update fails, and Databricks rolls back its write to the table. | `ON VIOLATION FAIL UPDATE`, after the table is written: the update fails, and the table keeps what it wrote. |
 
-Only a failed update fails `fluid apply`, so only a `critical` rule can fail it. An `error` rule's dropped rows are counted, and the apply goes on. There is no quarantine table, since the dropped rows would sit in a table outside the contract's access policy.
+Of the rules, only a `critical` one can make an update fail, and a failed update fails `fluid apply`. The build also fails when a tag cannot be set (see [Tags on the pipeline's table](#tags-on-the-pipeline-s-table)) when the update cannot be started or read, ends `FAILED` or `CANCELED` for another reason, or when the wait reaches its cap. An `error` rule's dropped rows are counted, and the apply goes on. There is no quarantine table, since the dropped rows would sit in a table outside the contract's access policy.
 
 **Thresholds.** The `threshold` of a `completeness`, `uniqueness` or `valid_values` rule is a share. An `error` or `critical` rule of those types must hold for every row: no `threshold`, or `1.0` with `>=` or `==`. Any other share is refused there, because `DROP ROW` and `FAIL UPDATE` act on every failing row. An `info` or `warn` rule may keep its share: its expectation only counts the failing rows, and nothing compares them with the share. An `accuracy` rule's `threshold` is its bound, as for the dbt tests, so a rule of any severity takes it.
 
@@ -1945,13 +1963,14 @@ Only a failed update fails `fluid apply`, so only a `critical` rule can fail it.
 
 #### References to another product
 
-A `valid_values` rule on a column with `labels.references: <product id>.<column>` checks that each non-null value exists in that product's column. forge-cli finds the product's table through the workspace, as an embedded-SQL build resolves `consumes[]`:
+A `valid_values` rule on a column with `labels.references: <product id>[.<expose id>].<column>` checks that each non-null value exists in that product's column. forge-cli finds the product's table through the workspace, as an embedded-SQL build resolves `consumes[]`:
 
 - The product's contract is the one that declares its id, found from the nearest `fluid.workspace.yaml` above the contract and in the roots `FLUID_UPSTREAM_CONTRACTS` lists. Exactly one contract may declare it.
-- The table is the expose that `consumes[]` names for the product (`exposeId`). With no `consumes[]` entry, it is the product's one Databricks table that has the column.
+- *(since 0.50.3)* The referenced product must be listed in `consumes[]`, or the operator must name it in `FLUID_QUALITY_REFERENCE_ALLOWLIST`. Otherwise the rule is refused as `databricks-lakeflow-reference-outside-scope`.
+- The table is the expose the reference names (only for a product `consumes[]` lists), else the one that `consumes[]` names for the product (`exposeId`). With neither, it is the product's one Databricks table that has the column.
 - The upstream contract is read without an `--env` overlay, so an overlay that moves its table is not followed.
 
-A reference that does not resolve this way is refused as `databricks-lakeflow-reference-unresolved`, with the reason. Unlike a dbt job, a pipeline needs no `consumes[]` entry and no dbt source to check one.
+A reference that does not resolve this way is refused as `databricks-lakeflow-reference-unresolved`, with the reason. Unlike a dbt job, a pipeline needs no dbt source to check one.
 
 ### Running it from `fluid apply`
 
@@ -2017,7 +2036,7 @@ The `critical` uniqueness rule failed the update, and the table kept the duplica
 
 **How long it waits.** `FLUID_DATABRICKS_RUN_TIMEOUT_SECONDS` caps the wait, in whole seconds, as for a dbt job. Unset, the cap is an hour. At the cap, the pipeline is stopped and the build fails. Ctrl-C, SIGTERM and SIGHUP stop it too, also while the start request is in flight. After five failed reads of the update in a row, the apply stops waiting and leaves the update as it is.
 
-**It needs `databricks-sdk`.** Without the `[databricks]` extra, an apply that would start an update, or set a continuous pipeline's tags, is refused before anything is applied, as for a dbt job (see [Running the job from `fluid apply`](#running-the-job-from-fluid-apply)). `--dry-run` is not refused. It names what it would do:
+**It needs `databricks-sdk`.** Without the `[databricks]` extra, an apply that would start an update, or set a continuous pipeline's tags, is refused before anything is applied, as for a dbt job (see [Running the job from `fluid apply`](#running-the-job-from-fluid-apply)). `--dry-run` is not refused. It names what it would do. *(since 0.46.0, [forge-cli #1238](https://github.com/Agenticstiger/forge-cli/pull/1238))* The pipeline name ends with `(<catalog>.<schema>.<table>)`, which the line below, an older capture, does not show:
 
 ```text
 🔍 [DRY RUN] Build 'build-capacity' - would start an update of Lakeflow pipeline 'fluid silver.test.capacity_v1 build-capacity' and wait for it.
@@ -2053,6 +2072,7 @@ The pipeline owns its table. Only the pipeline writes it, and the table's commen
 | `databricks-lakeflow-writers` | Another build writes the expose. Two lakeflow builds that publish one table are `databricks-lakeflow-table-shared`. | Write the expose with one lakeflow build only. |
 | `databricks-lakeflow-schema-shared` | Another expose of the contract is in the same schema. Readers get `SELECT` on the schema, so they would read it too. | Give the lakeflow-built expose a schema of its own. |
 | `databricks-lakeflow-schema-not-owned` | A reader would get `SELECT` on the schema, and at plan the schema already holds a table or view the contract does not declare. Nothing is applied. | Bind the expose to a schema of its own, or move those tables out of it. |
+| `databricks-alert-recipient` | The expose has an `observability.onBreach` entry. No data quality monitoring or owner alert covers a pipeline's table. | Remove the entry. |
 
 Some things are set up at or right after `tofu apply`, before the pipeline's first update creates the table. They leave a pipeline's table out for now, and `fluid validate` warns about each one the contract asks for:
 
@@ -2106,6 +2126,7 @@ The refusals of the build and its rules (those of the table are [above](#next-to
 | `databricks-lakeflow-rule-id` | A rule id that is not a plain identifier, two rules of one expose with the same id regardless of case, or a check view name over 255 characters. |
 | `databricks-lakeflow-rule-threshold` | An `error` or `critical` rule with a share. |
 | `databricks-lakeflow-reference-unresolved` | A `labels.references` product that the workspace does not resolve to one Databricks table with that column. |
+| `databricks-lakeflow-reference-outside-scope` | *(since 0.50.3)* A `labels.references` product that `consumes[]` does not list and `FLUID_QUALITY_REFERENCE_ALLOWLIST` does not name. |
 | `databricks-lakeflow-rule-column` | A rule checks a column the table does not have, because the column's name was refused. |
 | `databricks-lakeflow-range` | A `range` bound that is not a finite number. |
 | `databricks-lakeflow-literal-unsafe` | An allowed value or a regex that holds `${`, or a table or column comment that holds a control character or a line break. A Lakeflow source file substitutes `${name}` from the pipeline's settings, so `${` would not stay literal. A comment with `${` is refused for every Databricks table, as `databricks-comment-unsafe`. |
@@ -2355,6 +2376,7 @@ What is refused, before the table exists where `fluid validate` or `fluid apply`
 - *(since 0.30.0, [forge-cli #872](https://github.com/Agenticstiger/forge-cli/pull/872))* a lakeflow build setting the pipeline would not honour, a rule no expectation can express, and what would compete with the pipeline for its table (see [What a lakeflow build refuses](#what-a-lakeflow-build-refuses) and [Next to the pipeline's table](#next-to-the-pipeline-s-table));
 - a description with a backslash or `${`, a label set that becomes one of the product's own tag keys, a tag value over 256 characters, more than 1,000 column tags on a table, and a `certification` label other than `certified` *(since 0.28.0, [forge-cli #831](https://github.com/Agenticstiger/forge-cli/pull/831))* (see [Comments and product tags](#comments-and-product-tags) and [Certification](#certification));
 - duplicate partitions;
+- `binding.encryption`, two exposes bound to one table, and an `observability.onBreach` entry that cannot be mapped to the owner alert (see [Emailing the owner](#emailing-the-owner));
 - a column type Databricks has no mapping for (it would be created as `string`), or would reject. *(since 0.45.0, [forge-cli #1187](https://github.com/Agenticstiger/forge-cli/pull/1187))* The dialect spellings `int64`, `float64`, `datetime2` and `uniqueidentifier` are mapped now, to `BIGINT`, `DOUBLE`, `TIMESTAMP_NTZ` and `STRING`; through 0.44.0 each was refused as `databricks-column-type`. A type with no Databricks type, such as `bit`, is still refused, and when a dbt build that runs as a job writes the table, `fluid validate` reports it for the table and again for the dbt project, next to a message that the build writes no Databricks expose;
 - *(since 0.45.0, [forge-cli #1187](https://github.com/Agenticstiger/forge-cli/pull/1187))* a column type of a dbt build's exposes that the build's adapter has no native type for, and a dbt build that writes a Databricks table and sets no `execution.runtime.platform` (see [Column types in a dbt project](../cli/generate.md#column-types-in-a-dbt-project) and [Setting where a dbt build runs](#setting-where-a-dbt-build-runs));
 - a `semantics` block a metric view cannot hold *([forge-cli #865](https://github.com/Agenticstiger/forge-cli/pull/865), since 0.30.0)* (see [What metric views refuse](#what-metric-views-refuse)).
@@ -2369,6 +2391,8 @@ fluid generate iac contract.fluid.yaml --out iac
 fluid plan contract.fluid.yaml --out plans/plan.json
 fluid apply contract.fluid.yaml --yes
 fluid verify contract.fluid.yaml
+fluid test contract.fluid.yaml
+fluid genie apply products/ --estate <id>
 fluid diff contract.fluid.yaml
 fluid publish contract.fluid.yaml
 fluid doctor --verbose
@@ -2386,7 +2410,7 @@ Install the extra first: `pip install 'data-product-forge[databricks]'`. Verify 
 3. **Residency** (`residency`): the workspace's metastore region against `binding.location.region`. Skipped when the contract declares none. See [Residency](#residency).
 4. **Governance tags** (`governance_tags`): every tag the contract implies is on the table and its schema, with its value. Skipped when the module sets no tag and no comment, which a table now seldom satisfies, since it carries the product's tags. See [Governance tags](#governance-tags). *(since 0.28.0, [forge-cli #831](https://github.com/Agenticstiger/forge-cli/pull/831))* It also checks the product's tags on the table, the column tags and the comments (the table's and each described column's must equal the contract's, except on a table a dbt build writes), and reads each tag list to its last page.
 5. **Column masks and row filter** (`row_filter_masks`): the expected, content-hashed function names against the table's live `row_filter` and each column's `mask`, and each bound function read back for its owner (this verify's identity or the table's owner), body, parameters and return type. A missing or different binding is `CRITICAL`, with `fluid apply` as the fix. Skipped when the contract restricts nothing. See [Column masks and row filters](#column-masks-and-row-filters).
-6. **Jobs**: each dbt build that writes the expose has exactly one job of its name. None means `fluid apply` did not run or the job was deleted. Several mean an apply without its state created a duplicate. A job that is `PAUSED` while its table's masks or row filter are not in place also fails, with `fluid apply` as the fix.
+6. **Jobs**: each dbt build with `execution.runtime.platform: databricks` that writes the expose has exactly one job of its name. None means `fluid apply` did not run or the job was deleted. Several mean an apply without its state created a duplicate. A job that is `PAUSED` while its table's masks or row filter are not in place also fails, with `fluid apply` as the fix.
 7. **Retention** (`retention`, [forge-cli #801](https://github.com/Agenticstiger/forge-cli/pull/801), since 0.27.0): skipped when the contract sets no `lifecycle.expire`. It reads the live table's `delta.logRetentionDuration` and `delta.deletedFileRetentionDuration` (Delta's defaults when unset). `fail`, `CRITICAL`, when the longer of the two exceeds `lifecycle.retention` or one is not an interval; the fix is the `ALTER TABLE … SET TBLPROPERTIES` that sets both, or a longer retention. `warn` when predictive optimization is off for the table (enable it, or schedule `VACUUM`), or when Unity Catalog returned no table properties and Delta's defaults were assumed (check `SHOW TBLPROPERTIES`). See [Retention](#retention).
 
 8. **Owner alerts** (`owner_alerts`): *(since 0.44.0, [forge-cli #1160](https://github.com/Agenticstiger/forge-cli/pull/1160))* the owner breach alert of each expose that turns monitoring on, in a contract with `metadata.owner.email` (see [Emailing the owner](#emailing-the-owner)). Skipped when no alert is expected: `no owner breach alert is expected: the expose sets no SLO, or the contract no metadata.owner.email`. The owner's address never appears in the report.
@@ -2432,7 +2456,7 @@ Through 0.44.0 the error repeated the refusal's message and its fix, which can h
 | The table | Status |
 | --- | --- |
 | Has the declared columns | `match` |
-| Has a column added, removed or retyped outside the contract (a table no build writes) | `drift` |
+| Has a column added, removed or retyped outside the contract (a table no dbt build or Lakeflow pipeline writes) | `drift` |
 | Does not exist yet | `absent` (the console prints `absent (to be created)`; the report's `detail` says `table does not exist yet; apply will create it`, or `table does not exist yet; its pipeline creates it`) |
 | Is written by a dbt build or a Lakeflow pipeline | Judged by the expose's `schemaPolicy`, so a change the policy allows is `evolved` |
 | Cannot be read | `error`, with the error class and the API error code only (for example `PermissionDenied PERMISSION_DENIED`), never the message, which can name the principal. *(since 0.45.0, [forge-cli #1188](https://github.com/Agenticstiger/forge-cli/pull/1188))* The code is repeated only when it is upper-case letters, digits and `_`, starting with a letter, up to 64 characters; any other code leaves the class alone |
@@ -2496,11 +2520,11 @@ It keeps every other profile, writes the file back owner-only (`0600`) and never
 - **Landing-time masking needs a DuckDB acquisition.** `policy.privacy.masking` is applied by the acquisition runner before the data leaves the machine, so an expose written by anything else is refused (see [Landing a DuckDB acquisition](#landing-a-duckdb-acquisition)).
 - **Retention is a Delta history limit.** It holds only for a table rebuilt in full. forge-cli does not set the table's retention properties and does not check that the build runs within the retention (see [Retention](#retention)).
 - *([forge-cli #873](https://github.com/Agenticstiger/forge-cli/pull/873), since 0.30.0)* **A schema the contract stops using is cleared only of this product's own objects.** `fluid apply` drops the metric views and the mask and row filter functions this product made there, when the deploy identity owns them. Anything else keeps the schema, and its destroy fails until that is moved or dropped (see [A schema the contract stops using](#a-schema-the-contract-stops-using)).
-- **Empty folders stay.** The `.fluid/<product>/<build>` folders above `files/` are not managed; only `files/` and below are. *(since 0.46.0, [forge-cli #1238](https://github.com/Agenticstiger/forge-cli/pull/1238))* The folder `.fluid/<product>/<build>` that an apply before the target was part of the path made stays too.
+- **Empty folders stay.** The `.fluid/<product>/<target>/<build>` folders above `files/` are not managed; only `files/` and below are. *(since 0.46.0, [forge-cli #1238](https://github.com/Agenticstiger/forge-cli/pull/1238))* The folder `.fluid/<product>/<build>` that an apply before the target was part of the path made stays too.
 - *(since 0.30.0, [forge-cli #872](https://github.com/Agenticstiger/forge-cli/pull/872))* **A Lakeflow pipeline's table takes no masks, row filters or partitions yet**, and gets no Unity Catalog keys, data quality monitor, metric view or Genie space. forge-cli does not write them into the pipeline's definition, and the rest is set up before the pipeline creates its table (see [Next to the pipeline's table](#next-to-the-pipeline-s-table)).
 - *(since 0.30.0, [forge-cli #872](https://github.com/Agenticstiger/forge-cli/pull/872))* **A Lakeflow pipeline gets no schedule from the contract.** A cron trigger is refused. Start updates with `fluid apply --mode amend-and-build`, from the pipeline's page, or with a Databricks job's pipeline task.
 - *(since 0.30.0, [forge-cli #872](https://github.com/Agenticstiger/forge-cli/pull/872))* **A failing whole-table check does not stop the write.** A `critical` uniqueness, freshness or reference rule runs in a check view after the table is written, so the failed update leaves the table with its rows (see [Rules as expectations](#rules-as-expectations)).
-- *(since 0.30.0, [forge-cli #864](https://github.com/Agenticstiger/forge-cli/pull/864))* **Data quality monitoring takes no threshold and no alert from the contract.** Databricks learns each table's bounds itself, and the pinned provider's anomaly detection settings have no alert setting for forge-cli to fill (see [Data quality monitoring](#data-quality-monitoring)).
+- *(since 0.30.0, [forge-cli #864](https://github.com/Agenticstiger/forge-cli/pull/864))* **Data quality monitoring takes no threshold from the contract.** Databricks learns each table's bounds itself. The one alert is a separate `databricks_alert_v2` that emails `metadata.owner.email` *(since 0.44.0, [forge-cli #1160](https://github.com/Agenticstiger/forge-cli/pull/1160))* (see [Emailing the owner](#emailing-the-owner)).
 
 ## How it is tested
 
@@ -2508,7 +2532,7 @@ The full matrix is in `HONESTLY_TESTED.md` in forge-cli. In short:
 
 | Tier | What it covers |
 | --- | --- |
-| Unit | 471 tests across the emitter, jobs, credentials, engine hooks, cron conversion, the dbt runner, verify, doctor and the welcome scan, against a stubbed SDK client. *(since 0.30.0, [forge-cli #872](https://github.com/Agenticstiger/forge-cli/pull/872))* 107 more for Lakeflow pipelines: the generated source and module, every refusal, and the build phase against a stubbed Pipelines and tag API. |
+| Unit | Tests across the emitter, jobs, credentials, engine hooks, cron conversion, the dbt runner, verify, doctor and the welcome scan, against a stubbed SDK client. *(since 0.30.0, [forge-cli #872](https://github.com/Agenticstiger/forge-cli/pull/872))* Also for Lakeflow pipelines: the generated source and module, every refusal, and the build phase against a stubbed Pipelines and tag API. |
 | `tofu validate` | Both job modules (Git and workspace upload) and the dbt-written table's `ignore_changes` list validate against provider 1.140.0's schema. *(since 0.30.0, [forge-cli #872](https://github.com/Agenticstiger/forge-cli/pull/872))* So do a Lakeflow pipeline, its source file and folder, and the schema grant. |
 | Stand-in workspace | The real `fluid` CLI, `tofu` and provider 1.140.0 against an in-process stand-in for the Unity Catalog, SQL statement, permissions and jobs APIs: plan, apply, an empty second plan, the data-loss gate, adoption, job and file removal. The stand-in does not check SQL dialect or privilege names. *(since 0.30.0, [forge-cli #872](https://github.com/Agenticstiger/forge-cli/pull/872))* It has no pipelines API, so Lakeflow pipelines skip this tier. |
 | Live, Databricks Free Edition | One manual run on 2026-11-01 with the real `fluid` CLI: validate, plan, dry-run and apply, an empty second plan, one job run that succeeded and built the table, `fluid verify` with the real SDK, a model change, and removal of the job and its files. Everything the run created was swept afterwards. *(since 0.30.0, [forge-cli #861](https://github.com/Agenticstiger/forge-cli/pull/861))* A second manual run on 2026-11-12, in a scratch catalog dropped afterwards, ran the job from `fluid apply`: `amend-and-build` started a run, waited for it and exited 0; a broken model exited 1 with the task's error and dbt's output; `replace-and-build` on a scheduled job ran `--full-refresh`, and the job kept its schedule and its commands; a run queued behind another run of the job; a missing `databricks-sdk` was refused before `tofu`; `--dry-run` and `--mode amend` started no run. *(since 0.30.0, [forge-cli #864](https://github.com/Agenticstiger/forge-cli/pull/864))* Another manual run on 2026-11-12, in a scratch catalog dropped afterwards, turned data quality monitoring on, adopted a monitor made through the API, changed what it excludes and turned it off (see [Data quality monitoring](#data-quality-monitoring)). *(since 0.30.0, [forge-cli #871](https://github.com/Agenticstiger/forge-cli/pull/871))* One more manual run on 2026-11-12, in a scratch catalog dropped afterwards, ran a dbt product's nine contract rules as eleven tests with `amend-and-build`: with a bad row seeded the run failed and `fluid apply` printed each rule's result, and on clean data the run succeeded (see [Contract rules as dbt tests](#contract-rules-as-dbt-tests)). *(since 0.30.0, [forge-cli #872](https://github.com/Agenticstiger/forge-cli/pull/872))* Two more manual runs, on 2026-11-12 and 2026-11-13, each in a scratch catalog dropped afterwards, built a product as a Lakeflow pipeline with `amend-and-build`: each update printed the counts its rules promise, `fluid verify` passed the table's columns and tags, a seeded duplicate failed an update, and a dropped label's tag was removed (see [Lakeflow pipelines](#lakeflow-pipelines)). |
