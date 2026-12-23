@@ -56,18 +56,7 @@ The digest is computed over the parsed contract, not the file text, with the sam
 
 On a contract with no `$ref` entries you can reproduce the hex digits after `sha256:` outside the CLI: convert the YAML to JSON, then `jq -cSj '.' | shasum -a 256`. With `yq` installed, that is `yq -o=json '.' contract.fluid.yaml | jq -cSj '.' | shasum -a 256`.
 
-::: warning The digest ignores fragments
-`fluid contract digest` parses the file you give it and does not resolve `$ref`. For a fragment-layout contract (see [`fluid split`](./split.md)) it hashes the `$ref` strings, not the fragments. The federation check in `fluid apply` also reads only the upstream's root file. As of 0.18.1, changing a column type from `INTEGER` to `BIGINT` inside `fragments/exposes/customer_360_master.yaml` left the root's digest at `sha256:60ff973a...`, while the bundled contract's digest changed to `sha256:bd8943b1...`.
-
-A downstream pin therefore cannot see schema changes made in an upstream's fragments. A fragment-layout contract and the flat contract with the same content also have different digests. For a product other teams pin, publish a bundled file and take its digest:
-
-```bash
-fluid bundle contract.fluid.yaml --out bundled.fluid.yaml
-fluid contract digest bundled.fluid.yaml
-```
-
-`fluid bundle` writes the resolved contract. Write it inside the contract's directory: `--out ../bundled.fluid.yaml` is refused because the path contains `..`.
-:::
+*(since 0.41.0)* `fluid contract digest` resolves the `$ref` entries of a fragment-layout contract first (see [`fluid split`](./split.md)), with no environment overlay and with `{{ env.* }}` left as written. So a change inside a fragment changes the digest, and a contract and its split layout have the same one. A `$ref` that cannot be resolved gives no digest. For a `git_registry` upstream, the federation check in `fluid apply` reads the contract the same way; a `catalog` or `http_registry` upstream serves its own digest. Releases before 0.41.0 hashed the root file alone, so take the pin again for an upstream written as fragments if the pin is older.
 
 Errors:
 
@@ -210,7 +199,7 @@ If both fields are set and disagree (`layer: Bronze` with `productType: CDP`), t
 ## See also
 
 - [Product Types — SDP, ADP, CDP](/forge_docs/data-products/product-type.html) — the vocabulary the migrator normalizes
-- [`fluid split`](./split.md) and [`fluid bundle`](./bundle.md) — convert between a flat contract and a fragment layout; [Contract fragments](../concepts/fragments.md#digests) explains why the digest of a fragment root does not move
+- [`fluid split`](./split.md) and [`fluid bundle`](./bundle.md) — convert between a flat contract and a fragment layout; [Contract fragments](../concepts/fragments.md#digests) explains the digests of a fragment layout
 - [Federated upstreams](../concepts/federation.md#the-pin) — where `upstreamDigest` is pinned and checked
 - [`fluid apply`](./apply.md) — checks `upstreamDigest` pins before it applies
 - [`fluid validate`](./validate.md) — reports inconsistent contracts the migrator cannot fix
