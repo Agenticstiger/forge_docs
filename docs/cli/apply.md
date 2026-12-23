@@ -752,7 +752,7 @@ A new `enum` value and a wider integer range pass without the flag. See [Partiti
 
 ### Snowflake policy removal gate
 
-*On forge-cli `main`, not yet in a release ([forge-cli #1467](https://github.com/Agenticstiger/forge-cli/pull/1467)).* On the OpenTofu engine, `fluid apply` reads the saved plan and stops before `tofu apply` when it would take a row access or masking policy off a Snowflake table, unless the run passes `--allow-policy-removal`. It stops a plan that:
+*On forge-cli `main`, not yet in a release ([forge-cli #1467](https://github.com/Agenticstiger/forge-cli/pull/1467)).* On the OpenTofu engine, `fluid apply` checks the OpenTofu plan and stops before `tofu apply` when it would take a row access or masking policy off a Snowflake table, unless the run passes `--allow-policy-removal`. It stops a plan that:
 
 - unsets a table's row access policy that the contract does not declare, one set outside forge or one the contract no longer declares;
 - replaces such a policy with the one the contract declares. A row access policy of the contract's own that the plan replaces with its new one, as a filter over other columns does, does not stop;
@@ -770,7 +770,7 @@ Each line names the table and the policy, and the column for a mask, with its wa
 
 - `--allow-data-loss` does not cover this stop. When both gates refuse, one error under the data-loss event carries both texts.
 - `fluid plan --tofu` says ahead that the apply will stop. `fluid ship --allow-policy-removal` passes the flag to its apply stage.
-- Every apply of a saved plan is checked. The second apply after a build (see [Governance after a build](../providers/snowflake.md#governance-after-a-build)) is not given the flag. When it stops, it says that the build ran. To keep a policy, declare its rule in the contract. To drop one, take it out of the build, then run `fluid apply` with the flag. Until an apply after the build succeeds, what the build took off the table (its grants, masks and tags) stays off.
+- The check covers every `tofu apply` that `fluid apply` runs. The second apply after a build (see [Governance after a build](../providers/snowflake.md#governance-after-a-build)) is not given the flag. When it stops, it says that the build ran. To keep a policy, declare its rule in the contract. To drop one, take it out of the build, then run `fluid apply` with the flag. Until an apply after the build succeeds, what the build took off the table (its grants, masks and tags) stays off.
 - Known limits: with the state lost, a row access policy that forge made for a filter over other columns is not in the state, so the change stops as it would for a policy set outside forge. A plan that replaces a table (which needs `--allow-data-loss`) loses the tags set outside the contract with the old table, and the stop names the masking policies only.
 
 ### A trashed Databricks alert
