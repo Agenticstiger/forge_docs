@@ -687,6 +687,7 @@ Each of the first five carries a stable `kind` tag in the error (`tofu-plan-inva
 | Option | Description |
 | --- | --- |
 | `--allow-data-loss` | Required to run `replace` / `replace-and-build`, and to apply an OpenTofu plan that destroys data-bearing resources. |
+| `--allow-policy-removal` | *On forge-cli `main`, not yet in a release ([forge-cli #1467](https://github.com/Agenticstiger/forge-cli/pull/1467)).* On Snowflake, required when the plan takes a row access or masking policy off a table. See [Snowflake policy removal gate](#snowflake-policy-removal-gate). |
 | `--no-verify-plan-binding` | **Emergency escape hatch.** Skip the `bundleDigest` / `planDigest` verification that stage 7 normally enforces on a saved plan. Logged at `WARNING` so audit trails catch it. *(since 0.33.0, [forge-cli #972](https://github.com/Agenticstiger/forge-cli/pull/972), [#985](https://github.com/Agenticstiger/forge-cli/pull/985))* It also skips the packet check and the check of the bundle's [dbt projects](#the-dbt-project). Use only during documented DR procedures. *(since 0.33.0, [forge-cli #999](https://github.com/Agenticstiger/forge-cli/pull/999))* For a saved OpenTofu plan it also skips the comparison of the plan's target and the lock's digest. |
 | `--no-verify-federation` | Skip the federated-`consumes[]` upstream-digest check. Logged at `WARNING`. Unlike plan binding, this check only warns (`apply_consumes_drift`, exit code unchanged), so the flag silences a warning and does not remove a refusal. The digest a downstream product pins comes from [`fluid contract digest`](./contract.md#fluid-contract-digest), which *(since 0.41.0)* covers the composed contract, `$ref` fragments included. `upstreamWorkspace` and `upstreamDigest` exist from schema 0.7.6 on; see [fields that need 0.7.6](../reference/preview-fields.md#federated-upstreams). See [Federated upstream check](#federated-upstream-check), [Federated upstreams](../concepts/federation.md) and [Consume one contract from another](../recipes/consumes-contract-to-contract.md). |
 | `--adopt-shared-container` | *(since 0.13.0)* Confirm taking **ownership** of a container this contract previously referenced as a shared pool (`packaging` `shared` → `isolated`). Emits a structured `packaging_adoption_override` audit event; the data-loss gate still applies. See [Packaging modes](#packaging-modes). |
@@ -748,6 +749,29 @@ Reverting the column type in the contract restores reads. A difference in spacin
 ```
 
 A new `enum` value and a wider integer range pass without the flag. See [Partitioned Glue tables](../providers/aws.md#partitioned-glue-tables).
+
+### Snowflake policy removal gate
+
+*On forge-cli `main`, not yet in a release ([forge-cli #1467](https://github.com/Agenticstiger/forge-cli/pull/1467)).* On the OpenTofu engine, `fluid apply` reads the saved plan and stops before `tofu apply` when it would take a row access or masking policy off a Snowflake table, unless the run passes `--allow-policy-removal`. It stops a plan that:
+
+- unsets a table's row access policy that the contract does not declare, one set outside forge or one the contract no longer declares;
+- replaces such a policy with the one the contract declares. A row access policy of the contract's own that the plan replaces with its new one, as a changed filter does, does not stop;
+- leaves a column without the masking policy it holds, on a table that stays;
+- replaces a table whose columns hold a masking policy that no new mask puts on the same column.
+
+A policy that goes with a table or a view the plan destroys is not part of this gate: the [data-loss gate](#opentofu-data-loss-gate) holds that plan.
+
+```text
+❌ opentofu_policy_removal_gate
+  error: the apply stops before tofu apply, as --allow-policy-removal is not given: <one line for each policy>
+```
+
+Each line names the table, the column and the policy, and says how to go on: declare the rule in the contract (`policy.authz.rowFilters`, `policy.authz.columnRestrictions`) to keep the policy, or pass `--allow-policy-removal` to take it off, which the apply logs at WARNING.
+
+- `--allow-data-loss` does not cover this stop. When both gates refuse, one error under the data-loss event carries both texts.
+- `fluid plan --tofu` says ahead that the apply will stop. `fluid ship --allow-policy-removal` passes the flag to its apply stage.
+- Every apply of a saved plan is checked. The second apply after a build (see [Governance after a build](../providers/snowflake.md#governance-after-a-build)) is not given the flag. When it stops, it says that the build ran. To keep a policy, declare its rule in the contract. To drop one, take it out of the build, then run `fluid apply` with the flag. Until an apply after the build succeeds, what the build took off the table (its grants, masks and tags) stays off.
+- Known limits: with the state lost, a row access policy that forge made for an earlier filter is not in the state, so a changed filter stops as if the policy had been set outside forge. A plan that replaces a table (which needs `--allow-data-loss`) loses the tags set outside the contract with the old table, and the stop names the masking policies only.
 
 ### A trashed Databricks alert
 
@@ -1204,6 +1228,7 @@ Each failure prints the typed event name and an `[ERR_<EVENT>]` slug, and exits 
 | `apply_build_id_not_found` | *(since 0.27.0, [forge-cli #808](https://github.com/Agenticstiger/forge-cli/pull/808))* A build mode, and a `--build-id` that matches no `builds[].id`. The error lists the ids the contract has. Nothing is applied. See [Build ids](#build-ids). |
 | `apply_databricks_sdk_missing` | *(since 0.30.0, [forge-cli #861](https://github.com/Agenticstiger/forge-cli/pull/861))* A build mode without `--dry-run`, a selected dbt build that runs as a Databricks job and is not continuous, and no `databricks-sdk`. *(since 0.30.0, [forge-cli #872](https://github.com/Agenticstiger/forge-cli/pull/872))* Or a selected build with `engine: lakeflow`, continuous or not. Nothing is applied. Install `data-product-forge[databricks]`, or apply with `--mode amend`. See [Running the job from `fluid apply`](../providers/databricks.md#running-the-job-from-fluid-apply). |
 | `apply_mode_data_loss_blocked` | `replace` or `replace-and-build` without `--allow-data-loss`. |
+| `opentofu_policy_removal_gate` | *On forge-cli `main`, not yet in a release ([forge-cli #1467](https://github.com/Agenticstiger/forge-cli/pull/1467)).* A Snowflake plan takes a row access or masking policy off a table and `--allow-policy-removal` is not set. See [Snowflake policy removal gate](#snowflake-policy-removal-gate). |
 | `opentofu_data_loss_gate` | An OpenTofu plan destroys a resource and `--allow-data-loss` is not set. *(since 0.27.0, [forge-cli #793](https://github.com/Agenticstiger/forge-cli/pull/793))* Also a plan that changes the column types of a Glue table in place. *(on forge-cli `main`, not yet in a release, [forge-cli #1476](https://github.com/Agenticstiger/forge-cli/pull/1476))* Also a change of a Glue table's Athena partition projection that can hide rows. |
 | `table_parameters_not_kept` | *(on forge-cli `main`, not yet in a release, [forge-cli #1476](https://github.com/Agenticstiger/forge-cli/pull/1476))* The plan would remove parameters of a partitioned Glue table that the contract does not write, and the plan made again would remove them too, or could not be read back. Nothing is applied. Run the command again. See [Partitioned Glue tables](../providers/aws.md#partitioned-glue-tables). |
 | `apply_governance_after_build_refused` | *(since 0.50.2, [forge-cli #1323](https://github.com/Agenticstiger/forge-cli/pull/1323))* The second apply after a dbt build into a governed BigQuery table would replace the table, so the data-loss gate refused it and the table stays without its policies. `--allow-data-loss` does not apply. Make the dbt model build the contract's schema. See [Governance after a dbt build](../providers/gcp.md#governance-after-a-dbt-build). |
