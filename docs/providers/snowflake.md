@@ -75,7 +75,7 @@ If no explicit credentials are present, browser SSO is only attempted in an inte
 
 ## Working Example: Bitcoin Price Tracker
 
-The contract below provisions a Snowflake table and runs a Python ingestion build. It validates on 0.18.1, and `fluid generate iac` emits a database, a schema and a clustered table from it, *(since 0.51.0)* with the grants and tags.
+The contract below provisions a Snowflake table and runs a Python ingestion build. It validates on 0.18.1, and `fluid generate iac` emits a database, a schema and a clustered table from it, with tags and *(since 0.51.0)* grants.
 
 ### Contract
 

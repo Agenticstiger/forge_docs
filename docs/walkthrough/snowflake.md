@@ -428,9 +428,9 @@ exposes:
 At this point the team can merge and continue with the standard execution flow. Preview what the Snowflake provider will create first, then apply:
 
 ::: warning Before the first apply: a database or schema that already exists
-*(since 0.54.0, [forge-cli #1472](https://github.com/Agenticstiger/forge-cli/pull/1472), [forge-cli #1484](https://github.com/Agenticstiger/forge-cli/pull/1484))* An existing object that does not name this product is refused before anything is applied, and the refusal names it and the `ALTER ... SET COMMENT` statement that marks it. That includes a database or a schema that already exists. `--adopt-tables` takes it over when the plan imports it without replacing it, and nothing of it is compared with the contract. forge writes the product's id as the first line of the comment of each database, schema and table it creates (`FLUID product: <id>`). A database and a schema get it when forge creates them and keep their comment after that, so one that exists is never changed. This contract takes both from `SNOWFLAKE_DATABASE` and `SNOWFLAKE_SCHEMA`. See [Taking over an existing object](../providers/snowflake.md#taking-over-an-existing-object).
+*(since 0.54.0, [forge-cli #1472](https://github.com/Agenticstiger/forge-cli/pull/1472), [forge-cli #1484](https://github.com/Agenticstiger/forge-cli/pull/1484))* An existing object that the OpenTofu state does not hold and that does not name this product is refused before anything is applied, and the refusal names it and the `ALTER ... SET COMMENT` statement that marks it. That includes a database or a schema that already exists. `--adopt-tables` takes it over when the plan imports it without replacing it, and nothing of it is compared with the contract. forge writes the product's id as the first line of the comment of each database, schema and table it creates (`FLUID product: <id>`). A database and a schema get it when forge creates them and keep their comment after that, so one that exists is never changed. This contract names the database `ANALYTICS` and the schema `SHARED_MARTS`. See [Taking over an existing object](../providers/snowflake.md#taking-over-an-existing-object).
 
-The other way on is to set a database name that does not exist yet, or to declare the database as referenced in `packaging`, so forge writes into it without taking it over. `packaging` needs `fluidVersion` 0.7.6 or later.
+The other way on is to change those names to ones that do not exist yet. To write into a database that exists without taking it over, declare it as referenced: set `packaging.containers.database` to `shared` with a `packaging.pool`, and raise `fluidVersion` to `0.7.6` or later. The schema still needs a name that does not exist yet.
 :::
 
 ```bash
@@ -438,7 +438,7 @@ fluid apply contract.fluid.yaml --dry-run
 fluid apply contract.fluid.yaml --yes
 ```
 
-`--dry-run` writes the OpenTofu module for Snowflake and runs `tofu plan` with the account's credentials. The module for this contract creates the database, the schema and the table, per the `location` block. *(since 0.54.0)* A database or schema that already exists and does not name this product is refused, unless the run passes `--adopt-tables`.
+`--dry-run` writes the OpenTofu module for Snowflake and runs `tofu plan` with the account's credentials. The module for this contract creates the database, the schema and the table, per the `location` block. *(since 0.54.0)* A database or schema that already exists, that the OpenTofu state does not hold and that does not name this product is refused, unless the run passes `--adopt-tables`.
 
 *(since 0.51.0, [forge-cli #1345](https://github.com/Agenticstiger/forge-cli/pull/1345))* The module also grants `SELECT` on the table to `role:FINANCE_ANALYST` and `role:BI_READER`, the write privileges to `role:DATA_ENGINEER`, and `USAGE` on the database and the schema to each of the three roles. The roles must already exist, since `fluid apply` creates none.
 
