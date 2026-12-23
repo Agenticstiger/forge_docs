@@ -104,11 +104,11 @@ exposes:
       
       authz:
         readers:
-          - group:data-analysts@company.com
-          - group:data-scientists@company.com
-          - serviceAccount:airflow@company.iam.gserviceaccount.com
+          - group:data-analysts@example.com
+          - group:data-scientists@example.com
+          - serviceAccount:airflow@your-project.iam.gserviceaccount.com
         writers:
-          - serviceAccount:ingestion@company.iam.gserviceaccount.com
+          - serviceAccount:ingestion@your-project.iam.gserviceaccount.com
     
     contract:
       # Contract-level tags for data quality

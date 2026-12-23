@@ -132,7 +132,7 @@ Percentage of content completed:
 Append new records to the CSV files:
 
 ```bash
-echo "CUST006,frank@email.com,Frank Ocean,US,2023-06-15,Premium,33,M" >> data/customers.csv
+echo "CUST006,frank@example.com,Frank Ocean,US,2023-06-15,Premium,33,M" >> data/customers.csv
 
 echo "VIEW016,CUST006,CONT113,The Witcher S3,Series,Fantasy,2024-01-16,52,95,5" >> data/viewing_history.csv
 ```

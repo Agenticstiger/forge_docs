@@ -466,8 +466,8 @@ policy:
 ```yaml
 authz:
   readers:
-    - group:data-analytics@company.com
-    - group:finance-team@company.com
+    - group:data-analytics@example.com
+    - group:finance-team@example.com
   writers:
     - serviceAccount:data-pipeline@<<YOUR_PROJECT_HERE>>.iam.gserviceaccount.com
 ```
@@ -478,7 +478,7 @@ authz:
 
 ```yaml
 columnRestrictions:
-  - principal: "group:interns@company.com"
+  - principal: "group:interns@example.com"
     columns: [market_cap_usd, volume_24h_usd]
     access: deny
 ```

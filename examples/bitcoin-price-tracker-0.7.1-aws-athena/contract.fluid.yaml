@@ -23,7 +23,7 @@ metadata:
   layer: Gold
   owner:
     team: data-engineering
-    email: data-eng@company.com
+    email: data-eng@example.com
 
 # ═══════════════════════════════════════════════════════════════
 # 0.7.1: Data Sovereignty

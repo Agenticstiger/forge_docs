@@ -255,8 +255,8 @@ See [Jenkinsfile](Jenkinsfile) for pipeline details.
 - `cost-allocation: crypto-team`
 
 **Access Policy:**
-- Readers: `data-analysts@company.com`, `data-scientists@company.com`
-- Writers: `ingestion@company.iam.gserviceaccount.com`
+- Readers: `data-analysts@example.com`, `data-scientists@example.com`
+- Writers: `ingestion@your-project.iam.gserviceaccount.com`
 
 ## 🛠️ Technology Stack
 

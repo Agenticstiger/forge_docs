@@ -10,7 +10,7 @@ metadata:
   layer: Gold
   owner:
     team: data-engineering
-    email: data-engineering@company.com
+    email: data-engineering@example.com
 
 # Optional tags (supported by schema)
 tags:
@@ -73,20 +73,20 @@ sovereignty:
 accessPolicy:
   grants:
     # Data Analytics Team - Read Access
-    - principal: "group:data-analytics@company.com"
+    - principal: "group:data-analytics@example.com"
       permissions:
         - read
         - select
         - query
       
     # Finance Team - Read Access
-    - principal: "group:finance-team@company.com"
+    - principal: "group:finance-team@example.com"
       permissions:
         - read
         - select
       
     # Trading Desk - Read Access
-    - principal: "group:trading-desk@company.com"
+    - principal: "group:trading-desk@example.com"
       permissions:
         - read
         - select
@@ -107,7 +107,7 @@ accessPolicy:
         - delete
       
     # Data Engineering Team - Write Access
-    - principal: "group:data-engineering@company.com"
+    - principal: "group:data-engineering@example.com"
       permissions:
         - write
         - insert
@@ -205,18 +205,18 @@ exposes:
       # Authorization policies
       authz:
         readers:
-          - group:data-analytics@company.com
-          - group:finance-team@company.com
-          - group:trading-desk@company.com
+          - group:data-analytics@example.com
+          - group:finance-team@example.com
+          - group:trading-desk@example.com
           - serviceAccount:looker@<<YOUR_PROJECT_HERE>>.iam.gserviceaccount.com
         
         writers:
           - serviceAccount:data-pipeline@<<YOUR_PROJECT_HERE>>.iam.gserviceaccount.com
-          - group:data-engineering@company.com
+          - group:data-engineering@example.com
         
         # Column-level access control (example - not enforced in free tier)
         columnRestrictions:
-          - principal: "group:interns@company.com"
+          - principal: "group:interns@example.com"
             columns:
               - market_cap_usd
               - volume_24h_usd
