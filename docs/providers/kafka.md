@@ -124,7 +124,7 @@ exposes:
 
 **Retention comes from `lifecycle` only.** `lifecycle.retention` becomes `retention.ms` only with `lifecycle.expire: true`, the same rule that decides when forge-cli deletes data on the other providers. Without `expire: true` the retention is a declaration and the topic keeps the broker's. A month or a year reads at its longest, so the broker never deletes earlier than the period you declared.
 
-Everything in the block is checked offline by `fluid validate` and held again in code, so an older schema version and `fluid generate iac` read it the same way. A topic with no `binding.properties.topic` block is never routed to this provider automatically. Under `--provider kafka` every Kafka topic of the contract needs the block: one without it refuses the whole run (`kafka-topic-block-missing`). A label such as `partitions` or `retention` on it sets nothing: `fluid validate` notes that labels are not read.
+Everything in the block is checked offline by `fluid validate` and held again in code, so an older schema version and `fluid generate iac` read it the same way. A contract in which no Kafka topic has a `binding.properties.topic` block is never routed to this provider automatically. When the provider runs, by `--provider kafka` or because a topic has the block, every Kafka topic of the contract needs it: `fluid generate iac`, `fluid plan` and `fluid apply` otherwise refuse the whole run (`kafka-topic-block-missing`). A label such as `partitions` or `retention` on it sets nothing: `fluid validate` notes that labels are not read.
 
 ### The registry subject
 

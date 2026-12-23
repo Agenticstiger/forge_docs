@@ -121,7 +121,7 @@ On the local provider a plain `fluid apply` runs the build's SQL; no `--mode ame
 | `format` | `csv`, `parquet` or `json`. A plain `fluid apply` reads an input with no `format` as CSV, whatever its suffix, so declare it for Parquet and JSON; `--mode amend-and-build` picks the reader from the file extension and ignores it |
 | `schema` | Accepted and not applied: the types come from the file. Cast in the SQL |
 
-`fluid apply` registers each entry as a DuckDB view before the SQL runs. `fluid generate transformation` writes the same statements to `00_inputs.sql` next to the build's SQL, so the generated script runs on its own:
+`fluid apply` registers each entry as a DuckDB view before the SQL runs. `fluid generate transformation` writes view statements to `00_inputs.sql` next to the build's SQL, so the generated script runs on its own. For an entry with no `format` it picks the reader from the file suffix, which a plain `fluid apply` does not:
 
 ```sql
 -- customers_raw <- data/customers.csv
@@ -134,7 +134,7 @@ An expose can have the name of an input table, a copy of that table under the sa
 
 ### Reading another product
 
-With `--mode amend-and-build` or `replace-and-build`, a `consumes[]` entry the SQL names by its `exposeId` is bound to the upstream product's output; a plain `fluid apply` does not resolve `consumes[]`, so declare the file under `parameters.inputs` there. A `local` upstream is read at its `location.path`, relative to the upstream contract's directory; the upstream contract is found under the nearest `fluid.workspace.yaml` or in `FLUID_UPSTREAM_CONTRACTS`. A `parameters.inputs` entry with the same `name` wins over that lookup. [`fluid apply`](../cli/apply.md) lists the discovery rules. An entry the SQL reads that cannot be resolved fails the build; one the SQL does not read is logged (`local_consumes_not_bound`).
+With `--mode amend-and-build` or `replace-and-build`, on a build with inline `properties.sql`, a `consumes[]` entry the SQL names by its `exposeId` is bound to the upstream product's output; a plain `fluid apply` does not resolve `consumes[]`, so declare the file under `parameters.inputs` there. A `local` upstream is read at its `location.path`, relative to the upstream contract's directory; the upstream contract is found under the nearest `fluid.workspace.yaml` or in `FLUID_UPSTREAM_CONTRACTS`. A `parameters.inputs` entry with the same `name` wins over that lookup. [Consume one contract from another](../recipes/consumes-contract-to-contract.md#how-a-consumes-entry-is-read) lists the discovery rules. An entry the SQL reads that cannot be resolved fails the build; one the SQL does not read is not resolved, and the build output lists it as lineage only.
 
 ---
 
@@ -404,7 +404,7 @@ These stop `fluid apply` before anything is written. Most come from the catalogu
 | `--mode create-only`, and the table exists | `The table iceberg.loans already exists, and the apply mode is create-only.` Fix: `Apply with a mode that may replace the table's rows.` |
 | A variable would go to a host the operator has not paired it with | `DATA_DIR would go with the publish to 'catalog.example.com', which is not this machine, and the operator has not paired it with that host.` The fix prints the `export` line: see [A variable that leaves this machine](#a-variable-that-leaves-this-machine). |
 
-These stop `fluid apply` while it publishes. The Parquet file has landed. The first two commit nothing, so the table keeps the snapshots it had:
+These stop `fluid apply` while it publishes. The Parquet file has landed. Every case but the last commits nothing from this run, so the table keeps the snapshots it had:
 
 | What is wrong | Message |
 | --- | --- |
@@ -458,7 +458,7 @@ Each fails when the file says nothing about the table:
 | --- | --- |
 | No publish is recorded beside the contract | `no publish of iceberg.loans is recorded beside this contract. Run fluid apply, then verify again.` (`fluid verify` only) |
 | The last publish failed | `the last publish of iceberg.loans failed, so the file is not the table. Run fluid apply, then verify again.` |
-| A publish record of the table that this machine did not sign for its build | `a publish record of iceberg.loans ... was found that this machine did not sign for its build, so it is not used; the table is not checkable from it` |
+| A publish record of the table that this machine did not sign for its build, newer than the last one it did sign, or with none it signed | `a publish record of iceberg.loans ... was found that this machine did not sign for its build, so it is not used; the table is not checkable from it` |
 | The file's content changed after the last publish (touching it does not count) | `the file was written again after the last publish of iceberg.loans. Run fluid apply, then verify again.` |
 
 `fluid test` reports every state but the first as a failed `Resource exists` check, with the same reason. On its `Target:` line `fluid verify` names the table, `iceberg.loans` after a failed publish, and `no table` for a binding that names none; that expose is skipped, with the refusal text above.
