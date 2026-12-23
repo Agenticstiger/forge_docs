@@ -1,13 +1,16 @@
 # Databricks Unity Catalog
 
-Source-side catalog adapter for **Databricks Unity Catalog**. Reads
-tables, columns, lineage, column tags, column masks, business
-glossary terms, and certifications.
+Source-side catalog adapter for **Databricks Unity Catalog**. It reads
+tables, columns, comments, the table owner and column classifications
+where the SDK returns them.
 
-> **Recommended for:** Databricks-native teams already using Unity
-> for governance. Forge-cli reads Unity's metadata-as-truth and
-> emits a Fluid contract that respects every column mask, sensitive
-> tag, and certification mark.
+It does not read lineage, glossaries or column tags, and it does not
+carry column masks or certifications into the contract. It does not
+read primary or foreign keys: relationships are guessed from column
+names that end in `_id`.
+
+> **Recommended for:** Databricks-native teams that document tables and
+> columns in Unity.
 
 ## Install
 
@@ -21,62 +24,43 @@ install command if called without the extra.
 
 ## Privileges to grant
 
-The adapter is **read-only on metadata** — never reads data values.
+The adapter is **read-only on metadata** and never reads data values.
+It reads through the Unity Tables API.
 
 ```sql
 -- Run as a Unity Metastore Admin or workspace admin.
 GRANT USE CATALOG       ON CATALOG main         TO `analyst@example.com`;
 GRANT USE SCHEMA        ON SCHEMA main.biz_lab  TO `analyst@example.com`;
 GRANT BROWSE            ON CATALOG main         TO `analyst@example.com`;
-GRANT SELECT            ON SCHEMA main.biz_lab  TO `analyst@example.com`;
--- (SELECT is required for the system tables that back Unity's
--- INFORMATION_SCHEMA-equivalent views; the adapter doesn't issue
--- SELECT on user data tables.)
 ```
-
-For lineage:
-```sql
--- The adapter reads system.access.table_lineage / column_lineage.
-GRANT USE CATALOG ON CATALOG system           TO `analyst@example.com`;
-GRANT USE SCHEMA  ON SCHEMA   system.access   TO `analyst@example.com`;
-GRANT SELECT      ON TABLE    system.access.table_lineage  TO `analyst@example.com`;
-GRANT SELECT      ON TABLE    system.access.column_lineage TO `analyst@example.com`;
-```
-
-If lineage privileges are missing, the adapter soft-fails on
-lineage reads (forge still works; downstream DV2 link inference
-falls back to FK constraints only).
 
 ## Authentication methods
 
 | Method | When to use | Setup |
 |---|---|---|
-| **`pat`** ★ | Default for CLI use | Generate a personal access token from the workspace UI. |
-| `oauth_m2m` | Service-principal in CI | Service principal client ID + secret. |
-| `oauth_user` | SSO with browser | OAuth user-to-machine; pops a browser. |
-| `azure_cli` | Azure-Databricks via Azure AD | Inherits the local `az login` token. |
-| `aws_iam` | Databricks-on-AWS via IAM | Inherits the local IAM identity. |
+| **`oauth_m2m`** ★ | Service principal (recommended) | Service principal client ID + secret. |
+| `pat` | Local CLI use | Generate a personal access token from the workspace UI. |
+| `azure_ad` | Azure Databricks via Azure AD | Azure tenant ID; uses the local Azure sign-in. |
+| `google_id` | Databricks on Google Cloud | Path to a Google service-account JSON. |
 
-★ `pat` is the recommended path for local CLI use. CI / production
-should prefer `oauth_m2m` with a service principal.
+★ `oauth_m2m` is the wizard default.
 
 ## Setup
 
 ```bash
 fluid ai setup --source unity --name unity-prod
-# ? Catalog: databricks
-# ? Workspace host: https://dbc-12345.cloud.databricks.com
-# ? Auth method:
-#   ★ pat (recommended for local)
-#     oauth_m2m
-#     oauth_user
-#     azure_cli
-#     aws_iam
-# ? Token: ******                    (stored in OS keyring)
-# ? Default catalog: main
-# ? Default schema:  biz_lab
-# ✓ Saved to ~/.fluid/sources.yaml
+# Auth methods for unity:
+#   1. OAuth M2M (recommended; service principal) ★
+#   2. Personal Access Token (≤90-day expiry)
+#   3. Azure AD
+#   4. Google ID
+# Pick an auth method [1-4, default=1]:
+# Workspace host (e.g. https://abc.cloud.databricks.com)
+# Service principal client ID
+# Service principal client secret:
 ```
+
+With `pat` it asks for `Workspace host` and `Personal access token`.
 
 Or set env vars:
 
@@ -97,7 +81,7 @@ fluid ai setup --source unity --name unity-prod
 fluid forge data-model from-source \
   --source unity \
   --credential-id unity-prod \
-  --database main --schema biz_lab \
+  --catalog main --schema biz_lab \
   --technique dimensional \
   -o biz_lab.fluid.yaml
 
@@ -105,46 +89,45 @@ fluid forge data-model from-source \
 fluid generate transformation biz_lab.fluid.yaml -o ./dbt_biz_lab --dbt-validate
 ```
 
+Unity needs both `--catalog` and `--schema`. `--database` does not
+select the catalog.
+
 ## What lands where
 
 | Unity source | Forge output |
 |---|---|
-| Table `comment` | `OSIDataset.fields[].expression.description` |
-| Column `comment` | `OSIDataset.fields[].expression.description` |
-| Primary key constraint | `OSIDataset.primary_key[]` |
-| Foreign key constraint | `OSIRelationship[]` (deterministic) |
-| Column tag `domain` | `metadata.domain` + industry hint |
-| Column tag `pii` / `phi` / `pci` | `agentPolicy.sensitiveData[]` |
-| **Column mask** | Recorded as `masked: true` in metadata; modeler does NOT invent the masked value's content; mask declaration carried forward to dbt `meta:` |
-| `system.access.table_lineage` | `metadata.lineage.upstream[]` |
-| Certification (Unity Marketplace) | `metadata.certification` |
+| Table `comment` | `OSIDataset.description` |
+| Column `comment` | `OSIDataset.fields[].description` |
+| Table owner | `metadata.owner.team`, except system roles |
+| Column classifications | `labels.catalogClassifications` |
+| Primary and foreign key constraints | Not read |
+| Column tags, column masks, certification | Not carried into the contract |
 
 ## Column masks are honored, not bypassed
 
-If Unity has a column mask on `email`, the adapter records the mask
-declaration in metadata; the modeler does NOT try to invent the
-masked column's content (it can't — the adapter never reads data
-values). The Fluid contract carries the mask declaration so
-downstream tools (dbt Cloud, Databricks SQL warehouses) enforce.
+The adapter never reads data values, so a mask is never bypassed. The
+mask is **not** written into the contract or the generated dbt project.
+Keep enforcing it in Unity.
 
 ## Common errors
 
-### `CatalogConfigError: databricks-sdk missing`
+### `CatalogConfigError: databricks-sdk is not installed`
 Run `pip install "data-product-forge[databricks]"`.
 
-### `CatalogPermissionError: USE SCHEMA on main.biz_lab required`
-Suggestion list contains:
+### `CatalogPermissionError: Unity denied a metadata read on ...`
+The suggestions include:
 ```sql
-GRANT USE SCHEMA ON SCHEMA main.biz_lab TO `analyst@example.com`;
+GRANT USE CATALOG ON CATALOG `main` TO `<principal>`;
+GRANT USE SCHEMA ON SCHEMA `main.biz_lab` TO `<principal>`;
+GRANT BROWSE ON TABLE `main.biz_lab` TO `<principal>`;
 ```
+For a schema-level failure, grant `BROWSE` on the catalog instead of
+the last line.
 
-### `CatalogConnectionError: 401 Unauthorized`
-PAT expired or revoked. Generate a new one in the workspace UI
-(User Settings → Access tokens) and rerun `fluid ai setup --source`.
-
-### Lineage tab empty in the forged contract
-Likely missing `SELECT ON system.access.table_lineage`. Adapter
-soft-fails; forge still works. Granting upgrades subsequent runs.
+### `CatalogConnectionError: Unity metadata read failed for ...`
+Check the message. For an expired or revoked token, generate a new one
+in the workspace UI (User Settings → Developer → Access tokens) and
+rerun `fluid ai setup --source unity --name unity-prod`.
 
 ## See also
 

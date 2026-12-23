@@ -1,15 +1,15 @@
 # Snowflake Horizon Catalog
 
-Source-side catalog adapter for **Snowflake Horizon**. Reads
-`INFORMATION_SCHEMA`, `OBJECT_TAGS` (governance), `OBJECT_DEPENDENCIES`
-(lineage), `SYSTEM$CLASSIFY` (auto-PII classification), and the
-business descriptions / certified-vs-sandbox markers Horizon sets
-on every object.
+Source-side catalog adapter for **Snowflake Horizon**. `from-source`
+reads base tables from `INFORMATION_SCHEMA` (columns, comments,
+primary keys, table owner) and object tags on tables from
+`ACCOUNT_USAGE.TAG_REFERENCES`. Views are not read.
 
-> **Recommended for:** any Snowflake-first team. Horizon's metadata
-> is among the richest available in any commercial warehouse —
-> forge-cli reads all of it and turns it into Logical model + Fluid
-> contract + dbt transformation.
+It does not read lineage or glossaries, keeps no tags per column, does not run
+`SYSTEM$CLASSIFY`, and does not write sensitivity policies.
+
+> **Recommended for:** Snowflake-first teams that keep table and
+> column comments and tag their tables with owner and domain.
 
 ## Install
 
@@ -19,72 +19,66 @@ pip install "data-product-forge[snowflake]"
 
 Adds the `snowflake-connector-python` runtime dep. Default install
 ships without it; the adapter raises `CatalogConfigError` with the
-exact `pip install` command if you call it without the extra.
+`pip install` command if you call it without the extra.
 
 ## Privileges to grant
 
-The adapter is **read-only on metadata** — never reads data values.
-Required privileges depend on what you want forge-cli to see.
+The adapter is **read-only on metadata** and never reads data values.
 
 ### Minimum (list + introspect tables)
 
 ```sql
 -- Run as a role that can grant on the database / schema.
+GRANT USAGE ON WAREHOUSE COMPUTE_WH TO ROLE ANALYST;
 GRANT USAGE ON DATABASE BIZ_LAB TO ROLE ANALYST;
 GRANT USAGE ON SCHEMA BIZ_LAB.SEEDED TO ROLE ANALYST;
 GRANT REFERENCES ON ALL TABLES IN SCHEMA BIZ_LAB.SEEDED TO ROLE ANALYST;
 GRANT REFERENCES ON FUTURE TABLES IN SCHEMA BIZ_LAB.SEEDED TO ROLE ANALYST;
 ```
 
-### Full (also reads tags + lineage + sensitivity)
+### Full (also reads table tags)
 
 ```sql
--- Tag reads — Horizon governance signal.
-GRANT APPLY TAG ON ACCOUNT TO ROLE ANALYST;
--- (or, for a tighter scope: SHARE the relevant tag references)
-
--- Lineage reads from ACCOUNT_USAGE (24h-lagged).
+-- Tag reads come from ACCOUNT_USAGE (lagged).
 GRANT IMPORTED PRIVILEGES ON DATABASE SNOWFLAKE TO ROLE ANALYST;
-
--- SYSTEM$CLASSIFY usage.
-GRANT EXECUTE TASK ON ACCOUNT TO ROLE ANALYST;  -- if running classification on demand
 ```
 
-If you skip the "full" block, the adapter soft-fails on those reads
-(empty tags / empty lineage / no sensitivity) — you still get a
-working forge from `INFORMATION_SCHEMA` alone.
+If you skip this block, tag reads come back empty and you still get a
+forge from `INFORMATION_SCHEMA` alone. The same privilege lets the MCP
+`source_catalog` tool read lineage from `OBJECT_DEPENDENCIES`;
+`from-source` does not.
 
 ## Authentication methods
 
 | Method | When to use | Setup |
 |---|---|---|
-| **`key_pair`** ★ | Default for production. Most secure — no password. | Generate an RSA key pair with `openssl genrsa -out key.p8 2048`; upload public to Snowflake user; point adapter at `key.p8`. |
-| `password` | Quickstart / local dev | Set `SNOWFLAKE_PASSWORD` env var or store in OS keyring. |
-| `externalbrowser` | SSO / Okta / Azure AD | Adapter pops a browser window for SAML; Snowflake handles the rest. |
-| `oauth` | Federated identities | OAuth bearer token (short-lived, refreshed externally). |
+| **`private_key`** ★ | Default for production. No password. | Generate an RSA key pair with `openssl genrsa -out key.p8 2048`; upload the public key to the Snowflake user; give the wizard the path to `key.p8`. |
+| `oauth` | Federated identities | OAuth token (short-lived, refreshed externally). |
+| `sso` | SSO / Okta / Azure AD | A browser window opens for sign-in. |
+| `password` | Legacy, not recommended | Set `SNOWFLAKE_PASSWORD` or store it in the OS keyring. |
 
-★ `key_pair` is the recommended path. The setup wizard pre-fills it.
+★ `private_key` is the recommended path and the wizard default.
 
 ## Setup
 
 ```bash
 fluid ai setup --source snowflake --name snowflake-prod
-# ? Catalog: snowflake
-# ? Account: myorg-abc12345        (the part before .snowflakecomputing.com)
-# ? Username: analyst@example.com
-# ? Auth method:
-#   ★ key_pair (recommended)
-#     password
-#     externalbrowser
-#     oauth
-# ? Private key path: /Users/me/.ssh/snowflake_key.p8
-# ? Private key passphrase: ******     (optional; stored in keyring if set)
-# ? Default warehouse: COMPUTE_WH
-# ? Default role: ANALYST
-# ? Default database: BIZ_LAB
-# ? Default schema:   SEEDED
-# ✓ Saved to ~/.fluid/sources.yaml (secrets in OS keyring)
+# Auth methods for snowflake:
+#   1. Key-pair (recommended; rotation-friendly) ★
+#   2. OAuth (Snowflake-managed)
+#   3. SSO / External Browser (interactive)
+#   4. Password (legacy; not recommended)
+# Pick an auth method [1-4, default=1]:
+# Snowflake account locator (e.g. abc-xyz.us-east-1)
+# Snowflake user
+# Path to private key (.p8 or .pem)
+# Private key passphrase (leave blank if none):
+# Snowflake role (optional)
+# Snowflake warehouse (optional)
 ```
+
+The wizard does not ask for a default database or schema: pass
+`--database` and `--schema` to `from-source`.
 
 Or set env vars directly:
 
@@ -111,31 +105,33 @@ fluid forge data-model from-source \
   -o biz_lab.fluid.yaml
 
 # Output:
-#   biz_lab.fluid.yaml             — Fluid 0.7.2 contract
-#   biz_lab.fluid.yaml.model.json  — Logical IR sidecar (DV2 hubs/links/sats)
-#   biz_lab.semantics.osi.yaml     — OSI v0.1.1 standalone
+#   biz_lab.fluid.yaml                      Fluid contract (0.7.6, or 0.7.7
+#                                           when it carries relationships)
+#   biz_lab.fluid.yaml.model.json           Logical IR sidecar
+#   biz_lab.fluid.yaml.model.md             Data model document
+#   biz_lab.fluid.yaml.semantics.osi.yaml   OSI standalone
 
 # 3. Generate dbt transformations from the same contract.
 fluid generate transformation biz_lab.fluid.yaml -o ./dbt_biz_lab --dbt-validate
 ```
 
-You'll see a cost summary at the end of step 2 with token usage
-per stage. If catalog reads are slow, the adapter logs each query
-at `--verbose`.
+`--schema` defaults to `PUBLIC` in the adapter.
 
 ## What lands where
 
+::: warning A domain stops the forge in 0.53.0
+A `domain` table tag is written to `metadata.domain`, which the contract schema refuses. The run fails validation and writes no contract.
+:::
+
 | Snowflake source | Forge output |
 |---|---|
-| Table `COMMENT` | `OSIDataset.fields[].expression.description` |
-| Column `COMMENT` | `OSIDataset.fields[].expression.description` |
+| Table `COMMENT` | `OSIDataset.description` |
+| Column `COMMENT` | `OSIDataset.fields[].description` |
 | Primary key | `OSIDataset.primary_key[]` |
-| Foreign key | `OSIRelationship[]` (deterministic, not LLM-inferred) |
-| `OBJECT_TAGS.domain` | `metadata.domain` (Fluid contract) + industry hint |
-| `OBJECT_TAGS.owner_team` | `metadata.owner.team` (system roles like ACCOUNTADMIN excluded) |
-| `OBJECT_TAGS.sensitivity` | `agentPolicy.sensitiveData[]` + dbt `meta:` |
-| `OBJECT_DEPENDENCIES` | `metadata.lineage.upstream[]` + DV2 link inference (V1.5 Sprint E) |
-| `SYSTEM$CLASSIFY` results | OSI `custom_extensions[]` for downstream policy enforcement |
+| Foreign key | Not used. `OSIRelationship[]` comes from `_id` column names. |
+| Table tag `domain` (also `business_domain`, `data_domain`, `subject_area`) | `metadata.domain` (see the warning above) |
+| Table tag `team`, `owner`, `owner_team` and similar | `metadata.owner.team` |
+| Table owner role (when no tag) | `metadata.owner.team`, except system roles |
 
 ## System roles never become owners
 
@@ -147,28 +143,25 @@ business team, not the role that ran the DDL.
 
 ## Common errors
 
-### `CatalogConfigError: snowflake-connector-python missing`
+### `CatalogConfigError: snowflake-connector-python is not installed`
 Run `pip install "data-product-forge[snowflake]"`.
 
-### `CatalogPermissionError: USAGE on schema BIZ_LAB.SEEDED required`
-The adapter's suggestion list contains the exact GRANT command:
-```sql
-GRANT USAGE ON SCHEMA BIZ_LAB.SEEDED TO ROLE ANALYST;
-```
+### `CatalogPermissionError: Catalog denied a metadata read on ...`
+The suggestions include a `Fix: run` line with `GRANT USAGE` and
+`GRANT REFERENCES` statements. Replace `<role>` with your role.
 
-### `CatalogConnectionError: 250001 (08001): Failed to connect`
+### `CatalogConnectionError: Snowflake connection failed: ...`
 Check `SNOWFLAKE_ACCOUNT` matches the part before
-`.snowflakecomputing.com` in the Snowsight URL — not the full host,
-and not just the org name.
+`.snowflakecomputing.com` in the Snowsight URL (not the full host,
+and not just the org name).
 
-### Lineage / tags come back empty
+### Tags come back empty
 Likely missing `IMPORTED PRIVILEGES ON DATABASE SNOWFLAKE` for the
-ACCOUNT_USAGE share. The adapter soft-fails on these reads (forge
-still works) — granting the privilege upgrades subsequent runs.
+ACCOUNT_USAGE share. The forge still works.
 
 ## See also
 
 - [Catalog index](README.md)
 - [`fluid forge data-model from-source`](../forge.md)
-- [Snowflake provider page](../../providers/snowflake.md) — for the
+- [Snowflake provider page](../../providers/snowflake.md): for the
   publish-target side (write contracts back to Snowflake).
