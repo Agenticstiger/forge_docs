@@ -494,7 +494,7 @@ split into files.
 
 **`bundleDigest` does not depend on the layout.** It is computed over the
 resolved document, so the flat contract and its split layout give the same tgz
-digest (`sha256:7e8e53…` for the quickstart product without an overlay).
+digest (`sha256:2c5811…` for the quickstart product without an overlay).
 
 **`fluid contract digest` resolves the refs first** *(since 0.41.0)*, with no
 environment overlay and with `{{ env.* }}` left as written. An edit inside a
@@ -506,9 +506,9 @@ pin again for an upstream written as fragments if the pin is older.
 
 ```console
 $ fluid contract digest contract.fluid.yaml
-sha256:d86a03af64f3ff55257bd0386d4c9a6664c1c429acc4fd8166a2e0f4be796b39
+sha256:e3d9586ed45cc0bb96fd2bafe7f348cb17f72a116aa1d53706ba967fb694936c
 $ fluid contract digest ../customer-360-flat/contract.fluid.yaml
-sha256:d86a03af64f3ff55257bd0386d4c9a6664c1c429acc4fd8166a2e0f4be796b39
+sha256:e3d9586ed45cc0bb96fd2bafe7f348cb17f72a116aa1d53706ba967fb694936c
 ```
 
 ## Sharing a contract outside the CLI
