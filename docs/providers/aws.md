@@ -31,7 +31,7 @@ The AWS provider turns a FLUID contract into cloud resources.
 
 *(from 0.27.0)* Redshift is part of this provider, not a provider of its own: a contract whose `builds[].execution.runtime.platform` is `redshift` is served by `aws`, and `--provider redshift` exits 2 with `Provider 'redshift' was retired: Redshift is part of the aws provider; use --provider aws`. `binding.platform: redshift` was never valid in any schema; bind to `aws`.
 
-- **Plan and apply** — S3 buckets, Glue databases and Glue tables. No Athena workgroup is created: Athena queries run in a workgroup you already have, and `fluid verify` uses `primary` unless you pass `--athena-workgroup` or set `FLUID_ATHENA_WORKGROUP`.
+- **Plan and apply**: S3 buckets, Glue databases and Glue tables. No Athena workgroup is created: Athena queries run in a workgroup you already have, and `fluid verify` uses `primary` unless you pass `--athena-workgroup` or set `FLUID_ATHENA_WORKGROUP`.
 - **Lake Formation governance** — location registration, principal grants, column-limited grants, LF-tags (TBAC), row filters and the bucket policy that goes with the grants. See [Lake Formation](#lake-formation).
 - **Column restrictions**: in `policy.authz.columnRestrictions`, `access: deny` becomes each Lake Formation grant's excluded columns, and `access: mask` *(0.7.6)* a protected Glue view that returns the column masked. See [Column restrictions](#column-restrictions).
 - **Encryption and retention** *(0.7.6)*: SSE-KMS as the bucket default, with a key forge creates (`kms: product`) or one you name, and an S3 lifecycle rule. See [Encryption at rest and retention](#encryption-at-rest-and-retention).
