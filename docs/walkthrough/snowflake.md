@@ -77,7 +77,7 @@ At the keyboard, `fluid forge` asks for a description of the product. You can al
 
 ### What `fluid forge` Contributes
 
-- sends your description and the FLUID skills to the model in one call; on this path it does not read `data/`, `sql/` or `README.md`, so put the sources and columns in the description
+- sends your description and the FLUID skills to the model; on this path it does not read `data/`, `sql/` or `README.md`, so put the sources and columns in the description
 - writes the first `contract.fluid.yaml` and checks it with `fluid validate`
 - gives the data engineer a contract they can refine before opening a PR
 
@@ -428,7 +428,7 @@ exposes:
 At this point the team can merge and continue with the standard execution flow. Preview what the Snowflake provider will create first, then apply:
 
 ::: warning Before the first apply: a database or schema that already exists
-*(since 0.54.0, [forge-cli #1472](https://github.com/Agenticstiger/forge-cli/pull/1472), [forge-cli #1484](https://github.com/Agenticstiger/forge-cli/pull/1484))* An object that does not name this product is refused before anything is applied, and the refusal names it and the `ALTER ... SET COMMENT` statement that marks it. That includes a database or a schema that already exists. `--adopt-tables` takes it over when the plan imports it without replacing it, and nothing of it is compared with the contract. forge writes the product's id as the first line of the comment of each database, schema, table and view it creates (`FLUID product: <id>`). A database and a schema get it when forge creates them and keep their comment after that, so one that exists is never changed. This contract takes both from `SNOWFLAKE_DATABASE` and `SNOWFLAKE_SCHEMA`. See [Taking over an existing object](../providers/snowflake.md#taking-over-an-existing-object).
+*(since 0.54.0, [forge-cli #1472](https://github.com/Agenticstiger/forge-cli/pull/1472), [forge-cli #1484](https://github.com/Agenticstiger/forge-cli/pull/1484))* An existing object that does not name this product is refused before anything is applied, and the refusal names it and the `ALTER ... SET COMMENT` statement that marks it. That includes a database or a schema that already exists. `--adopt-tables` takes it over when the plan imports it without replacing it, and nothing of it is compared with the contract. forge writes the product's id as the first line of the comment of each database, schema and table it creates (`FLUID product: <id>`). A database and a schema get it when forge creates them and keep their comment after that, so one that exists is never changed. This contract takes both from `SNOWFLAKE_DATABASE` and `SNOWFLAKE_SCHEMA`. See [Taking over an existing object](../providers/snowflake.md#taking-over-an-existing-object).
 
 The other way on is to set a database name that does not exist yet, or to declare the database as referenced in `packaging`, so forge writes into it without taking it over. `packaging` needs `fluidVersion` 0.7.6 or later.
 :::

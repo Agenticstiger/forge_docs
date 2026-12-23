@@ -1262,7 +1262,7 @@ For a table `LOANS` this makes `LOANS_SEMANTIC_MODEL`.
 ::: warning Upgrading: the first apply creates a view
 The first `fluid apply` after the upgrade creates a semantic view for each Snowflake expose whose `semantics` can be written as one *(since 0.54.0, [forge-cli #1489](https://github.com/Agenticstiger/forge-cli/pull/1489))*. A table whose semantics cannot gets no view, and nothing else changes for it: see [Which tables get no semantic view](#which-tables-get-no-semantic-view).
 
-Use this release on every machine that applies a product with `semantics`: an earlier one plans to remove the semantic view and stops. Run `fluid apply` before the next `fluid verify --strict`, and run `fluid verify` as the role that deploys, or as a role the contract names as a reader of every table the semantic view joins. See [Changes in 0.54.0](../upgrading.md#changes-in-0-54-0).
+Use 0.54.0 or later on every machine that applies a product with `semantics`: an earlier one plans to remove the semantic view and stops. Run `fluid apply` before the next `fluid verify --strict`, and run `fluid verify` as the role that deploys, or as a role the contract names as a reader of every table the semantic view joins. See [Changes in 0.54.0](../upgrading.md#changes-in-0-54-0).
 :::
 
 | Contract | In the semantic view |
@@ -1338,7 +1338,7 @@ What the view does not carry is named by `fluid plan --tofu` and `fluid apply`, 
 ::: warning Before the first apply after upgrading
 A Snowflake table whose `contract.dq.rules` hold a rule that a data metric function measures gets data metric functions on the first `fluid apply` after the upgrade, and Snowflake bills their serverless runs to the account. To attach none for an expose, set `contract.dq.monitoring.enabled: false` on it (see [Turning them off](#turning-them-off)). They need Enterprise Edition, and the role that runs `fluid apply` must own the table (see [What the roles need](#what-the-roles-need)).
 
-Use this release on every machine that applies a product with quality rules: an earlier one plans to remove the data metric functions and stops, and with `--allow-data-loss` it removes them. Run `fluid apply` before the next `fluid verify --strict`. See [Changes in 0.54.0](../upgrading.md#changes-in-0-54-0).
+Use 0.54.0 or later on every machine that applies a product with quality rules: an earlier one plans to remove the data metric functions and stops, and with `--allow-data-loss` it removes them. Run `fluid apply` before the next `fluid verify --strict`. See [Changes in 0.54.0](../upgrading.md#changes-in-0-54-0).
 :::
 
 ### What becomes a data metric function
