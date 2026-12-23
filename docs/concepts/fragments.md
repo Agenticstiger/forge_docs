@@ -499,9 +499,11 @@ digest (`sha256:2c5811…` for the quickstart product without an overlay).
 **`fluid contract digest` resolves the refs first** *(since 0.41.0)*, with no
 environment overlay and with `{{ env.* }}` left as written. An edit inside a
 fragment changes the digest, and the flat contract and its split layout give
-the same one. A federation `upstreamDigest` pin is computed the same way from
-the upstream's contract file, so the apply-time federation check sees a change
-inside a fragment. Releases before 0.41.0 hashed the root file alone: take the
+the same one. For a `git_registry` upstream,
+the apply-time federation check computes the digest the same way from the
+upstream's contract file, so when it fetches it sees a change inside a
+fragment. A `catalog` or `http_registry` upstream serves its own digest (see
+[Federated upstreams](./federation.md)). Releases before 0.41.0 hashed the root file alone: take the
 pin again for an upstream written as fragments if the pin is older.
 
 ```console

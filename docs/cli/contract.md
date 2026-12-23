@@ -56,7 +56,7 @@ The digest is computed over the parsed contract, not the file text, with the sam
 
 On a contract with no `$ref` entries you can reproduce the hex digits after `sha256:` outside the CLI: convert the YAML to JSON, then `jq -cSj '.' | shasum -a 256`. With `yq` installed, that is `yq -o=json '.' contract.fluid.yaml | jq -cSj '.' | shasum -a 256`.
 
-*(since 0.41.0)* `fluid contract digest` resolves the `$ref` entries of a fragment-layout contract first (see [`fluid split`](./split.md)), with no environment overlay and with `{{ env.* }}` left as written. So a change inside a fragment changes the digest, and a contract and its split layout have the same one. A `$ref` that cannot be resolved gives no digest. The federation check in `fluid apply` reads an upstream's contract the same way. Releases before 0.41.0 hashed the root file alone, so take the pin again for an upstream written as fragments if the pin is older.
+*(since 0.41.0)* `fluid contract digest` resolves the `$ref` entries of a fragment-layout contract first (see [`fluid split`](./split.md)), with no environment overlay and with `{{ env.* }}` left as written. So a change inside a fragment changes the digest, and a contract and its split layout have the same one. A `$ref` that cannot be resolved gives no digest. For a `git_registry` upstream, the federation check in `fluid apply` reads the contract the same way; a `catalog` or `http_registry` upstream serves its own digest. Releases before 0.41.0 hashed the root file alone, so take the pin again for an upstream written as fragments if the pin is older.
 
 Errors:
 

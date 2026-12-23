@@ -247,7 +247,7 @@ When forge splits, it prints the fragment files, then `Layout: Fragment-first (m
 The layout rule lives in the single-prompt AI path. `--blank`, `--offline`, `--no-llm` and `--template` (or `--scaffold`) write a flat `contract.fluid.yaml` even with `--fragments`: the flag is accepted, nothing changes, and forge ends with a `fluid split` hint. `--agent-loop` has no layout code either. As of 0.18.1, `fluid forge --help` does not list `--fragments` or `--no-fragments`. To fragment a contract written by those paths, run [`fluid split`](./split.md).
 :::
 
-If the product federates, note that *(since 0.41.0)* `fluid contract digest` and the federation check resolve `$ref` entries first, so an edit inside a fragment changes the digest. See [`fluid contract digest`](./contract.md#fluid-contract-digest).
+If the product federates, note that *(since 0.41.0)* `fluid contract digest`, and the federation check of a `git_registry` upstream, resolve `$ref` entries first, so an edit inside a fragment changes the digest. See [`fluid contract digest`](./contract.md#fluid-contract-digest).
 
 ## Resume, fork and time-travel
 
