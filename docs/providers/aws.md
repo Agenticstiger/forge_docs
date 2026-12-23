@@ -177,7 +177,7 @@ The seven resources the example above produces:
 | `aws_glue_catalog_database` | `location.database` | The Data Catalog database. |
 | `aws_glue_catalog_table` | `location.table`, `contract.schema` | An external table over `s3://<bucket>/<path>`. A `parquet` table declares the Parquet input and output formats and `ParquetHiveSerDe`, which is what lets Athena read it. |
 | `aws_lakeformation_resource` | `registerLocation: true` | Registers `arn:aws:s3:::<bucket>/<path>` with the Lake Formation service-linked role. |
-| `aws_lakeformation_permissions` (two) | `grants[]` | One resource per grant. The `intern` grant is `table_with_columns` with the two restricted columns excluded. |
+| `aws_lakeformation_permissions` (two) | `grants[]` | One for each of the two principals. The `intern` grant is `table_with_columns` with the two restricted columns excluded. |
 | `aws_s3_bucket_policy` | `grants[]` with an `arn:` principal | Plan-time `count`: zero unless a grantee is in another AWS account. See [Bucket policy](#bucket-policy). |
 
 Declaring more fields adds resources: the [Lake Formation](#lake-formation) fields add `aws_lakeformation_lf_tag`, `aws_lakeformation_resource_lf_tags` and `aws_lakeformation_data_cells_filter`, and the [0.7.6 fields](#encryption-at-rest-and-retention) add `aws_kms_key`, `aws_kms_alias`, `aws_s3_bucket_server_side_encryption_configuration` and `aws_s3_bucket_lifecycle_configuration`.
@@ -796,7 +796,7 @@ For DuckDB builds:
 
 | Contract field | What `fluid apply` writes on AWS | What `fluid verify` checks | Schema |
 |----------------|----------------------------------|----------------------------|--------|
-| `binding.governance.lakeFormation.grants` | `aws_lakeformation_permissions`, one per grant | Not checked on their own; see the column-restrictions check | `0.7.5` |
+| `binding.governance.lakeFormation.grants` | `aws_lakeformation_permissions`: one for each principal on a table *(since the next release)*, see [One grant for each principal](#one-grant-for-each-principal) | Not checked on their own; see the column-restrictions check | `0.7.5` |
 | `exposes[].policy.authz.columnRestrictions` | Excluded columns on each read grant | No principal reaches a restricted column through Lake Formation | `0.7.5` |
 | `binding.governance.lakeFormation.rowFilter` | `aws_lakeformation_data_cells_filter`, granted to nobody | Not checked | `0.7.5` |
 | `exposes[].policy.authz.rowFilters` | A data cells filter per filter, and `SELECT` on it for the read grants of the principal it names | Not checked on its own | `0.7.6` |
@@ -822,7 +822,7 @@ On AWS, access and row- and column-level governance are implemented through **La
 | `governance.lakeFormation.admins` | Nothing: refused. See [Account-wide Lake Formation objects](#account-wide-lake-formation-objects) |
 | `governance.lakeFormation.tagDefinitions` | `aws_lakeformation_lf_tag`, only with `packaging.containers.lfTagVocabulary: isolated`. See [Account-wide Lake Formation objects](#account-wide-lake-formation-objects) |
 | `binding.governance.lakeFormation.registerLocation` | `aws_lakeformation_resource` |
-| `binding.governance.lakeFormation.grants` | `aws_lakeformation_permissions` (column-limited grants use `table_with_columns`) |
+| `binding.governance.lakeFormation.grants` | `aws_lakeformation_permissions` (column-limited grants use `table_with_columns`; see [One grant for each principal](#one-grant-for-each-principal)) |
 | `binding.governance.lakeFormation.bucketPolicy` | Controls the `aws_s3_bucket_policy` written beside the grants *(0.7.6)* |
 | `binding.governance.lakeFormation.tags` | `aws_lakeformation_resource_lf_tags` (TBAC) |
 | `binding.governance.lakeFormation.rowFilter` | `aws_lakeformation_data_cells_filter` (row filter and optional column projection), with no grant |
@@ -907,6 +907,28 @@ Two changes in the module follow from this:
 
 - **Every data cells filter without a column list writes `excluded_column_names`**, an empty list when nothing is excluded. Without it `tofu apply` failed on real AWS with `Provider produced inconsistent result after apply`, so a filter that only restricted rows could not be applied before.
 - **A masked view is built only for a grant that reads and is emitted.** A `DESCRIBE`-only grant no longer gets one, so a contract that had one sees the later `<table>_masked_N` names renumber. The next apply then changes those addresses in state.
+
+#### One grant for each principal
+
+*(since the next release)* Lake Formation keeps one grant for each principal on each table or database, and the module declares it the same way:
+
+- A principal has one `aws_lakeformation_permissions` resource on a table, or on the database when the binding names no `location.table`. It holds the permissions and grant options of every `grants[]` entry that writes the principal the same way, and what a forge Spark job or a masked view's definer needs there.
+- A grant through a row filter has its own resource. So has the whole-table grant of a Spark job or a definer whose `grants[]` entry limits the columns.
+- A role that forge creates for a Spark job, and that `grants[]` also names by its ARN, has two resources. Give such a role no grant option.
+- The addresses of grants, LF-tag associations, data cells filters and view grants name the database and the table, so two tables of one name in two Glue databases keep both. Through 0.54.0 an address named the table and not its database, so the two shared one address and the module kept only the last one's resources. A grant's address also went by its place in `grants[]`.
+- Each grant on a table, database or data cells filter writes `permissions_with_grant_option`, as an empty list when there is none. The exception is a column-limited grant whose principal also has a whole-table grant with a grant option. A grant option that the contract does not name is revoked at the next apply, also one that was added by hand.
+- A changed permission or grant option replaces the principal's grant: the old one is revoked and then the new one is made, so for that moment the principal has none.
+
+For how a state from an earlier release follows the new addresses, see [Lake Formation resources with a new address](../cli/apply.md#lake-formation-resources-with-a-new-address).
+
+#### Two exposes on one table
+
+*(since the next release)* Where `binding.governance.lakeFormation` is on one of the two exposes or both, `fluid validate`, `fluid plan`, `fluid generate iac` and `fluid apply` refuse:
+
+- two exposes on the same Glue database and table (`lakeformation-shared-table`). A masked view counts as a table: with a mask on `orders`, no other expose can be on `orders_masked` in that database;
+- two names that fold to one key of the module, such as the databases `sales-eu` and `sales_eu` (`lakeformation-name-collision`).
+
+The module held only one of the two. Declare the table in one expose, or rename one of them.
 
 #### Column-limited grants
 

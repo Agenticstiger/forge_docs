@@ -787,6 +787,20 @@ Each line names the table and the policy, and the column for a mask, with its wa
 
 A state that refuses the write stops the run before anything is planned, with `opentofu_trashed_not_dropped`: run again with a role that may write the state, or run the printed `tofu state rm` command. Without `databricks-sdk`, or when the read fails, the alert is left as it was, with a note, and the apply fails as in 0.44.0; install `databricks-sdk` and run again, or delete the alert permanently (see the [upgrade notes](../upgrading.md#changes-in-0-45-0)). An apply of a saved plan made before the alert was trashed meets the trashed alert and says to run the apply again. `fluid plan --tofu` does the same before it saves its plan: see [`fluid plan`](./plan.md).
 
+### Lake Formation resources with a new address
+
+*(since the next release)* The addresses of Lake Formation grants, LF-tag associations and data cells filters [name the database and the table](../providers/aws.md#one-grant-for-each-principal), so a state that 0.54.0 or earlier wrote holds them under other addresses. The module carries a `moved` block for each earlier address that stood for one resource. A block goes by the place in `grants[]`, so `fluid apply`, its `--dry-run`, `fluid plan --tofu`, [`fluid diff`](./diff.md) and `fluid verify --state-drift` also compare what the state holds with what the module declares. Where another address declares the same grant, tags or filter, they plan again with a `moved` block for it, or with a `removed` block that destroys nothing when that address already holds it.
+
+`fluid apply` and `fluid plan --tofu` list what moves, each old and new address under a line such as `moved:       3 resource(s) have a new address in the state`. A move changes nothing in the cloud by itself. An address that the state forgets is named on a `state:` line.
+
+Where the plan does not settle which address an object belongs to, the run stops with `same_object_destroyed`, names both addresses and applies nothing. `fluid apply plan.json` makes no plan of its own, so it only refuses: make the plan again with `fluid plan --tofu`. Otherwise:
+
+1. Look at both in Lake Formation. A grant stays live when its address leaves the state, and nothing revokes it later, so first revoke there each permission and column that the contract does not give its principal on that table.
+2. Take the address that the contract no longer declares out of the state with `tofu state rm`, which revokes nothing.
+3. Run the command again.
+
+One case that stops this way: a masked view's definer is replaced, and a `grants[]` entry still limits the old definer's columns. Revoke that principal's grant on the whole table in Lake Formation, then follow the steps above.
+
 ### Region-move guard
 
 Before it plans, an OpenTofu apply reads the regions recorded in the contract's existing state. If they differ from the region the contract's bindings pin, it stops:
@@ -1246,6 +1260,7 @@ Each failure prints the typed event name and an `[ERR_<EVENT>]` slug, and exits 
 | `iceberg_table_update_in_place` | A live Iceberg table would be updated in place. See [Live Iceberg tables are not updated in place](#live-iceberg-tables-are-not-updated-in-place). *(since 0.38.0, [forge-cli #1054](https://github.com/Agenticstiger/forge-cli/pull/1054))* |
 | `opentofu_trashed_not_dropped` | *(since 0.45.0)* A trashed Databricks owner alert could not be removed from the state. Run again with a role that may write the state, or run the printed `tofu state rm` command. See [A trashed Databricks alert](#a-trashed-databricks-alert). |
 | `opentofu_region_moved` | State holds the contract's resources in another region than its bindings name. |
+| `same_object_destroyed` | *(since the next release)* The plan can destroy a Lake Formation grant, tag association or filter at one address while another declares it, or does not show which address it belongs to. Nothing is applied. See [Lake Formation resources with a new address](#lake-formation-resources-with-a-new-address). |
 | `packaging_transition_blocked` | A container's ownership flips under existing state. See [Packaging modes](#packaging-modes). |
 | `iceberg_catalog_move_blocked` | *(since 0.20.0, [forge-cli #707](https://github.com/Agenticstiger/forge-cli/pull/707))* State holds Glue resources an earlier release created for an AWS Iceberg table that now lives in another catalog. *([forge-cli #709](https://github.com/Agenticstiger/forge-cli/pull/709), since 0.20.0)* Or it holds the Snowflake EXTERNAL VOLUME an earlier release created for a Snowflake Iceberg table in an external catalog. See [Iceberg catalog-move guard](#iceberg-catalog-move-guard). |
 | `opentofu_dataset_access_unreconciled` | State holds a BigQuery dataset an older forge-cli applied with an authoritative access list that holds no owner entry. Give the dataset an owner entry (`bq update` or the console), or keep one of those grantees in `accessPolicy` for one apply. *(since 0.50.0, [forge-cli #1299](https://github.com/Agenticstiger/forge-cli/pull/1299))* An OWNER entry is never revoked, so a dataset that has one no longer stops here: the apply revokes its reader and writer entries and names the stale owner entries it kept. See [First apply after upgrading from 0.16.x or earlier](../providers/gcp.md#first-apply-after-upgrading-from-0-16-x-or-earlier). |

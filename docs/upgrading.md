@@ -2474,6 +2474,30 @@ Each of the other changes of this release carries an upgrade note in forge-cli's
 - **OpenTofu keeps its data directory outside the project, and a local apply keeps its state beside the contract.** See [Environment variables](./advanced/environment-variables.md) and [Local provider](./providers/local.md#where-paths-resolve).
 - **Printed text masks a short credential value only at 6 characters or more.** See [Production troubleshooting](./advanced/production-troubleshooting.md).
 
+## Changes in the next release
+
+On AWS, two tables of one name in two Glue databases keep the Lake Formation governance of both, a changed list of grants touches only the principals that changed, and a grant option follows the contract. Grants, LF-tag associations, data cells filters and view grants get [new addresses](./providers/aws.md#one-grant-for-each-principal) in the OpenTofu state.
+
+This applies to a contract with Lake Formation governance, or with a Spark build on a Glue table where Lake Formation governs new tables.
+
+### Before the first apply
+
+- **A grant option that the contract does not name can be revoked**, also one that was added by hand. The apply replaces the principal's grant for that. `fluid plan --tofu` and `fluid apply --dry-run` list the grants they replace, by address, on the `access grant(s)` line. To keep an option, name it in `permissionsWithGrantOption` first.
+- **Some contracts are refused now**, by `fluid validate` too: [two exposes on one table](./providers/aws.md#two-exposes-on-one-table), or two names that fold to one key, where Lake Formation governance is on one of them or both.
+- **State at the location that contracts without a `packaging` block shared:** run one `fluid apply` with 0.53.0 or 0.54.0 first, which copies it. The new release can refuse that copy with `state_env_shared_undeclared`: see [the shared key](./concepts/state.md#the-shared-key).
+- **A module that you apply with `tofu` yourself**, from `fluid generate iac`: apply the unchanged contract first, and change `grants` in a second step. See [Lake Formation addresses in a module you apply yourself](./cli/generate-iac.md#lake-formation-addresses-in-a-module-you-apply-yourself).
+
+### The first apply
+
+`fluid apply` lists what moves: a line such as `moved:       3 resource(s) have a new address in the state`, then each old and new address. Look at it first with `--dry-run`. An unchanged contract should plan no grant to destroy, apart from a replaced grant for a grant option it does not name. If two tables shared an address, the apply also creates the resources that were missing. Stop if the plan destroys anything else that you did not remove from the contract.
+
+Where the plan does not settle which address a grant belongs to, the run stops with `same_object_destroyed` and applies nothing: see [Lake Formation resources with a new address](./cli/apply.md#lake-formation-resources-with-a-new-address). That includes a masked view's definer that is replaced while a `grants` entry still limits its columns.
+
+### After the first apply
+
+- **Do not go back to 0.54.0 or earlier.** It does not know the new addresses, so its plan destroys each grant and creates it again, in no set order, and a grant can end up revoked. If you must, run `fluid apply` once more with it afterwards and check the grants.
+- **Make a saved plan again.** One from an earlier release still has the old addresses.
+
 ## Changes in 0.54.0
 
 `0.54.0` moves more of a Snowflake contract into Snowflake: quality rules run as data metric functions, `semantics` become a semantic view where one can answer as the contract says, a table keeps the Time Travel retention it declares, a column restriction can select its columns by tag, and an existing database, schema, table, view, task or row access policy is taken over only when its comment names the product, or with `--adopt-tables`. `fluid apply --require-signed` now needs the digest of the release you mean. On AWS, a planner that fails stops the command, and a partition projection change updates the Glue table in place.

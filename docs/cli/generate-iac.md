@@ -163,6 +163,12 @@ Other refusal kinds exist for principals and governance fields: `principal-unmap
 
 The module used to be written without an `aws_mwaa_environment`, and `fluid apply` reported success. The refusal holds when the AWS planner fails on another field, and under `--provider aws` on a multi-cloud contract whose first expose is on another cloud. With `--shadow` the command stops at the refusal; the shadow comparison counts a planned `mwaa.ensure_environment` as an `environment` resource, so an environment missing from a module would show as a native-only gap. A planned operation the AWS module does not create is named in a WARNING line instead of being dropped without a word. Both ways out, and the warnings, are in [Scheduling on AWS](../providers/aws.md#scheduling-on-aws).
 
+### Lake Formation addresses in a module you apply yourself
+
+*(since the next release)* The module carries a `moved` block for each [earlier Lake Formation address](./apply.md#lake-formation-resources-with-a-new-address) that stood for one resource. The blocks go by the place in `grants[]`, and only the `fluid` commands check them against the state. So if you apply the module with `tofu`, upgrade and change `grants[]` in two steps: apply the unchanged contract first. In one step, a grant that the old list and the new one both hold can end up revoked.
+
+For an earlier address that no `moved` block can follow, the command prints a `Note:` with the `tofu state show`, `tofu state mv` or `tofu state rm` lines to run before the first plan.
+
 ### Snowflake columns and types
 
 *([forge-cli #1405](https://github.com/Agenticstiger/forge-cli/pull/1405), [forge-cli #1414](https://github.com/Agenticstiger/forge-cli/pull/1414), since 0.53.0)* `generate iac` refuses, before it writes a module, the column declarations that [`fluid validate`](./validate.md#snowflake-checks) reports for a Snowflake expose, with the kind `column-type` or `snowflake-column-names-collide`:

@@ -247,7 +247,11 @@ What forge can tell about a later environment depends on where the state is.
   ...
 ```
 
-The shared state is checked before it is copied. An answer that claims it for the run's own environment first plans this contract against it, and copies it only when that plan would delete or replace nothing. The plan only reads: it refreshes nothing, takes no lock and saves no plan file, and a data source the module declares is still looked up. A plan that would delete or replace something refuses the copy, with a count and never a resource. This is `prod` claiming the state that `dev` wrote:
+The shared state is checked before it is copied. An answer that claims it for the run's own environment first plans this contract against it, and copies it only when that plan would delete or replace nothing. The plan only reads: it refreshes nothing, takes no lock and saves no plan file, and a data source the module declares is still looked up. A plan that would delete or replace something refuses the copy, with a count and never a resource.
+
+*(since the next release)* A contract with Lake Formation governance that still has its state at the shared location can be refused here on its first apply after the upgrade: where a grant's [address changes](../cli/apply.md#lake-formation-resources-with-a-new-address) and has no `moved` block, the grants of one principal are joined, or a grant is replaced. Run one `fluid apply` with 0.53.0 or 0.54.0 first, which copies the state.
+
+This is `prod` claiming the state that `dev` wrote:
 
 ```text
 ❌ state_env_shared_undeclared  [ERR_STATE_ENV_SHARED_UNDECLARED]
