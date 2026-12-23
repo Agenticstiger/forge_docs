@@ -918,6 +918,7 @@ Each of the other checks has one code, whatever its message says:
 | `ERR_CONTRACT_SOVEREIGNTY` | `sovereignty` against the regions the bindings resolve to |
 | `ERR_CONTRACT_AGENT_POLICY` | `exposes[].policy.agentPolicy` |
 | `ERR_CONTRACT_GOVERNANCE` | [Governance binding checks](#governance-binding-checks-since-0-17-0) |
+| `ERR_CONTRACT_SEMANTIC_VIEW` | *(since 0.54.0, [forge-cli #1489](https://github.com/Agenticstiger/forge-cli/pull/1489))* A note, never a failure: a Snowflake expose whose `semantics` get no semantic view ([Semantics a semantic view cannot hold](#semantics-a-semantic-view-cannot-hold)) |
 | `ERR_CONTRACT_ICEBERG_SINK` | A streaming Iceberg sink ([Iceberg catalog checks](#iceberg-catalog-checks)) |
 | `ERR_CONTRACT_ICEBERG_BINDING` | [Iceberg prerequisite checks](#iceberg-prerequisite-checks-since-0-14-0) |
 | `ERR_CONTRACT_GCP_BINDING` | [GCP binding checks](#gcp-binding-checks-since-0-15-0) |
