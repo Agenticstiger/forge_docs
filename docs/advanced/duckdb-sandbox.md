@@ -9,7 +9,9 @@ From CLI 0.18.0, every DuckDB connection the engine opens runs inside
 DuckDB's own sandbox. SQL in a contract can read and write the contract's
 directory and the locations the contract declares. It cannot read the rest of
 the host, fetch a URL other than a declared `s3://` location, attach another
-database, install an extension, or change those settings.
+database, install an extension, or change those settings. On a DuckDB 2.0
+release the first limit has one gap: see
+[The path check on DuckDB 2.0](#the-path-check-on-duckdb-2-0).
 
 ::: warning Breaking in 0.18.0
 - A declared input, output or acquisition source **outside the allowed
@@ -155,6 +157,30 @@ A refusal of a local apply carries its `why`, its `fix` and its code (`DuckDBSan
 Tools make links of this kind. Keep `node_modules` outside the folder (for pnpm, `--node-linker=hoisted`), keep a dbt local package inside the project and at least as many folders down as `dbt_packages/<name>`, build Bazel with `--symlink_prefix=/`, and build with Nix using `--no-link` or `-o` with a path outside the folder. forge's own OpenTofu runs keep their data directory (`.terraform`) outside the project, in `<user cache>/fluid/tofu-data/`, so a shared plugin cache leaves no links under `.fluid/iac`. For a stack of your own, set `TF_DATA_DIR` to a folder outside the project. The next `init` of a workdir an older release initialised removes the old `.fluid/iac/**/.terraform` and logs `tofu_old_data_dir_removed`.
 
 A declared path that goes up from a folder link, such as `alias/../b.csv` where `alias` is a link, is refused with the fix on every DuckDB version, before a connection opens. Declare the place the link leads to (`data/b.csv`).
+
+## The path check on DuckDB 2.0
+
+*(since 0.51.0, [forge-cli #1349](https://github.com/Agenticstiger/forge-cli/pull/1349))* The DuckDB 2.0 releases (2.0.0 and 2.0.1 so far) check a path against the allowed folders with `..` folded before the links in the path are followed. A path built while a query runs can then pass through a link and name a file outside the allowed folders. [duckdb/duckdb#29765](https://github.com/duckdb/duckdb/pull/29765) changes this, and no DuckDB release carries it yet.
+
+On those releases, a connection that grants local folders or files logs this warning once per run:
+
+```text
+duckdb_path_check_folds_dotdot: DuckDB 2.0.1 checks a file path against the allowed folders with '..' folded before the links in the path are followed, so a path through a link can name a file outside them (DuckDB #29765 changes this; no release carries it yet). Pin duckdb<2 (pip install 'duckdb<2') until a release carries the change, or set FLUID_DUCKDB_PATH_CHECK=strict to refuse forge's DuckDB connections to local files on this DuckDB.
+```
+
+`FLUID_DUCKDB_PATH_CHECK` says what happens:
+
+| Value | On a DuckDB 2.0 release | On another DuckDB |
+| --- | --- | --- |
+| unset, or `warn` (the default) | The warning, and the connection opens | Nothing |
+| `strict` | The connection is refused (`DuckDBSandboxError`) | Nothing |
+| anything else | Refused | Refused |
+
+Case and surrounding spaces are ignored, and an empty value counts as unset.
+
+The setting is read only for a connection that grants local folders or files. A connection that grants none, such as pure in-memory work, is not checked. A project `.env` cannot set it. A dbt build opens DuckDB through dbt-duckdb, not through these connections.
+
+To clear the warning, install a 1.5 release with `pip install 'duckdb<2'`.
 
 ## Statements contract SQL may run
 
