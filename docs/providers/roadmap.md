@@ -21,26 +21,26 @@ ODPS and ODCS are spec exporters, not providers ([`fluid exporters`](../cli/expo
 
 ## Governance by provider
 
-"Available" covers provisioning and builds. Governance is not the same on every cloud. In 0.18.1:
+"Available" covers provisioning and builds. Governance is not the same on every cloud. In 0.53.0:
 
 | Contract field | GCP | AWS | Snowflake | Databricks (from 0.27.0) |
 |---|---|---|---|---|
-| `accessPolicy.grants` | dataset IAM members | not emitted; access is `binding.governance.lakeFormation.grants` | compiled by `fluid policy-compile`, not applied | one `databricks_grant` per principal, scoped by `resources` to the tables it names |
-| `policy.authz.columnRestrictions` | Data Catalog policy tags; with `access: mask`, a BigQuery data policy *(0.19.0)* | Lake Formation excluded columns | not read | Unity Catalog column masks; a denied column reads `NULL` |
-| `policy.privacy.masking` | applied at landing by the DuckDB acquisition runner; checked by `fluid verify` | applied at landing by the DuckDB acquisition runner; checked by `fluid verify` | not read | applied at landing by the DuckDB acquisition runner; refused on an expose another build writes |
+| `accessPolicy.grants` | dataset IAM members | not emitted; access is `binding.governance.lakeFormation.grants` | privileges on the table or view, granted to account roles *(0.51.0)* | one `databricks_grant` per principal, scoped by `resources` to the tables it names |
+| `policy.authz.columnRestrictions` | Data Catalog policy tags; with `access: mask`, a BigQuery data policy *(0.19.0)* | Lake Formation excluded columns | a masking policy per restricted column; `deny` reads as `NULL` *(0.51.0)* | Unity Catalog column masks; a denied column reads `NULL` |
+| `policy.privacy.masking` | applied at landing by the DuckDB acquisition runner; checked by `fluid verify` | applied at landing by the DuckDB acquisition runner; checked by `fluid verify` | refused; nothing applies it on Snowflake *(0.51.0)* | applied at landing by the DuckDB acquisition runner; refused on an expose another build writes |
 | `exposes[].lifecycle.expire` *(0.7.6)* | expiring DAY partitions | S3 lifecycle rule | not read | a Delta history limit, for a table rebuilt in full (`databricks-retention-*` otherwise) |
-| `binding.encryption.kms` *(0.7.6)* | Cloud KMS key ring and key | KMS key as the bucket default | not read | refused |
-| `policy.authz.rowFilters` *(0.7.6)* | a `google_bigquery_row_access_policy` per filter *(0.19.0)* | a Lake Formation data cells filter per filter *(0.19.0)* | not read | a Unity Catalog row filter |
-| Governance labels | labels on the dataset, table and key *(0.19.0)* | tags on the bucket and key, parameters on the Glue table *(0.19.0)* | not read | Unity Catalog tags |
+| `binding.encryption.kms` *(0.7.6)* | Cloud KMS key ring and key | KMS key as the bucket default | refused; Snowflake keys are an account setting *(0.51.0)* | refused |
+| `policy.authz.rowFilters` *(0.7.6)* | a `google_bigquery_row_access_policy` per filter *(0.19.0)* | a Lake Formation data cells filter per filter *(0.19.0)* | one row access policy per table *(0.51.0)* | a Unity Catalog row filter |
+| Governance labels | labels on the dataset, table and key *(0.19.0)* | tags on the bucket and key, parameters on the Glue table *(0.19.0)* | object tags *(0.51.0)*, and column tags *(0.52.0)* | Unity Catalog tags |
 
-`policy.privacy.masking` is applied when the data lands; no cloud receives a dynamic masking policy from it. On GCP, a column restriction with `access: mask` does get a BigQuery data policy *(0.19.0)*. [Governance parity](../concepts/governance-parity.md) compares AWS and GCP in full. The [GCP](./gcp.md#security-governance), [AWS](./aws.md) and [Snowflake](./snowflake.md#snowflake-native-security) pages give the detail.
+`policy.privacy.masking` is applied when the data lands; no cloud receives a dynamic masking policy from it. A column restriction with `access: mask` does get a BigQuery data policy on GCP *(0.19.0)* and a masking policy on Snowflake *(0.51.0)*. [Governance parity](../concepts/governance-parity.md) compares AWS and GCP in full. The [GCP](./gcp.md#security-governance), [AWS](./aws.md) and [Snowflake](./snowflake.md#snowflake-native-security) pages give the detail.
 
 ## Not built yet
 
-Not emitted as of 0.18.1 (checked against the GCP and Snowflake emitters):
+Not emitted in 0.53.0 (checked against the GCP and Snowflake emitters):
 
-- **GCP:** BigQuery dynamic data masking from `policy.privacy.masking`, VPC Service Controls, partitioning and clustering from `binding.properties`. BigQuery row-level security and a data policy for a column restriction with `access: mask` were added in 0.19.0, so they are not in this list.
-- **Snowflake:** grants from `accessPolicy`, masking and row access policies from the contract's `policy` fields.
+- **GCP:** BigQuery dynamic data masking from `policy.privacy.masking`, and VPC Service Controls. Row-level security, a data policy for a column restriction with `access: mask` *(0.19.0)*, and partitioning and clustering *(0.33.0, [Partitioning and clustering](./gcp.md#partitioning-and-clustering))* are built.
+- **Snowflake:** retention from `lifecycle.expire`, which is not read, and anything from `policy.privacy.masking`, `policy.privacy.rowLevelPolicy`, `binding.encryption` or `binding.governance`, which are refused. Grants, column masks, row access policies and tags are built ([Snowflake](./snowflake.md#snowflake-native-security)).
 - **Azure** as a `fluid apply` target.
 
 ## Orchestration code
