@@ -3,7 +3,7 @@
 Deploy data products to Amazon Web Services (S3, Glue, Athena, Lake Formation) with the same contract and CLI commands you use for the other providers.
 
 **Docs Baseline:** CLI `0.53.0`, released on 20 December 2026. A part marked *(since …)* names the release that added it, and a part marked *on forge-cli `main`* is not in a release yet.<br>  <!-- cli-version: historical -->
-**`fluid apply` creates:** S3 buckets and bucket policies, Glue databases and tables, protected views for masked columns, Lake Formation registrations, grants, tags and data cells filters, KMS keys and S3 lifecycle rules. Depending on the contract it also creates Kinesis streams, Redshift Serverless compute and external schemas, Glue Schema Registry subjects, Glue table optimizers and the jobs of [Spark builds](../advanced/spark-iceberg-aws.md)<br>
+**`fluid apply` creates:** S3 buckets and bucket policies, Glue databases and tables, protected views for masked columns, Lake Formation registrations, grants, tags and data cells filters, KMS keys and S3 lifecycle rules. Depending on the contract it also creates Kinesis streams, Redshift Serverless compute and external schemas, Glue Schema Registry subjects, Glue table optimizers, Glue ETL jobs, the jobs of [Spark builds](../advanced/spark-iceberg-aws.md), and the Lambda, Step Functions, EventBridge and S3 notification resources that `orchestration.tasks` names<br>
 **`fluid verify` reads:** Glue, Athena, S3, KMS, Lake Formation
 
 > **Why it matters**
@@ -39,7 +39,7 @@ The AWS provider turns a FLUID contract into cloud resources.
 - **Verification** — `fluid verify` reads Glue, runs an Athena `COUNT(*)` and checks the governance above on the live account. See [Verify on AWS](#verify-on-aws).
 - **Sovereignty validation** — region allow and deny lists are enforced before deployment. See [Data Sovereignty](#data-sovereignty).
 - **IAM policy compilation** — `fluid policy-compile` writes IAM bindings from `accessPolicy`, as advisory output only. See [accessPolicy on AWS](#accesspolicy-on-aws).
-- **Scheduling** *(since 0.52.0, [forge-cli #1373](https://github.com/Agenticstiger/forge-cli/pull/1373))* `fluid apply` creates no AWS schedule. (A streaming [Spark build](../advanced/spark-iceberg-aws.md) is different: `fluid apply` starts its job and keeps it running.) Schedule the product with an engine that runs it (`orchestration.engine: dagster` or `prefect`, or `airflow` for an Airflow you run, each through `fluid generate schedule`; with `airflow`, leave `orchestration.schedule` out of the contract and let `builds[].execution.trigger` drive the DAGs, because `orchestration.schedule` asks AWS for an MWAA environment and is refused), or run `fluid apply --mode amend-and-build` on that cadence from CI. A schedule or trigger that would need AWS to run the product is refused. See [Scheduling on AWS](#scheduling-on-aws).
+- **Scheduling** *(since 0.52.0, [forge-cli #1373](https://github.com/Agenticstiger/forge-cli/pull/1373))* `fluid apply` creates no AWS schedule that runs a product's builds. (An always-on streaming [Spark build](../advanced/spark-iceberg-aws.md) is different: `fluid apply` starts its job, and `fluid apply --mode reconcile` keeps it running.) Schedule the product with an engine that runs it (`orchestration.engine: dagster` or `prefect`, or `airflow` for an Airflow you run, each through `fluid generate schedule`; with `airflow`, leave `orchestration.schedule` out of the contract and let `builds[].execution.trigger` drive the DAGs, because `orchestration.schedule` asks AWS for an MWAA environment and is refused), or run `fluid apply --mode amend-and-build` on that cadence from CI. A schedule or trigger that would need AWS to run the product is refused. See [Scheduling on AWS](#scheduling-on-aws).
 
 ## Working example: Bitcoin price tracker
 
@@ -239,7 +239,7 @@ expose '<exposeId>': column '<column>' is declared 'json', which Hive has no jso
 
 **Refused.**
 
-- `array`, `struct`, `map`, `object`, `record` and `row`, and `array(string)` and the like, written bare. Glue holds them only with element or field types, and a contract before 0.7.7 cannot declare those. On a 0.7.7 contract, a column that declares its `fields`, `element`, or `key` and `value` is exact (see [Nested columns](#nested-columns)); one that declares none is still refused.
+- `array`, `struct`, `map`, `object`, `record` and `row`, and `array(string)` and the like, written bare. Glue holds them only with element or field types, and a contract before 0.7.7 cannot declare those. On a 0.7.7 contract, a column that declares its `fields`, `element`, or `key` and `value` is exact (see [Nested columns](#nested-columns)); one that declares none is still refused, and `object` is refused either way.
 - `bit(n)` with n over 1, which is a bit string, and Hive has none.
 - `geography`, `geometry`, `geom` and `point`. Which encoding a spatial value takes, WKT text or WKB bytes, is the writer's to say; declare `string` (WKT) or `binary` (WKB), whichever the data holds.
 - `hll`, an engine-specific sketch with no Hive column type. Declare `binary` to store its bytes.
@@ -289,9 +289,9 @@ fluidVersion: "0.7.7"
 {"name": "attrs", "type": "map<string,string>"}
 ```
 
-A nested field takes a smaller set of types than a top-level column: `string` (or `str`, `text`, `varchar`), `int` (`integer`, `int32`), `long` (`int64`, `bigint`), `float` (`float32`), `double` (`float64`), `boolean` (`bool`), `binary` (`bytes`), `date`, `timestamp` (`datetime`, `timestamptz`, `timestamp_ltz`), `decimal(p,s)`, and `struct`, `array` and `map`. Any other nested type, such as `smallint`, `json` or `varchar(255)`, is refused.
+A nested field takes a smaller set of types than a top-level column: `string` (or `str`, `text`, `varchar`), `int` (`integer`, `int32`), `long` (`int64`, `bigint`), `float` (`float32`), `double` (`float64`), `boolean` (`bool`), `binary` (`bytes`), `date`, `timestamp` (`datetime`, `timestamptz`, `timestamp_ltz`, and `timestamp(p)` or `timestamp_ltz(p)` with p from 0 to 6), `decimal(p,s)`, `struct` (`record`, `row`), `array` and `map`. Any other nested type, such as `smallint`, `json` or `varchar(255)`, is refused.
 
-A map key that is not a required string is refused with kind `column-type`, as are other nested types Glue cannot hold. The same declared column on a `gcp` BigQuery table is refused: see [BigQuery column types](./gcp.md#exact-warned-and-refused-types). Without `fluidVersion: "0.7.7"` the schema rejects the `fields`, `element`, `key` and `value` keys.
+A map key that is not a required string is refused with kind `column-type`, as are other nested types Glue cannot hold. On a `gcp` BigQuery table the declared shape is written too, with limits of its own: see [Nested columns](./gcp.md#nested-columns). Without `fluidVersion: "0.7.7"` the schema rejects the `fields`, `element`, `key` and `value` keys.
 
 ::: warning A table an earlier release applied changes in place
 Through 0.26.0 the Glue emitter mapped 22 type names and wrote every other one as `string`. That was 47 of the 79 types the schema admits, among them `smallint`, `tinyint`, `int2`, `int4`, `int8`, `real`, `money`, `bit`, `year`, `datetime2`, `timestamptz`, `varbinary` and `blob`, and every array, struct, map, object, record and row. A table an earlier release applied has `string` columns where the table above now has a Hive type, so the next `fluid apply` changes those column types in place, for example `string` to `smallint`.
@@ -568,7 +568,7 @@ For acquisition build properties, see [Source-aligned acquisition](../advanced/s
 
 ## Scheduling on AWS
 
-*(since 0.52.0, [forge-cli #1373](https://github.com/Agenticstiger/forge-cli/pull/1373))* forge creates no AWS schedule or event trigger for a product, so a contract that asks AWS to run it on one is refused: the MWAA case below, and `orchestration.schedule` with `engine: none` or `orchestration.triggers` as [Scheduling without Airflow](#scheduling-without-airflow) describes. `fluid plan`, `fluid generate iac`, `fluid diff` and `fluid apply` all refuse it. Through 0.51.x, `fluid plan` turned a refusal from the AWS schedule planner into a warning (`plan_emitter_check_skipped` or `schedule_planner_failed`) and wrote the plan, while `fluid generate iac` and `fluid apply` refused. A schedule that `dagster`, `prefect`, `kubeflow` or `custom` runs is not refused: AWS plans nothing for it, and the plan needs no AWS account.
+*(since 0.52.0, [forge-cli #1373](https://github.com/Agenticstiger/forge-cli/pull/1373))* forge creates no AWS schedule or event trigger that runs a product's builds, so a contract that asks for one is refused: the MWAA case below, and `orchestration.schedule` with `engine: none` or `orchestration.triggers` as [Scheduling without Airflow](#scheduling-without-airflow) describes. `fluid plan`, `fluid generate iac`, `fluid diff` and `fluid apply` all refuse it. Through 0.51.x, `fluid plan` turned a refusal from the AWS schedule planner into a warning (`plan_emitter_check_skipped` or `schedule_planner_failed`) and wrote the plan, while `fluid generate iac` and `fluid apply` refused. A schedule that `dagster`, `prefect`, `kubeflow` or `custom` runs is not refused: AWS plans nothing for it, and the plan needs no AWS account.
 
 *([forge-cli #715](https://github.com/Agenticstiger/forge-cli/pull/715), since 0.20.0)* An `aws` contract with `orchestration.engine: airflow` and an `orchestration.schedule` asks for an Amazon MWAA environment, and `fluid apply` and `fluid generate iac` refuse it:
 
@@ -701,7 +701,7 @@ Two kinds of planned operation are still only warned about, and the apply goes o
 
 | Warning | What it names |
 |---|---|
-| `aws_orchestration_task_not_emitted` | An `orchestration.tasks` entry. Tasks run in the scheduler, and the module provisions nothing for them |
+| `aws_orchestration_task_not_emitted` | An `orchestration.tasks` entry the module has no resource for. Tasks run in the scheduler, and the module provisions nothing for such a one. It does create what these actions name: `aws.glue.ensure_job`, `aws.stepfunctions.ensure_state_machine`, `aws.lambda.ensure_function`, `aws.lambda.add_permission`, `aws.lambda.create_event_source_mapping`, `aws.eventbridge.ensure_schedule`, `aws.eventbridge.ensure_rule` and `aws.s3.ensure_notification` |
 | `planned_op_not_emitted` | An operation the AWS module does not know, such as another cloud's under `--provider aws` on a multi-cloud contract |
 
 ```text
@@ -799,7 +799,7 @@ For DuckDB builds:
 | `binding.governance.lakeFormation.grants` | `aws_lakeformation_permissions`, one per grant | Not checked on their own; see the column-restrictions check | `0.7.5` |
 | `exposes[].policy.authz.columnRestrictions` | Excluded columns on each read grant | No principal reaches a restricted column through Lake Formation | `0.7.5` |
 | `binding.governance.lakeFormation.rowFilter` | `aws_lakeformation_data_cells_filter`, granted to nobody | Not checked | `0.7.5` |
-| `exposes[].policy.authz.rowFilters` | A data cells filter per filter, and `SELECT` on it for the grants it names | Not checked on its own | `0.7.6` |
+| `exposes[].policy.authz.rowFilters` | A data cells filter per filter, and `SELECT` on it for the read grants of the principal it names | Not checked on its own | `0.7.6` |
 | `exposes[].policy.authz.columnRestrictions` with `access: mask` | A protected Glue view `<table>_masked` and its grants | The restricted columns, as above | `0.7.6` |
 | `binding.governance.lakeFormation.bucketPolicy` | Which grantees get an S3 bucket-policy statement | Not checked | `0.7.6` |
 | `exposes[].lifecycle {retention, expire: true}` | An S3 lifecycle rule on the binding's prefix | The enabled rule and its days | `0.7.6` |
@@ -826,7 +826,7 @@ On AWS, access and row- and column-level governance are implemented through **La
 | `binding.governance.lakeFormation.bucketPolicy` | Controls the `aws_s3_bucket_policy` written beside the grants *(0.7.6)* |
 | `binding.governance.lakeFormation.tags` | `aws_lakeformation_resource_lf_tags` (TBAC) |
 | `binding.governance.lakeFormation.rowFilter` | `aws_lakeformation_data_cells_filter` (row filter and optional column projection), with no grant |
-| `exposes[].policy.authz.rowFilters` | `aws_lakeformation_data_cells_filter` and `SELECT` on it for each grant the filter names *(0.7.6)* |
+| `exposes[].policy.authz.rowFilters` | `aws_lakeformation_data_cells_filter`, and `SELECT` on it for each read grant of the principal the filter names *(0.7.6)* |
 | `binding.governance.lakeFormation.maskedViews` | The `definer` and validation connection of the views that serve `access: mask` *(0.7.6)* |
 
 The grants are on the Glue table, or on the database when the binding names no `location.table`. A grant's `principal` is an IAM principal ARN.
@@ -1294,7 +1294,7 @@ under "The region → jurisdiction table is derived".
 
 ## Verify on AWS
 
-The checks, the Athena flags, the result-location order and the IAM list are in [`fluid verify`](../cli/verify.md#s3-and-glue-athena). `fluid verify` checks a binding with `platform: aws`, a `format` that is a Hive file format such as `parquet` or an Iceberg table in the Glue catalog, and `location.database`, `location.table` and `location.bucket`. It runs in the binding's region and checks the live account against the contract. Another binding is reported as having no verifier. That fails the run when nothing at all was verified under `--strict` or `--fail-on-warning`, and always under `--require-every-port`.
+The checks, the Athena flags, the result-location order and the IAM list are in [`fluid verify`](../cli/verify.md#s3-and-glue-athena). `fluid verify` checks a binding with `platform: aws`, a `format` of `parquet` or an Iceberg table in the Glue catalog, and `location.database`, `location.table` and `location.bucket`. It runs in the binding's region and checks the live account against the contract. Another binding is reported as having no verifier. That fails the run when nothing at all was verified under `--strict` or `--fail-on-warning` (unless `--warn-only` is set), and always under `--require-every-port`.
 
 ```bash
 fluid verify contract.fluid.yaml --env dev --strict --out runtime/verify-report.json
@@ -1314,7 +1314,7 @@ fluid verify contract.fluid.yaml --env dev --strict --out runtime/verify-report.
 | Encryption | For `binding.encryption`: `kms:DescribeKey` must answer `Enabled`, then `s3:HeadObject` on up to 1000 objects under the prefix | A key that is not `Enabled`, or an object that is not `aws:kms` with that key: CRITICAL. No object yet: INFO. |
 | Column restrictions | For `columnRestrictions`: `lakeformation:ListPermissions` on tables. No `SELECT` of a read grantee, of a denied principal or of `IAM_ALLOWED_PRINCIPALS` reaches a column it may not read, including grants made outside the contract | CRITICAL. |
 
-CRITICAL fails `--strict`. `--fail-on-warning` also fails a mismatch that is not critical, such as an extra column. A check reported as information only, such as no object yet, does not fail the run. An error fails the command with or without `--strict`.
+CRITICAL fails `--strict`. `--fail-on-warning` also fails a mismatch that is not critical, such as an extra column. A check that only reports that there was nothing to compare, such as no object yet, does not fail the run. An error fails the command with or without `--strict`.
 
 The column-restrictions check lists the permissions the caller can see, so **it must run as a Lake Formation administrator**. When the contract's own grants are missing from the listing, it reports an error, not a pass, because a partial listing cannot be trusted.
 
@@ -1360,7 +1360,7 @@ The release notes for [`0.16.0`](../RELEASE_NOTES_0.16.0.md) and [`0.17.0`](../R
 - **since 0.20.0, [forge-cli #714](https://github.com/Agenticstiger/forge-cli/pull/714):** `fluid apply` validates the contract against its schema before it plans, in every mode. A contract `fluid validate` rejects used to reach `tofu` and could apply with exit 0; it now stops with `apply_contract_invalid`. Run `fluid validate contract.fluid.yaml --env <env>` before you upgrade. See [Contract validation](../cli/apply.md#contract-validation).
 - **since 0.20.0, [forge-cli #715](https://github.com/Agenticstiger/forge-cli/pull/715):** a contract with `orchestration.engine: airflow` and an `orchestration.schedule` fails `fluid apply` and `fluid generate iac` with `unsupported_binding`, kind `mwaa-environment-not-emitted`. It used to apply with exit 0 and create no MWAA environment. Through 0.51.x the fix was `orchestration.engine: none`, which scheduled through EventBridge Scheduler; since 0.52.0 that is refused too. Run the DAGs on an MWAA environment you own, or use a scheduler or CI; see [Scheduling on AWS](#scheduling-on-aws). Planned operations the module does not create are now named in a WARNING line.
 - **Since 0.27.0, [forge-cli #787](https://github.com/Agenticstiger/forge-cli/pull/787):** S3 state is locked on OpenTofu 1.10 or newer. Every role that plans or applies needs `s3:GetObject`, `s3:PutObject` and `s3:DeleteObject` on `<key>.tflock`, or `FLUID_TOFU_S3_LOCKFILE=0`; see [Locking](../concepts/state.md#locking).
-- **Since 0.27.0, [forge-cli #793](https://github.com/Agenticstiger/forge-cli/pull/793):** column types reach Glue faithfully or are refused. A bare `array`, `struct`, `map`, `object`, `record` or `row` column fails `fluid validate`, `fluid generate iac` and `fluid apply` with `column-type`, where it validated and was written as `string`; from contract 0.7.7 one that declares its `fields`, `element`, or `key` and `value` is written as the nested type. The first apply on a table an earlier release created changes the types of columns that were `string`, and needs `--allow-data-loss`. See [Column types](#column-types).
+- **Since 0.27.0, [forge-cli #793](https://github.com/Agenticstiger/forge-cli/pull/793):** column types reach Glue faithfully or are refused. A bare `array`, `struct`, `map`, `object`, `record` or `row` column fails `fluid validate`, `fluid generate iac` and `fluid apply` with `column-type`, where it validated and was written as `string`; from contract 0.7.7 a `struct`, `record`, `row`, `array` or `map` column that declares its `fields`, `element`, or `key` and `value` is written as the nested type. The first apply on a table an earlier release created changes the types of columns that were `string`, and needs `--allow-data-loss`. See [Column types](#column-types).
 - **Since 0.27.0, [forge-cli #794](https://github.com/Agenticstiger/forge-cli/pull/794):** a schedule is never dropped silently. A dotted or long contract id gets a valid, hashed name; an AWS plan the validator refuses now fails `fluid generate iac` and `fluid apply` even without a schedule; a plan that emitted the scheduled Lambda warned `schedule_placeholder_lambda` (the Lambda and the warning are gone since 0.52.0). See [Schedule names and refusals](#schedule-names-and-refusals).
 
 - *(since 0.31.0, [forge-cli #897](https://github.com/Agenticstiger/forge-cli/pull/897))* *(since 0.31.0, [forge-cli #900](https://github.com/Agenticstiger/forge-cli/pull/900))* *(since 0.31.0, [forge-cli #907](https://github.com/Agenticstiger/forge-cli/pull/907))* Three kinds of contract that used to be accepted are refused. A row filter or column restriction with a read grant that could undo it fails with `row-filter-unenforceable` or `column-restriction-unenforceable`; a contract that plans `iam.bind_glue_database`, `iam.bind_s3_bucket`, `athena.create_view`, `redshift.ensure_schema`, `redshift.ensure_table` or `events.ensure_schedule` fails with `aws-op-not-emitted`; and `governance.lakeFormation.admins`, or `tagDefinitions` without `packaging.containers.lfTagVocabulary: isolated`, fails with `lakeformation-admins-not-in-a-product` or `lakeformation-tag-vocabulary-not-owned`. See [Who a grant, a row filter and a column restriction name](#who-a-grant-a-row-filter-and-a-column-restriction-name), [Planned operations the module does not create](#planned-operations-the-module-does-not-create) and [Account-wide Lake Formation objects](#account-wide-lake-formation-objects).

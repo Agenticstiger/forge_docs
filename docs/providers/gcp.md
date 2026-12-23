@@ -187,7 +187,7 @@ binding:
 
 See [OpenTofu state](../concepts/state.md) for the key and the one-time move from the pre-0.17.0 key.
 
-`fluid apply` keeps OpenTofu state locally unless you name a backend. `--state-backend gcs://<bucket>/<prefix>` (or `FLUID_STATE_BACKEND`) puts it in Cloud Storage. A bucket with no prefix gets the prefix `fluid/<id>/gcp` when the spec comes from `FLUID_STATE_BACKEND` or the contract has a `packaging` block, so a contract applied to AWS and GCP through overlays keeps two states. A bucket-only `--state-backend` on any other contract keeps the state at the bucket's root, which every such contract shares: name a prefix, or use `FLUID_STATE_BACKEND`. An earlier per-contract default is migrated with `tofu init -migrate-state`; a state at that key that belongs to another provider is left in place and logged.
+`fluid apply` keeps OpenTofu state locally unless you name a backend. `--state-backend gcs://<bucket>/<prefix>` (or `FLUID_STATE_BACKEND`) puts it in Cloud Storage. A bucket with no prefix gets the prefix `fluid/<id>/gcp` when the spec comes from `FLUID_STATE_BACKEND` or the contract has a `packaging` block, so a contract applied to AWS and GCP through overlays keeps two states. Without `--env`, a bucket-only `--state-backend` on any other contract keeps the state at the bucket's root, which every such contract shares: name a prefix, or use `FLUID_STATE_BACKEND`. An earlier per-contract default is migrated with `tofu init -migrate-state`; a state at that key that belongs to another provider is left in place and logged.
 
 *(since 0.47.0, [forge-cli #1248](https://github.com/Agenticstiger/forge-cli/pull/1248))* With `--env` the state is [that environment's own](../concepts/state.md#one-state-per-environment): a per-contract prefix becomes `fluid/<id>/gcp/<env>`, and local state moves into `.fluid/iac/gcp/<id>/<env>/`. State written before is [asked about once](../concepts/state.md#state-kept-without-an-environment). *(since 0.47.0, [forge-cli #1252](https://github.com/Agenticstiger/forge-cli/pull/1252))* A bucket-only `--state-backend gcs://<bucket>` on a contract without a `packaging` block takes the environment too, with the prefix `fluid/<id>/gcp/<env>` and the id as written. State at the bucket's root, which every such contract shared, is [asked about once and checked before it is copied](../concepts/state.md#the-shared-key).
 
@@ -268,7 +268,7 @@ expose '<exposeId>': column '<column>' is declared 'geometry', which is planar, 
 
 **Refused.**
 
-- `array`, `struct`, `map`, `object`, `record` and `row`, and `array(string)` and the like, when the column declares no `fields`, `element`, or `key` and `value`. BigQuery holds them only as a REPEATED column of an element type or a RECORD with fields. From contract 0.7.7 a column can declare that shape, and then it is written: see [Nested columns](#nested-columns).
+- `array`, `struct`, `map`, `object`, `record` and `row`, and `array(string)` and the like, when the column declares no `fields`, `element`, or `key` and `value`. BigQuery holds them only as a REPEATED column of an element type or a RECORD with fields. From contract 0.7.7 a column can declare that shape, and then it is written: see [Nested columns](#nested-columns). `object` is refused either way.
 - `bit(n)` with n over 1, which is a bit string, and BigQuery has none.
 - A type no table maps, and a type whose parameters are not ASCII.
 
@@ -424,7 +424,8 @@ emitted **nothing**. As of `0.15.0` that expose emits its bucket, and a GCP expo
 still resolves to nothing is reported at validate time: an **error** for `gcs_file`
 without `location.bucket`, a **warning** otherwise. A `bigquery_table` with no
 `location.dataset` goes to a dataset named `default`, and a `pubsub_topic` with no
-`location.topic` to a topic named `<contract id>-topic`. A resource-free module is a hard `generate_iac_empty_module`
+`location.topic` to a topic named `<contract id>-topic`, where every character of the id
+but a letter, a digit and `_` is written as `_`. A resource-free module is a hard `generate_iac_empty_module`
 failure unless you pass `--allow-empty`.
 :::
 
@@ -583,7 +584,7 @@ Refused before the SQL runs (`EmbeddedSqlLandingError`):
 - a landing that is one of the build's own inputs;
 - an expose with `policy.privacy.masking` (`MaskingNotAppliedError`): this path does not apply masking, so a masked gold table must be built another way.
 
-With a `sovereignty` block, the BigQuery tables the build reads and loads are checked against it. In `strict` mode (the default) a breach or a missing region stops the build (`EmbeddedSqlSovereigntyError`), `advisory` warns and `audit` logs; a region in `deniedRegions` stops it in every mode.
+With a `sovereignty` block, the table the build loads is checked against `allowedRegions`, `deniedRegions` and `jurisdiction`, and a BigQuery table it reads for a missing region and for a transfer to another jurisdiction (not checked when `crossBorderTransfer` is `true` or `dataResidency` is `false`). In `strict` mode (the default) a finding stops the build (`EmbeddedSqlSovereigntyError`), `advisory` warns and `audit` logs; a load into a region in `deniedRegions` is stopped in every mode.
 
 ### Acquisition into BigQuery
 
@@ -985,7 +986,7 @@ exposes:
 
 The table gets `time_partitioning: {type: DAY, field: scored_at, expiration_ms: 7776000000}`, so each daily partition is deleted 90 days after its date. Without `partitionBy` it is partitioned by ingestion time and a row lives at least `retention` after it landed. With `partitionBy`, retention counts from the column's date: a backfill of rows older than `retention` lands in expired partitions and is deleted at once (`fluid apply` logs `bigquery_retention_event_time`). Retention does not set a table-level expiration.
 
-BigQuery cannot partition an existing table. Adding `expire: true` to a live table that is not partitioned plans the table's replacement, which `fluid apply` refuses without `--allow-data-loss`; the next build lands the data again. On a table already partitioned on the same column, and when `retention` changes later, it is an in-place update. `partitionBy` must be a list; a scalar fails validation.
+BigQuery cannot partition an existing table. Adding `expire: true` to a live table that is not partitioned plans the table's replacement, which `fluid apply` refuses without `--allow-data-loss`; the next build lands the data again. On a table forge already partitions on the same column, and when `retention` changes later, it is an in-place update. `partitionBy` must be a list; a scalar fails validation.
 
 ### Partitioning and clustering
 
@@ -1061,7 +1062,7 @@ exposes:
         group:analysts@northwind.example: group:analysts@<your-domain>
 ```
 
-Replace `<your-domain>` with the domain of your own groups before `--env gcp` validates. A value is one identity, a list, or `[]` (no identity on this cloud, nothing granted). With `binding.principals` present, every principal GCP acts on must be mapped (`principal-unmapped`): those of the grants, column restrictions and row filters that cover the expose, and `readers` when one of those is declared. The same mapping drives dataset grants and policy-tag readers.
+Replace `<your-domain>` with the domain of your own groups before `--env gcp` validates. A value is one identity, a list, or `[]` (no identity on this cloud, nothing granted). With `binding.principals` present, every principal GCP acts on must be mapped (`principal-unmapped`): those of the grants, column restrictions and row filters that cover the expose, and `readers` when column restrictions or row filters are declared. The same mapping drives dataset grants and policy-tag readers.
 
 ### Prerequisites for governed resources
 
