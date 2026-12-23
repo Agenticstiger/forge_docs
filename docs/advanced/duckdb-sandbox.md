@@ -9,7 +9,9 @@ From CLI 0.18.0, every DuckDB connection the engine opens runs inside
 DuckDB's own sandbox. SQL in a contract can read and write the contract's
 directory and the locations the contract declares. It cannot read the rest of
 the host, fetch a URL other than a declared `s3://` location, attach another
-database, install an extension, or change those settings.
+database, install an extension, or change those settings. On a DuckDB 2.0
+release the first limit has one gap: see
+[The path check on DuckDB 2.0](#the-path-check-on-duckdb-2-0).
 
 ::: warning Breaking in 0.18.0
 - A declared input, output or acquisition source **outside the allowed
@@ -158,7 +160,7 @@ A declared path that goes up from a folder link, such as `alias/../b.csv` where 
 
 ## The path check on DuckDB 2.0
 
-*(since 0.51.0, [forge-cli #1349](https://github.com/Agenticstiger/forge-cli/pull/1349))* The DuckDB 2.0 releases (2.0.0 and 2.0.1 so far) check a path against the allowed folders with `..` folded before the links in the path are followed. A path built while a query runs can then pass through a link and name a file outside the allowed folders. [duckdb/duckdb#29765](https://github.com/duckdb/duckdb/pull/29765) changes this, and no DuckDB release carries it yet. A path that the contract declares is checked by forge-cli as it is opened, on every version.
+*(since 0.51.0, [forge-cli #1349](https://github.com/Agenticstiger/forge-cli/pull/1349))* The DuckDB 2.0 releases (2.0.0 and 2.0.1 so far) check a path against the allowed folders with `..` folded before the links in the path are followed. A path built while a query runs can then pass through a link and name a file outside the allowed folders. [duckdb/duckdb#29765](https://github.com/duckdb/duckdb/pull/29765) changes this, and no DuckDB release carries it yet.
 
 On those releases, a connection that grants local folders or files logs this warning once per run:
 
@@ -174,7 +176,9 @@ duckdb_path_check_folds_dotdot: DuckDB 2.0.1 checks a file path against the allo
 | `strict` | The connection is refused (`DuckDBSandboxError`) | Nothing |
 | anything else | Refused | Refused |
 
-The setting is read only for a connection that grants local folders or files. In-memory work is not checked. A project `.env` cannot set it. A dbt build opens DuckDB through dbt-duckdb, not through these connections.
+Case and surrounding spaces are ignored, and an empty value counts as unset.
+
+The setting is read only for a connection that grants local folders or files. A connection that grants none, such as pure in-memory work, is not checked. A project `.env` cannot set it. A dbt build opens DuckDB through dbt-duckdb, not through these connections.
 
 To clear the warning, install a 1.5 release with `pip install 'duckdb<2'`.
 
