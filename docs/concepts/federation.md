@@ -9,8 +9,9 @@ A `consumes[]` entry names an upstream data product. When that product lives
 in the same workspace, the CLI can read its contract directly. When it lives
 in another team's mesh (another git repository, another catalog), the
 contract records **which** mesh it comes from and a **digest** of the upstream
-contract as it was when you built against it. `fluid apply` then fetches the
-upstream's current digest and warns when it no longer matches.
+contract as it was when you built against it. `fluid apply` then gets the
+upstream's digest, from the source or from its cache, and warns when it no longer
+matches.
 
 ::: warning Needs schema 0.7.6
 `upstreamWorkspace` and `upstreamDigest` need schema **0.7.6** or later. Set
@@ -110,8 +111,9 @@ $ fluid validate contract.fluid.yaml
 
 **4. Apply from the `analytics/` directory.** On the `local` provider the build needs DuckDB: install `data-product-forge[local]` ([DuckDB sandbox](../advanced/duckdb-sandbox.md)). While the upstream is unchanged,
 the check passes silently. After the billing team commits a change to
-`bronze.crm_orders`, the apply still runs, and says why it could not confirm
-the pin:
+`bronze.crm_orders`, an apply that fetches still runs, and says why it could not
+confirm the pin. An apply that finds a cached digest does not fetch and passes
+silently (see [The digest cache](#the-digest-cache)):
 
 ```console
 $ fluid apply contract.fluid.yaml --yes
@@ -171,16 +173,17 @@ affect you (a new description, a new expose) also shows up as drift.
 
 ## `federation/upstreams.yaml`
 
-`fluid apply` reads `federation/upstreams.yaml` from the **current working
-directory**, not from the contract's directory. Run the apply from the
-directory that holds `federation/`. A missing file is an empty list of
-workspaces.
+`fluid apply` reads `federation/upstreams.yaml` from the project directory. For a
+YAML contract that is the working directory when the contract is in it or below it,
+and otherwise the contract's own directory *(since 0.48.0)*. For a `plan.json`, a
+bundle or a release folder it is the working directory. A missing file is an empty
+list of workspaces.
 
 | Key | Required | Values |
 |---|---|---|
 | `id` | yes | 1 to 64 of `A-Z a-z 0-9 _ . -`. Used in file and folder names, so other characters are refused. An `id` made only of dots is refused on forge-cli `main`, not yet in a release ([forge-cli #1473](https://github.com/Agenticstiger/forge-cli/pull/1473)) |
 | `kind` | yes | `git_registry`, `catalog` or `http_registry` |
-| `endpoint` | yes | A URL with an explicit scheme: `https`, `http`, `ssh`, `git`, `git+ssh` or `git+https`. A value starting with `-` is refused, and so is one that [holds a password](#a-password-in-the-endpoint) |
+| `endpoint` | yes | A URL with an explicit scheme. `git_registry` fetches `https`, `http`, `ssh`, `git` and `git+ssh`; `http_registry` and `catalog` fetch `https` and `http`. `git+https` loads but cannot be fetched. A value starting with `-` is refused. On forge-cli `main`, not yet in a release ([forge-cli #1468](https://github.com/Agenticstiger/forge-cli/pull/1468)), so is one that [holds a password](#a-password-in-the-endpoint) |
 | `auth.mode` | no | `none` (default), or a mode that the row's `kind` sends a credential for (see [How each kind finds the digest](#how-each-kind-finds-the-digest)). Any other value sends no credential |
 | `auth.secret_ref` | no | The **name** of an environment variable that holds the secret, read at fetch time. Which variable may go to which host is [the operator's choice](#handling-the-token) |
 
@@ -260,9 +263,9 @@ Windows, do not end an `id` in a dot: the system drops that dot from a folder
 name.
 
 Each git operation is bounded by `FLUID_FEDERATION_TIMEOUT_SECONDS` (default
-30; a non-numeric, zero, negative or infinite value falls back to 30). HTTP
-fetches time out after 15 seconds and do not follow redirects to a private
-address. An endpoint whose host resolves to a private, loopback, link-local or
+30; a non-numeric, zero, negative or infinite value falls back to 30). Each
+HTTP connect, read and write times out after 15 seconds, with no limit on the
+whole fetch, and HTTP fetches do not follow redirects to a private address. An endpoint whose host resolves to a private, loopback, link-local or
 cloud-metadata address is refused for `http_registry` and `catalog` unless the
 host is listed in `FLUID_FEDERATION_HOST_ALLOWLIST` (comma-separated host
 suffixes). See [Network safety](../advanced/network-safety.md).
@@ -385,7 +388,7 @@ $ fluid apply contract.fluid.yaml --yes --no-verify-federation
 ### The digest cache
 
 Each fetched digest is stored in
-`.fluid/federation/<workspace id>.digest-cache.json` under the working
+`.fluid/federation/<workspace id>.digest-cache.json` under the project
 directory:
 
 ```json
@@ -398,7 +401,7 @@ directory:
 
 As of 0.18.1 a cached entry has no expiry, and a later apply uses it **instead
 of fetching**. Once a digest is cached, a change the upstream makes afterwards
-is not seen by applies on that machine until the cache file is deleted. In the
+is not seen by applies that use that cache file until the cache file is deleted. In the
 example above, the apply right after the upstream's change passed silently
 because the first apply had cached the old digest; the drift warning appeared
 only after:
