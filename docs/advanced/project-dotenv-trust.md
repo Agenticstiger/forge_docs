@@ -151,7 +151,7 @@ A project's own credentials still load, and so do names of regions, projects, ac
 
 - A Google credential from a project file must sign in at Google's own services over https, and name no other `universe_domain`, no program and no certificate setting.
 - A credential's path in a project file is read from the folder `fluid` runs in.
-- An endpoint in a project file does not load beside a credential file of yours.
+- An endpoint in a project file does not load beside a Google, gcloud, Azure or Snowflake credential file whose path leads out of the project, or a Google credential that takes its token from a file, an address or the machine. The credential itself still loads, and so does the name of a Snowflake account.
 - dlt takes only `warehouse`, `role`, `private_key` and `private_key_passphrase` as options in a project's own Snowflake connection string or `QUERY`. Put a key file in `SNOWFLAKE_PRIVATE_KEY_PATH`, with an account and not a host.
 
 ### An unlisted name fails closed
