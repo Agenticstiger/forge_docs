@@ -81,8 +81,12 @@ $ fluid bundle contract.fluid.yaml --format tgz
 ℹ️  --out not specified; defaulting to /work/customer-360/gold.customer.analytics_360_v1.fluid.bundle.tgz
    (derived from contract.id; override with --out <path>)
 ✅ Bundle written to /work/customer-360/gold.customer.analytics_360_v1.fluid.bundle.tgz
-   digest: sha256:be260a614ba0e9239b7bb32ac9bf2838717407f92508abf5362f31ede424d690
+   digest: sha256:f1f809c626d32366be8729d33a22cd481bf675e35508905f5ecb88aa29676b03
+   packet: sha256:9bbb3a8ab42567e0ee0e40497c265b29d6fd0ab4be7510c9d85e559b2687038b
+   provenance: gold.customer.analytics_360_v1.fluid.bundle.tgz.provenance.json
 ```
+
+The digest of your run differs: the `fluid init --quickstart` contract records when it was generated (`generated_at`).
 
 The default tgz path gets the same write check an explicit `--out` gets. A
 symlink planted at `<contract id>.fluid.bundle.tgz` cannot point the write at a

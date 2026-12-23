@@ -918,6 +918,7 @@ Each of the other checks has one code, whatever its message says:
 | `ERR_CONTRACT_SOVEREIGNTY` | `sovereignty` against the regions the bindings resolve to |
 | `ERR_CONTRACT_AGENT_POLICY` | `exposes[].policy.agentPolicy` |
 | `ERR_CONTRACT_GOVERNANCE` | [Governance binding checks](#governance-binding-checks-since-0-17-0) |
+| `ERR_CONTRACT_COMPUTE_CLASS` | *(since 0.54.0, [forge-cli #1464](https://github.com/Agenticstiger/forge-cli/pull/1464))* A `computeClass` that `fluid.compute.yaml` cannot answer ([What `fluid validate` checks](./compute.md#what-fluid-validate-checks)) |
 | `ERR_CONTRACT_SEMANTIC_VIEW` | *(since 0.54.0, [forge-cli #1489](https://github.com/Agenticstiger/forge-cli/pull/1489))* A note, never a failure: a Snowflake expose whose `semantics` get no semantic view ([Semantics a semantic view cannot hold](#semantics-a-semantic-view-cannot-hold)) |
 | `ERR_CONTRACT_ICEBERG_SINK` | A streaming Iceberg sink ([Iceberg catalog checks](#iceberg-catalog-checks)) |
 | `ERR_CONTRACT_ICEBERG_BINDING` | [Iceberg prerequisite checks](#iceberg-prerequisite-checks-since-0-14-0) |
@@ -958,7 +959,7 @@ Validation Warnings:
 
 That makes 45 codes a finding can carry, each with a fix and an example.
 
-*(since 0.45.0, [forge-cli #1187](https://github.com/Agenticstiger/forge-cli/pull/1187))* The two dbt checks in the table above add `ERR_CONTRACT_DBT_COLUMN_TYPE` and `ERR_CONTRACT_DBT_RUNTIME_PLATFORM` to those. *(since 0.46.0, [forge-cli #1240](https://github.com/Agenticstiger/forge-cli/pull/1240))* `ERR_CONTRACT_DUPLICATE_BUILD_ID` and `ERR_CONTRACT_DUPLICATE_EXPOSE_ID` add two more, and `ERR_CONTRACT_DQ_RULE_NOT_EXECUTED` a third.
+*(since 0.45.0, [forge-cli #1187](https://github.com/Agenticstiger/forge-cli/pull/1187))* The two dbt checks in the table above add `ERR_CONTRACT_DBT_COLUMN_TYPE` and `ERR_CONTRACT_DBT_RUNTIME_PLATFORM` to those. *(since 0.46.0, [forge-cli #1240](https://github.com/Agenticstiger/forge-cli/pull/1240))* `ERR_CONTRACT_DUPLICATE_BUILD_ID` and `ERR_CONTRACT_DUPLICATE_EXPOSE_ID` add two more, and `ERR_CONTRACT_DQ_RULE_NOT_EXECUTED` a third. *(since 0.54.0, [forge-cli #1464](https://github.com/Agenticstiger/forge-cli/pull/1464))* `ERR_CONTRACT_COMPUTE_CLASS` is one more.
 
 ## Validating a bundle (`.tgz`)
 
