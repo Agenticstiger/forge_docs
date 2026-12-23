@@ -9,8 +9,9 @@ A `consumes[]` entry names an upstream data product. When that product lives
 in the same workspace, the CLI can read its contract directly. When it lives
 in another team's mesh (another git repository, another catalog), the
 contract records **which** mesh it comes from and a **digest** of the upstream
-contract as it was when you built against it. `fluid apply` then fetches the
-upstream's current digest and warns when it no longer matches.
+contract as it was when you built against it. `fluid apply` then gets the
+upstream's digest, from the source or from its cache, and warns when it no longer
+matches.
 
 ::: warning Needs schema 0.7.6
 `upstreamWorkspace` and `upstreamDigest` need schema **0.7.6** or later. Set
@@ -61,9 +62,9 @@ workspaces:
       secret_ref: GITHUB_TOKEN     # name of the environment variable holding the token
 ```
 
-Before you put a real token in CI, read the warning under
-[How each kind finds the digest](#how-each-kind-finds-the-digest) on how the
-token is handled.
+Before you put a real token in CI, read
+[Handling the token](#handling-the-token): a variable other than `GITHUB_TOKEN`
+or `GH_TOKEN`, or a host other than GitHub, needs an allowlist entry.
 
 **3. Pin it in the consuming contract:**
 
@@ -110,8 +111,10 @@ $ fluid validate contract.fluid.yaml
 
 **4. Apply from the `analytics/` directory.** On the `local` provider the build needs DuckDB: install `data-product-forge[local]` ([DuckDB sandbox](../advanced/duckdb-sandbox.md)). While the upstream is unchanged,
 the check passes silently. After the billing team commits a change to
-`bronze.crm_orders`, the apply still runs, and says why it could not confirm
-the pin:
+`bronze.crm_orders`, an apply that fetches still runs, and says why it could not
+confirm the pin. An apply that finds a cached digest does not fetch, so with a
+digest cached before the change it passes silently (see
+[The digest cache](#the-digest-cache)):
 
 ```console
 $ fluid apply contract.fluid.yaml --yes
@@ -156,38 +159,92 @@ part of this check.
 
 `fluid contract digest` and the apply-time check hash the **parsed** contract,
 not its bytes: key order, indentation, quoting, comments and line endings do
-not change the digest, and any change to a value does. Neither resolves
-`$ref`, so a contract composed from fragments is hashed with its `$ref` nodes
-as written, and a change inside a fragment does not change the digest.
+not change the digest, and any change to a value does.
+
+Both hash the contract with its `$ref` fragments resolved *(since 0.41.0)*, so
+a change inside a fragment changes the digest, and a contract and its split
+twin have the same one. A `$ref` that cannot be resolved gives no digest:
+`fluid contract digest` fails, and the check reports the upstream as
+`unreachable`. For a `git_registry` upstream, a `$ref` reaches files inside the
+clone only. Releases before 0.41.0 hashed the root file alone, so re-pin an
+upstream that uses `$ref` if its pin is older.
 
 The digest covers the whole contract, so an upstream change that does not
 affect you (a new description, a new expose) also shows up as drift.
 
 ## `federation/upstreams.yaml`
 
-`fluid apply` reads `federation/upstreams.yaml` from the **current working
-directory**, not from the contract's directory. Run the apply from the
-directory that holds `federation/`. A missing file is an empty list of
-workspaces.
+`fluid apply` reads `federation/upstreams.yaml` from the project directory. For a
+YAML contract that is the working directory when the contract is in it or below it
+and the directory is writable,
+and otherwise the contract's own directory *(since 0.48.0)*. For a `plan.json`, a
+bundle or a release folder it is the working directory. A missing file is an empty
+list of workspaces.
 
 | Key | Required | Values |
 |---|---|---|
-| `id` | yes | 1 to 64 of `A-Z a-z 0-9 _ . -`. Used in file names, so other characters are refused |
+| `id` | yes | 1 to 64 of `A-Z a-z 0-9 _ . -`. Used in file and folder names, so other characters are refused. An `id` made only of dots is refused on forge-cli `main`, not yet in a release ([forge-cli #1473](https://github.com/Agenticstiger/forge-cli/pull/1473)) |
 | `kind` | yes | `git_registry`, `catalog` or `http_registry` |
-| `endpoint` | yes | A URL with an explicit scheme: `https`, `http`, `ssh`, `git`, `git+ssh` or `git+https`. A value starting with `-` is refused |
-| `auth.mode` | no | `none` (default), `github_token`, `basic`, `oidc` (see below) |
-| `auth.secret_ref` | no | The **name** of an environment variable that holds the secret, read at fetch time |
+| `endpoint` | yes | A URL with an explicit scheme. `git_registry` fetches `https`, `http`, `ssh`, `git` and `git+ssh`; `http_registry` and `catalog` fetch `https` and `http`. `git+https` loads but cannot be fetched. A value starting with `-` is refused. On forge-cli `main`, not yet in a release ([forge-cli #1468](https://github.com/Agenticstiger/forge-cli/pull/1468)), so is one that [holds a password](#a-password-in-the-endpoint) |
+| `auth.mode` | no | `none` (default), or a mode that the row's `kind` sends a credential for (see [How each kind finds the digest](#how-each-kind-finds-the-digest)). Any other value sends no credential |
+| `auth.secret_ref` | no | The **name** of an environment variable that holds the secret, read at fetch time. Which variable may go to which host is [the operator's choice](#handling-the-token) |
 
 A row with a bad `id` or `endpoint` is skipped with a
 `federation_workspace_rejected` warning; the other rows still load.
+
+### A password in the endpoint
+
+*On forge-cli `main`, not yet in a release ([forge-cli #1468](https://github.com/Agenticstiger/forge-cli/pull/1468)).* A row
+whose `endpoint` has a `user:password@` part is refused. The file is committed,
+so a password in it is in the repository's history. The message never quotes
+the endpoint:
+
+```console
+$ fluid apply contract.fluid.yaml --yes
+...
+federation_workspace_rejected: id=billing error=federation workspace 'billing': endpoint holds a password. Remove the whole 'user:password@' part; an ssh:// endpoint keeps its 'user@'. For an https:// endpoint, auth.secret_ref names the environment variable that holds the credential, and auth.mode says how it is sent. A git endpoint can also use an ssh:// deploy key or a git credential helper.
+```
+
+The apply goes on, and the pins on that workspace are not checked. To move the
+password out of the file:
+
+1. Take the whole `user:password@` part out of an `https://` endpoint. An
+   `ssh://` endpoint keeps its user name (`ssh://git@host/...`).
+2. Change the password.
+3. Put the new credential in an environment variable, name the variable in
+   `auth.secret_ref`, and set `auth.mode`.
+   [How each kind finds the digest](#how-each-kind-finds-the-digest) says what
+   the variable holds for each `kind`.
+4. Allow the variable for the endpoint's host
+   ([Handling the token](#handling-the-token)).
+5. Delete the workspace's cached clone,
+   `~/.cache/fluid/federation-git/<workspace id>`: its `.git/config` can hold
+   the old password. Delete its [digest cache](#the-digest-cache) too, so that
+   the next apply fetches again.
+
+Forge-cli 0.53.0 and earlier load such a row. Do not count on the refusal to find
+every password: in `https://reader:2024/rest@host`, the part before the `/` reads
+as a port number, and the row loads.
+
+A user name alone is allowed, but leave it out of an `https://` endpoint that
+has an `auth.secret_ref`: with `https://reader@host/...` the credential is not
+sent. Git gets no credential from forge-cli. An `http_registry` or `catalog`
+request that is not refused logs in as `reader` with an empty password.
 
 ### How each kind finds the digest
 
 | `kind` | Request | Authentication |
 |---|---|---|
-| `git_registry` | Clones `endpoint` (depth 1) into `~/.cache/fluid/federation-git/<id>`, or fetches and resets an existing clone, then reads the first of `<productId>/contract.fluid.yaml`, `<productId with dots as slashes>/contract.fluid.yaml`, `<productId>.fluid.yaml` and digests it | `github_token`, `http_token` or `basic`: the secret is put in an `https://` URL as `x-access-token:<secret>@` |
-| `http_registry` | `GET <endpoint>/<productId>/<version>/digest`, expecting the digest as plain text | `basic`: `Authorization: Basic <secret>` (already base64-encoded); `oidc`, `bearer`, `http_token`, `token`: `Authorization: Bearer <secret>` |
-| `catalog` | `GET <endpoint>/products/<productId>/versions/<version>`, expecting JSON `{"digest": "sha256:..."}` | `oidc`, `bearer`, `http_token`, `token`, `catalog_token`: `Authorization: Bearer <secret>` |
+| `git_registry` | Clones `endpoint` (depth 1) into `~/.cache/fluid/federation-git/<id>`, or fetches and resets an existing clone, then reads the first of `<productId>/contract.fluid.yaml`, `<productId with dots as slashes>/contract.fluid.yaml`, `<productId>.fluid.yaml` and digests it | `github_token`, `http_token` or `basic`: the variable holds the token itself, sent as an HTTP Basic login with the user name `x-access-token`. For a server that expects another user name, use an `ssh://` deploy key or a git credential helper |
+| `http_registry` | `GET <endpoint>/<productId>/<version>/digest`, expecting the digest as plain text | `basic`: `Authorization: Basic <secret>`, where the variable holds the base64 form of `user:password`; `oidc`, `bearer`, `http_token`, `token`: `Authorization: Bearer <secret>` |
+| `catalog` | `GET <endpoint>/products/<productId>/versions/<version>`, expecting JSON `{"digest": "sha256:..."}` | `oidc`, `bearer`, `http_token`, `token`, `catalog_token`: `Authorization: Bearer <secret>`. `basic`: as for `http_registry`, on forge-cli `main`, not yet in a release ([forge-cli #1468](https://github.com/Agenticstiger/forge-cli/pull/1468)) |
+
+For a `catalog`, forge-cli 0.53.0 and earlier send no login with `basic`. Make
+the value for `basic` with:
+
+```bash
+printf '%s' 'reader:<password>' | base64 | tr -d '\n'
+```
 
 As of 0.18.1:
 
@@ -198,36 +255,73 @@ As of 0.18.1:
 - A manifest row may carry `product_path_template`; it is accepted but not
   used. The git backend tries the three paths above.
 
+*On forge-cli `main`, not yet in a release ([forge-cli #1473](https://github.com/Agenticstiger/forge-cli/pull/1473)).* A cached
+clone is used only from the folder named after the workspace's `id`, directly
+inside `~/.cache/fluid/federation-git/`. When a link stands in its place, nothing
+is fetched, and the upstream reads as `unreachable` unless the
+[digest cache](#the-digest-cache) has its digest. Remove the link, and the next
+fetch clones into a folder there. The cache folder itself may be a link. On
+Windows, do not end an `id` in a dot: the system drops that dot from a folder
+name.
+
 Each git operation is bounded by `FLUID_FEDERATION_TIMEOUT_SECONDS` (default
-30; a non-numeric, zero, negative or infinite value falls back to 30). HTTP
-fetches time out after 15 seconds and do not follow redirects to a private
-address. An endpoint whose host resolves to a private, loopback, link-local or
+30; a non-numeric, zero, negative or infinite value falls back to 30). Each
+HTTP connect, read and write times out after 15 seconds, with no limit on the
+whole fetch, and HTTP fetches do not follow redirects to a private address. An endpoint whose host resolves to a private, loopback, link-local or
 cloud-metadata address is refused for `http_registry` and `catalog` unless the
 host is listed in `FLUID_FEDERATION_HOST_ALLOWLIST` (comma-separated host
 suffixes). See [Network safety](../advanced/network-safety.md).
 
-::: warning Handling the token
-- **Git.** For `github_token`, `http_token` and `basic`, forge-cli writes the
-  token into the clone URL (`https://x-access-token:<secret>@host/...`) and
-  runs `git clone` with that URL as an argument. It is visible in the process
-  list for the duration of the clone, and git keeps it in the cache clone's
-  remote URL, in `.git/config` under `~/.cache/fluid/federation-git/<id>/`. The
-  clone stays after the job ends.
-- **HTTP and catalog.** The secret goes out in an `Authorization` header to
-  whatever `endpoint` names. Use `https://` endpoints only: `http://` is
-  accepted, and the header then travels unencrypted.
-- **`secret_ref` is an environment variable's name.** Any variable in the job's
-  environment can be named, and its value is sent to the `endpoint` on the same
-  row. Treat an edit to `federation/upstreams.yaml` like a change to a
-  credential: put the file under CODEOWNERS and review every `endpoint` and
-  `secret_ref` change.
+### Handling the token
 
-Give the token read-only access to the one repository it must clone. On a shared
-or long-lived agent, delete `~/.cache/fluid/federation-git/` after the job.
-Better, for a git upstream, use an SSH deploy key
+`federation/upstreams.yaml` names a variable and a host, and the job that runs
+`fluid apply` decides whether the one may be sent to the other *(since 0.20.0)*:
+
+| `secret_ref` | Sent to |
+|---|---|
+| `GITHUB_TOKEN`, `GH_TOKEN` | `github.com`, `api.github.com` and `raw.githubusercontent.com`, with nothing to set |
+| Any variable listed as `NAME@host` in `FLUID_FEDERATION_SECRET_REF_ALLOWLIST` | That host, on any port. `GITHUB_TOKEN` and `GH_TOKEN` keep the three GitHub hosts as well |
+| Any variable listed as `NAME` | Any host an `endpoint` names |
+| Anything else | Nowhere: a fetch that would send it is refused |
+
+```bash
+export FLUID_FEDERATION_SECRET_REF_ALLOWLIST=CATALOG_LOGIN@catalog.example.com
+```
+
+The list is comma-separated. Write the host in full and without a port. Set it
+in the shell or the CI job: while a `.env` or `.env.*` file in the project gives
+it a value, the variable is ignored. A refused fetch sends nothing, and the
+finding says what to add:
+
+```console
+  consumes[0] billing/bronze.crm_orders [unreachable]: federation workspace 'billing': auth.secret_ref 'CATALOG_LOGIN' may not be sent to host 'catalog.example.com'. GITHUB_TOKEN and GH_TOKEN are sent only to api.github.com, github.com, raw.githubusercontent.com; any other variable or host must be listed in FLUID_FEDERATION_SECRET_REF_ALLOWLIST (recommended form: CATALOG_LOGIN@catalog.example.com). The credential was not sent. The pinned digest was NOT checked.
+```
+
+::: warning How the token travels
+- **Only over `https://`.** An `http://` or `git://` endpoint whose `auth` would
+  send a credential is refused in the same way. An `ssh://` endpoint uses your
+  SSH keys and is never sent the token.
+- **Git.** forge-cli hands the token to `git` in that process's environment. It
+  is not in the clone URL, on the command line or in the cached clone's
+  `.git/config`. This needs git 2.31 or later. With a token, git follows no
+  redirect: a renamed repository reads as `unreachable` until `endpoint` names
+  its current URL.
+- **HTTP and catalog.** The secret goes out in an `Authorization` header. A
+  redirect to another host, port or scheme drops the header, and a redirect from
+  `https://` to `http://` is refused.
+- **Clones from before 0.20.0.** Those releases wrote the token into the clone
+  URL, and git kept it in `.git/config` under
+  `~/.cache/fluid/federation-git/<workspace id>/`. The next fetch
+  that reaches git removes it. An apply that reads the digest cache, or that
+  refuses the credential, leaves it there, so delete the folder to be sure.
+
+Prefer `NAME@host` to a bare `NAME`, which lets any change to the file send that
+variable to any host. Review every `endpoint` and `secret_ref` change like a
+change to a credential, and give the token read-only access to the one
+repository it must clone. For a git upstream you can do without a token in
+forge-cli: use an SSH deploy key
 (`endpoint: ssh://git@github.com/<your-org>/billing-mesh.git`) or a git
-credential helper with `auth.mode: none`: forge-cli then puts no token in the
-URL.
+credential helper, with `auth.mode: none`.
 :::
 
 ## What `fluid apply` does
@@ -236,16 +330,16 @@ The check runs during `fluid apply`, after the contract is validated and
 before the apply changes anything. `fluid plan` and `fluid validate` do not
 fetch upstream digests.
 
-::: warning As of 0.18.1, only on the native engine
-The check sits on the native apply path, which the `local` provider uses.
-`aws`, `gcp`, `snowflake` and `confluent` apply through the OpenTofu engine,
-which returns before the check is reached: for a contract bound to one of
-those clouds, `fluid apply` fetches no upstream digest and logs no
-`apply_consumes_drift` line, whatever the pins say. Until that changes, check
-pins yourself before a cloud apply, for example by comparing
-`fluid contract digest` on the upstream's current contract with the pinned
-value.
-:::
+The check runs on the native engine, which the `local` provider uses, and
+*(since 0.41.0)* on the OpenTofu engine that `aws`, `gcp` and `snowflake` use,
+and in the build modes such as `--mode amend-and-build`. Three kinds of apply do
+not run it:
+
+- `--mode reconcile` and `--mode maintain`, which deploy nothing;
+- a dry run of a sealed release directory;
+- a contract with nothing in it but
+  [managed Flink](../advanced/managed-flink-iceberg.md) builds and the exposes
+  they write.
 
 Each federated `consumes[]` entry ends in one of these:
 
@@ -253,8 +347,8 @@ Each federated `consumes[]` entry ends in one of these:
 |---|---|
 | (none) | The upstream digest matches the pin |
 | `drift` | The upstream digest differs from the pin |
-| `unreachable` | The fetch failed (network, authentication, missing file, failed clone). The pin was **not** checked |
-| `unknown-workspace` | `upstreamWorkspace` is not an `id` in `federation/upstreams.yaml` |
+| `unreachable` | The fetch failed (network, authentication, missing file, failed clone), or the credential may not be sent to that endpoint. The pin was **not** checked |
+| `unknown-workspace` | `upstreamWorkspace` is not an `id` in `federation/upstreams.yaml`, or its row there was refused. For a refused row with a valid `id`, the line gives the reason on forge-cli `main`, not yet in a release ([forge-cli #1468](https://github.com/Agenticstiger/forge-cli/pull/1468)) |
 | `not-wired` | The workspace's `kind` is not one of the three above |
 | `unpinned` | `upstreamDigest` is missing. Schema validation refuses this first, so a valid contract does not reach it |
 
@@ -296,11 +390,12 @@ $ fluid apply contract.fluid.yaml --yes --no-verify-federation
 ### The digest cache
 
 Each fetched digest is stored in
-`.fluid/federation/<workspace id>.digest-cache.json` under the working
+`.fluid/federation/<workspace id>.digest-cache.json` under the project
 directory:
 
 ```json
 {
+  "__digest_of": "composed-contract",
   "__updated_at": "2026-10-05T00:18:07Z",
   "bronze.crm_orders@1": "sha256:92280394b3cdf5de3a4bf2725bd079f3fa8210ac15929cfb6ddff0d74e306ba1"
 }
@@ -308,7 +403,7 @@ directory:
 
 As of 0.18.1 a cached entry has no expiry, and a later apply uses it **instead
 of fetching**. Once a digest is cached, a change the upstream makes afterwards
-is not seen by applies on that machine until the cache file is deleted. In the
+is not seen by applies that use that cache file until the cache file is deleted. In the
 example above, the apply right after the upstream's change passed silently
 because the first apply had cached the old digest; the drift warning appeared
 only after:
