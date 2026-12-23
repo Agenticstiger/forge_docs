@@ -437,7 +437,7 @@ This happens at the **driver boundary** — `EngineDriver.project()` masks every
 | Layer | Source | Effect |
 | --- | --- | --- |
 | **PII redaction** | `contract.schema[].sensitivity` ∈ `{pii, phi, sensitive}` | Column stays in the schema; values become `[REDACTED-PII]`. |
-| **Column restriction** | `policy.authz.columnRestrictions` (`access: deny`) or `policy.privacy.masking` | Column is removed entirely from the projection. |
+| **Column restriction** | `policy.authz.columnRestrictions` (any `access`, since 0.54.0) or `policy.privacy.masking` | Column is removed entirely from the projection. |
 
 Both are **alias-proof on the free-form path.** Masking matches by output column *name*, so `SELECT email AS x` would otherwise sneak a PII value past it. The `query_sql` compiler closes that hole by rejecting any reference to a restricted *or* PII column at compile time (string literals are stripped first, so `WHERE label = 'email'` doesn't false-positive). The agent cannot alias the column away.
 
@@ -445,7 +445,7 @@ Both are **alias-proof on the free-form path.** Masking matches by output column
 
 *(since 0.41.0, [forge-cli #1105](https://github.com/Agenticstiger/forge-cli/pull/1105))*
 
-A column is restricted when `policy.authz.columnRestrictions` denies it (`access: deny`), whichever principal the entry names, or `policy.privacy.masking` names it. On an expose with restricted columns, `query` and `query_sql` read through a projection of the columns the contract allows, not through the table. A restricted column is not part of what an expression or a statement can see, however it is written. The name check described above stays as the early, readable refusal.
+A column is restricted when `policy.authz.columnRestrictions` names it (by `columns` or by `tag`) or `policy.privacy.masking` names it. *(since 0.54.0)* Every restriction counts, whatever its `access` (`deny`, `mask` or `allow`) and whichever principal it names: the port serves no masked values. Up to 0.53.0 only `access: deny` and masking rules left a column out. A rule that names a nested field (`address.city`) restricts the top-level column that holds it. The server does not start when which column a rule means cannot be told from the expose's schema, or when `masking` is not a list of rules; `fluid mcp output-port doctor` gives the reason. On an expose with restricted columns, `query` and `query_sql` read through a projection of the columns the contract allows, not through the table. A restricted column is not part of what an expression or a statement can see, however it is written. The name check described above stays as the early, readable refusal.
 
 The examples below run against this expose, served over a CSV file on DuckDB with `ssn` denied:
 

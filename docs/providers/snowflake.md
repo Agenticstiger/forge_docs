@@ -1181,6 +1181,10 @@ These are refused, each with what to change, where they were ignored or not chec
 - a label value or a joined `tags` value that is longer than 256 characters, and a value that is not text
 - a table label, an expose label or a column label that becomes the tag `FLUID_SENSITIVITY` (for example `fluid-sensitivity`), because forge writes that tag itself. Rename the label
 
+### The contract in a comment
+
+*(since 0.54.0)* The contract recorded in the comment of a table or view is the one its author wrote: `{{ env.NAME }}` placeholders stay, and a credential that forge recognises is masked. The first apply after the upgrade updates the comment of an object whose contract has either. The description, labels, tags, domain and layer of a table still show the value of a variable they use.
+
 ### Governance after a build
 
 *(since 0.52.0, [forge-cli #1391](https://github.com/Agenticstiger/forge-cli/pull/1391))* A build that recreates a Snowflake table leaves it governed. Snowflake drops everything attached to a table it replaces: its grants, column masking policies, row access policy and tags. A dbt model builds a `table`, and an `incremental` one under a full refresh, with `CREATE OR REPLACE TABLE`, and inline SQL runs as written. `fluid apply --mode amend-and-build` and `replace-and-build` now apply the Snowflake module a second time after a build that ran on Snowflake: the second apply attaches what the build dropped, and a table nothing replaced plans `+0 ~0 -0`. It is the second apply that [BigQuery](./gcp.md#governance-after-a-dbt-build) gets after a dbt build.

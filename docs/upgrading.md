@@ -2498,6 +2498,8 @@ exposes:
 - The connection checks for orchestrators and Iceberg catalogs read the address they are given. For a host the operator neither chose nor listed, a value that is not an IP address is refused and never looked up as a name, and a metadata address inside the local-use NAT64 range (`64:ff9b:1::/48`) is refused.
 - A project `.env` no longer sets the names that decide what a cosign signature check is made against, and masking covers more of what `fluid` prints and writes. Both are in the upgrade notes.
 
+TODO-0.54.0-SECURITY-LINKS
+
 ### Upgrade notes
 
 **Every command line and pipeline**
@@ -2550,14 +2552,49 @@ exposes:
 - Give a workspace whose `id` is only dots another id, there and in `upstreamWorkspace`; on Windows, also one whose `id` ends in a dot. Remove any link inside `~/.cache/fluid/federation-git/`.
 - `fluid_build.contract_tests` refuses an action's files when it runs from a home directory, a directory that holds one, a system temp directory or the filesystem root. Run it from the project directory, or list that directory in `FLUID_DUCKDB_ALLOWED_DIRS`.
 - The output port MCP server's `describe` tool and `contract.yaml` and `expose.json` resources show `binding` as `platform`, `format` and `tableReference` only, and credential-named keys, in the singular or the plural, as `<omitted>`. A client that read a location or `credentials` from them must read the contract file.
-- A program that embeds the engine can no longer rely on a name, or on `PYTHON_DOTENV_DISABLED`, that an engine call added to `os.environ`, and `load_dotenv` does nothing while a call runs.
+- A program that embeds the engine can no longer rely on a name, or on `PYTHON_DOTENV_DISABLED`, that an engine call added to `os.environ`, and `load_dotenv` does nothing while a call runs. `StageResult.stdout` is returned as the stage wrote it, and exception objects keep their raw values; `stderr`, logs and error text are masked.
 
 **Output that changed**
 
 - Strings that hold a known secret, a `key=value` secret, a URL password or a token-shaped value read `***REDACTED***` in the `--json` error document, the JSON and text outputs of commands, logs and tracebacks. In command JSON and text, a string under a credential-named key (`password`, `api_key`, `client_secret` and the like) reads `***REDACTED***` too, whatever it holds. *(since 0.54.0, [forge-cli #1487](https://github.com/Agenticstiger/forge-cli/pull/1487))* A name whose last word is `pwd`, such as `db_pwd`, `DB-PWD` or `dbPwd`, is read as a password in logs, `--json` output and the documents `fluid` writes. The word is set off by `_`, `-` or a capital after a small letter. A path under a longer name, such as `OLD_PWD`, is kept. Control characters and other unprintable characters in contract text are printed spelled (`\x1b`), and a field that spans lines is indented.
 - Generated Airflow, Prefect and Dagster tasks log parameter names, not values: regenerate a DAG to pick this up. The Meltano stderr logs are replaced with a `0600` file on each run.
 
-TODO-0.54.0-UPGRADE-NOTES
+**Contracts recorded in Glue and Snowflake**
+
+- **Change each password and key that a recorded contract holds.** Earlier releases could record a credential written into a contract, or the value of a variable, in the `fluid_contract` parameter of a Glue table. `fluid apply` leaves the record of an existing table as it is, Glue keeps earlier versions of a table, and the OpenTofu state of the table holds the record too, now and in its earlier versions. A saved `main.tf.json` or plan file and the Snowflake query history can hold one as well. `fluid verify` warns about a Glue record that may hold either; it names the table, not the value, and does not fail.
+- The record now holds the contract as its author wrote it: a variable stays as its `{{ env.NAME }}` placeholder, and a credential that forge recognises is masked. The first apply updates the comment of a Snowflake table or view whose contract has a placeholder or a credential. The description, labels, tags, domain and layer of a table still show the value of a variable they use.
+
+**The MCP output port** (`fluid mcp output-port serve`)
+
+- **If you served an expose whose contract restricts a column with `mask` or `allow`, or has a restriction or masking rule that names a nested field or misspells a column, save the server's audit files before you start it again.** Up to `0.53.0` such a column could reach clients with its real values. Each start deletes audit files older than 30 days, and the oldest ones above 256 MB in all. The `data_access` events for `sample`, `query` and `query_sql` hold the tool, its arguments (credentials masked, SQL text cut at 256 characters) and how the caller signed in. They hold no user's name and not the columns that were returned.
+- Restart running output ports: the contract is read when they start.
+- Clients no longer get a column that a restriction names, whatever its `access`, the principal an `allow` names included. The port serves no masked values. A `query` that reads such a column is refused, and so is `sample` on an expose with every column restricted. To serve it on purpose, bind a second expose to a table that holds what the clients may read.
+- An expose with a `mask` or `allow` restriction is now read as one with `deny` is: `query` sees only the columns `contract.schema` declares, so a measure over another column, or one that writes the table's name before a column, is refused, and the table must have every declared column that is not restricted.
+- The server does not start when a restriction or masking rule names a column that cannot be told from the expose's schema, or when `masking` cannot be read. Write the top-level column as the schema does, declare it, or remove a rule for a column that is gone. `fluid mcp output-port doctor` gives the reason too. A rule that names a nested field (`address.city`) restricts the column that holds it.
+- `fluid mcp output-port doctor` reads files only where `serve` may: pass it the `--readable-paths` that `serve` gets.
+
+**A project `.env`**
+
+- A project's dotenv file sets fewer names: more settings that steer OpenTofu, its providers, the cloud CLIs, libraries and programs are ignored, with a notice. Export them in the shell or CI. Look for `GOOGLE_OAUTH_ACCESS_TOKEN` and `GOOGLE_IMPERSONATE_SERVICE_ACCOUNT` first: without them a run signs in with whatever other Google login it finds, which may be your own. The list is in [What a project's `.env` may set](./advanced/project-dotenv-trust.md#more-names-since-0-54-0).
+- A dlt build stops when a project's own Snowflake connection string or `QUERY` holds an option other than `warehouse`, `role`, `private_key` or `private_key_passphrase`.
+
+**Digests, plans and federation**
+
+- A plan or a sealed release that an older release made, and that holds text not in Unicode NFC, is refused (`apply_plan_digest_plan_text_unbound`; `not-intact` for a release). Run `fluid plan` or seal again, and approve the new digest. Use this release on the machine that applies too: an older one does not check `textDigest`.
+- A contract whose text is not all in NFC (a decomposed accent, for example) gets another digest once: run `fluid contract digest` again and set the new value in `consumes[].upstreamDigest`. An upstream that serves its digest (`http_registry` or `catalog`) serves the new value once it has computed it with this release; then delete `.fluid/federation/<workspace id>.digest-cache.json`.
+- The digest cache of an earlier release is not used, so the upstreams must be reachable on the first run. A contract with two keys that are the same key in canonical JSON has no digest, and `fluid plan` refuses it.
+
+**Reading local outputs**
+
+- `fluid test`, `fluid contract-validation` and `fluid diff` read a local output only where `fluid verify` reads it: the contract's directory, its workspace with the folders searched for upstream contracts, and `FLUID_DUCKDB_ALLOWED_DIRS`. Move an output that lies elsewhere, or list its directory there. A contract that lies directly in a home or temporary directory needs a project folder.
+- `fluid verify` no longer treats `*`, `?` or `[` in an output path as a pattern: for `loans[1].csv` it reports that it could not read the output, where it checked `loans1.csv`.
+
+**Snowflake: after the first apply**
+
+- Use this release on every machine that applies a product with quality rules or `semantics`: an earlier one plans to remove the data metric functions and the semantic view and stops, and with `--allow-data-loss` it removes the functions.
+- Run `fluid apply` before the next `fluid verify --strict` of such a product. Until then verify reports the semantic view and the functions as missing and exits `1`.
+- Run `fluid verify` as the role that deploys, or as a role the contract names as a reader of every table the semantic view joins. Do not grant `SELECT` on the view by hand: verify reports a reader the contract does not name.
+- Writing the marker on a task that runs after others suspends the root of its graph for a moment and starts it again, also when the root belongs to another product.
 
 ### What changed
 
@@ -2574,7 +2611,17 @@ TODO-0.54.0-UPGRADE-NOTES
 - **`fluid profile` measures statistics across related tables in DuckDB** where a large Parquet read is held. The profile is unchanged.
 - **A re-run of a release publish under `object-lock:N`** passes for the objects the first run wrote.
 
-TODO-0.54.0-CHANGES
+- **The MCP output port leaves out every column that a restriction or masking rule names,** not only those with `access: deny`. See [Restricted columns on the query tools](./advanced/mcp.md#restricted-columns-on-the-query-tools).
+- **A column restriction whose columns cannot be told is refused by every reader,** not skipped: both or neither of `columns` and `tag`, a tag no column carries or only a nested field carries, or a `tags` value that is not a list of tag words.
+- **A Snowflake `orchestration.tasks` entry is created as declared or refused.** `<n> HOURS` is written as minutes, and tasks that run `after` one another are changed one at a time.
+- **A generated dbt model writes the declared Snowflake table,** and stops before it builds when a `{{ env.NAME }}` name reads as another object unquoted. Each bound rule keeps its own dbt test.
+- **A plan notice names a table, schema or database whose name differs quoted and unquoted.**
+- **`fluid apply plan.json` works on the plan it checked for the whole run,** also if the file is replaced while it runs.
+- **A contract-test action opens its declared files inside the working directory,** under the limits in the upgrade notes.
+- **A federated git upstream is read from the branch that is its default now,** a `catalog` upstream can use `auth.mode: basic`, and `fluid apply` says why a declared upstream workspace is missing.
+- **`fluid marketplace instantiate --output` keeps the contract's references, and `fluid market --format json` writes one valid JSON document.**
+- **Build banners print contract text as written,** so a bracketed word no longer ends a run, and a long failed Snowflake plan output no longer stalls its explanation.
+- **A host name that cannot be looked up is refused with a message,** and a task written as a name alone no longer stops the AWS planner.
 
 ### Known issues
 
