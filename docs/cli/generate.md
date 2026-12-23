@@ -271,7 +271,7 @@ Two limits. The SQL a contract writes itself (`builds[].properties.sql` and a st
 
 #### How dbt models are named
 
-*On forge-cli `main`, not yet in a release ([forge-cli #1428](https://github.com/Agenticstiger/forge-cli/pull/1428)).* For a Snowflake table the generated model takes the declared database, schema and table as its config, and the project carries a `generate_schema_name` macro that builds it in that schema. See [A dbt model builds the table the module declares](../providers/snowflake.md#a-dbt-model-builds-the-table-the-module-declares).
+*(since 0.54.0, [forge-cli #1428](https://github.com/Agenticstiger/forge-cli/pull/1428))* For a Snowflake table the generated model takes the declared database, schema and table as its config, and the project carries a `generate_schema_name` macro that builds it in that schema. See [A dbt model builds the table the module declares](../providers/snowflake.md#a-dbt-model-builds-the-table-the-module-declares).
 
 *(since 0.16.0)* A multi-stage build emits one model per stage, and the model file is named after the stage's declared output, not the stage's name:
 

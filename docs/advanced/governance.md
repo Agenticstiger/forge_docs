@@ -321,7 +321,7 @@ Besides sovereignty, `fluid apply` emits, and `fluid verify` checks on the live 
 
 The `0.7.6` fields validate only with `fluidVersion: "0.7.6"`. `columnRestrictions` is in `0.7.5` and is enforced there. [Governance parity](../concepts/governance-parity.md) has the emitted resources per cloud, what `fluid verify` checks on each, and what has been measured against a real account.
 
-*On forge-cli `main`, not yet in a release ([forge-cli #1425](https://github.com/Agenticstiger/forge-cli/pull/1425)).* A restriction can select its columns by tag: `tag: pii` instead of `columns` covers the expose's columns whose `tags` hold `pii`, on every cloud that reads restrictions. `tag` is a new field of the `0.7.7` schema. See [Columns selected by tag](../providers/snowflake.md#columns-selected-by-tag).
+*(since 0.54.0, [forge-cli #1425](https://github.com/Agenticstiger/forge-cli/pull/1425))* A restriction can select its columns by tag: `tag: pii` instead of `columns` covers the expose's columns whose `tags` hold `pii`, on every cloud that reads restrictions. `tag` is a new field of the `0.7.7` schema. See [Columns selected by tag](../providers/snowflake.md#columns-selected-by-tag).
 
 On GCP, a principal on a `gcp` binding that is a placeholder is refused at `fluid validate`: a reserved top-level domain (`.example`, `.test`, `.invalid`, `.localhost`) or something that is not an IAM member at all. BigQuery and Cloud Storage refuse them at apply, so none was ever a working grant.
 

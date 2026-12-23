@@ -651,21 +651,21 @@ See [Snowflake checks](../cli/validate.md#snowflake-checks) and [Snowflake: what
 
 ### apply_expect_release_digest
 
-*On forge-cli `main`, not yet in a release ([forge-cli #1480](https://github.com/Agenticstiger/forge-cli/pull/1480)).* `ERR_APPLY_EXPECT_RELEASE_DIGEST`. The documentation link lands on [Production troubleshooting](./production-troubleshooting.md).
+*(since 0.54.0, [forge-cli #1480](https://github.com/Agenticstiger/forge-cli/pull/1480))* `ERR_APPLY_EXPECT_RELEASE_DIGEST`. The documentation link lands on [Production troubleshooting](./production-troubleshooting.md).
 
 - --expect-release-digest, or FLUID_EXPECT_RELEASE_DIGEST, is sha256: and 64 lowercase hex digits. --require-signed needs it: a signature proves who signed a release, not that it is the one you mean
 - Take the digest from the run that sealed the release ('fluid ship --release-dir' prints it) or from its approval, not from the folder you apply
 
 ### apply_expect_release_digest_input
 
-*On forge-cli `main`, not yet in a release ([forge-cli #1480](https://github.com/Agenticstiger/forge-cli/pull/1480)).* `ERR_APPLY_EXPECT_RELEASE_DIGEST_INPUT`. The documentation link lands on [Production troubleshooting](./production-troubleshooting.md).
+*(since 0.54.0, [forge-cli #1480](https://github.com/Agenticstiger/forge-cli/pull/1480))* `ERR_APPLY_EXPECT_RELEASE_DIGEST_INPUT`. The documentation link lands on [Production troubleshooting](./production-troubleshooting.md).
 
 - --expect-release-digest and FLUID_EXPECT_RELEASE_DIGEST name a sealed release; a contract, a plan, a bundle or a folder without release.json is none
 - Apply the release folder 'fluid ship --release-dir &lt;dir&gt;' wrote, or unset the one the message names
 
 ### apply_release_unexpected
 
-*On forge-cli `main`, not yet in a release ([forge-cli #1480](https://github.com/Agenticstiger/forge-cli/pull/1480)).* `ERR_APPLY_RELEASE_UNEXPECTED`. The documentation link lands on [Production troubleshooting](./production-troubleshooting.md).
+*(since 0.54.0, [forge-cli #1480](https://github.com/Agenticstiger/forge-cli/pull/1480))* `ERR_APPLY_RELEASE_UNEXPECTED`. The documentation link lands on [Production troubleshooting](./production-troubleshooting.md).
 
 - The release is not the one --expect-release-digest (or FLUID_EXPECT_RELEASE_DIGEST) names, so nothing was unpacked or applied. An older release of the same signer has a good signature too
 - Apply the release that was approved, or take the digest again from the run that sealed this one, not from the folder you apply

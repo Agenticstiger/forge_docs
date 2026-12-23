@@ -183,9 +183,9 @@ list of workspaces.
 
 | Key | Required | Values |
 |---|---|---|
-| `id` | yes | 1 to 64 of `A-Z a-z 0-9 _ . -`. Used in file and folder names, so other characters are refused. An `id` made only of dots is refused on forge-cli `main`, not yet in a release ([forge-cli #1473](https://github.com/Agenticstiger/forge-cli/pull/1473)) |
+| `id` | yes | 1 to 64 of `A-Z a-z 0-9 _ . -`. Used in file and folder names, so other characters are refused. An `id` made only of dots is refused *(since 0.54.0, [forge-cli #1473](https://github.com/Agenticstiger/forge-cli/pull/1473))* |
 | `kind` | yes | `git_registry`, `catalog` or `http_registry` |
-| `endpoint` | yes | A URL with an explicit scheme. `git_registry` fetches `https`, `http`, `ssh`, `git` and `git+ssh`; `http_registry` and `catalog` fetch `https` and `http`. `git+https` loads but cannot be fetched. A value starting with `-` is refused. On forge-cli `main`, not yet in a release ([forge-cli #1468](https://github.com/Agenticstiger/forge-cli/pull/1468)), so is one that [holds a password](#a-password-in-the-endpoint) |
+| `endpoint` | yes | A URL with an explicit scheme. `git_registry` fetches `https`, `http`, `ssh`, `git` and `git+ssh`; `http_registry` and `catalog` fetch `https` and `http`. `git+https` loads but cannot be fetched. A value starting with `-` is refused. So is one that [holds a password](#a-password-in-the-endpoint) *(since 0.54.0, [forge-cli #1468](https://github.com/Agenticstiger/forge-cli/pull/1468))* |
 | `auth.mode` | no | `none` (default), or a mode that the row's `kind` sends a credential for (see [How each kind finds the digest](#how-each-kind-finds-the-digest)). Any other value sends no credential |
 | `auth.secret_ref` | no | The **name** of an environment variable that holds the secret, read at fetch time. Which variable may go to which host is [the operator's choice](#handling-the-token) |
 
@@ -194,7 +194,7 @@ A row with a bad `id` or `endpoint` is skipped with a
 
 ### A password in the endpoint
 
-*On forge-cli `main`, not yet in a release ([forge-cli #1468](https://github.com/Agenticstiger/forge-cli/pull/1468)).* A row
+*(since 0.54.0, [forge-cli #1468](https://github.com/Agenticstiger/forge-cli/pull/1468))* A row
 whose `endpoint` has a `user:password@` part is refused. The file is committed,
 so a password in it is in the repository's history. The message never quotes
 the endpoint:
@@ -237,7 +237,7 @@ request that is not refused logs in as `reader` with an empty password.
 |---|---|---|
 | `git_registry` | Clones `endpoint` (depth 1) into `~/.cache/fluid/federation-git/<id>`, or fetches and resets an existing clone, then reads the first of `<productId>/contract.fluid.yaml`, `<productId with dots as slashes>/contract.fluid.yaml`, `<productId>.fluid.yaml` and digests it | `github_token`, `http_token` or `basic`: the variable holds the token itself, sent as an HTTP Basic login with the user name `x-access-token`. For a server that expects another user name, use an `ssh://` deploy key or a git credential helper |
 | `http_registry` | `GET <endpoint>/<productId>/<version>/digest`, expecting the digest as plain text | `basic`: `Authorization: Basic <secret>`, where the variable holds the base64 form of `user:password`; `oidc`, `bearer`, `http_token`, `token`: `Authorization: Bearer <secret>` |
-| `catalog` | `GET <endpoint>/products/<productId>/versions/<version>`, expecting JSON `{"digest": "sha256:..."}` | `oidc`, `bearer`, `http_token`, `token`, `catalog_token`: `Authorization: Bearer <secret>`. `basic`: as for `http_registry`, on forge-cli `main`, not yet in a release ([forge-cli #1468](https://github.com/Agenticstiger/forge-cli/pull/1468)) |
+| `catalog` | `GET <endpoint>/products/<productId>/versions/<version>`, expecting JSON `{"digest": "sha256:..."}` | `oidc`, `bearer`, `http_token`, `token`, `catalog_token`: `Authorization: Bearer <secret>`. `basic`: as for `http_registry` *(since 0.54.0, [forge-cli #1468](https://github.com/Agenticstiger/forge-cli/pull/1468))* |
 
 For a `catalog`, forge-cli 0.53.0 and earlier send no login with `basic`. Make
 the value for `basic` with:
@@ -255,7 +255,7 @@ As of 0.18.1:
 - A manifest row may carry `product_path_template`; it is accepted but not
   used. The git backend tries the three paths above.
 
-*On forge-cli `main`, not yet in a release ([forge-cli #1473](https://github.com/Agenticstiger/forge-cli/pull/1473)).* A cached
+*(since 0.54.0, [forge-cli #1473](https://github.com/Agenticstiger/forge-cli/pull/1473))* A cached
 clone is used only from the folder named after the workspace's `id`, directly
 inside `~/.cache/fluid/federation-git/`. When a link stands in its place, nothing
 is fetched, and the upstream reads as `unreachable` unless the
@@ -348,7 +348,7 @@ Each federated `consumes[]` entry ends in one of these:
 | (none) | The upstream digest matches the pin |
 | `drift` | The upstream digest differs from the pin |
 | `unreachable` | The fetch failed (network, authentication, missing file, failed clone), or the credential may not be sent to that endpoint. The pin was **not** checked |
-| `unknown-workspace` | `upstreamWorkspace` is not an `id` in `federation/upstreams.yaml`, or its row there was refused. For a refused row with a valid `id`, the line gives the reason on forge-cli `main`, not yet in a release ([forge-cli #1468](https://github.com/Agenticstiger/forge-cli/pull/1468)) |
+| `unknown-workspace` | `upstreamWorkspace` is not an `id` in `federation/upstreams.yaml`, or its row there was refused. For a refused row with a valid `id`, the line gives the reason *(since 0.54.0, [forge-cli #1468](https://github.com/Agenticstiger/forge-cli/pull/1468))* |
 | `not-wired` | The workspace's `kind` is not one of the three above |
 | `unpinned` | `upstreamDigest` is missing. Schema validation refuses this first, so a valid contract does not reach it |
 
