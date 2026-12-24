@@ -1816,7 +1816,7 @@ In the account's `<account>-fluid-data` fallback bucket, and in a `shared` packa
 }
 ```
 
-*(since the next release)* The address of the job's grant on its table names the database, the table and a digest, and the grant writes an empty `permissions_with_grant_option`. Through 0.54.0 the address in this example was `commerce_orders_stream_lf_spark_writer_order_lines_0`.
+*(since 0.55.0, [forge-cli #1499](https://github.com/Agenticstiger/forge-cli/pull/1499))* The address of the job's grant on its table names the database, the table and a digest, and the grant writes an empty `permissions_with_grant_option`. Through 0.54.0 the address in this example was `commerce_orders_stream_lf_spark_writer_order_lines_0`.
 
 An output with a non-empty `governance.lakeFormation` block keeps its grants as they are, and no settings are read for it. An EMR on EC2 job runs as the cluster's own role, which forge does not know, so it gets no grant and no settings are read.
 

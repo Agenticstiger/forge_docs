@@ -796,7 +796,7 @@ For DuckDB builds:
 
 | Contract field | What `fluid apply` writes on AWS | What `fluid verify` checks | Schema |
 |----------------|----------------------------------|----------------------------|--------|
-| `binding.governance.lakeFormation.grants` | `aws_lakeformation_permissions`: one for each principal on a table *(since the next release)*, see [One grant for each principal](#one-grant-for-each-principal) | Not checked on their own; see the column-restrictions check | `0.7.5` |
+| `binding.governance.lakeFormation.grants` | `aws_lakeformation_permissions`: one for each principal on a table *(since 0.55.0, [forge-cli #1499](https://github.com/Agenticstiger/forge-cli/pull/1499))*, see [One grant for each principal](#one-grant-for-each-principal) | Not checked on their own; see the column-restrictions check | `0.7.5` |
 | `exposes[].policy.authz.columnRestrictions` | Excluded columns on each read grant | No principal reaches a restricted column through Lake Formation | `0.7.5` |
 | `binding.governance.lakeFormation.rowFilter` | `aws_lakeformation_data_cells_filter`, granted to nobody | Not checked | `0.7.5` |
 | `exposes[].policy.authz.rowFilters` | A data cells filter per filter, and `SELECT` on it for the read grants of the principal it names | Not checked on its own | `0.7.6` |
@@ -910,7 +910,7 @@ Two changes in the module follow from this:
 
 #### One grant for each principal
 
-*(since the next release)* Lake Formation keeps one grant for each principal on each table or database, and the module declares it the same way:
+*(since 0.55.0, [forge-cli #1499](https://github.com/Agenticstiger/forge-cli/pull/1499))* Lake Formation keeps one grant for each principal on each table or database, and the module declares it the same way:
 
 - A principal has one `aws_lakeformation_permissions` resource on a table, or on the database when the binding names no `location.table`. It holds the permissions and grant options of every `grants[]` entry that writes the principal the same way, and what a forge Spark job or a masked view's definer needs there.
 - A grant through a row filter has its own resource. So has the whole-table grant of a Spark job or a definer whose `grants[]` entry limits the columns.
@@ -923,7 +923,7 @@ For how a state from an earlier release follows the new addresses, see [Lake For
 
 #### Two exposes on one table
 
-*(since the next release)* Where `binding.governance.lakeFormation` is on one of the two exposes or both, `fluid validate`, `fluid plan`, `fluid generate iac` and `fluid apply` refuse:
+*(since 0.55.0, [forge-cli #1499](https://github.com/Agenticstiger/forge-cli/pull/1499))* Where `binding.governance.lakeFormation` is on one of the two exposes or both, `fluid validate`, `fluid plan`, `fluid generate iac` and `fluid apply` refuse:
 
 - two exposes on the same Glue database and table (`lakeformation-shared-table`). A masked view counts as a table: with a mask on `orders`, no other expose can be on `orders_masked` in that database;
 - two names that fold to one key of the module, such as the databases `sales-eu` and `sales_eu` (`lakeformation-name-collision`).

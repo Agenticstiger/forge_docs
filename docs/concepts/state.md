@@ -31,7 +31,7 @@ With no backend configured, state is a file in the contract's OpenTofu workdir:
 <workspace-dir>/.fluid/iac/<provider>/<contract id, with . and - as _>/
 ├── main.tf.json          # the module apply emitted
 ├── terraform.tfstate     # local state
-└── .fluid-contract       # the contract id, since the next release
+└── .fluid-contract       # the contract id, since 0.55.0
 ```
 
 `<workspace-dir>` is `--workspace-dir`, which defaults to the directory you run
@@ -40,7 +40,7 @@ provider and per folded id. Ids that differ only in `.`, `-` or `_` fold to the
 same directory; give such products different `--workspace-dir` values. A run for an environment uses a directory of its own
 below this one: see [One state per environment](#one-state-per-environment).
 
-*(since the next release)* `fluid apply` writes the contract id to a file, `.fluid-contract`, beside the local state, one for each environment. See [Two contracts, one state location](#two-contracts-one-state-location).
+*(since 0.55.0, [forge-cli #1520](https://github.com/Agenticstiger/forge-cli/pull/1520))* `fluid apply` writes the contract id to a file, `.fluid-contract`, beside the local state, one for each environment. See [Two contracts, one state location](#two-contracts-one-state-location).
 
 Local state suits a laptop. A CI job usually starts from a clean checkout, and a
 wiped local state makes the next apply plan every resource as new. Use a remote
@@ -101,7 +101,7 @@ backend locks state itself.
 
 ## Two contracts, one state location
 
-*(since the next release)* Ids that differ only in `.`, `-`, `_` or case, such as `orders-v1` and `orders_v1`, can lead to one state: in one project's local state (ids that differ only in case meet on a disk that ignores case), and in a bucket-only `--state-backend` when a contract has a `packaging` block.
+*(since 0.55.0, [forge-cli #1520](https://github.com/Agenticstiger/forge-cli/pull/1520))* Ids that differ only in `.`, `-`, `_` or case, such as `orders-v1` and `orders_v1`, can lead to one state: in one project's local state (ids that differ only in case meet on a disk that ignores case), and in a bucket-only `--state-backend` when a contract has a `packaging` block.
 
 `fluid apply` and `fluid plan --tofu` read from the state which contract its resources name, before they plan:
 
@@ -292,7 +292,7 @@ What forge can tell about a later environment depends on where the state is.
 
 The shared state is checked before it is copied. An answer that claims it for the run's own environment first plans this contract against it, and copies it only when that plan would delete or replace nothing. The plan only reads: it refreshes nothing, takes no lock and saves no plan file, and a data source the module declares is still looked up. A plan that would delete or replace something refuses the copy, with a count and never a resource.
 
-*(since the next release)* A contract with Lake Formation governance that still has its state at the shared location can be refused here on its first apply after the upgrade: where a grant's [address changes](../cli/apply.md#lake-formation-resources-with-a-new-address) and has no `moved` block, the grants of one principal are joined, or a grant is replaced. Run one `fluid apply` with 0.53.0 or 0.54.0 first, which copies the state.
+*(since 0.55.0, [forge-cli #1499](https://github.com/Agenticstiger/forge-cli/pull/1499))* A contract with Lake Formation governance that still has its state at the shared location can be refused here on its first apply after the upgrade: where a grant's [address changes](../cli/apply.md#lake-formation-resources-with-a-new-address) and has no `moved` block, the grants of one principal are joined, or a grant is replaced. Run one `fluid apply` with 0.53.0 or 0.54.0 first, which copies the state.
 
 This is `prod` claiming the state that `dev` wrote:
 

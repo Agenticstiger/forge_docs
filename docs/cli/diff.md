@@ -146,9 +146,9 @@ For a cloud contract applied through OpenTofu, `diff` also refreshes the state `
 
 A change counts as drift when the refresh saw an attribute change outside OpenTofu and the plan would put that attribute back. A planned change with no such change behind it is `pending`: the contract moved. A change the module does not declare is listed as outside the contract and is not drift. *(since 0.54.0, [forge-cli #1476](https://github.com/Agenticstiger/forge-cli/pull/1476) and [forge-cli #1482](https://github.com/Agenticstiger/forge-cli/pull/1482))* A parameter that someone else set on a partitioned Glue table is kept by the apply, so it is not `pending` either. Where the contract declares no projection, that includes a projection set by hand, unless forge takes it for its own: see [Partitioned Glue tables](../providers/aws.md#partitioned-glue-tables). Where the contract declares the projection, a `projection.*` parameter edited by hand is `drift`, and the apply puts it back, with `--allow-data-loss` where that can hide rows.
 
-*(since the next release)* The plan follows Lake Formation resources to their [new addresses](./apply.md#lake-formation-resources-with-a-new-address), as the apply does, and fails with `same_object_destroyed` where the apply would.
+*(since 0.55.0, [forge-cli #1499](https://github.com/Agenticstiger/forge-cli/pull/1499))* The plan follows Lake Formation resources to their [new addresses](./apply.md#lake-formation-resources-with-a-new-address), as the apply does, and fails with `same_object_destroyed` where the apply would.
 
-*(since the next release)* When the state names only another contract whose id leads to the same location, or the local folder belongs to another spelling of the environment, the pass reports an error instead of drift: see [Two contracts, one state location](../concepts/state.md#two-contracts-one-state-location).
+*(since 0.55.0, [forge-cli #1520](https://github.com/Agenticstiger/forge-cli/pull/1520))* When the state names only another contract whose id leads to the same location, or the local folder belongs to another spelling of the environment, the pass reports an error instead of drift: see [Two contracts, one state location](../concepts/state.md#two-contracts-one-state-location).
 
 It needs the state the apply used:
 

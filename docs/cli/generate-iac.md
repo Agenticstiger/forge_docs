@@ -167,7 +167,7 @@ The module used to be written without an `aws_mwaa_environment`, and `fluid appl
 
 ### Lake Formation addresses in a module you apply yourself
 
-*(since the next release)* The module carries a `moved` block for each [earlier Lake Formation address](./apply.md#lake-formation-resources-with-a-new-address) that stood for one resource. The blocks go by the place in `grants[]`, and only the `fluid` commands check them against the state. So if you apply the module with `tofu`, upgrade and change `grants[]` in two steps: apply the unchanged contract first. In one step, a grant that the old list and the new one both hold can end up revoked.
+*(since 0.55.0, [forge-cli #1499](https://github.com/Agenticstiger/forge-cli/pull/1499))* The module carries a `moved` block for each [earlier Lake Formation address](./apply.md#lake-formation-resources-with-a-new-address) that stood for one resource. The blocks go by the place in `grants[]`, and only the `fluid` commands check them against the state. So if you apply the module with `tofu`, upgrade and change `grants[]` in two steps: apply the unchanged contract first. In one step, a grant that the old list and the new one both hold can end up revoked.
 
 For an earlier address that no `moved` block can follow, the command prints a `Note:` with the `tofu state show`, `tofu state mv` or `tofu state rm` lines to run before the first plan.
 
