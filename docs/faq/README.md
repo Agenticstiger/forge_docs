@@ -41,9 +41,9 @@ The same cause as above: the `[local]` extra is missing. Install `data-product-f
 
 *(from 0.27.0)* An optional package is missing. The message names the extra: run the `pip install 'data-product-forge[<extra>]'` line it prints. The AI, MCP and lineage packages are not in the base install (they were through 0.27.0), so `pip install 'data-product-forge[standard]'` restores AI forge and MCP, or name one of `[litellm]`, `[mcp]` and `[lineage]`. *(since 0.28.0, [forge-cli #837](https://github.com/Agenticstiger/forge-cli/pull/837))* See [Production troubleshooting](/forge_docs/advanced/production-troubleshooting.html#an-optional-package-is-not-installed).
 
-## A local output file contains `id,value` and `1,materialized`.
+## A local apply succeeds, but an acquisition product has no output.
 
-That is the placeholder the local planner writes when it has no SQL to run, for example for a Python or acquisition build in the default `fluid apply` mode. The apply still reports success. Run the build with `--mode amend-and-build`; see [the default mode takes a simpler path](../walkthrough/local.md#the-default-mode-takes-a-simpler-path).
+The default `fluid apply` does not run an acquisition build: it writes nothing and exits 0. Run the build with `--mode amend-and-build`; see [the default mode](../walkthrough/local.md#the-default-mode).
 
 ## Where do I report a bug or ask a question?
 

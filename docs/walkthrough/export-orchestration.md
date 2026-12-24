@@ -1,8 +1,8 @@
 # Generating Orchestration Code from Contracts
 
-**Docs baseline:** CLI `0.18.1`  <!-- cli-version: historical -->
+**Docs baseline:** CLI `0.54.0`
 
-`fluid export` reads the tasks you declare under `orchestration` in a contract and writes orchestration code for Airflow, Dagster or Prefect. This page exports the same kind of contract for AWS, GCP and Snowflake, shows what comes out, and lists what the generated code does not do. Everything here was run on 0.18.1; paths are shortened to `...`.
+`fluid export` reads the tasks you declare under `orchestration` in a contract and writes orchestration code for Airflow, Dagster or Prefect. This page exports the same kind of contract for AWS, GCP and Snowflake, shows what comes out, and lists what the generated code does not do. The exports here were run on 0.54.0, offline; paths are shortened to `...`.
 
 ::: tip Running a build on a schedule is a different job
 To run a contract's own build on a cron schedule, declare the schedule on the build and let FLUID generate a DAG that runs `fluid apply`: see [Declarative Airflow](./airflow-declarative.md). `fluid export` is for contracts that describe cloud steps as `orchestration.tasks`, and what it writes is a skeleton you review and extend.
@@ -59,9 +59,12 @@ orchestration:
       params:
         database: sales
         query: SELECT count(*) FROM transactions
+        outputLocation: s3://sales-analytics-data/athena-results/
 ```
 
-A task is `taskId`, `type: provider_action`, an `action`, `params`, and `dependsOn` for ordering. Only `provider_action` tasks become code. Write the action as `<provider>.<service>.<operation>`, for example `aws.s3.ensure_bucket`. With two parts (`s3.ensure_bucket`) the AWS Dagster exporter produces an op that logs the action and does nothing else, because it takes the service from the second part.
+A task is `taskId`, `type: provider_action`, an `action`, `params`, and `dependsOn` for ordering. Only `provider_action` tasks become code. Write the action as `<provider>.<service>.<operation>`, for example `aws.s3.ensure_bucket`. With two parts (`s3.ensure_bucket`) the AWS Airflow export stops with exit 1, and the Dagster and Prefect exports write a task that only logs the action.
+
+For an Athena query, set `outputLocation`.
 
 ## 2. Export
 
@@ -76,8 +79,8 @@ fluid --project 123456789012 --region us-east-1 export aws-sales.fluid.yaml --en
 ```
 
 - `--engine` is `airflow` (the default), `mwaa`, `dagster` or `prefect`. `-o` is the output directory.
-- The AWS exporter takes the account and region from the global `--project` and `--region`, not from the binding. Without them it reads `AWS_ACCOUNT_ID`, then asks STS who you are with your credentials, and uses `FLUID_REGION` or `europe-west3` as the region. In 0.18.1 that default is written into the generated file even for an AWS contract.
-- The contract has no provider field, so `--provider` defaults to `aws`. Pass `--provider gcp` or `--provider snowflake` for those contracts. Without it, a GCP contract exported with the AWS provider writes a DAG of Amazon operators and exits 0.
+- The AWS exporter takes the account and region from the global `--project` and `--region`, not from the binding. Without them it reads `AWS_ACCOUNT_ID`, then asks STS who you are with your credentials, and uses `FLUID_REGION` or `europe-west3` as the region. That default is written into the generated file even for an AWS contract.
+- The contract has no provider field, so `--provider` defaults to `aws`. Pass `--provider gcp` or `--provider snowflake` for those contracts. Without it, the Airflow export of a GCP contract stops with exit 1 and names the tasks the AWS provider cannot render.
 
 ## 3. AWS and Dagster
 
@@ -145,8 +148,8 @@ def aws_sales_analytics_v1_job():
 ```
 
 - A dependency is `ins={"dep_<task>": In(Nothing)}` on the op and a keyword argument at the call site.
-- Task ids that collide after being made into Python names get `_2`, `_3` suffixes, and contract values reach the file through string-literal escaping.
-- Ops for `aws.s3.*`, `aws.glue.*`, `aws.athena.*` and `aws.lambda.*` actions call boto3 with the task's `params`. Any other action logs `Action: ...` and `Params: ...` and returns success. Read the ops before you schedule them. The Glue op creates the database and treats an existing one as success.
+- In the Dagster and Airflow files, task ids that collide after being made into Python names get `_2`, `_3` suffixes, and contract values reach the file through string-literal escaping.
+- Ops for `aws.s3.*`, `aws.glue.*`, `aws.athena.*` and `aws.lambda.*` actions call boto3 with the task's `params`. In the Dagster file an action of any other service logs `Action: ...` and `Params: ...` and returns success; the AWS Airflow export refuses it. Read the ops before you schedule them. The Glue op creates the database and treats an existing one as success.
 
 The file ends with a `ScheduleDefinition` from the contract's `schedule` and a `@repository`.
 
@@ -195,14 +198,24 @@ create_dataset = BigQueryCreateEmptyDatasetOperator(
     dag=dag,
 )
 
-create_table = BigQueryCreateEmptyTableOperator(
-    task_id='create_table',
-    dataset_id='analytics',
-    table_id='customers',
-    project_id='my-project-id',
-    schema_fields=[{'name': 'customer_id', 'type': 'INTEGER'}, {'name': 'name', 'type': 'STRING'}],
-    dag=dag,
-)
+if BigQueryCreateTableOperator is not None:
+    create_table = BigQueryCreateTableOperator(
+        task_id='create_table',
+        dataset_id='analytics',
+        table_id='customers',
+        project_id='my-project-id',
+        table_resource={"schema": {"fields": [{'name': 'customer_id', 'type': 'INTEGER'}, {'name': 'name', 'type': 'STRING'}]}},
+        dag=dag,
+    )
+else:
+    create_table = BigQueryCreateEmptyTableOperator(
+        task_id='create_table',
+        dataset_id='analytics',
+        table_id='customers',
+        project_id='my-project-id',
+        schema_fields=[{'name': 'customer_id', 'type': 'INTEGER'}, {'name': 'name', 'type': 'STRING'}],
+        dag=dag,
+    )
 
 load_data = BigQueryInsertJobOperator(
     task_id='load_data',
@@ -217,12 +230,37 @@ create_dataset >> create_table
 create_table >> load_data
 ```
 
-The GCP exporter reads `dataset_id` and `table_id` from `params` (not `dataset` and `table`); a missing key falls back to `unknown_dataset` or `unknown_table`. It maps `gcp.bigquery.create_dataset`, `create_table` and `query`, plus the Cloud Storage, Pub/Sub and Dataflow services; other actions become `PythonOperator` tasks. The imports are the `apache-airflow-providers-google` operators.
+The GCP exporter needs a project (`--project`, or `GOOGLE_CLOUD_PROJECT`). Its Airflow export reads `dataset_id` and `table_id` from `params` (not `dataset` and `table`) and stops with exit 1 when `dataset_id` is missing. It maps `gcp.bigquery.create_dataset`, `create_table` and `query`, plus the Cloud Storage, Pub/Sub and Dataflow services; other actions stop the Airflow export with exit 1. The imports are the `apache-airflow-providers-google` operators.
 
 ## 5. Snowflake and Prefect
 
+```yaml
+orchestration:
+  engine: custom
+  schedule: "0 6 * * 1"
+  tasks:
+    - taskId: create_schema
+      type: provider_action
+      action: snowflake.sql.query
+      params:
+        query: CREATE SCHEMA IF NOT EXISTS INVENTORY
+    - taskId: create_table
+      type: provider_action
+      action: snowflake.sql.query
+      dependsOn: [create_schema]
+      params:
+        query: CREATE TABLE IF NOT EXISTS INVENTORY.T (ID INT)
+    - taskId: load_data
+      type: provider_action
+      action: snowflake.sql.query
+      dependsOn: [create_table]
+      params:
+        query: INSERT INTO INVENTORY.T VALUES (1)
+```
+
 ```bash
-fluid export sf-inventory.fluid.yaml --provider snowflake --engine prefect -o flows/
+SNOWFLAKE_ACCOUNT=<account> SNOWFLAKE_DATABASE=<database> \
+  fluid export sf-inventory.fluid.yaml --provider snowflake --engine prefect -o flows/
 ```
 
 ```python
@@ -263,17 +301,18 @@ def snowflake_inventory_analytics_v1_flow():
 
 The Snowflake exporter generates a real task only for `query` and `run_query` actions, reading `params.query` (or `sql`). It takes credentials from the Prefect `Secret` blocks `snowflake-user` and `snowflake-password`.
 
-## What the exports do not do (0.18.1)
+## What the exports do not do (0.54.0)
 
-- **Dependencies.** The Snowflake Prefect flow calls the tasks in the order the contract lists them and does not use `dependsOn`: the flow body above has no `wait_for`. The AWS exports for all three engines and the GCP Airflow export wire dependencies.
-- **Prefect deployment block.** The `if __name__ == "__main__":` block of the AWS and Snowflake Prefect flows calls `cprint`, and the Snowflake one also `success`; the files import neither, so running the file raises `NameError` after `deployment.apply()`.
+- **Dependencies.** The Snowflake and GCP Prefect flows call the tasks in the order the contract lists them and do not use `dependsOn`: the flow body above has no `wait_for`. The AWS exports and the GCP Airflow export wire dependencies.
+- **Prefect deployment block.** In the AWS and GCP Prefect files the `if __name__ == "__main__":` block calls `cprint` (GCP also `success`), which the files do not import, so running the file raises `NameError` after `deployment.apply()`.
+- **AWS Prefect function names.** The flow builds a function name from the task id, with `-` written as `_`, and adds no suffix when two names are the same. Keep task ids different after that change.
 - **Schedule presets in the AWS Prefect exporter.** It does not know the `@`-prefixed presets, so `@hourly` becomes `0 2 * * *`. Write a cron expression.
-- **Airflow tasks it cannot map.** The AWS Airflow export defines `_execute_provider_action`, which raises: provider-action tasks are retired in favour of provisioning with `fluid apply`.
-- **Parameter names.** Each provider reads its own `params` keys, as sections 3 to 5 show; the GCP exporter falls back to `unknown_dataset` and `unknown_table` instead of failing.
+- **Actions it cannot map.** The AWS and GCP Airflow exports stop with exit 1 and name the tasks. The AWS Dagster and Prefect exports write a task that only logs an action of another service. For `s3`, `glue`, `athena` and `lambda` they choose the code by the service and not by the operation, so check each generated task before you run it.
+- **Parameter names.** Each provider reads its own `params` keys, as sections 3 to 5 show. The GCP Dagster and Prefect exports fall back to `unknown_dataset` and `unknown_table` instead of failing.
 
 ## Schedules
 
-The AWS exporter wrote these schedules for the same contract on 0.18.1:
+The AWS exporter wrote these schedules for the same contract on 0.54.0:
 
 | `orchestration.schedule` | Airflow | Dagster | Prefect |
 | --- | --- | --- | --- |
@@ -303,7 +342,7 @@ fluid export contracts/sales.fluid.yaml --engine airflow -o dags/
 python -m py_compile dags/*.py
 ```
 
-With `--verbose`, `fluid export` prints the packages the generated code needs: `apache-airflow-providers-amazon` for Airflow on AWS, `dagster` and `dagster-aws` for Dagster, `prefect` and `prefect-aws` for Prefect. An `ImportError` for an `airflow.providers` module means the matching provider package is not installed on the Airflow image; the GCP DAG needs `apache-airflow-providers-google`.
+The generated code needs `apache-airflow-providers-amazon` for Airflow on AWS, `dagster` and `boto3` for Dagster, `prefect` and `boto3` for Prefect. An `ImportError` for an `airflow.providers` module means the matching provider package is not installed on the Airflow image; the GCP DAG needs `apache-airflow-providers-google`.
 
 ## Related
 

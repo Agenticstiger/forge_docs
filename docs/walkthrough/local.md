@@ -6,7 +6,7 @@
 > Build, check and chain data products on your laptop with no cloud account and no credentials.
 > The contract you write here runs on DuckDB; the same kind of file is what a cloud run reads, with the binding swapped in an overlay (see [Next steps](#next-steps)).
 
-This walkthrough was run end to end on CLI `0.18.1`. Every command below is followed by the output it printed, with absolute paths shortened to `...`, except the `fluid version` box, which shows what 0.29.0 prints (read from the source, not re-run).
+This walkthrough was run end to end on CLI `0.54.0`. The output blocks have absolute paths shortened to `...`. With DuckDB 2.x, a command that reads a local file also logs a `duckdb_path_check_folds_dotdot` warning, which the blocks leave out: see [the path check on DuckDB 2.x](../advanced/duckdb-sandbox.md#the-path-check-on-duckdb-2-0).
 
 ## What you build
 
@@ -17,10 +17,10 @@ Two data products in one workspace, both reading and writing files on your machi
 | `entertainment.genre_preferences_v1` | two CSV files | `output/genre_preferences.csv` |
 | `entertainment.engagement_v1` | the first product's output, through `consumes` | `output/engagement.csv` |
 
-You will write a contract, then run `validate`, `plan`, `apply`, `verify`, `test` and `diff` against it, and read the limits of the local engine that 0.18.1 enforces or does not enforce.
+You will write a contract, then run `validate`, `plan`, `apply`, `verify`, `test` and `diff` against it, and read the limits of the local engine.
 
-::: tip Why this page does not use the quickstart template
-`fluid init --quickstart` and `fluid demo` scaffold the `customer-360` template, whose build is a five-stage SQL pipeline. As of 0.18.1 the local provider does not run those stages. `fluid apply contract.fluid.yaml --yes` prints "Data product deployed successfully" and writes a 24-byte file containing `id,value` and `1,materialized` to each output. With `--mode amend-and-build` it writes a one-row `demo_col` table to `output/customer_360.parquet` and nothing to `output/high_value_customers.parquet`. `fluid demo` also logs `'ApplyArgs' object has no attribute 'config_override'` when it tries to run the pipeline for you, and exits 0. `fluid validate` passes on the template. Use the contract below to see data land.
+::: tip `fluid demo`
+On 0.54.0 `fluid demo` scaffolds the template, fails to run its pipeline with `'ApplyArgs' object has no attribute 'config_override'`, and exits 0. Run the pipeline yourself with `fluid apply`.
 :::
 
 ---
@@ -32,14 +32,12 @@ pip install "data-product-forge[local]"
 fluid version
 ```
 
-The `local` extra installs DuckDB (`duckdb>=1.5.0`) and pandas. The bare package does not install DuckDB, and a local build then fails:
+The `local` extra installs DuckDB (`duckdb>=1.5.0,<3`) and pandas. The bare package does not install DuckDB, and a local build then fails:
 
 ```text
    ❌ Failed: 1 action(s) failed
-      duckdb not installed. Install it with: pip install duckdb
+      duckdb not installed. Install it with: pip install 'duckdb>=1.5,<3'
 ```
-
-*(since 0.48.0, [forge-cli #1275](https://github.com/Agenticstiger/forge-cli/pull/1275))* The DuckDB range is `duckdb>=1.5.0,<3`, and the last line ends `pip install 'duckdb>=1.5,<3'`.
 
 `fluid version` on the installed CLI:
 
@@ -180,7 +178,7 @@ exposes:
 
 Read it in four parts:
 
-- **`builds[]`** holds the transformation. `pattern: embedded-logic` with `engine: sql` runs the SQL in `properties.sql` on DuckDB. As of 0.18.1 the relative paths in `read_csv_auto(...)` resolve against the directory you run the command from, while a relative `location.path` such as `output/genre_preferences.csv` lands beside the contract. Run every command on this page from the directory that holds the contract and the two agree. Run `fluid apply genre-preferences/contract.fluid.yaml ...` from the directory above and the build fails with `No files found that match the pattern "data/customers.csv"`.
+- **`builds[]`** holds the transformation. `pattern: embedded-logic` with `engine: sql` runs the SQL in `properties.sql` on DuckDB. As of 0.54.0 the relative paths in `read_csv_auto(...)` resolve against the directory you run the command from, while a relative `location.path` such as `output/genre_preferences.csv` lands beside the contract. Run every command on this page from the directory that holds the contract and the two agree. Run `fluid apply genre-preferences/contract.fluid.yaml ...` from the directory above and the build fails with `No files found that match the pattern "data/customers.csv"`.
 - **`outputs`** on the build names the expose it produces.
 - **`exposes[]`** declares the product's output: a CSV at `output/genre_preferences.csv`, with a typed schema.
 - **`contract.dq.rules[]`** are data-quality rules that `fluid test` runs against the output. Each rule needs an `id`, a `type`, a `selector` and a `severity`.
@@ -195,7 +193,12 @@ fluid validate contract.fluid.yaml
 
 ```text
 ✅ Valid FLUID contract (schema v0.7.5)
-Validation completed in 0.005s
+⚠️  1 warning(s)
+Validation completed in 0.409s
+
+Validation Warnings:
+====================
+ 1. metadata.owner.email: 'analytics@example.com' is a placeholder address: example.com is reserved for documentation (RFC 2606), so no mailbox is at it. Use the owning team's real address, never a guess; if there is none, delete the key (it is optional).
 ```
 
 ## Step 5: Plan
@@ -226,7 +229,7 @@ fluid apply contract.fluid.yaml --yes --mode amend-and-build
 ```
 
 ```text
-Loading contract: .../genre-preferences/contract.fluid.yaml
+Loading FLUID contract: .../genre-preferences/contract.fluid.yaml
 
 ================================================================================
 🚀 FLUID Build Runner
@@ -250,7 +253,7 @@ Total builds: 1
 ================================================================================
 ```
 
-`--mode amend-and-build` runs every build in `builds[]`. Without a `*-and-build` mode the local provider takes a simpler path with different rules; see [What the local engine does on 0.18.1](#what-the-local-engine-does-on-0-18-1). The modes are listed in [`fluid apply`](../cli/apply.md).
+`--mode amend-and-build` runs every build in `builds[]`. A plain `fluid apply` takes a simpler path; see [The default mode](#the-default-mode). The modes are listed in [`fluid apply`](../cli/apply.md).
 
 ## Step 7: Read the result
 
@@ -308,7 +311,7 @@ fluid verify contract.fluid.yaml
 ================================================================================
 📊 Verification Summary
 ================================================================================
-Total verified: 1
+Total exposes: 1
 ✅ Match: 1
 ⚠️  Mismatch: 0
 ❌ Error: 0
@@ -487,9 +490,9 @@ The upstream product has to have run first, because the engine reads the file th
 
 ---
 
-## What the local engine does on 0.18.1
+## What the local engine does
 
-These behaviours were measured on 0.18.1. They are the edges you meet when you move past one build and one output.
+These are the edges you meet when you move past one build and one output.
 
 ### Contract SQL runs in a sandbox
 
@@ -500,37 +503,9 @@ Since 0.18.0, DuckDB can read only the contract's own directory, its workspace, 
       Permission Error: Cannot access file "/etc/hosts" - file system operations are disabled by configuration DuckDB refused it: contract SQL may only read and write the locations the contract declares and its own directory (...). Declare the file as an input under the contract's directory or workspace, or move it there (the operator can allow another directory with FLUID_DUCKDB_ALLOWED_DIRS).
 ```
 
-A URL fails too: DuckDB reports that the file needs the `httpfs` extension. Keep source files under the contract's directory or workspace. The rules and the environment variable are in [DuckDB sandbox](../advanced/duckdb-sandbox.md).
+A URL fails too: DuckDB refuses it. Keep source files under the contract's directory or workspace. The rules and the environment variable are in [DuckDB sandbox](../advanced/duckdb-sandbox.md).
 
-### One build writes one expose: the first
-
-On the `amend-and-build` path an embedded-SQL build writes only the first expose in `exposes[]`, whatever its `outputs` names. A second build that names a different expose does not write it; it overwrites the first expose's file. This contract has two builds and two exposes:
-
-```text
-────────────────────────────────────────────────────────────
-🔷 Build 'build_genre_preferences' (embedded-SQL / local DuckDB)
-   ✅ Completed in 0.38s — 1 action(s) executed
-   📁 .../twobuilds/output/genre_preferences.csv
-
-────────────────────────────────────────────────────────────
-🔷 Build 'build_views_per_customer' (embedded-SQL / local DuckDB)
-   ⚠️  expose views_per_customer is named in the build's outputs, but this path writes only the first expose (genre_preferences); views_per_customer is not written by this build
-embedded_sql_plan_warning expose views_per_customer is named in the build's outputs, but this path writes only the first expose (genre_preferences); views_per_customer is not written by this build
-   ✅ Completed in 0.11s — 1 action(s) executed
-   📁 .../twobuilds/output/genre_preferences.csv
-```
-
-Both builds report success and name `genre_preferences.csv`. `output/` holds one file, and it contains the second build's result:
-
-```text
-customer_id,total_views
-CUST001,3
-CUST002,3
-```
-
-Give each embedded-SQL build its own product, as in Step 9, until your build writes the expose you declared.
-
-### Masking is refused, or ignored
+### Masking is refused
 
 `policy.privacy.masking` on an expose that an embedded-SQL build lands is refused on the `amend-and-build` path, because the build writes the query result as the SQL returns it:
 
@@ -538,28 +513,18 @@ Give each embedded-SQL build its own product, as in Step 9, until your build wri
 ────────────────────────────────────────────────────────────
 🔷 Build 'build_genre_preferences' (embedded-SQL / local DuckDB)
    ❌ expose 'genre_preferences' declares policy.privacy.masking, which the embedded-SQL landing path does not apply yet
-      why: This build writes the query result as the SQL returns it, so it cannot apply the rule on customer_name.
+      why: This build writes the query result as the SQL returns it and this path applies no masking, so it cannot apply the rule on customer_name.
       fix: Land the expose with an acquisition build on DuckDB, which masks at landing, use the default fluid apply, which checks the masked columns of what it writes, or remove the masking rule.
 embedded_sql_io_refused build_id=build_genre_preferences code=MaskingNotAppliedError
 ```
 
-*(since 0.47.0, [forge-cli #1255](https://github.com/Agenticstiger/forge-cli/pull/1255))* The `why` and the `fix` above are the text of 0.47.0. Through 0.46.0 they read differently.
-
-Through 0.46.0, without a `*-and-build` mode, the same contract applies and writes the column as the SQL returns it, with no warning:
-
-```text
-customer_id,customer_name,genre,total_views,total_minutes,avg_completion,avg_rating
-CUST001,Alice Wonderland,Drama,1,58,95.0,4.0
-CUST001,Alice Wonderland,Mystery,1,139,100.0,5.0
-```
-
 *(since 0.47.0, [forge-cli #1255](https://github.com/Agenticstiger/forge-cli/pull/1255))* The default `fluid apply` now checks the shape of each masked column it writes and refuses, with `local_masking_unapplied` and nothing put in place, a value that lacks it: see [Masked columns the local apply writes](../providers/local.md#masked-columns-the-local-apply-writes). It does not apply the masking itself.
 
-Through 0.46.0 the local provider's simple path never reads `policy.privacy.masking`. To treat a column, write the treatment into `properties.sql` and declare the column as it lands. Masking at landing, with `strategy`, `saltEnv`, `keyEnv`, `keepFirst` and `keepLast`, is applied only by the DuckDB acquisition runner; see [Source-aligned: Postgres to DuckDB](./source-aligned-postgres-duckdb.md). *(since 0.49.0, [forge-cli #1279](https://github.com/Agenticstiger/forge-cli/pull/1279))* `saltEnv` and `keyEnv` name a `FLUID_PII_` variable.
+To treat a column, write the treatment into `properties.sql` and declare the column as it lands. Masking at landing, with `strategy`, `saltEnv`, `keyEnv`, `keepFirst` and `keepLast`, is applied only by the DuckDB acquisition runner; see [Source-aligned: Postgres to DuckDB](./source-aligned-postgres-duckdb.md). *(since 0.49.0, [forge-cli #1279](https://github.com/Agenticstiger/forge-cli/pull/1279))* `saltEnv` and `keyEnv` name a `FLUID_PII_` variable.
 
-### The default mode takes a simpler path
+### The default mode
 
-`fluid apply contract.fluid.yaml --yes` without a `*-and-build` mode uses the local provider's own planner: it runs the SQL of the first build, writes the first expose, and logs `Using simple execution mode (local provider)`. When it has no SQL to run it writes the placeholder file `id,value` / `1,materialized` and still reports success. As of 0.18.1 that includes a contract whose build `id` equals an `exposeId`: the planner logs `Dependency cycle detected` and writes the placeholder. If an output file holds `id,value` and `1,materialized`, you got the placeholder.
+`fluid apply contract.fluid.yaml --yes` without a `*-and-build` mode uses the local provider's own planner and logs `Using simple execution mode (local provider)`. It runs a contract's embedded SQL, but it does not resolve `consumes[]`: on the second product of Step 9 it fails with `Table with name genre_preferences does not exist!` and exits 1. Use `--mode amend-and-build` for a product that reads another one.
 
 ---
 
