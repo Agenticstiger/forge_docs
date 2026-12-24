@@ -783,7 +783,7 @@ Each line names the table and the policy, and the column for a mask, with its wa
 
 ### Snowflake new-column stop
 
-*(from the release after 0.54.0, [forge-cli #1496](https://github.com/Agenticstiger/forge-cli/pull/1496))* On the OpenTofu engine, `fluid apply` also stops before `tofu apply` (`opentofu_new_column_gate`) when the plan creates a semantic view or a quality rule over a column that its Snowflake table does not have yet. No flag passes it, and two applies name the column and go on. See [A new column and what reads it](../providers/snowflake.md#a-new-column-and-what-reads-it).
+*(from 0.55.0, [forge-cli #1496](https://github.com/Agenticstiger/forge-cli/pull/1496))* On the OpenTofu engine, `fluid apply` also stops before `tofu apply` (`opentofu_new_column_gate`) when the plan creates a semantic view or a quality rule over a column that its Snowflake table does not have yet. No flag passes it, and two applies name the column and go on. See [A new column and what reads it](../providers/snowflake.md#a-new-column-and-what-reads-it).
 
 ### A trashed Databricks alert
 
