@@ -191,7 +191,7 @@ Rounded extremes: checked_in min to day, max to day.
 exposes[visits]: Calendar: 1 of 3 histograms published.
 Wrote /home/you/gym/visits.profile.json (readable by you alone; read it before you share it).
 Pin it in the FLUX Simulation:
-  profile: {digest: sha256:71f5a9cb953649a3d79f90aa259ea58f2b8e19e58d523d460b3174770d41584a}
+  profile: {digest: sha256:9a76ada7defe588f9d8800a77e36b89f4972482a6eebb94eeb36e5dfe142d934}
 ```
 
 Your own folder stands in the `Wrote` line. The first line repeats the offsets as numbers, so you can run the same read again.
