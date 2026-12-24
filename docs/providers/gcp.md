@@ -395,6 +395,17 @@ The GCP provider needs no contract-level provider block. It is selected from eac
 
 BI Engine reservations, query cost limits (`max_bytes_billed`) and networking have no contract field. Manage them with `gcloud` or your platform's own configuration.
 
+### BigQuery names
+
+*(since 0.55.0, [forge-cli #1502](https://github.com/Agenticstiger/forge-cli/pull/1502))* [`fluid diff`](../cli/diff.md), [`fluid rollback`](../cli/rollback.md) and the live quality checks take the names BigQuery documents:
+
+| Part | Accepted |
+|---|---|
+| Table | Unicode letters, marks, numbers, connectors (such as `_`), dashes and spaces, up to 1,024 bytes. `loan-events` and a name in another script are accepted |
+| Project | A project id of 6 to 30 letters, digits and hyphens that starts with a letter and does not end in a hyphen, also domain-scoped, such as `example.com:my-project` |
+
+`fluid rollback` and the live quality checks refuse any other table name, for example one with a backtick, a quote, a backslash, a dot, a control or format character, `*` or `$`. Through 0.54.0, `fluid diff` failed on a contract with inline SQL into a table with such an accepted name, `fluid rollback` refused to restore it, and the live quality checks did not run on it. The SQL for names that were accepted before is unchanged.
+
 ### How a GCP expose resolves to a target (since 0.15.0)
 
 `binding.format` refines the target; it is no longer the whole answer. Since
