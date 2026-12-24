@@ -350,7 +350,7 @@ Sovereignty check: 1 finding(s)  — source: built-in policy engine, enforcement
 | Mode | What it does |
 | --- | --- |
 | `dry-run` | renders the plan and changes nothing |
-| `create-only` | creates what is missing and fails if the target exists |
+| `create-only` | creates what is missing. An existing target does not in general make it fail: on a cloud it runs the same apply as `amend` ([Apply mode](../cli/apply.md#apply-mode)) |
 | `amend` | additive: adds columns, replaces views; existing data is kept |
 | `amend-and-build` | the same as `amend`, then runs the contract's `builds[]` |
 | `replace` | drops and recreates the target; needs `--allow-data-loss` unless the environment is `dev` and the target is provably empty |
