@@ -666,4 +666,4 @@ A partition change counts as a replacement only when the plan replaces that expo
 
 - `changes` and `desired_actions` in the report are the plan's resources and actions, compared with a `--state` file when there is one. Read `live` and `state_drift` for what the targets and the apply's state say.
 - `--exit-on-drift` composes with Jenkins and GitHub Actions: exit 1 blocks the deploy, and exit 2 tells you the check itself failed rather than the target.
-- The live reader for local files and DuckDB opens only the file it is checking, inside the [DuckDB sandbox](../advanced/duckdb-sandbox.md). A contract that points at an absolute path outside its own directory is still read.
+- The live reader for local files and DuckDB opens only the file it is checking, inside the [DuckDB sandbox](../advanced/duckdb-sandbox.md). *(since 0.54.0)* A local output is read only inside the folders `fluid verify` reads: see [Local files](./verify.md#local-files).

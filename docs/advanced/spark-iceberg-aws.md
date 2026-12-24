@@ -694,6 +694,8 @@ A local build needs three things:
 
 A batch build's `properties.sql` reads tables of the same `fluid` catalog.
 
+*(since 0.54.0)* `fluid test` reports the Iceberg table that a local Spark build writes as not checked, and `fluid verify --require-every-port` fails on it.
+
 ### Switching a contract written for AWS
 
 `runtime: local` ignores the keys of the AWS runtimes: `applicationId`, `clusterId`, `virtualClusterId`, `releaseLabel`, `glueVersion` and `executionRoleArn`. Each still has to have the form its runtime takes. A contract written for AWS can therefore keep them. The switch is one line on the build, in an [overlay](../concepts/environments-and-overlays.md) that `--env local` picks, plus the output's binding, which has to be on `platform: local`:

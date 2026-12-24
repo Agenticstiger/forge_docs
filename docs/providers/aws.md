@@ -996,6 +996,8 @@ and a plain table grant for `data-analyst`. The rules:
   binding.principals to the IAM role or user ARN it stands for.
   ```
 
+*(since 0.54.0, `fluidVersion: "0.7.7"`)* An entry of `columnRestrictions[]` may write `tag` instead of `columns`, exactly one of the two: it covers every column of the expose's schema whose `tags` hold that word, and a column tagged later is covered at the next `fluid apply`. An entry with both or neither, a tag that no column carries or only a nested field carries, and a `tags` value that is not a list of words are refused.
+
 A table that still grants `IAM_ALLOWED_PRINCIPALS`, which Lake Formation's default settings give new tables, lets any IAM principal with S3 access read every column whatever the grants say. `fluid verify` holds `IAM_ALLOWED_PRINCIPALS` to every restricted column and fails when it can read one; see [Verify on AWS](#verify-on-aws).
 
 #### Logical principals and `binding.principals`
@@ -1367,6 +1369,7 @@ The release notes for [`0.16.0`](../RELEASE_NOTES_0.16.0.md) and [`0.17.0`](../R
 - **Since 0.27.0, [forge-cli #794](https://github.com/Agenticstiger/forge-cli/pull/794):** a schedule is never dropped silently. A dotted or long contract id gets a valid, hashed name; an AWS plan the validator refuses now fails `fluid generate iac` and `fluid apply` even without a schedule; a plan that emitted the scheduled Lambda warned `schedule_placeholder_lambda` (the Lambda and the warning are gone since 0.52.0). See [Schedule names and refusals](#schedule-names-and-refusals).
 
 - *(since 0.31.0, [forge-cli #897](https://github.com/Agenticstiger/forge-cli/pull/897))* *(since 0.31.0, [forge-cli #900](https://github.com/Agenticstiger/forge-cli/pull/900))* *(since 0.31.0, [forge-cli #907](https://github.com/Agenticstiger/forge-cli/pull/907))* Three kinds of contract that used to be accepted are refused. A row filter or column restriction with a read grant that could undo it fails with `row-filter-unenforceable` or `column-restriction-unenforceable`; a contract that plans `iam.bind_glue_database`, `iam.bind_s3_bucket`, `athena.create_view`, `redshift.ensure_schema`, `redshift.ensure_table` or `events.ensure_schedule` fails with `aws-op-not-emitted`; and `governance.lakeFormation.admins`, or `tagDefinitions` without `packaging.containers.lfTagVocabulary: isolated`, fails with `lakeformation-admins-not-in-a-product` or `lakeformation-tag-vocabulary-not-owned`. See [Who a grant, a row filter and a column restriction name](#who-a-grant-a-row-filter-and-a-column-restriction-name), [Planned operations the module does not create](#planned-operations-the-module-does-not-create) and [Account-wide Lake Formation objects](#account-wide-lake-formation-objects).
+- **`0.54.0`:** a contract that the AWS planner cannot read is refused by `fluid generate iac`, `fluid plan` and `fluid apply`, with the exceptions the upgrade notes list, and can make `fluid validate`, `fluid diff --exit-on-drift` and `fluid verify --state-drift` fail. A project `.env` also sets fewer names. See [Changes in 0.54.0](../upgrading.md#changes-in-0-54-0).
 
 ## How far this has been exercised
 
