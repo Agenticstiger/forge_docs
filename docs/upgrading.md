@@ -2478,8 +2478,8 @@ Each of the other changes of this release carries an upgrade note in forge-cli's
 
 `0.55.0` sets a Snowflake certification tag from the contract, lets `fluid profile` read a Kafka topic, gives Lake Formation resources one address per table and principal, applies a contract's sovereignty policy to every expose of the cloud a command builds for, stops where a command used to leave something out and exit `0`, and comes with [five security advisories](#security). Some of the fixes stop a command that ran before: see [the steps below](#upgrade-notes).
 
-::: warning Python 3.11 comes next
-`0.55.0` still runs on Python 3.10. The next feature release needs Python 3.11 or later.
+::: warning The 0.55 line is the last for Python 3.10
+`0.55.0` still runs on Python 3.10. The next feature release needs Python 3.11 or later, so move runners and images to 3.11 before you upgrade to it.
 :::
 
 ::: warning Generate Airflow DAGs with a Glue table task again
@@ -2490,9 +2490,11 @@ A DAG with an `aws.glue.ensure_table` task that an earlier release wrote gave Gl
 A task of `orchestration.tasks` that an earlier release left out of the module is created by the next `fluid apply`. It runs on its schedule, or after the task it follows, and each run costs compute. `fluid plan` and `fluid apply` name each such task. Set `enabled: false` on a task to create it suspended. *([forge-cli #1502](https://github.com/Agenticstiger/forge-cli/pull/1502))*
 :::
 
-### Security
+### Upgrade notes
 
-Security advisories for `0.55.0`, each fixed in this release:
+#### Security
+
+Five security notices belong to this release. Each says who is affected and what to do, also after the upgrade:
 
 - [A contract can read credentials from the environment of whoever applies it](https://github.com/Agenticstiger/forge-cli/security/advisories/GHSA-gm5v-h3vf-32c2)
 - [Access that a contract grants under conditions is given without them](https://github.com/Agenticstiger/forge-cli/security/advisories/GHSA-7cwm-fr3v-x278)
@@ -2500,13 +2502,9 @@ Security advisories for `0.55.0`, each fixed in this release:
 - [A contract can send the logins of a Kafka Connect worker or an Iceberg sink to another host](https://github.com/Agenticstiger/forge-cli/security/advisories/GHSA-fx77-c6wr-pv6c)
 - [Tables without a bucket are placed in a bucket whose owner is not checked](https://github.com/Agenticstiger/forge-cli/security/advisories/GHSA-hw8h-v888-9jpr)
 
-The advisory of `0.54.0` on [credentials in a contract](https://github.com/Agenticstiger/forge-cli/security/advisories/GHSA-qqfq-f8xp-gr3p) got one more paragraph.
+The notice on [credentials in catalogs](https://github.com/Agenticstiger/forge-cli/security/advisories/GHSA-qqfq-f8xp-gr3p) got a paragraph. The full list of changes and steps is in the [changelog of `0.55.0`](https://github.com/Agenticstiger/forge-cli/blob/v0.55.0/CHANGELOG.md).
 
-The full list of changes and steps is in the [changelog of `0.55.0`](https://github.com/Agenticstiger/forge-cli/blob/v0.55.0/CHANGELOG.md).
-
-### Upgrade notes
-
-The first five sections are steps without which a run that worked before can stop, or access stays as it is.
+The next seven sections are steps without which a run that worked before can stop, or access stays as it is.
 
 #### Hosts of sinks and sources
 
@@ -2554,6 +2552,8 @@ A source name that is not saved is an error. It used to be read with the credent
 
 A variable that looks like a credential is filled in only where a sign-in needs it. Anywhere else `fluid plan`, `fluid apply` and the build stop and name the field and the variable. Every name that ends in `_KEY` or `_PWD` counts, and so do some fixed names that the changelog lists. A label or tag that would show such a placeholder is refused too.
 
+A label or a tag that holds a credential is refused as well, also one whose own name says that it is one, such as `api_key`. Remove the credential from the contract and change it.
+
 - If the variable holds no secret, such as `TEAM_KEY`, rename it in the contract and where it is set.
 - If a query reads a real credential, take it out of the SQL: let the engine sign in with it, or read it from the warehouse's own secret store.
 - If a dbt project takes a token through `vars` to sign in, read it with `env_var` in the project's own `profiles.yml` and remove it from `vars`.
@@ -2572,6 +2572,14 @@ A grant of `accessPolicy.grants` with `conditions` is refused on GCP now; for La
 
 2. If the access may hold without the condition, remove `conditions` from the grant. If it may not, first give the access outside the contract in a way that holds the condition, then remove the grant and run `fluid apply`.
 3. For Lakekeeper, compile the bindings again before the next `fluid policy-apply`.
+
+#### Paths in generated Spark, Glue and Dataflow jobs
+
+Generated jobs stop until you fill in their paths. Set `INPUT_PATH` and `OUTPUT_PATH` in a Spark job and `OUTPUT_PATH` in a Glue job. A Dataflow job needs `--input` and `--output`. In a job generated earlier, replace every path that is not your own.
+
+#### Names in generated Dagster and Prefect pipelines
+
+`fluid export` for Dagster and Prefect on GCP, and `fluid generate schedule` with the same engines, stop when a task that creates a dataset, a bucket or a topic does not name it (`params.dataset_id`, `params.bucket`, `params.topic`). `fluid generate schedule` also needs a GCP project: the one your settings give, or the one that the exposes on GCP name. Generate such files again.
 
 #### Airflow DAGs with a Glue table task
 
