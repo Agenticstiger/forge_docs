@@ -1,6 +1,6 @@
 # Generating Orchestration Code from Contracts
 
-**Docs baseline:** CLI `0.54.0`
+**Docs baseline:** CLI `0.55.0`
 
 `fluid export` reads the tasks you declare under `orchestration` in a contract and writes orchestration code for Airflow, Dagster or Prefect. This page exports the same kind of contract for AWS, GCP and Snowflake, shows what comes out, and lists what the generated code does not do. The exports here were run on 0.54.0, offline; paths are shortened to `...`.
 
