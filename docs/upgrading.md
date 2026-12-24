@@ -2476,10 +2476,10 @@ Each of the other changes of this release carries an upgrade note in forge-cli's
 
 ## Changes in 0.55.0
 
-`0.55.0` sets a Snowflake certification tag from the contract, lets `fluid profile` read a Kafka topic, gives Lake Formation resources one address per table and principal, applies a contract's sovereignty policy to every expose of the cloud a command builds for, and stops where a command used to leave something out and exit `0`.
+`0.55.0` sets a Snowflake certification tag from the contract, lets `fluid profile` read a Kafka topic, gives Lake Formation resources one address per table and principal, applies a contract's sovereignty policy to every expose of the cloud a command builds for, stops where a command used to leave something out and exit `0`, and comes with [five security advisories](#security). Some of the fixes stop a command that ran before: see [the steps below](#upgrade-notes).
 
-::: warning The last release for Python 3.10
-`0.55.0` is the last version that runs on Python 3.10. The next normal release needs Python 3.11 or later, so move runners and images to 3.11 before you upgrade past it.
+::: warning Python 3.11 comes next
+`0.55.0` still runs on Python 3.10. The next feature release needs Python 3.11 or later.
 :::
 
 ::: warning Generate Airflow DAGs with a Glue table task again
@@ -2490,7 +2490,88 @@ A DAG with an `aws.glue.ensure_table` task that an earlier release wrote gave Gl
 A task of `orchestration.tasks` that an earlier release left out of the module is created by the next `fluid apply`. It runs on its schedule, or after the task it follows, and each run costs compute. `fluid plan` and `fluid apply` name each such task. Set `enabled: false` on a task to create it suspended. *([forge-cli #1502](https://github.com/Agenticstiger/forge-cli/pull/1502))*
 :::
 
+### Security
+
+Security advisories for `0.55.0`, each fixed in this release:
+
+- [A contract can read credentials from the environment of whoever applies it](https://github.com/Agenticstiger/forge-cli/security/advisories/GHSA-gm5v-h3vf-32c2)
+- [Access that a contract grants under conditions is given without them](https://github.com/Agenticstiger/forge-cli/security/advisories/GHSA-7cwm-fr3v-x278)
+- [A catalog is read with the machine's own credentials when the named source is not saved](https://github.com/Agenticstiger/forge-cli/security/advisories/GHSA-5qxv-cp33-x63x)
+- [A contract can send the logins of a Kafka Connect worker or an Iceberg sink to another host](https://github.com/Agenticstiger/forge-cli/security/advisories/GHSA-fx77-c6wr-pv6c)
+- [Tables without a bucket are placed in a bucket whose owner is not checked](https://github.com/Agenticstiger/forge-cli/security/advisories/GHSA-hw8h-v888-9jpr)
+
+The advisory of `0.54.0` on [credentials in a contract](https://github.com/Agenticstiger/forge-cli/security/advisories/GHSA-qqfq-f8xp-gr3p) got one more paragraph.
+
+The full list of changes and steps is in the [changelog of `0.55.0`](https://github.com/Agenticstiger/forge-cli/blob/v0.55.0/CHANGELOG.md).
+
 ### Upgrade notes
+
+The first five sections are steps without which a run that worked before can stop, or access stays as it is.
+
+#### Hosts of sinks and sources
+
+A host that receives a login of a Kafka Connect worker or an Iceberg sink has to be listed. Set the list where `fluid apply` runs, not in the project's `.env`, separated by commas, without ports:
+
+```bash
+export FLUID_ACQUISITION_DEPLOYMENT_HOST_ALLOWLIST="lakekeeper"
+```
+
+- A catalog reached by name in a compose network, such as `http://lakekeeper:8181/catalog`, needs its host there, and so does a hosted catalog, for example Unity Catalog, a hosted Polaris, or the REST addresses of AWS Glue and S3 Tables. The `glue` catalog itself does not.
+- A connector that names its brokers, on Amazon MSK Connect for example, needs their hosts there. An entry covers the names below it.
+- A storage emulator or gateway reached by name needs its host there too, or `gcs.no-auth` set to `true` beside `gcs.service.host`, so that no credential is sent.
+- Two Kafka Connect builds, or two Debezium builds, without an `id` in one contract are refused. Give each an `id`.
+- A sink with `sink.catalogAuth` and some connector settings are refused now. The changelog lists them.
+
+#### Spark jobs that write into the default bucket
+
+`fluid apply` asks S3 whose the bucket `<account>-fluid-data` is before it creates or writes anything, and stops if the bucket is missing or somebody else's.
+
+1. Check that the bucket is yours, and create it in your account if nobody has the name:
+
+   ```bash
+   aws s3api head-bucket --bucket <account>-fluid-data --expected-bucket-owner <account>
+   ```
+
+2. Apply each product that runs Spark into the default bucket once with `0.55.0`.
+3. Only then update forge where the scheduler runs. The policy that forge writes for your scheduler now includes `s3:ListBucket` on that bucket, for `fluid apply --mode reconcile` and `--mode maintain`.
+
+A module of `fluid generate iac` with such a table needs a role that has `s3:ListAllMyBuckets`, and `tofu init -upgrade` once if you keep a lock file. `fluid apply` needs boto3 and a sign-in for the question: `pip install 'data-product-forge[aws]'`.
+
+#### Named catalog sources
+
+A source name that is not saved is an error. It used to be read with the credentials of the machine.
+
+- List the saved sources with `fluid ai status`, then correct the name, or save it:
+
+  ```bash
+  fluid ai setup --source <catalog> --name <name>
+  ```
+
+- A Glue source with a `role_arn`: put the role into a profile in `~/.aws/config` and save the source with that profile, without the ARN.
+- A DataHub source with a client id and secret, or saved without a login: save it with `auth_method` `pat` and a token, or unset the `DATAHUB_SYSTEM_CLIENT_*` variables where the command or the MCP server runs.
+
+#### Variables that look like a credential
+
+A variable that looks like a credential is filled in only where a sign-in needs it. Anywhere else `fluid plan`, `fluid apply` and the build stop and name the field and the variable. Every name that ends in `_KEY` or `_PWD` counts, and so do some fixed names that the changelog lists. A label or tag that would show such a placeholder is refused too.
+
+- If the variable holds no secret, such as `TEAM_KEY`, rename it in the contract and where it is set.
+- If a query reads a real credential, take it out of the SQL: let the engine sign in with it, or read it from the warehouse's own secret store.
+- If a dbt project takes a token through `vars` to sign in, read it with `env_var` in the project's own `profiles.yml` and remove it from `vars`.
+
+#### Grants with conditions on Google Cloud and in Lakekeeper
+
+A grant of `accessPolicy.grants` with `conditions` is refused on GCP now; for Lakekeeper no grant is compiled for the table. Earlier releases gave the access without the conditions, and upgrading does not take it away.
+
+1. List the access that is in place:
+
+   ```bash
+   bq show --format=prettyjson <project>:<dataset>
+   bq get-iam-policy <project>:<dataset>.<table>
+   gcloud storage buckets get-iam-policy gs://<bucket>
+   ```
+
+2. If the access may hold without the condition, remove `conditions` from the grant. If it may not, first give the access outside the contract in a way that holds the condition, then remove the grant and run `fluid apply`.
+3. For Lakekeeper, compile the bindings again before the next `fluid policy-apply`.
 
 #### Airflow DAGs with a Glue table task
 

@@ -71,7 +71,7 @@ A `--request` may go beside `--allow-non-dp-release`. Every command on this page
 ## Syntax
 
 ```bash
-fluid profile CONTRACT --source SOURCE [--expose ID]... [--table NAME] [--out FILE] [--fractional-bits N] [--bundle DIR]
+fluid profile CONTRACT --source SOURCE [--expose ID]... [--table NAME] [--offsets RANGES] [--out FILE] [--fractional-bits N] [--bundle DIR]
                [--request FILE [--row-floor N] [--strict]] [--timings] [--env ENV] [--allow-non-dp-release]
                [--tier TIER[,TIER]... [--review-out FILE]] [--consumer NAME]
                [--privacy-unit EXPOSE --rho R --release-record PATH [--release-table EXPOSE] [--unit-key COL[,COL]]
@@ -85,6 +85,7 @@ fluid profile CONTRACT --source SOURCE [--expose ID]... [--table NAME] [--out FI
 | `--source` | Where the records live. See [Sources](#sources). *(since 0.36.0, [forge-cli #1024](https://github.com/Agenticstiger/forge-cli/pull/1024))* For several exposes, repeat it as `--source <exposeId>=<location>`, one for each. |
 | `--expose`, `--expose-id` | The expose to profile. Optional when the contract has one expose. *(since 0.36.0, [forge-cli #1024](https://github.com/Agenticstiger/forge-cli/pull/1024))* Repeat it to profile several exposes into one document. See [Profiling a whole data product](#profiling-a-whole-data-product). |
 | `--table` | The table of a database `--source`, as `name` or `schema.name`. Refused for a file. For several exposes, `--table <exposeId>=<table>`. |
+| `--offsets` | The records of a `kafka:` source to read, as `<partition>:<start>-<end>` for every partition, separated by commas. Required for a topic, refused for any other source. For several exposes, `--offsets <exposeId>=<ranges>`. See [Profiling a Kafka topic](#profiling-a-kafka-topic). |
 | `--out` | Where to write the document. Default: `<exposeId>.profile.json` in the current directory, or `<contract id>.profile.json` when the call profiles several exposes. |
 | `--fractional-bits` | The grid [`mean/1`](#the-mean-1-statistic) is formed on, in steps of 2^-N: 0 to 128, default 16. Set it to the fidelity block's `encoding.fractionalBits`. |
 | `--bundle` | *(since 0.32.0, [forge-cli #959](https://github.com/Agenticstiger/forge-cli/pull/959))* A FLUX bundle directory: the profile answers the fidelity block its one Simulation declares for the expose, on the block's grid, and a different `--fractional-bits` is refused. See [Answering a fidelity block](#answering-a-fidelity-block-bundle). |
@@ -121,6 +122,7 @@ pip install 'data-product-forge[profile]'
 | a `.csv` file | Through DuckDB, every column as text, so a decimal arrives as the digits the file holds. |
 | a `.parquet` file | Through DuckDB, with the file's own types. |
 | `postgres://`, `postgresql://`, `mysql://` or `sqlite:///` | Attached read-only, the way `fluid init --discover` attaches a database. Name the table with `--table`. A sqlite path that does not exist is refused, not created. The URI's password is never printed. |
+| `kafka:<topic>` | A range of offsets of a Kafka topic whose values are JSON objects. Needs the `kafka` extra. See [Profiling a Kafka topic](#profiling-a-kafka-topic). |
 
 ### Numbers in a JSON-lines source
 
@@ -152,6 +154,115 @@ A timestamp value is read as RFC 3339 with an offset (`2026-07-01T10:00:00.000Z`
 A date or timestamp that is infinite (PostgreSQL's `infinity`) is refused, by column, rather than read as the year 9999. Every value of the profiled columns is held in memory while it is measured, so a table larger than the machine's memory is out of reach for now.
 
 A number that needs more than 1,000 digits written out, such as `1E+5000`, is refused by its cell before it is read, as `value class 'over-long number'`: a profile declares no range to bound it. *(since 0.46.0)* A JSON-lines source refuses it earlier, in the reader, as described in [Numbers in a JSON-lines source](#numbers-in-a-json-lines-source). A sum longer than 1,000 digits is refused when the document is checked, and nothing is written.
+
+## Profiling a Kafka topic
+
+*Since 0.55.0.*
+
+`fluid profile` can read a fixed range of a topic's offsets. The profile is the one the same records give when they are stored in a Parquet file.
+
+Install the client and name your brokers:
+
+```bash
+pip install 'data-product-forge[kafka]'
+export KAFKA_BOOTSTRAP_SERVERS=broker-1.example.org:9093
+```
+
+Then name the topic and the offsets to read:
+
+```bash
+fluid profile gym.fluid.yaml --expose visits \
+  --source kafka:gym.visits --offsets 0:0-1200,1:0-1180 \
+  --allow-non-dp-release
+```
+
+With 1,200 records in partition 0 and 1,180 in partition 1, and an expose of five columns, it prints:
+
+```text
+Reading kafka:gym.visits at --offsets 0:0-1200,1:0-1180
+The offsets tell how many records there are, which the profile rounds or withholds: they are for you, not for whoever gets the profile.
+Released without differential privacy (--allow-non-dp-release): the output checks alone stand between the records and this profile.
+Profiled exposes[visits]: 5 columns, 22 values published, 20 withheld.
+Withheld, by the check (CL_CONF_STATUS code): A (small count) 9, D (secondary suppression) 11.
+Withheld histogram cells, by the check (CL_CONF_STATUS code): A (small count) 28, D (secondary suppression) 74.
+The document writes C for every withheld group and cell of a histogram or a quantile, whatever withheld it, so its code says nothing of its size.
+Fidelity statistics: mean/1 of 'visit_id'; quantile/2 of 'visit_id' at level 0.25 over 116 bins; quantile/2 of 'visit_id' at level 0.5 over 116 bins; quantile/2 of 'visit_id' at level 0.75 over 116 bins; levelHistogram/1 of 'room'; marginalHistogram/1 of 'minutes' over bins 0, 50, 100, 150, 200, 250, 300; marginalHistogram/1 of 'fee' over bins 0, 10, 20, 30, 40, 50, 60, 70, 80, 90, 100; marginalHistogram/1 of 'checked_in' over bins 1772323200000, 1775001600000, 1777593600000, 1780272000000, on fractionalBits 16 (the fidelity block must declare the same).
+Rounded extremes: checked_in min to day, max to day.
+exposes[visits]: Calendar: 1 of 3 histograms published.
+Wrote /home/you/gym/visits.profile.json (readable by you alone; read it before you share it).
+Pin it in the FLUX Simulation:
+  profile: {digest: sha256:71f5a9cb953649a3d79f90aa259ea58f2b8e19e58d523d460b3174770d41584a}
+```
+
+Your own folder stands in the `Wrote` line. The first line repeats the offsets as numbers, so you can run the same read again.
+
+### Choosing the offsets
+
+A range is `<partition>:<start>-<end>`. The record at `start` is read and the record at `end` is not, so `0:0-1200` reads offsets 0 to 1199 of partition 0.
+
+- **List every partition of the topic.** A partition left out by accident would give a profile of part of the data, so it is refused. To leave one out on purpose, give it an empty range, such as `3:0-0`.
+- **`earliest` and `latest`** stand for the first offset the topic still holds and the end of its committed records (while a transaction is open, that is where it begins). Each is turned into a number once, before the first record is read. The numbers are printed, so you can run the same read again.
+- **A range outside the topic is refused.** The read never moves a start or an end to fit. If retention deleted the records at your start offset, choose a later one.
+
+Offsets inside a range can be missing, because of transactions or compaction. That is normal, only records that exist are counted, and the command says so. Records of an aborted or open transaction are not read.
+
+If no record arrives for 60 seconds before the range is complete, the command stops with an error and writes no profile.
+
+### What a record must look like
+
+Each value is one JSON object that holds every column the profile reads. Numbers follow the same rules as in a [JSON-lines source](#numbers-in-a-json-lines-source).
+
+- **The record key is not read.** If the key holds a column you want to profile, the value must hold it too.
+- **Headers and the record timestamp are not read.**
+- **Avro, Protobuf and values written through a schema registry are not supported yet.**
+- **A topic with deletes can't be profiled yet.** Kafka marks a deleted key with a record that has no value, and the read stops at the first one. Your data is not damaged. Compacted topics often hold such records, including the entity streams that `fluxsim run --sink kafka` writes.
+- **A compacted topic** keeps only the latest records of each key, so its profile describes what the topic still holds and not everything that was ever sent. The command says when offsets of the range hold no record.
+- **A value of more than 16 MiB** is refused.
+
+A record that can't be read is named by its topic, partition and offset, and by the column when one is at fault. A value that does not fit its column's type is named by the column and the row, counted over the whole read, as for a file. No refusal shows a value or a key.
+
+### Files and other commands
+
+- **A file whose name starts with `kafka:`** is given as `./kafka:...`, because `--source kafka:...` always means a topic.
+- **`fluid privacy-audit` does not read a topic.** Write the records to a Parquet file and audit that.
+
+### Error codes
+
+| Code | What happened |
+|---|---|
+| `profile_topic_invalid` | The source is not `kafka:` and a topic's name alone. |
+| `profile_topic_unpaired` | A topic is given to a name that is no expose of the contract. |
+| `profile_offsets_missing` | A topic has no `--offsets`. |
+| `profile_offsets_invalid` | `--offsets` is not written as ranges, names a partition twice, or starts a range past its end. |
+| `profile_offsets_unpaired` | Several exposes or ranges are given, and an `--offsets` names no expose. |
+| `profile_offsets_unused` | `--offsets` names an expose that is not profiled, or one that is not read from a topic. |
+| `profile_offsets_repeated` | One expose has more than one `--offsets`. |
+| `profile_table_unused` | `--table` is given for a topic. |
+| `profile_release_topic` | `--privacy-unit` is used with a topic. |
+| `profile_source_unreadable` | The topic, a range of it or a record could not be read. |
+
+### Brokers and credentials
+
+The connection comes from the environment, with the same variables as `fluid apply --provider kafka`:
+
+| Variable | Meaning |
+|---|---|
+| `KAFKA_BOOTSTRAP_SERVERS` | The brokers, as `host:port` separated by commas. Required. |
+| `KAFKA_ENABLE_TLS` | TLS is on by default. Set it to `false` for a broker without TLS, such as one on your own machine. |
+| `KAFKA_SASL_MECHANISM` | `plain`, `scram-sha256` or `scram-sha512`. |
+| `KAFKA_SASL_USERNAME`, `KAFKA_SASL_PASSWORD` | The credential. Sent over TLS only. For a broker on your own machine, `FLUID_KAFKA_ALLOW_PLAINTEXT_LOOPBACK=1` allows it without TLS. |
+| `KAFKA_CA_CERT` | The certificate authority that signed the brokers' certificates: a file's path or the PEM text. |
+| `KAFKA_CLIENT_CERT`, `KAFKA_CLIENT_KEY` | A client certificate, when the brokers ask for one. |
+
+- A broker address in the contract is never contacted, and `--source` takes the topic's name alone.
+- Certificate checks can't be turned off: `KAFKA_SKIP_VERIFY` is refused.
+- As with every Kafka client, the brokers you name tell the client about the other brokers of the cluster, and it signs in to those with the same credential. Name only brokers you trust.
+
+The account needs permission to describe and read the topic, and no permission on consumer groups. The command joins no group, commits no offset and creates no topic.
+
+### Private releases
+
+`--privacy-unit` does not take a topic yet. The printed offsets would show how many records there are, which a private release must not do. Write the records to a Parquet file and release that instead.
 
 ## Profiling a whole data product
 
