@@ -1686,6 +1686,8 @@ The run's report names each one by that name, with the rule's own text, as it do
      ! fluid_dq_status_known: WARN 3 rows - status IN ('NEW', 'SHIPPED') holds, severity warn
 ```
 
+*(since 0.51.0)* A `0.7.7` expose with a validity window also gets the `validity.*` rules without declaring them, and they run as job tests. A history with a gap between versions fails `validity.chain` until the window declares `chain: none`, and a job build of a timestamp window with an `openEnd` literal is refused.
+
 Four things are refused when the build is planned, as any rule the job cannot run is:
 
 - A rule with no exact Databricks SQL (`databricks-job-dq-rule`). The message names the build, the expose and the rule, and gives the reason, such as `FLUID SQL/1 has no pattern matching`. Restate the rule in FLUID SQL/1 that Databricks runs, or remove it.

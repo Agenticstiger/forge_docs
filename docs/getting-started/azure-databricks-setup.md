@@ -38,6 +38,7 @@ For the team that sets up Azure Databricks before a trial of Fluid Forge. Each l
 - ☐ Add accounts for the people who will run Fluid Forge for you, as guest users in Entra ID if they are outside your tenant, and add them to the groups.
 - ☐ Create a **Databricks service principal** for automation and give it an OAuth secret ([OAuth for a service principal](https://learn.microsoft.com/en-us/azure/databricks/dev-tools/auth/oauth-m2m)). An admin generates the secret in the workspace under Settings, Identity and access, Service principals. It is shown once and lasts up to two years, and a principal can hold five. A secret that goes unused for 90 days is deleted. Keep it in your secret store. **Do not send it by email or chat.**
 - ☐ Give the service principal **CAN USE** on the SQL warehouse, because the secret grants no compute access by itself (same page), and `USE CATALOG` and `CREATE SCHEMA` on the catalog.
+- ☐ If a contract states `metadata.owner.email` and a freshness or completeness SLO, or an `anomaly_detection` quality rule, ask an account admin to grant the service principal `USE CATALOG` on `system`, `USE SCHEMA` on `system.data_quality_monitoring` and `SELECT` on `system.data_quality_monitoring.table_results`, and check that the owner address is a user of the workspace ([emailing the owner](../providers/databricks.md#emailing-the-owner)).
 - ☐ Give the two groups `USE CATALOG` on the catalog. Fluid Forge never grants it, because the catalog is not the product's.
 
 ## 6. Security
@@ -79,7 +80,7 @@ Not needed for the first sandbox. When the trial moves from sample files to your
 
 Set `DATABRICKS_HOST` to the workspace URL, which must start with `https://`, `DATABRICKS_CLIENT_ID` and `DATABRICKS_CLIENT_SECRET` to the service principal's OAuth pair, and `DATABRICKS_WAREHOUSE_ID` to the warehouse id. For a DuckDB acquisition, also set `DATABRICKS_STAGING_VOLUME` to the volume path. Leave `DATABRICKS_TOKEN` and `DATABRICKS_CONFIG_PROFILE` unset: a second credential beside the OAuth pair is refused. The rules are under [Credentials](../providers/databricks.md#credentials).
 
-Then install `data-product-forge[databricks]` and check the sign-in with `fluid doctor --contract contract.fluid.yaml --operation apply --live`, from a shell that holds those variables, because `fluid doctor` reads no project `.env` ([the Databricks identity](../cli/doctor.md#the-databricks-identity)).
+Then install `data-product-forge[databricks]`, and OpenTofu 1.12.0 or later (or pass `--ensure-opentofu` to `fluid apply`), and check the sign-in with `fluid doctor --contract contract.fluid.yaml --operation apply --live`, from a shell that holds those variables, because `fluid doctor` reads no project `.env` ([the Databricks identity](../cli/doctor.md#the-databricks-identity)).
 
 ## What was checked
 

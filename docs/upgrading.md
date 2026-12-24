@@ -1275,7 +1275,7 @@ These changes are in 0.31.0. Several remove a command, flag, tool or variable: r
 
 *(since 0.31.0, [forge-cli #899](https://github.com/Agenticstiger/forge-cli/pull/899))*
 
-- **The OpenTofu floor is 1.12.0, and `--ensure-opentofu` installs 1.13.9.** A runner with `tofu` 1.6 to 1.11 stops with `tofu X.Y.Z is older than the required minimum 1.12.0`. Upgrade the runner image, or run `fluid apply --ensure-opentofu`, which now replaces an older `tofu`. On 1.11, adding retention to a live GCP table plans an in-place update that BigQuery refuses. The generated module declares `required_version = ">= 1.12"`.
+- **The OpenTofu floor is 1.12.0, and `--ensure-opentofu` installs 1.13.9.** A runner with `tofu` 1.6 to 1.11 stops with `tofu X.Y.Z is older than the required minimum 1.12.0`. Upgrade the runner image: `--ensure-opentofu` installs only when no `tofu` is on `PATH`. On 1.11, adding retention to a live GCP table plans an in-place update that BigQuery refuses. The generated module declares `required_version = ">= 1.12"`.
 
 *(since 0.31.0, [forge-cli #901](https://github.com/Agenticstiger/forge-cli/pull/901))*
 
