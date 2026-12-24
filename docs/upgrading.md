@@ -2474,9 +2474,13 @@ Each of the other changes of this release carries an upgrade note in forge-cli's
 - **OpenTofu keeps its data directory outside the project, and a local apply keeps its state beside the contract.** See [Environment variables](./advanced/environment-variables.md) and [Local provider](./providers/local.md#where-paths-resolve).
 - **Printed text masks a short credential value only at 6 characters or more.** See [Production troubleshooting](./advanced/production-troubleshooting.md).
 
-## Changes in `<next>`
+## Changes in 0.55.0
 
-`<next>` sets a Snowflake certification tag from the contract, lets `fluid profile` read a Kafka topic, gives Lake Formation resources one address per table and principal, applies a contract's sovereignty policy to every expose of the cloud a command builds for, and stops where a command used to leave something out and exit `0`.
+`0.55.0` sets a Snowflake certification tag from the contract, lets `fluid profile` read a Kafka topic, gives Lake Formation resources one address per table and principal, applies a contract's sovereignty policy to every expose of the cloud a command builds for, and stops where a command used to leave something out and exit `0`.
+
+::: warning The last release for Python 3.10
+`0.55.0` is the last version that runs on Python 3.10. The next normal release needs Python 3.11 or later, so move runners and images to 3.11 before you upgrade past it.
+:::
 
 ::: warning Generate Airflow DAGs with a Glue table task again
 A DAG with an `aws.glue.ensure_table` task that an earlier release wrote gave Glue a table without its columns, partition keys or location, and overwrites the table on its next run. Generate each such DAG again and deploy it. *([forge-cli #1519](https://github.com/Agenticstiger/forge-cli/pull/1519))*
