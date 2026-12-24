@@ -6,16 +6,16 @@ What each provider does today, and what is not built yet. This page records stat
 
 | Provider | Plan / Apply | Orchestration generation | Availability |
 |----------|-------------|-----------------|--------------|
-| **GCP** | ✅ OpenTofu (`hashicorp/google`) | ✅ Airflow, Dagster, Prefect | Available |
-| **AWS** | ✅ OpenTofu (`hashicorp/aws`) | ✅ Airflow, Dagster, Prefect | Available |
-| **Snowflake** | ✅ OpenTofu (`snowflakedb/snowflake`) | ✅ Airflow, Dagster, Prefect | Available |
+| **GCP** | ✅ OpenTofu (`hashicorp/google`) | ✅ Airflow; Dagster and Prefect for BigQuery datasets and queries | Available |
+| **AWS** | ✅ OpenTofu (`hashicorp/aws`) | ✅ Airflow | Available |
+| **Snowflake** | ✅ OpenTofu (`snowflakedb/snowflake`) | ✅ Airflow | Available |
 | **Local (DuckDB)** | ✅ Native | N/A | Available |
 | **Azure** | Not built | Not built | Not available |
 | **Databricks** | ✅ OpenTofu (`databricks/databricks`) | dbt builds run as Databricks jobs; `fluid generate schedule` gives such a build no task | Available since 0.26.0 ([Databricks](./databricks.md)) |
 
 **Legend:**
 - **Plan / Apply**: `fluid plan` + `fluid apply` provision the platform's resources.
-- **Orchestration generation**: `fluid generate schedule --scheduler airflow|dagster|prefect` writes a DAG, pipeline or flow.
+- **Orchestration generation**: `fluid generate schedule --scheduler airflow|dagster|prefect` writes a DAG, pipeline or flow. *(since 0.55.0, [forge-cli #1504](https://github.com/Agenticstiger/forge-cli/pull/1504))* Dagster and Prefect files hold only the BigQuery dataset and query operations of a `provider: gcp` contract; every other task is refused (see [`fluid generate schedule`](../cli/generate.md#fluid-generate-schedule)).
 
 ODPS and ODCS are spec exporters, not providers ([`fluid exporters`](../cli/exporters.md)). Data Mesh Manager and the FLUID Command Center are catalog targets reached with [`fluid publish`](../cli/publish.md).
 
@@ -50,6 +50,8 @@ fluid generate schedule contract.fluid.yaml --scheduler airflow
 fluid generate schedule contract.fluid.yaml --scheduler dagster
 fluid generate schedule contract.fluid.yaml --scheduler prefect
 ```
+
+*(since 0.55.0, [forge-cli #1504](https://github.com/Agenticstiger/forge-cli/pull/1504))* The `dagster` and `prefect` commands work only for the BigQuery operations named in the legend above.
 
 `fluid generate-airflow` still exists; the docs use `fluid generate schedule`.
 

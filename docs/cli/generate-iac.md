@@ -112,14 +112,15 @@ The refusals for retention, keys, column restrictions and principals are tabulat
 
 `generate iac` refuses these GCP cases before it writes a module, so a refusal leaves no module behind. With a `sovereignty` block, a GCP binding with no region is refused, because where the data lives cannot be checked, and so is a placement outside the allowed regions or jurisdiction:
 
+It raises `SovereigntyViolationError`. For a binding with no region, the message begins:
+
 ```text
-❌ generate_iac_failed  [ERR_GENERATE_IAC_FAILED]
-  error: GCP placement refused by the sovereignty policy: gcpqs_output: Binding
-declares no region, so where its data lives cannot be checked against the
-sovereignty policy (the platform would choose); dataset_analytics: Region 'US' not in allowed regions list; ...
+GCP placement refused by the sovereignty policy: gcpqs_output: Binding declares no region, so where its data lives cannot be checked against the sovereignty policy (the platform would choose)
 ```
 
 On Databricks, `generate iac` holds the same policy: with a `sovereignty` block, a Databricks binding with no `binding.location.region`, or one in a region the policy forbids, raises `SovereigntyViolationError` before a module is written. It also refuses, as `databricks-enforcement-outside-module`, a contract with column masks or row filters, because Unity Catalog enforces them through functions that `fluid apply` binds around `tofu apply` and a plain `tofu apply` of the module would grant unmasked access. Both are new in 0.27.0. See [Databricks](../providers/databricks.md#residency).
+
+*(since 0.55.0, [forge-cli #1502](https://github.com/Agenticstiger/forge-cli/pull/1502))* With a `sovereignty` block, `generate iac` checks every expose of the cloud it builds for, AWS and Snowflake exposes included. Under `strict`, such an expose that names no region is refused on AWS, GCP, Databricks and Snowflake.
 
 *(since 0.27.0, [forge-cli #793](https://github.com/Agenticstiger/forge-cli/pull/793), [forge-cli #794](https://github.com/Agenticstiger/forge-cli/pull/794))* Two more refusals, both for AWS and GCP unless noted:
 
@@ -158,10 +159,16 @@ Other refusal kinds exist for principals and governance fields: `principal-unmap
 ❌ unsupported_binding  [ERR_UNSUPPORTED_BINDING]
   kind: mwaa-environment-not-emitted
   error: The contract asks for the MWAA environment 'mwaa-sales_orders_daily' (orchestration.engine airflow or mwaa with orchestration.schedule), but the OpenTofu engine cannot create an aws_mwaa_environment: it needs a VPC network_configuration (subnets and security groups) that the contract does not carry. Applying would report success with no Airflow environment, so nothing was applied.
-  remediation: ["To schedule without an MWAA environment from forge, run the product from a scheduler you run (`fluid generate schedule` writes it for Airflow, Dagster or Prefect), or on a CI cadence with `fluid apply --mode amend-and-build`, and remove orchestration.schedule from what AWS is asked to do.", ...]
+  remediation: ["To schedule without an MWAA environment from forge, run the product from a scheduler you run (`fluid generate schedule` writes it for Airflow; Dagster, Prefect or CI can run `fluid apply --mode amend-and-build` on that cadence), and remove orchestration.schedule from what AWS is asked to do.", ...]
 ```
 
 The module used to be written without an `aws_mwaa_environment`, and `fluid apply` reported success. The refusal holds when the AWS planner fails on another field, and under `--provider aws` on a multi-cloud contract whose first expose is on another cloud. With `--shadow` the command stops at the refusal; the shadow comparison counts a planned `mwaa.ensure_environment` as an `environment` resource, so an environment missing from a module would show as a native-only gap. A planned operation the AWS module does not create is named in a WARNING line instead of being dropped without a word. Both ways out, and the warnings, are in [Scheduling on AWS](../providers/aws.md#scheduling-on-aws).
+
+### Lake Formation addresses in a module you apply yourself
+
+*(since 0.55.0, [forge-cli #1499](https://github.com/Agenticstiger/forge-cli/pull/1499))* The module carries a `moved` block for each [earlier Lake Formation address](./apply.md#lake-formation-resources-with-a-new-address) that stood for one resource. The blocks go by the place in `grants[]`, and only the `fluid` commands check them against the state. So if you apply the module with `tofu`, upgrade and change `grants[]` in two steps: apply the unchanged contract first. In one step, a grant that the old list and the new one both hold can end up revoked.
+
+For an earlier address that no `moved` block can follow, the command prints a `Note:` with the `tofu state show`, `tofu state mv` or `tofu state rm` lines to run before the first plan.
 
 ### Snowflake columns and types
 

@@ -941,7 +941,7 @@ The DAG's contents, its worker requirements and the environment it passes to flu
   {"time": "...", "level": "ERROR", "name": "fluid.cli", "message": "[orchestration.tasks[score].type] error: Task 'score' has type 'python', which the Airflow scheduler cannot render: it makes operators of provider_action tasks only, so the DAG would leave this task out and still run green"}
   ```
 
-  Through 0.50.1 the renderer dropped a task of another type when the section also had a `provider_action` task, and wrote a DAG with no operator for it. `fluid validate` still passes such a contract, so the refusal comes only when you generate. Render a `bash` or `python` task outside the DAG, or remove it.
+  Through 0.50.1 the renderer dropped a task of another type when the section also had a `provider_action` task, and wrote a DAG with no operator for it. *(since 0.55.0, [forge-cli #1504](https://github.com/Agenticstiger/forge-cli/pull/1504))* `--scheduler dagster` and `--scheduler prefect` refuse these types too. `fluid validate` warns about such a task for the engine the contract names, so `--strict` fails. Render a `bash` or `python` task outside the DAG, or remove it.
 
 The [Airflow integration](../advanced/airflow.md#build-graphs-and-dataset-triggers) has a worked example, the asset URI of each platform and the errors.
 

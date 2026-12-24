@@ -39,7 +39,7 @@ The AWS provider turns a FLUID contract into cloud resources.
 - **Verification** — `fluid verify` reads Glue, runs an Athena `COUNT(*)` and checks the governance above on the live account. See [Verify on AWS](#verify-on-aws).
 - **Sovereignty validation** — region allow and deny lists are enforced before deployment. See [Data Sovereignty](#data-sovereignty).
 - **IAM policy compilation** — `fluid policy-compile` writes IAM bindings from `accessPolicy`, as advisory output only. See [accessPolicy on AWS](#accesspolicy-on-aws).
-- **Scheduling** *(since 0.52.0, [forge-cli #1373](https://github.com/Agenticstiger/forge-cli/pull/1373))* `fluid apply` creates no AWS schedule that runs a product's builds. (An always-on streaming [Spark build](../advanced/spark-iceberg-aws.md) is different: `fluid apply` starts its job, and `fluid apply --mode reconcile` keeps it running.) Schedule the product with an engine that runs it (`orchestration.engine: dagster` or `prefect`, or `airflow` for an Airflow you run, each through `fluid generate schedule`; with `airflow`, leave `orchestration.schedule` out of the contract and let `builds[].execution.trigger` drive the DAGs, because `orchestration.schedule` asks AWS for an MWAA environment and is refused), or run `fluid apply --mode amend-and-build` on that cadence from CI. A schedule or trigger that would need AWS to run the product is refused. See [Scheduling on AWS](#scheduling-on-aws).
+- **Scheduling** *(since 0.52.0, [forge-cli #1373](https://github.com/Agenticstiger/forge-cli/pull/1373))* `fluid apply` creates no AWS schedule that runs a product's builds. (An always-on streaming [Spark build](../advanced/spark-iceberg-aws.md) is different: `fluid apply` starts its job, and `fluid apply --mode reconcile` keeps it running.) Schedule the product with an engine that runs it: `airflow` for an Airflow you run, through `fluid generate schedule`, or `dagster` or `prefect`, with a job of yours that runs `fluid apply --mode amend-and-build`. *(since 0.55.0, [forge-cli #1504](https://github.com/Agenticstiger/forge-cli/pull/1504))* `fluid generate schedule` writes no Dagster or Prefect code for AWS. With `airflow`, leave `orchestration.schedule` out of the contract and let `builds[].execution.trigger` drive the DAGs, because `orchestration.schedule` asks AWS for an MWAA environment and is refused. You can also run `fluid apply --mode amend-and-build` on that cadence from CI. A schedule or trigger that would need AWS to run the product is refused. See [Scheduling on AWS](#scheduling-on-aws).
 
 ## Working example: Bitcoin price tracker
 
@@ -177,7 +177,7 @@ The seven resources the example above produces:
 | `aws_glue_catalog_database` | `location.database` | The Data Catalog database. |
 | `aws_glue_catalog_table` | `location.table`, `contract.schema` | An external table over `s3://<bucket>/<path>`. A `parquet` table declares the Parquet input and output formats and `ParquetHiveSerDe`, which is what lets Athena read it. |
 | `aws_lakeformation_resource` | `registerLocation: true` | Registers `arn:aws:s3:::<bucket>/<path>` with the Lake Formation service-linked role. |
-| `aws_lakeformation_permissions` (two) | `grants[]` | One resource per grant. The `intern` grant is `table_with_columns` with the two restricted columns excluded. |
+| `aws_lakeformation_permissions` (two) | `grants[]` | One for each of the two principals. The `intern` grant is `table_with_columns` with the two restricted columns excluded. |
 | `aws_s3_bucket_policy` | `grants[]` with an `arn:` principal | Plan-time `count`: zero unless a grantee is in another AWS account. See [Bucket policy](#bucket-policy). |
 
 Declaring more fields adds resources: the [Lake Formation](#lake-formation) fields add `aws_lakeformation_lf_tag`, `aws_lakeformation_resource_lf_tags` and `aws_lakeformation_data_cells_filter`, and the [0.7.6 fields](#encryption-at-rest-and-retention) add `aws_kms_key`, `aws_kms_alias`, `aws_s3_bucket_server_side_encryption_configuration` and `aws_s3_bucket_lifecycle_configuration`.
@@ -585,7 +585,7 @@ fluid generate iac contract.fluid.yaml --out ./review
 ❌ unsupported_binding  [ERR_UNSUPPORTED_BINDING]
   kind: mwaa-environment-not-emitted
   error: The contract asks for the MWAA environment 'mwaa-sales_orders_daily' (orchestration.engine airflow or mwaa with orchestration.schedule), but the OpenTofu engine cannot create an aws_mwaa_environment: it needs a VPC network_configuration (subnets and security groups) that the contract does not carry. Applying would report success with no Airflow environment, so nothing was applied.
-  remediation: ["To schedule without an MWAA environment from forge, run the product from a scheduler you run (`fluid generate schedule` writes it for Airflow, Dagster or Prefect), or on a CI cadence with `fluid apply --mode amend-and-build`, and remove orchestration.schedule from what AWS is asked to do.", "To keep Airflow, create the MWAA environment 'mwaa-sales_orders_daily' yourself (it needs your VPC), then push this contract's DAG to it with `fluid generate schedule --scheduler airflow --output dags/sales_orders_daily` and `fluid schedule-sync --scheduler mwaa --dags-dir dags --destination s3://<the environment's DAG bucket>/dags/`. fluid apply still plans the environment while the contract has orchestration.schedule, so apply a copy of the contract without it."]
+  remediation: ["To schedule without an MWAA environment from forge, run the product from a scheduler you run (`fluid generate schedule` writes it for Airflow; Dagster, Prefect or CI can run `fluid apply --mode amend-and-build` on that cadence), and remove orchestration.schedule from what AWS is asked to do.", "To keep Airflow, create the MWAA environment 'mwaa-sales_orders_daily' yourself (it needs your VPC), then push this contract's DAG to it with `fluid generate schedule --scheduler airflow --output dags/sales_orders_daily` and `fluid schedule-sync --scheduler mwaa --dags-dir dags --destination s3://<the environment's DAG bucket>/dags/`. fluid apply still plans the environment while the contract has orchestration.schedule, so apply a copy of the contract without it."]
 ```
 
 `fluid apply contract.fluid.yaml` prints the same refusal before `tofu init` and writes no module, and `fluid generate iac` writes no output directory. Before this change the module had no `aws_mwaa_environment`, `fluid apply` reported success, and no Airflow environment existed. The OpenTofu engine cannot create one: `aws_mwaa_environment` needs a VPC `network_configuration` (private subnets and security groups), and a contract carries no network.
@@ -601,7 +601,7 @@ What `orchestration` makes `fluid apply` do on AWS:
 | `orchestration` | What the module gets |
 |---|---|
 | `engine: airflow` and a `schedule` | Nothing: the contract is refused with `mwaa-environment-not-emitted` |
-| `engine: dagster`, `prefect`, `kubeflow` or `custom` and a `schedule` | No AWS schedule resource: that engine's scheduler runs the schedule (`fluid generate schedule` writes it for `dagster` and `prefect`; for `kubeflow` or `custom` you run the scheduler yourself) |
+| `engine: dagster`, `prefect`, `kubeflow` or `custom` and a `schedule` | No AWS schedule resource: that engine's scheduler runs the schedule (you run the scheduler; *(since 0.55.0, [forge-cli #1504](https://github.com/Agenticstiger/forge-cli/pull/1504))* for `dagster` and `prefect` it runs `fluid apply --mode amend-and-build` itself, since `fluid generate schedule` writes no code for AWS) |
 | `engine: none` and a `schedule` | Nothing: the contract is refused with `AwsScheduleRunsNoBuildError` |
 | `orchestration.triggers`, with any engine | Nothing: the contract is refused with `AwsScheduleRunsNoBuildError` |
 | `engine: airflow` and no `schedule` | No schedule resource. Builds scheduled with `builds[].execution.trigger` run from the DAGs `fluid generate schedule` writes; see [MWAA on AWS](../advanced/airflow.md#mwaa-on-aws) |
@@ -625,7 +625,7 @@ forge now refuses such a contract, in `fluid plan`, `fluid generate iac`, `fluid
 The contract asks AWS to run this product on a schedule or event (orchestration.schedule; orchestration.engine: none), and forge deploys nothing on AWS that runs a product's builds.
 in   orchestration
 why  A generated AWS schedule would fire and run no build, so a green apply would stand for a pipeline that does nothing.
-fix  Run the product from a scheduler that runs it: set orchestration.engine to dagster or prefect and use `fluid generate schedule`, or run `fluid apply --mode amend-and-build` on that cadence from CI. For Airflow, `fluid generate schedule --scheduler airflow` writes a DAG for an Airflow you run; on AWS, apply the contract without orchestration.schedule (see mwaa-environment-not-emitted).
+fix  Run the product from a scheduler that runs it: set orchestration.engine to dagster or prefect and have it run `fluid apply --mode amend-and-build` on that cadence, or run the same command from CI. For Airflow, `fluid generate schedule --scheduler airflow` writes a DAG for an Airflow you run; on AWS, apply the contract without orchestration.schedule (see mwaa-environment-not-emitted).
 doc  https://agenticstiger.github.io/forge_docs/advanced/production-troubleshooting.html
 ```
 
@@ -635,7 +635,7 @@ The refusal comes before the AWS account is looked up, so it needs no account an
 
 To schedule the product:
 
-- **With a scheduler that runs it.** Set `orchestration.engine` to `dagster` or `prefect` and write its code with `fluid generate schedule --scheduler <engine>`. On AWS, an Airflow you already run (MWAA included) takes the DAG through `fluid schedule-sync`; see [MWAA on AWS](../advanced/airflow.md#mwaa-on-aws). With `dagster`, `prefect`, `kubeflow` or `custom`, AWS plans nothing for the schedule, so a plan needs no AWS account for it either.
+- **With a scheduler that runs it.** Set `orchestration.engine` to `dagster` or `prefect` and have that scheduler run `fluid apply --mode amend-and-build`; *(since 0.55.0, [forge-cli #1504](https://github.com/Agenticstiger/forge-cli/pull/1504))* `fluid generate schedule` writes no Dagster or Prefect code for AWS. On AWS, an Airflow you already run (MWAA included) takes the DAG through `fluid schedule-sync`; see [MWAA on AWS](../advanced/airflow.md#mwaa-on-aws). With `dagster`, `prefect`, `kubeflow` or `custom`, AWS plans nothing for the schedule, so a plan needs no AWS account for it either.
 - **From CI.** Remove the schedule and run `fluid apply --mode amend-and-build` on that cadence from your CI system.
 
 #### Schedule names and refusals
@@ -684,7 +684,7 @@ To keep Airflow, run the DAGs on an MWAA environment you create in your own VPC,
 | `athena.create_view` | A view expose (`kind: view`) with `binding.query` | Create the view in a build step (an Athena `CREATE VIEW` in your dbt project), and remove `binding.query` |
 | `redshift.ensure_schema` | An expose bound to platform `redshift` with `binding.schema` | Create the schema and table in a build step (dbt on Redshift) |
 | `redshift.ensure_table` | A table expose bound to platform `redshift` with `binding.table` | The same |
-| `events.ensure_schedule` | `execution.trigger` of type `schedule` | Remove `execution.trigger`. Run the product from a scheduler that runs it (`fluid generate schedule` for airflow, dagster or prefect), or run `fluid apply --mode amend-and-build` on that cadence from CI |
+| `events.ensure_schedule` | `execution.trigger` of type `schedule` | Remove `execution.trigger`. Run the product from a scheduler that runs it (`fluid generate schedule` for airflow), or run `fluid apply --mode amend-and-build` on that cadence from Dagster, Prefect or CI |
 
 `format: redshift_serverless` provisions Redshift Serverless compute only: a namespace and a workgroup. It never creates a schema or a table, so those come from a build step. `format: redshift_external_schema` does create one thing inside Redshift: an external schema over a Glue database, from `location.external_schema`, `workgroup`, `glue_database` and `iam_role_arn`.
 
@@ -692,7 +692,7 @@ Seen on `fluid generate iac` for a contract with `execution.trigger` of type `sc
 
 ```text
 ❌ generate_iac_failed  [ERR_GENERATE_IAC_FAILED]
-  error: The AWS plan for this contract lists events.ensure_schedule (from execution.trigger of type schedule). The OpenTofu engine does not create these yet, so fluid apply would report success without them. Remove execution.trigger. To run the product on a schedule, use a scheduler that runs it (`fluid generate schedule` for airflow, dagster or prefect), or run `fluid apply --mode amend-and-build` on that cadence from CI.
+  error: The AWS plan for this contract lists events.ensure_schedule (from execution.trigger of type schedule). The OpenTofu engine does not create these yet, so fluid apply would report success without them. Remove execution.trigger. To run the product on a schedule, use a scheduler that runs it (`fluid generate schedule` for airflow), or run `fluid apply --mode amend-and-build` on that cadence from Dagster, Prefect or CI.
 ```
 
 No bundled schema (0.7.1 to 0.7.7) admits the fields that plan these operations, and `fluid plan` and `fluid apply` check the schema first. So the paths that were affected are the ones that skip it: `fluid generate iac`, and code that calls the planner directly.
@@ -796,7 +796,7 @@ For DuckDB builds:
 
 | Contract field | What `fluid apply` writes on AWS | What `fluid verify` checks | Schema |
 |----------------|----------------------------------|----------------------------|--------|
-| `binding.governance.lakeFormation.grants` | `aws_lakeformation_permissions`, one per grant | Not checked on their own; see the column-restrictions check | `0.7.5` |
+| `binding.governance.lakeFormation.grants` | `aws_lakeformation_permissions`: one for each principal on a table *(since 0.55.0, [forge-cli #1499](https://github.com/Agenticstiger/forge-cli/pull/1499))*, see [One grant for each principal](#one-grant-for-each-principal) | Not checked on their own; see the column-restrictions check | `0.7.5` |
 | `exposes[].policy.authz.columnRestrictions` | Excluded columns on each read grant | No principal reaches a restricted column through Lake Formation | `0.7.5` |
 | `binding.governance.lakeFormation.rowFilter` | `aws_lakeformation_data_cells_filter`, granted to nobody | Not checked | `0.7.5` |
 | `exposes[].policy.authz.rowFilters` | A data cells filter per filter, and `SELECT` on it for the read grants of the principal it names | Not checked on its own | `0.7.6` |
@@ -822,7 +822,7 @@ On AWS, access and row- and column-level governance are implemented through **La
 | `governance.lakeFormation.admins` | Nothing: refused. See [Account-wide Lake Formation objects](#account-wide-lake-formation-objects) |
 | `governance.lakeFormation.tagDefinitions` | `aws_lakeformation_lf_tag`, only with `packaging.containers.lfTagVocabulary: isolated`. See [Account-wide Lake Formation objects](#account-wide-lake-formation-objects) |
 | `binding.governance.lakeFormation.registerLocation` | `aws_lakeformation_resource` |
-| `binding.governance.lakeFormation.grants` | `aws_lakeformation_permissions` (column-limited grants use `table_with_columns`) |
+| `binding.governance.lakeFormation.grants` | `aws_lakeformation_permissions` (column-limited grants use `table_with_columns`; see [One grant for each principal](#one-grant-for-each-principal)) |
 | `binding.governance.lakeFormation.bucketPolicy` | Controls the `aws_s3_bucket_policy` written beside the grants *(0.7.6)* |
 | `binding.governance.lakeFormation.tags` | `aws_lakeformation_resource_lf_tags` (TBAC) |
 | `binding.governance.lakeFormation.rowFilter` | `aws_lakeformation_data_cells_filter` (row filter and optional column projection), with no grant |
@@ -907,6 +907,28 @@ Two changes in the module follow from this:
 
 - **Every data cells filter without a column list writes `excluded_column_names`**, an empty list when nothing is excluded. Without it `tofu apply` failed on real AWS with `Provider produced inconsistent result after apply`, so a filter that only restricted rows could not be applied before.
 - **A masked view is built only for a grant that reads and is emitted.** A `DESCRIBE`-only grant no longer gets one, so a contract that had one sees the later `<table>_masked_N` names renumber. The next apply then changes those addresses in state.
+
+#### One grant for each principal
+
+*(since 0.55.0, [forge-cli #1499](https://github.com/Agenticstiger/forge-cli/pull/1499))* Lake Formation keeps one grant for each principal on each table or database, and the module declares it the same way:
+
+- A principal has one `aws_lakeformation_permissions` resource on a table, or on the database when the binding names no `location.table`. It holds the permissions and grant options of every `grants[]` entry that writes the principal the same way, and what a forge Spark job or a masked view's definer needs there.
+- A grant through a row filter has its own resource. So has the whole-table grant of a Spark job or a definer whose `grants[]` entry limits the columns.
+- A role that forge creates for a Spark job, and that `grants[]` also names by its ARN, has two resources. Give such a role no grant option.
+- The addresses of grants, LF-tag associations, data cells filters and view grants name the database and the table, so two tables of one name in two Glue databases keep both. Through 0.54.0 an address named the table and not its database, so the two shared one address and the module kept only the last one's resources. A grant's address also went by its place in `grants[]`.
+- Each grant on a table, database or data cells filter writes `permissions_with_grant_option`, as an empty list when there is none. The exception is a column-limited grant whose principal also has a whole-table grant with a grant option. A grant option that the contract does not name is revoked at the next apply, also one that was added by hand.
+- A changed permission or grant option replaces the principal's grant: the old one is revoked and then the new one is made, so for that moment the principal has none.
+
+For how a state from an earlier release follows the new addresses, see [Lake Formation resources with a new address](../cli/apply.md#lake-formation-resources-with-a-new-address).
+
+#### Two exposes on one table
+
+*(since 0.55.0, [forge-cli #1499](https://github.com/Agenticstiger/forge-cli/pull/1499))* Where `binding.governance.lakeFormation` is on one of the two exposes or both, `fluid validate`, `fluid plan`, `fluid generate iac` and `fluid apply` refuse:
+
+- two exposes on the same Glue database and table (`lakeformation-shared-table`). A masked view counts as a table: with a mask on `orders`, no other expose can be on `orders_masked` in that database;
+- two names that fold to one key of the module, such as the databases `sales-eu` and `sales_eu` (`lakeformation-name-collision`).
+
+The module held only one of the two. Declare the table in one expose, or rename one of them.
 
 #### Column-limited grants
 
@@ -1225,8 +1247,10 @@ sovereignty:
   deniedRegions: [us-east-1, us-west-2]
   crossBorderTransfer: false
   regulatoryFramework: [GDPR]
-  enforcementMode: strict   # advisory and audit do not soften the AWS region check below
+  enforcementMode: strict   # advisory and audit do not soften the check of the module's region below
 ```
+
+*(since 0.55.0, [forge-cli #1502](https://github.com/Agenticstiger/forge-cli/pull/1502))* `fluid generate iac` and `fluid apply` also check every AWS expose. That check follows `enforcementMode`: `advisory` and `audit` warn, except for a denied region. When the exposes name several regions, or none, the module goes to the shell's region: `AWS_REGION`, then `AWS_DEFAULT_REGION`, then the profile. That region is checked too. When both variables are set to different regions, the refusal names both. It does not show the value of the shell's region.
 
 #### Which key holds what (since 0.15.0)
 
@@ -1236,7 +1260,7 @@ sovereignty:
 | `deniedRegions` | list of regions | Refused outright, and deny beats allow *(since 0.15.0 — it was never consulted before)* |
 | `dataResidency` | boolean | "Must this data stay inside the declared jurisdiction?" It is **not** a region list, and it does not gate `allowedRegions` |
 | `jurisdiction` | e.g. `EU`, `UK`, `US` | Checked against the jurisdiction the binding region resolves to |
-| `enforcementMode` | `strict` / `advisory` / `audit` | Decides the severity in the checks `fluid validate` runs, see [Sovereignty enforcement modes](../advanced/governance.md#sovereignty-enforcement-modes-since-0-15-0). The AWS region check of `fluid plan`, `fluid generate iac` and `fluid apply` blocks in every mode, and refuses `jurisdiction: Global` too |
+| `enforcementMode` | `strict` / `advisory` / `audit` | Decides the severity in the checks `fluid validate` runs, see [Sovereignty enforcement modes](../advanced/governance.md#sovereignty-enforcement-modes-since-0-15-0). The check of the module's region by `fluid plan`, `fluid generate iac` and `fluid apply` blocks in every mode, and refuses `jurisdiction: Global` too |
 
 ::: warning Newly blocking in `0.15.0`
 The AWS util read the region allow-list *out of* `dataResidency`, which every
@@ -1297,7 +1321,7 @@ under "The region → jurisdiction table is derived".
 
 ## Verify on AWS
 
-*(since 0.54.0)* The `fluid_contract` parameter of a Glue table holds the contract as its author wrote it: `{{ env.NAME }}` placeholders stay, and a credential that forge recognises is masked. `fluid apply` leaves the record of an existing table as it is, and `fluid verify` warns, without failing, when an earlier record may hold a credential or the value of a variable. See [the upgrade notes](../upgrading.md#changes-in-0-54-0).
+*(since 0.54.0)* The `fluid_contract` parameter of a Glue table holds the contract as its author wrote it: `{{ env.NAME }}` placeholders stay, and a credential that forge recognises is masked. `fluid apply` leaves the record of an existing table as it is, and `fluid verify` warns, without failing, when an earlier record may hold a credential or the value of a variable. See [the upgrade notes](../upgrading.md#changes-in-0-54-0). What is and is not masked: [What forge recognises as a credential](../concepts/governance-policy.md#what-forge-recognises-as-a-credential-in-the-texts-it-publishes).
 
 The checks, the Athena flags, the result-location order and the IAM list are in [`fluid verify`](../cli/verify.md#s3-and-glue-athena). `fluid verify` checks a binding with `platform: aws`, a `format` of `parquet` or an Iceberg table in the Glue catalog, and `location.database`, `location.table` and `location.bucket`. It runs in the binding's region and checks the live account against the contract. Another binding is reported as having no verifier. That fails the run when nothing at all was verified under `--strict` or `--fail-on-warning` (unless `--warn-only` is set), and always under `--require-every-port`.
 

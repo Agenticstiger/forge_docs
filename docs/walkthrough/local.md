@@ -20,7 +20,7 @@ Two data products in one workspace, both reading and writing files on your machi
 You will write a contract, then run `validate`, `plan`, `apply`, `verify`, `test` and `diff` against it, and read the limits of the local engine.
 
 ::: tip `fluid demo`
-On 0.54.0 `fluid demo` scaffolds the template, fails to run its pipeline with `'ApplyArgs' object has no attribute 'config_override'`, and exits 0. Run the pipeline yourself with `fluid apply`.
+*(since 0.55.0, [forge-cli #1500](https://github.com/Agenticstiger/forge-cli/pull/1500))* [`fluid demo`](../cli/demo.md) scaffolds the `customer-360` template and runs it. Through 0.54.0 the run failed with `'ApplyArgs' object has no attribute 'config_override'` and the command still exited 0.
 :::
 
 ---

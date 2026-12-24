@@ -481,6 +481,7 @@ jq '.resource.aws_lakeformation_permissions | with_entries(select(.key | contain
       "INSERT",
       "SELECT"
     ],
+    "permissions_with_grant_option": [],
     "principal": "${aws_iam_role.commerce_orders_stream_ingest_orders_spark.arn}",
     "table": [
       {
@@ -1798,7 +1799,7 @@ In the account's `<account>-fluid-data` fallback bucket, and in a `shared` packa
   },
   "resource": {
     "aws_lakeformation_permissions": {
-      "commerce_orders_stream_lf_spark_writer_order_lines_0": {
+      "commerce_orders_stream_lf_table_grant_commerce_order_lines_2043c516ff11": {
         "count": "${length([for d in data.aws_lakeformation_data_lake_settings.commerce_orders_stream_lf_settings.create_table_default_permissions : d if d.principal == \"IAM_ALLOWED_PRINCIPALS\"]) == 0 ? 1 : 0}",
         "principal": "${aws_iam_role.commerce_orders_stream_ingest_orders_spark.arn}",
         "permissions": ["ALTER", "DESCRIBE", "INSERT", "SELECT"],
@@ -1807,12 +1808,15 @@ In the account's `<account>-fluid-data` fallback bucket, and in a `shared` packa
             "database_name": "${aws_glue_catalog_table.commerce_orders_stream_commerce_order_lines.database_name}",
             "name": "${aws_glue_catalog_table.commerce_orders_stream_commerce_order_lines.name}"
           }
-        ]
+        ],
+        "permissions_with_grant_option": []
       }
     }
   }
 }
 ```
+
+*(since 0.55.0, [forge-cli #1499](https://github.com/Agenticstiger/forge-cli/pull/1499))* The address of the job's grant on its table names the database, the table and a digest, and the grant writes an empty `permissions_with_grant_option`. Through 0.54.0 the address in this example was `commerce_orders_stream_lf_spark_writer_order_lines_0`.
 
 An output with a non-empty `governance.lakeFormation` block keeps its grants as they are, and no settings are read for it. An EMR on EC2 job runs as the cluster's own role, which forge does not know, so it gets no grant and no settings are read.
 

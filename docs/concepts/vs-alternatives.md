@@ -81,7 +81,7 @@ builds:
 - **Asset orchestration depth** — software-defined assets, partitioned assets, asset checks, asset sensors. Forge has builds + exposes; Dagster has a richer asset graph model with native lineage.
 - **Python-first** — write your business logic in Python and let Dagster orchestrate. Forge's primary interface is YAML; Python is for builds via `engine: python`.
 - **Dagster Cloud / Plus** — hosted control plane, branch deployments, concurrency controls. The Forge CLI has no hosted offering; for a web catalog and run history on top of it, see the [Command Center](./command-center.md).
-- **Op-level retries, backfills, and sensors** — operationally rich. Forge defers orchestration to the chosen scheduler (`fluid generate schedule --scheduler dagster | airflow | prefect`).
+- **Op-level retries, backfills, and sensors**: operationally rich. Forge defers orchestration to the chosen scheduler (`fluid generate schedule --scheduler dagster | airflow | prefect`). *(since 0.55.0, [forge-cli #1504](https://github.com/Agenticstiger/forge-cli/pull/1504))* The Dagster and Prefect output covers BigQuery datasets and queries only.
 
 ### Where Forge wins
 - **Contract-first vs pipeline-first** — Forge starts with "what is this data product" (schema, SLAs, governance). Dagster starts with "how is it computed" (assets, ops). Different first principle.
@@ -91,7 +91,7 @@ builds:
 - **Smaller surface for read-only data product producers** — if your team's job is to *publish* a data product (not to *operate* a complex pipeline), Forge's mental model is lighter than Dagster's.
 
 ### How they fit together
-`fluid generate schedule --scheduler dagster` emits a Dagster job from the Forge contract. You get Forge's contract + governance + multi-cloud, plus Dagster's runtime. Forge owns the *what*; Dagster owns the *how*.
+*(since 0.55.0, [forge-cli #1504](https://github.com/Agenticstiger/forge-cli/pull/1504))* For BigQuery datasets and queries of a `provider: gcp` contract, `fluid generate schedule --scheduler dagster` emits a Dagster job from the Forge contract. For other work, have Dagster run `fluid apply --mode amend-and-build`. Either way you get Forge's contract + governance + multi-cloud, plus Dagster's runtime. Forge owns the *what*; Dagster owns the *how*.
 
 ---
 
@@ -175,7 +175,7 @@ Forge is currently CLI + GitHub Actions / GitLab CI / Jenkins / Tekton (any CI).
 
 **Use them together** when:
 - You want Forge's contract + governance with dbt's SQL: `engine: dbt`
-- You want Forge's contract with Dagster's runtime: `fluid generate schedule --scheduler dagster`
+- You want Forge's contract with Dagster's runtime: `fluid generate schedule --scheduler dagster` for BigQuery datasets and queries, and otherwise a Dagster job that runs `fluid apply --mode amend-and-build`
 - You want Forge's contract layered on top of Terraform: `fluid generate iac`
 
 The unification value is highest when **at least two of (multi-cloud, governance, AI gating)** apply to your data products. If only one applies, the dedicated tool for that one thing is usually a better fit.

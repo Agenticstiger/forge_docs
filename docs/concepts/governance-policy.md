@@ -60,7 +60,7 @@ exposes:
 |---|---|---|
 | `fluid validate` | Schema checks, the [sovereignty](./sovereignty.md) gate, and refusals of policies a binding cannot apply (see below) | No |
 | `fluid policy-check` | Lints sensitivity, access control, data quality, lifecycle and schema evolution. A column tagged `pii` or `phi` with no `policy.privacy.masking` entry is a critical finding, and the command exits 1 | No |
-| `fluid generate iac` / `fluid apply` | Emit (and, for `apply`, provision) the native resources in the [per-cloud table](#what-gets-emitted-per-cloud). On AWS and GCP they also refuse an out-of-policy region | `apply` only |
+| `fluid generate iac` / `fluid apply` | Emit (and, for `apply`, provision) the native resources in the [per-cloud table](#what-gets-emitted-per-cloud). On AWS, GCP and Snowflake they also refuse an out-of-policy region | `apply` only |
 | `fluid verify` | Checks the live platform against what apply derived: column restrictions, and on 0.7.6 retention and encryption; masked columns hold treated values | Reads only |
 | `fluid policy-compile` | Writes `accessPolicy.grants` as provider-shaped bindings JSON, for review | No |
 | `fluid policy-apply` | Enforces nothing on any provider as of 0.18.1 (see [below](#fluid-policy-apply-enforces-nothing)) | No |
@@ -196,6 +196,16 @@ fluid policy-check contract.fluid.yaml
 
 And the [MCP output port](./agent-policy.md) replaces tagged column values with a redaction token in the results of the query tools it serves. The tag provisions nothing on any platform by itself.
 
+## What forge recognises as a credential in the texts it publishes
+
+*(since 0.55.0)* `fluid apply` writes the descriptions of a contract to the catalog of Snowflake, BigQuery, Glue and Databricks, and to a Genie space. A password, a token or a webhook URL that forge recognises in one of them is masked there, with a warning that names the field. `fluid validate` gives the same warning.
+
+A label or a tag that holds a credential is refused: `fluid validate`, `fluid plan` and `fluid apply` name the field, not the value. That includes a label whose own name says that it is one, such as `api_key`, and a label with the same value as such a field of the contract, unless that is a plain word or a short number. Remove the credential from the contract and change it. A label with the value of a variable is published as before, unless that value is a credential. A `{{ env.NAME }}` placeholder is not filled in when `NAME` looks like a credential's, and `{{ secrets.NAME }}` never is. A label or a tag that would show a placeholder is refused. A tag such as `token:pii` or `secret:restricted` reads like a credential and its value, and is refused. Write it another way, for example `pii-token`.
+
+In the contract recorded beside a Glue table or a Snowflake table or view, forge also masks a mapping such as `passwords: {admin: ...}`, `tokens: {prod: ...}` or `password: {raw: ...}`, an entry such as `{key: DB_PASSWORD, value: ...}`, and a password that a SQL text sets with `IDENTIFIED BY '...'` or `PASSWORD '...'`.
+
+forge masks what it recognises. A password in a sentence without `password:` or, in SQL, `PASSWORD` and quotes right before it, and one of letters only in the middle of a sentence, read like words. The texts of a dbt model are not checked. In a mapping of `tokens`, `secrets` or `keys`, a value of ordinary words in small letters and small numbers is recorded as written, since it reads like a name: `secrets: {beds: garden-secret}`. Keep credentials out of the contract.
+
 ## Sovereignty
 
 ```yaml
@@ -211,7 +221,7 @@ sovereignty:
   validationRequired: true
 ```
 
-With `jurisdiction: EU` and `enforcementMode: strict`, a binding in `us-central1` fails `fluid validate`, and an AWS, GCP, Azure, Databricks or *(since 0.50.2, [forge-cli #1316](https://github.com/Agenticstiger/forge-cli/pull/1316))* Snowflake binding that names no region fails too. `fluid generate iac` and `fluid apply` refuse the same placements on AWS and GCP. The rules, the exit codes and the query-time gate are on [Sovereignty](./sovereignty.md).
+With `jurisdiction: EU` and `enforcementMode: strict`, a binding in `us-central1` fails `fluid validate`, and an AWS, GCP, Azure, Databricks or *(since 0.50.2, [forge-cli #1316](https://github.com/Agenticstiger/forge-cli/pull/1316))* Snowflake binding that names no region fails too. `fluid generate iac` and `fluid apply` refuse the same placements on AWS, GCP and Snowflake (Snowflake *(since 0.55.0, [forge-cli #1502](https://github.com/Agenticstiger/forge-cli/pull/1502))*). The rules, the exit codes and the query-time gate are on [Sovereignty](./sovereignty.md).
 
 ## What gets emitted per cloud
 

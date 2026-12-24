@@ -30,15 +30,17 @@ With no backend configured, state is a file in the contract's OpenTofu workdir:
 ```text
 <workspace-dir>/.fluid/iac/<provider>/<contract id, with . and - as _>/
 ├── main.tf.json          # the module apply emitted
-└── terraform.tfstate     # local state
+├── terraform.tfstate     # local state
+└── .fluid-contract       # the contract id, since 0.55.0
 ```
 
 `<workspace-dir>` is `--workspace-dir`, which defaults to the directory you run
 `fluid apply` in, not the contract's directory. The directory is per
 provider and per folded id. Ids that differ only in `.`, `-` or `_` fold to the
-same directory and so share one local state; give such products different
-`--workspace-dir` values. A run for an environment uses a directory of its own
+same directory; give such products different `--workspace-dir` values. A run for an environment uses a directory of its own
 below this one: see [One state per environment](#one-state-per-environment).
+
+*(since 0.55.0, [forge-cli #1520](https://github.com/Agenticstiger/forge-cli/pull/1520))* `fluid apply` writes the contract id to a file, `.fluid-contract`, beside the local state, one for each environment. See [Two contracts, one state location](#two-contracts-one-state-location).
 
 Local state suits a laptop. A CI job usually starts from a clean checkout, and a
 wiped local state makes the next apply plan every resource as new. Use a remote
@@ -96,6 +98,47 @@ not locked: run the applies of one state key one at a time. From 0.27.0,
 `tofu init` is asked to lock it; see [Locking](#locking). OpenTofu's own `gcs`
 backend locks state itself.
 :::
+
+## Two contracts, one state location
+
+*(since 0.55.0, [forge-cli #1520](https://github.com/Agenticstiger/forge-cli/pull/1520))* Ids that differ only in `.`, `-`, `_` or case, such as `orders-v1` and `orders_v1`, can lead to one state: in one project's local state (ids that differ only in case meet on a disk that ignores case), and, for ids that differ in `.`, `-` or `_`, in a bucket-only `--state-backend` when one of them has a `packaging` block.
+
+`fluid apply` and `fluid plan --tofu` read from the state which contract its resources name, before they plan:
+
+| The state names | What happens |
+|---|---|
+| only the other contract | The run stops with `state_of_another_contract`, and nothing is changed. The message names both ids and the state, and how to give the contract a state of its own. State at an older location is checked the same way before it is copied. |
+| both contracts | The run says so and goes on. A plan that would delete or replace a resource that names the other contract, or one that names neither, stops with `state_removes_another_contract` before anything is applied, unless you pass `--allow-data-loss`, which covers the whole plan. `fluid plan --tofu` warns. |
+
+[`fluid diff`](../cli/diff.md) and `fluid verify --state-drift` report an error for the first case. In the second they go on, and the other contract's resources show as drift.
+
+A resource that names neither contract is, for one, an access grant, an IAM policy or a database, since nobody can tell whose it is. In a state that names one contract, such a resource is deleted or replaced as before.
+
+**Give each contract its own state.** Keep both ids: with another id every resource would be replaced. When a stopped plan would delete resources, the message prints a command. It copies the state to a location of this contract's own and forgets there, with `tofu state rm`, what the plan would delete. Nothing in the cloud changes.
+
+1. Read the list in the message first. A grant that this contract dropped itself is forgotten too unless you take it out of the command, and it then still gives access.
+2. Run the command. For local state, set `NEW` to the full path of a new project folder first. For remote state the command uses the `aws` or `gcloud` command line. It writes nothing where a state is already. A long command is written to a file, `separate-state.sh`, and the message prints the line that runs it.
+3. Run this contract from a project folder of its own (`--workspace-dir`). For remote state, also name the new location with `--state-backend`, one location for each environment.
+4. Run the other contract as before. Its plan stops the same way, with the command for a copy of its own.
+
+For state that is encrypted or in an OpenTofu workspace there is no command: copy the state to a location of this contract's own and remove there, with `tofu state rm`, what the plan would delete.
+
+**Objects that both contracts declare.** A plan replaces only what this contract declares itself, so the command leaves such resources in the state, and a plan that replaces one stops again. One object can have one owner, and the message lists these resources apart:
+
+- Both contracts declare the object, such as one database: give it another name in one of the two contracts, or take it out of one. An object that both declare otherwise stays in both states.
+- The resource names no contract and is this contract's alone: replacing it needs `--allow-data-loss`, which covers the whole plan.
+
+**The record beside local state.** `fluid apply` writes `.fluid-contract` before it changes anything in the cloud, and it goes along when state kept without an environment is copied to one. It tells two contracts apart when the state names neither, and it counts before what the resources name. State that names no contract, such as Kafka or Confluent state, is recorded for the first of the two contracts that applies, or, for ids that differ only in case, for the one that the folder is spelled for. A run that is stopped prints the command that corrects the record. In a local state that names both, the first of the two contracts to apply is recorded, and the other is stopped. With OpenTofu workspaces no record is written.
+
+**What is not checked.**
+
+- A resource says whose it is through a contract id in its tags, labels, properties or comment. Kafka and Confluent resources carry none, so a state that holds two contracts of that kind is not recognised.
+- The key `fluid/terraform.tfstate` that contracts without a `packaging` block share, and a key that you write yourself in `--state-backend` or `FLUID_STATE_BACKEND`.
+- Remote state that names no contract.
+
+**A stop for your own resources.** A contract renamed to an id that leads to the same location keeps the old id on its Glue tables, so its state counts as holding two contracts, and each dropped grant stops. Set `fluid_product_id` on the table to the new id, as the message says. An object whose tags or comment were edited to name the other contract also stops a planned delete of it.
+
+**Environment names.** On a disk that ignores case, `--env prod` after `--env Prod` leads to the same local folder. The run stops with `state_of_another_environment`. Use the old spelling, or rename the folder with the command in the message. Remote keys keep the two apart.
 
 ## One state per environment
 
@@ -247,7 +290,11 @@ What forge can tell about a later environment depends on where the state is.
   ...
 ```
 
-The shared state is checked before it is copied. An answer that claims it for the run's own environment first plans this contract against it, and copies it only when that plan would delete or replace nothing. The plan only reads: it refreshes nothing, takes no lock and saves no plan file, and a data source the module declares is still looked up. A plan that would delete or replace something refuses the copy, with a count and never a resource. This is `prod` claiming the state that `dev` wrote:
+The shared state is checked before it is copied. An answer that claims it for the run's own environment first plans this contract against it, and copies it only when that plan would delete or replace nothing. The plan only reads: it refreshes nothing, takes no lock and saves no plan file, and a data source the module declares is still looked up. A plan that would delete or replace something refuses the copy, with a count and never a resource.
+
+*(since 0.55.0, [forge-cli #1499](https://github.com/Agenticstiger/forge-cli/pull/1499))* A contract with Lake Formation governance that still has its state at the shared location can be refused here on its first apply after the upgrade: where a grant's [address changes](../cli/apply.md#lake-formation-resources-with-a-new-address) and has no `moved` block, the grants of one principal are joined, or a grant is replaced. Run one `fluid apply` with 0.53.0 or 0.54.0 first, which copies the state.
+
+This is `prod` claiming the state that `dev` wrote:
 
 ```text
 ❌ state_env_shared_undeclared  [ERR_STATE_ENV_SHARED_UNDECLARED]

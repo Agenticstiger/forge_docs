@@ -2621,6 +2621,7 @@ Generated jobs stop until you fill in their paths. Set `INPUT_PATH` and `OUTPUT_
 - A dbt build with `properties.sql` or `properties.query` that ran as a plain query is refused. Give it a cron trigger (`execution.trigger`) and generate for Airflow.
 - `fluid generate schedule` and `fluid generate-airflow` exit `1` for a contract that has `providerActions` and schedules nothing else. Write the work as `orchestration.tasks`.
 - `fluid generate artifacts` fails on the same contracts, and `fluid validate --strict` counts the new warnings as failures. If your own scheduler runs the work, set `orchestration.engine: none`.
+- `fluid export` for Dagster and Prefect on AWS stops when an Athena task names no location for its results. Set `params.output_location` or `params.outputLocation`, then export the pipeline again.
 
 #### Snowflake certification
 
@@ -2749,6 +2750,41 @@ fluid validate contract.fluid.yaml
 
 - A `--source` that starts with `kafka:` is read as a topic. Give a file of such a name as `./kafka:...`.
 - In a contract that sets `sensitiveSums: perturb`, exposes bound to one Kafka topic name are one source whatever cluster or `database` each binding names, so treat them alike.
+
+#### Lake Formation: before the first apply
+
+On AWS, two tables of one name in two Glue databases keep the Lake Formation governance of both, a changed list of grants touches only the principals that changed, and a grant option follows the contract. Grants, LF-tag associations, data cells filters and view grants get [new addresses](./providers/aws.md#one-grant-for-each-principal) in the OpenTofu state.
+
+This applies to a contract with Lake Formation governance, or with a Spark build on a Glue table where Lake Formation governs new tables.
+
+- **A grant option that the contract does not name can be revoked**, also one that was added by hand. The apply replaces the principal's grant for that. `fluid plan --tofu` and `fluid apply --dry-run` list the grants they replace, by address, on the `access grant(s)` line. To keep an option, name it in `permissionsWithGrantOption` first.
+- **Some contracts are refused now**, by `fluid validate` too: [two exposes on one table](./providers/aws.md#two-exposes-on-one-table), or two names that fold to one key, where Lake Formation governance is on one of them or both.
+- **State at the location that contracts without a `packaging` block shared:** run one `fluid apply` with 0.53.0 or 0.54.0 first, which copies it. The new release can refuse that copy with `state_env_shared_undeclared`: see [the shared key](./concepts/state.md#the-shared-key).
+- **A module that you apply with `tofu` yourself**, from `fluid generate iac`: apply the unchanged contract first, and change `grants` in a second step. See [Lake Formation addresses in a module you apply yourself](./cli/generate-iac.md#lake-formation-addresses-in-a-module-you-apply-yourself).
+
+#### Lake Formation: the first apply
+
+`fluid apply` lists what moves: a line such as `moved:       3 resource(s) have a new address in the state`, then each old and new address. Look at it first with `--dry-run`. An unchanged contract should plan no grant to destroy, apart from a replaced grant for a grant option it does not name. If two tables shared an address, the apply also creates the resources that were missing. Stop if the plan destroys anything else that you did not remove from the contract.
+
+Where the plan does not settle which address a grant belongs to, the run stops with `same_object_destroyed` and applies nothing: see [Lake Formation resources with a new address](./cli/apply.md#lake-formation-resources-with-a-new-address). That includes a masked view's definer that is replaced while a `grants` entry still limits its columns.
+
+#### Lake Formation: after the first apply
+
+- **Do not go back to 0.54.0 or earlier.** It does not know the new addresses, so its plan destroys each grant and creates it again, in no set order, and a grant can end up revoked. If you must, run `fluid apply` once more with it afterwards and check the grants.
+- **Make a saved plan again.** One from an earlier release still has the old addresses.
+
+#### Embedded-SQL builds refuse a platform they cannot write to
+
+`fluid apply --mode amend-and-build` and `replace-and-build` wrote a local file for some exposes on a platform that the local DuckDB engine does not write to, and exited 0. An embedded-SQL build on that engine now refuses the first expose it would write when `binding.platform` is `kafka`, `confluent`, `kubernetes`, `postgres`, `other` or a platform forge-cli does not know, unless `location.path` is an `s3://` URI. Bind the expose as `local` to keep the file, or use an engine that writes to the platform. See [A platform that no provider serves](./cli/apply.md#a-platform-that-no-provider-serves).
+
+#### Contracts that lead to one state location
+
+A contract no longer plans against the state of another one whose id leads to the same location, such as `orders-v1` and `orders_v1`: see [Two contracts, one state location](./concepts/state.md#two-contracts-one-state-location). No state is moved and no key changes. A contract that shares its state with no other is planned and applied as before, apart from the spelling of an environment, below.
+
+- **Two such contracts are now stopped.** Give one of them another id, or a state of its own: a project folder of its own for local state, or for remote state a project folder of its own and also an explicit key in `--state-backend`. An explicit key is used for every environment, so name one for each.
+- **One state already holds resources of both.** A plan that would delete or replace a resource that names the other contract, or neither, stops. For a plan that deletes such resources, the message prints a command that gives this contract a state of its own and deletes nothing. For objects that both contracts declare there is no command: give the object another name in one of the two contracts, or take it out of one. Keep both ids. See [Two contracts, one state location](./concepts/state.md#two-contracts-one-state-location).
+- **`Prod` and `prod`.** On a disk that ignores case, an environment that you applied as `Prod` and now call `prod` is stopped, also when nothing else is there. Go on with the old spelling, or rename the folder with the command in the message.
+- **A renamed contract** whose new id leads to the same state, such as `orders-v1` to `orders_v1`, is stopped once when the state or `.fluid-contract` names only the old id. The message has the command that records the new id, or the `--state-backend` value to use. For local state that is once for each environment, and a later plan that deletes or replaces a resource still tagged with the old id needs `--allow-data-loss`.
 
 ### What changed
 

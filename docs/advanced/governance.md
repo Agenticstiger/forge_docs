@@ -296,16 +296,16 @@ A Cloud KMS key ring and a Data Catalog taxonomy are placed at their dataset's m
 |---|---|
 | [`fluid validate`](../cli/validate.md) | Runs the policy engine on every contract; severity follows `enforcementMode`. |
 | [`fluid plan`](../cli/plan.md#sovereignty-gate-since-0-15-0) | *([forge-cli #868](https://github.com/Agenticstiger/forge-cli/pull/868), since 0.30.0)* Runs the policy engine by default and refuses what `fluid validate` refuses, before it writes a plan; `--no-check-sovereignty` skips it with a warning. `--check-sovereignty` also asks the provider's hook and prints the verdict; up to 0.29.0 only that flag checked. Since 0.17.0 every pipeline that `fluid generate ci` emits runs stage 6 as `fluid plan ... --out runtime/plan.json --check-sovereignty`, so a strict violation fails before any stage reaches a cloud. With that flag, a contract with no `sovereignty` block prints `NOT CHECKED` and passes. |
-| [`fluid generate iac`](../cli/generate-iac.md) / [`fluid apply`](../cli/apply.md) | The AWS provider, and since 0.17.0 the GCP provider, refuse a placement outside the policy and exit 1, and **no module is written**. GCP checks every location the plan emits, including one a resource inherits by default. |
+| [`fluid generate iac`](../cli/generate-iac.md) / [`fluid apply`](../cli/apply.md) | *(since 0.55.0, [forge-cli #1502](https://github.com/Agenticstiger/forge-cli/pull/1502))* Every expose of the cloud the module is built for is checked, Snowflake included. A placement outside the policy is refused with exit 1, and **no module is written**. GCP (since 0.17.0) checks every location the plan emits, including one a resource inherits by default. |
 | Embedded-SQL builds on BigQuery | The read and the landing are checked against the policy too (`EmbeddedSqlSovereigntyError`). |
 | [`fluid mcp output-port serve`](mcp.md#caller-jurisdiction-enforcement-since-0-15-0) | A pinned `jurisdiction` becomes a query-time gate on the **verified** caller jurisdiction, enforced by default, with the escape hatches in the contract and not in a flag. |
 
 A GCP contract bound to `us-central1` under an EU policy is refused at the IaC step:
 
+It raises `SovereigntyViolationError`, and the message begins:
+
 ```text
-  error: GCP placement refused by the sovereignty policy: dataset_customers:
-Region 'us-central1' not in allowed regions list; dataset_customers: Region
-'us-central1' (jurisdiction: US) does not match required jurisdiction: EU; ...
+GCP placement refused by the sovereignty policy: customer_table: Region 'us-central1' not in allowed regions list; customer_table: Region 'us-central1' (jurisdiction: US) does not match required jurisdiction: EU
 ```
 
 ## What the platform enforces
