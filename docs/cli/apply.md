@@ -1021,9 +1021,7 @@ apply_consumes_drift: 1 federated consumes[] entry could not be confirmed in syn
 
 The `violation_kind` is `drift`, `unreachable`, `unpinned`, `unknown-workspace` or `not-wired`. A pipeline that wants a hard stop greps the log for `apply_consumes_drift`. If the check itself fails, the log carries `federation_gate_error` and the pins were not verified for that apply. Each `git` operation the fetch runs is bounded by `FLUID_FEDERATION_TIMEOUT_SECONDS` (default 30). `--no-verify-federation` skips the check and logs one warning that it was skipped. A pipeline that wants the warning counted reads [the federation check warns](../advanced/operating-in-ci.md#the-federation-check-warns).
 
-As of 0.18.1 this check runs on the native engine only. An apply on the OpenTofu engine (`aws`, `gcp`, `snowflake`, `confluent`) does not run it, so it prints no `apply_consumes_drift` line even when a pin does not match.
-
-It also does not run under `--mode amend-and-build` or `--mode replace-and-build`. The same contract that printed `apply_consumes_drift` under `--mode amend` applied under `--mode amend-and-build` and `--mode replace-and-build` with no such line (`local` provider, measured on 0.18.1). Use `--mode amend` in a stage that is meant to check the pin.
+The check warns on every engine and in the build modes.
 
 ## Packaging modes
 

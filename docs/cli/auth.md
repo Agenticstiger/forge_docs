@@ -59,21 +59,18 @@ fluid auth list
 Usage: fluid auth login <provider>
 ```
 
-::: warning Known issue in 0.18.1: only `gcp`, `aws` and `snowflake` work as the PROVIDER argument
-`fluid auth list` advertises five providers and their aliases, but the provider you type after a verb is also checked against the registry of infrastructure providers, which holds `aws`, `datamesh_manager`, `gcp`, `local`, `redshift` and `snowflake`. A name outside it is rejected with exit `2` before the auth code runs:
+::: warning The PROVIDER argument takes installed providers only
+The provider you type after a verb is also checked against the registry of infrastructure providers, which on 0.54.0 holds `aws`, `databricks`, `gcp`, `local` and `snowflake`. A name outside it is rejected with exit `2`:
 
 ```bash
 fluid auth status azure
 ```
 
 ```text
-⚠️ Unknown provider 'azure' — installed providers: aws, datamesh_manager, gcp, local, redshift, snowflake (see `fluid providers`)
-⚠️ Provider 'azure' requires --project to be specified
+⚠️ Unknown provider 'azure' — installed providers: aws, databricks, gcp, local, snowflake (see `fluid providers`)
 ```
 
-`azure` and the aliases `google_cloud`, `google`, `microsoft` and `amazon` all fail this way. Use `gcp` and `aws` for those two clouds. For Azure, sign in with the platform's own tooling, then run `fluid auth status` with **no provider**: without an argument the command checks every provider and does not go through the registry check.
-
-`databricks` failed this way too until 0.26.0, which added the Databricks provider ([forge-cli #769](https://github.com/Agenticstiger/forge-cli/pull/769)) to that registry. `fluid auth status databricks` and `fluid auth logout databricks` now work.
+Aliases that `fluid auth list` shows, such as `google` or `amazon`, are rejected the same way: use `gcp` and `aws`. For Azure, sign in with the platform's own tooling, then run `fluid auth status` with **no provider**, which checks every provider.
 :::
 
 ## `fluid auth status`

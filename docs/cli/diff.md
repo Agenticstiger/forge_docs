@@ -137,7 +137,7 @@ What counts as drift depends on who owns the columns:
 Relative local paths are anchored at the directory of the source contract, which for a bundle is the contract the bundle's manifest records, not the bundle's own directory. A `{{ env.NAME }}` placeholder in a binding is resolved from the environment before the target is read, the way `fluid apply` and `fluid verify` resolve it.
 
 ::: warning Since 0.18.1; a variable that is not set
-On 0.18.0 the live check read the placeholder text itself. A BigQuery binding whose project is `{{ env.FLUID_GCP_PROJECT }}` was refused as an invalid id, so `--exit-on-drift` failed the drift stage of that product's pipeline, while `fluid apply` and `fluid verify` read the real table. 0.18.1 resolves the contract first. A variable that is not set resolves to an empty string: with `ORDERS_DIR` unset, a path `{{ env.ORDERS_DIR }}/orders.parquet` is read as `/orders.parquet`, measured as `absent (to be created)`, which is not drift. Export the variables the contract names before the drift step.
+On 0.18.0 the live check read the placeholder text itself. A BigQuery binding whose project is `{{ env.FLUID_GCP_PROJECT }}` was refused as an invalid id, so `--exit-on-drift` failed the drift stage of that product's pipeline, while `fluid apply` and `fluid verify` read the real table. 0.18.1 resolves the contract first. *(since 0.41.0)* A variable that is unset or empty stops `fluid diff` with exit `1`. Export the variables the contract names before the drift step.
 :::
 
 ### The apply's OpenTofu state

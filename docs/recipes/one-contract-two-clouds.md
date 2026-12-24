@@ -348,9 +348,6 @@ as a Lake Formation administrator.
   environment (say `gcp-staging`) with the same `FLUID_STATE_BACKEND` would share
   the `gcp` state. Give it its own bucket. *(since 0.47.0, [forge-cli #1248](https://github.com/Agenticstiger/forge-cli/pull/1248))*
   Each environment has [its own state](../concepts/state.md#one-state-per-environment).
-- **Do not put `$ref` in an overlay.** As of 0.18.1 such an overlay is silently
-  ignored by validate and plan. See
-  [Environments and overlays](../concepts/environments-and-overlays.md#how-an-overlay-merges).
 - **Snowflake and local answer these governance fields differently.** A local
   apply holds no access control. Snowflake writes grants, masking policies and
   row access policies *(since 0.51.0)*, refuses `binding.encryption` and does
