@@ -2554,6 +2554,26 @@ fluid validate contract.fluid.yaml
 
 `fluid plan` cannot name a left-out task while a variable it needs is not set, and `fluid generate iac` prints no such note: read `tofu plan` there. A provider that cannot be set up still leaves the plan out, as before: it is not installed, no GCP project is known, or the Snowflake account's name is not valid.
 
+#### `fluid verify` fails on what it did not check
+
+*([forge-cli #1517](https://github.com/Agenticstiger/forge-cli/pull/1517))*
+
+- `fluid verify --strict` now exits `1` when the last run of an acquisition build failed or was cancelled, or passed its dead-letter limit or row budget, and when the probes did not run. Run the build again, or accept it as a warning (`VERIFY_STRICT=false` in a generated pipeline):
+
+  ```bash
+  fluid verify contract.fluid.yaml --strict --warn-only
+  ```
+
+- Each expose is judged on its own. A contract with forge-cli builds and reference builds that name no `outputs` is held to every table, and so is every table no build names when a forge-cli build has an empty `outputs` or names an expose that is not there. Name the `outputs` of each build.
+- A contract with no builds whose tables `fluid apply` creates reports a missing table as INFO. To require every table:
+
+  ```bash
+  fluid verify contract.fluid.yaml --require-every-port
+  ```
+
+- A check that could not look, such as a failed login or a table that cannot be read, is an error on a reference-only expose too.
+- A Databricks table that `fluid apply` refuses is an error, with or without `--strict`.
+
 #### Sovereignty
 
 *([forge-cli #1502](https://github.com/Agenticstiger/forge-cli/pull/1502))*
@@ -2633,6 +2653,7 @@ fluid validate contract.fluid.yaml
 
 **Fixed**
 
+- `fluid verify` fails on a failed acquisition run, reports a refused Databricks table as an error, judges each expose on its own, and no longer takes a check that could not look for a table not built yet. *([forge-cli #1517](https://github.com/Agenticstiger/forge-cli/pull/1517))*
 - An Airflow `aws.glue.ensure_table` task gives Glue the table the contract declares, and changes only what it names on a table that is there. *([forge-cli #1519](https://github.com/Agenticstiger/forge-cli/pull/1519))*
 - `fluid generate schedule` for Dagster and Prefect names each task it cannot run, instead of leaving it out or writing one that does nothing. *([forge-cli #1504](https://github.com/Agenticstiger/forge-cli/pull/1504))*
 - A completeness threshold and a rule's severity reach their dbt test, a rule over several columns gives each column its test, and `fluid import dbt` no longer reads a partial or warning test as a rule that fails on every row. *([forge-cli #1505](https://github.com/Agenticstiger/forge-cli/pull/1505))*
