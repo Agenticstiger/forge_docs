@@ -2480,20 +2480,20 @@ On AWS, two tables of one name in two Glue databases keep the Lake Formation gov
 
 This applies to a contract with Lake Formation governance, or with a Spark build on a Glue table where Lake Formation governs new tables.
 
-### Before the first apply
+### Lake Formation: before the first apply
 
 - **A grant option that the contract does not name can be revoked**, also one that was added by hand. The apply replaces the principal's grant for that. `fluid plan --tofu` and `fluid apply --dry-run` list the grants they replace, by address, on the `access grant(s)` line. To keep an option, name it in `permissionsWithGrantOption` first.
 - **Some contracts are refused now**, by `fluid validate` too: [two exposes on one table](./providers/aws.md#two-exposes-on-one-table), or two names that fold to one key, where Lake Formation governance is on one of them or both.
 - **State at the location that contracts without a `packaging` block shared:** run one `fluid apply` with 0.53.0 or 0.54.0 first, which copies it. The new release can refuse that copy with `state_env_shared_undeclared`: see [the shared key](./concepts/state.md#the-shared-key).
 - **A module that you apply with `tofu` yourself**, from `fluid generate iac`: apply the unchanged contract first, and change `grants` in a second step. See [Lake Formation addresses in a module you apply yourself](./cli/generate-iac.md#lake-formation-addresses-in-a-module-you-apply-yourself).
 
-### The first apply
+### Lake Formation: the first apply
 
 `fluid apply` lists what moves: a line such as `moved:       3 resource(s) have a new address in the state`, then each old and new address. Look at it first with `--dry-run`. An unchanged contract should plan no grant to destroy, apart from a replaced grant for a grant option it does not name. If two tables shared an address, the apply also creates the resources that were missing. Stop if the plan destroys anything else that you did not remove from the contract.
 
 Where the plan does not settle which address a grant belongs to, the run stops with `same_object_destroyed` and applies nothing: see [Lake Formation resources with a new address](./cli/apply.md#lake-formation-resources-with-a-new-address). That includes a masked view's definer that is replaced while a `grants` entry still limits its columns.
 
-### After the first apply
+### Lake Formation: after the first apply
 
 - **Do not go back to 0.54.0 or earlier.** It does not know the new addresses, so its plan destroys each grant and creates it again, in no set order, and a grant can end up revoked. If you must, run `fluid apply` once more with it afterwards and check the grants.
 - **Make a saved plan again.** One from an earlier release still has the old addresses.
