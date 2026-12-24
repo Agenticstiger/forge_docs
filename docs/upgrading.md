@@ -2484,22 +2484,6 @@ A task of `orchestration.tasks` that an earlier release left out of the module i
 
 ### Upgrade notes
 
-#### Sovereignty
-
-*([forge-cli #1502](https://github.com/Agenticstiger/forge-cli/pull/1502))*
-
-- With a `strict` policy (the default), `fluid generate iac` and `fluid apply` refuse an AWS or Snowflake expose of the cloud they build for that names no `binding.location.region`. Write the region on each of these exposes; for Snowflake it is the region the account is in, the same on every expose.
-- With a `strict` policy they also refuse such an expose whose region is not in `allowedRegions` or not in the `jurisdiction`, and regions of several jurisdictions where the policy allows no transfer between them.
-- A region in `deniedRegions` is refused under `advisory` and `audit` too.
-- When the AWS exposes name several regions or none, `fluid generate iac`, `fluid apply` and `fluid diff` also refuse a shell whose region the policy blocks. Set an allowed one:
-
-  ```bash
-  export AWS_REGION=<an allowed region>
-  ```
-
-- `fluid diff` stops before it compares when the policy refuses any expose of the compared cloud. The exit code is `1`, as for drift with `--exit-on-drift`; the error `SovereigntyViolationError` tells them apart.
-- When the plan is not refused, `fluid plan` without `--check-sovereignty` prints a line for each finding on an expose whose region comes from the environment. `fluid validate` still checks the placeholder, so such a `strict` policy refuses the contract there.
-
 #### Snowflake certification
 
 *([forge-cli #1503](https://github.com/Agenticstiger/forge-cli/pull/1503))*
@@ -2523,7 +2507,23 @@ A task of `orchestration.tasks` that an earlier release left out of the module i
 fluid validate contract.fluid.yaml
 ```
 
-`fluid plan` cannot name a left-out task while a variable it needs is not set, and `fluid generate iac` prints no such note: read `tofu plan` there.
+`fluid plan` cannot name a left-out task while a variable it needs is not set, and `fluid generate iac` prints no such note: read `tofu plan` there. A provider that cannot be set up still leaves the plan out, as before: it is not installed, no GCP project is known, or the Snowflake account's name is not valid.
+
+#### Sovereignty
+
+*([forge-cli #1502](https://github.com/Agenticstiger/forge-cli/pull/1502))*
+
+- With a `strict` policy (the default), `fluid generate iac` and `fluid apply` refuse an AWS or Snowflake expose of the cloud they build for that names no `binding.location.region`. Write the region on each of these exposes; for Snowflake it is the region the account is in, the same on every expose, and the module then checks the account against it. Where a bucket or an external volume is, is not checked.
+- With a `strict` policy they also refuse such an expose whose region is not in `allowedRegions` or not in the `jurisdiction`, and regions of several jurisdictions where the policy allows no transfer between them.
+- A region in `deniedRegions` is refused under `advisory` and `audit` too.
+- When the AWS exposes name several regions or none, `fluid generate iac`, `fluid apply` and `fluid diff` also refuse a shell whose region the policy blocks. Set an allowed one; a region that cannot be read there is only a warning:
+
+  ```bash
+  export AWS_REGION=<an allowed region>
+  ```
+
+- `fluid diff` stops before it compares when the policy refuses any expose of the compared cloud. The exit code is `1`, as for drift with `--exit-on-drift`; the error `SovereigntyViolationError` tells them apart.
+- When the plan is not refused, `fluid plan` without `--check-sovereignty` prints a line for each finding on an expose whose region comes from the environment. `fluid validate` still checks the placeholder, so such a `strict` policy refuses the contract there. A generated Airflow DAG still reads `AWS_DEFAULT_REGION` before `AWS_REGION`.
 
 #### Local provider and builds
 
@@ -2542,13 +2542,6 @@ fluid validate contract.fluid.yaml
 
   Or pass `--no-run`.
 
-#### `fluid profile`
-
-*([forge-cli #1498](https://github.com/Agenticstiger/forge-cli/pull/1498))*
-
-- A `--source` that starts with `kafka:` is read as a topic. Give a file of such a name as `./kafka:...`.
-- In a contract that sets `sensitiveSums: perturb`, exposes bound to one Kafka topic name are one source whatever cluster or `database` each binding names, so treat them alike.
-
 #### MCP output port
 
 *([forge-cli #1497](https://github.com/Agenticstiger/forge-cli/pull/1497))*
@@ -2559,6 +2552,13 @@ fluid validate contract.fluid.yaml
   ```bash
   export PGCONNECT_TIMEOUT=<seconds>
   ```
+
+#### `fluid profile`
+
+*([forge-cli #1498](https://github.com/Agenticstiger/forge-cli/pull/1498))*
+
+- A `--source` that starts with `kafka:` is read as a topic. Give a file of such a name as `./kafka:...`.
+- In a contract that sets `sensitiveSums: perturb`, exposes bound to one Kafka topic name are one source whatever cluster or `database` each binding names, so treat them alike.
 
 ### What changed
 
@@ -2573,7 +2573,7 @@ fluid validate contract.fluid.yaml
 - Two tables of one name in two Glue databases keep the Lake Formation governance of both, a changed list of grants touches only the principals that changed, and no plan revokes a live grant that another address declares. *([forge-cli #1499](https://github.com/Agenticstiger/forge-cli/pull/1499))*
 - A new column of a Snowflake table and what reads it, added in one change, no longer cost the table its semantic view: `fluid apply` stops before it changes anything and says to apply the column first, with the build. *([forge-cli #1496](https://github.com/Agenticstiger/forge-cli/pull/1496))*
 - A Snowflake table whose name needs quotes no longer costs the contract its tasks, and `platform: bigquery`, `gcs` and `google` are planned as GCP by `fluid generate iac`. *([forge-cli #1502](https://github.com/Agenticstiger/forge-cli/pull/1502))*
-- `fluid plan` checks a region written as `{{ env.NAME }}` by its value. *([forge-cli #1502](https://github.com/Agenticstiger/forge-cli/pull/1502))*
+- `fluid plan` checks a region written as `{{ env.NAME }}` by its value, unless the variable's name reads as a secret's. *([forge-cli #1502](https://github.com/Agenticstiger/forge-cli/pull/1502))*
 - With both set, `AWS_REGION` decides over `AWS_DEFAULT_REGION` in the AWS plan and its policy check. *([forge-cli #1502](https://github.com/Agenticstiger/forge-cli/pull/1502))*
 - `fluid apply` refuses a URL location the local provider cannot write, instead of making a folder of that name, and a Parquet expose with an `s3://` location from an environment variable is written to that object. *([forge-cli #1500](https://github.com/Agenticstiger/forge-cli/pull/1500))*
 - A local SQL build of several statements lands its rows, runs its SQL once, and a retry no longer repeats them. *([forge-cli #1500](https://github.com/Agenticstiger/forge-cli/pull/1500))*
