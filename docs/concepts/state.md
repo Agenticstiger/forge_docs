@@ -108,17 +108,30 @@ backend locks state itself.
 | The state names | What happens |
 |---|---|
 | only the other contract | The run stops with `state_of_another_contract`, and nothing is changed. The message names both ids and the state, and how to give the contract a state of its own. State at an older location is checked the same way before it is copied. |
-| both contracts | The run says so and goes on. A plan that would delete or replace a resource that names the other contract stops with `state_removes_another_contract`, unless you pass `--allow-data-loss`, which covers the whole plan. `fluid plan --tofu` warns. |
+| both contracts | The run says so and goes on. A plan that would delete or replace a resource that names the other contract, or one that names neither, stops with `state_removes_another_contract` before anything is applied, unless you pass `--allow-data-loss`, which covers the whole plan. `fluid plan --tofu` warns. |
 
 [`fluid diff`](../cli/diff.md) and `fluid verify --state-drift` report an error for the first case. In the second they go on, and the other contract's resources show as drift.
 
-**The record beside local state.** `fluid apply` writes `.fluid-contract` before it changes anything in the cloud, and it goes along when state kept without an environment is copied to one. It tells two contracts apart when the state names neither, and it counts before what the resources name. State that names no contract, such as Kafka or Confluent state, is recorded for the first of the two contracts that applies, or, for ids that differ only in case, for the one that the folder is spelled for. A run that is stopped prints the command that corrects the record. With OpenTofu workspaces no record is written.
+A resource that names neither contract is, for one, an access grant, an IAM policy or a database, since nobody can tell whose it is. In a state that names one contract, such a resource is deleted or replaced as before.
+
+**Give each contract its own state.** Keep both ids: with another id every resource would be replaced. When a stopped plan would delete resources, the message prints a command. It copies the state to a location of this contract's own and forgets there, with `tofu state rm`, what the plan would delete. Nothing in the cloud changes.
+
+1. Read the list in the message first. A grant that this contract dropped itself is forgotten too unless you take it out of the command, and it then still gives access.
+2. Run the command. For local state, set `NEW` to the full path of a new project folder first. For remote state the command copies with `aws s3 cp` or `gcloud storage cp`. A long command is written to a file, `separate-state.sh`, and the message prints the line that runs it.
+3. Run this contract from a project folder of its own (`--workspace-dir`). For remote state, also name the new location with `--state-backend`, one location for each environment.
+4. Run the other contract as before. Its plan stops the same way, with the command for a copy of its own.
+
+For state that is encrypted or in an OpenTofu workspace there is no command: copy the state to a location of this contract's own and remove there, with `tofu state rm`, what the plan would delete. An object that both contracts declare, such as one database, stays in both states.
+
+**The record beside local state.** `fluid apply` writes `.fluid-contract` before it changes anything in the cloud, and it goes along when state kept without an environment is copied to one. It tells two contracts apart when the state names neither, and it counts before what the resources name. State that names no contract, such as Kafka or Confluent state, is recorded for the first of the two contracts that applies, or, for ids that differ only in case, for the one that the folder is spelled for. A run that is stopped prints the command that corrects the record. In a local state that names both, the first of the two contracts to apply is recorded, and the other is stopped. With OpenTofu workspaces no record is written.
 
 **What is not checked.**
 
-- Only a resource that carries a contract id in its tags, labels, properties or comment can be told apart. Grants, policies, IAM members and some databases carry none, so a plan can delete one that belongs to the other contract without a stop, and `--allow-data-loss` is not asked for a grant.
+- A resource says whose it is through a contract id in its tags, labels, properties or comment. Kafka and Confluent resources carry none, so a state that holds two contracts of that kind is not recognised.
 - The key `fluid/terraform.tfstate` that contracts without a `packaging` block share, and a key that you write yourself in `--state-backend` or `FLUID_STATE_BACKEND`.
 - Remote state that names no contract.
+
+**A stop for your own resources.** A renamed contract keeps the old id on its Glue tables, so its state counts as holding two contracts, and each dropped grant stops. Set `fluid_product_id` on the table to the new id, as the message says. An object whose tags or comment were edited to name the other contract also stops a planned delete of it.
 
 **Environment names.** On a disk that ignores case, `--env prod` after `--env Prod` leads to the same local folder. The run stops with `state_of_another_environment`. Use the old spelling, or rename the folder with the command in the message. Remote keys keep the two apart.
 
