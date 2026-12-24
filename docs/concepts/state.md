@@ -117,11 +117,16 @@ A resource that names neither contract is, for one, an access grant, an IAM poli
 **Give each contract its own state.** Keep both ids: with another id every resource would be replaced. When a stopped plan would delete resources, the message prints a command. It copies the state to a location of this contract's own and forgets there, with `tofu state rm`, what the plan would delete. Nothing in the cloud changes.
 
 1. Read the list in the message first. A grant that this contract dropped itself is forgotten too unless you take it out of the command, and it then still gives access.
-2. Run the command. For local state, set `NEW` to the full path of a new project folder first. For remote state the command copies with `aws s3 cp` or `gcloud storage cp`. A long command is written to a file, `separate-state.sh`, and the message prints the line that runs it.
+2. Run the command. For local state, set `NEW` to the full path of a new project folder first. For remote state the command uses the `aws` or `gcloud` command line. It writes nothing where a state is already. A long command is written to a file, `separate-state.sh`, and the message prints the line that runs it.
 3. Run this contract from a project folder of its own (`--workspace-dir`). For remote state, also name the new location with `--state-backend`, one location for each environment.
 4. Run the other contract as before. Its plan stops the same way, with the command for a copy of its own.
 
-For state that is encrypted or in an OpenTofu workspace there is no command: copy the state to a location of this contract's own and remove there, with `tofu state rm`, what the plan would delete. An object that both contracts declare, such as one database, stays in both states.
+For state that is encrypted or in an OpenTofu workspace there is no command: copy the state to a location of this contract's own and remove there, with `tofu state rm`, what the plan would delete.
+
+**Objects that both contracts declare.** A plan replaces only what this contract declares itself, so the command leaves such resources in the state, and a plan that replaces one stops again. One object can have one owner, and the message lists these resources apart:
+
+- Both contracts declare the object, such as one database: give it another name in one of the two contracts, or take it out of one. An object that both declare otherwise stays in both states.
+- The resource names no contract and is this contract's alone: replacing it needs `--allow-data-loss`, which covers the whole plan.
 
 **The record beside local state.** `fluid apply` writes `.fluid-contract` before it changes anything in the cloud, and it goes along when state kept without an environment is copied to one. It tells two contracts apart when the state names neither, and it counts before what the resources name. State that names no contract, such as Kafka or Confluent state, is recorded for the first of the two contracts that applies, or, for ids that differ only in case, for the one that the folder is spelled for. A run that is stopped prints the command that corrects the record. In a local state that names both, the first of the two contracts to apply is recorded, and the other is stopped. With OpenTofu workspaces no record is written.
 
