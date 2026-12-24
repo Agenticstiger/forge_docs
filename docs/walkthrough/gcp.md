@@ -309,14 +309,14 @@ What each block does on GCP:
 | `accessPolicy.grants` | `google_bigquery_dataset_iam_member` resources: `read`/`select` become `roles/bigquery.dataViewer`, `write`/`insert`/`update` become `roles/bigquery.dataEditor`. |
 | `contract.schema` | The table schema (`name`, `type`, `mode` and `description` per column). |
 
-As of 0.18.1 the GCP emitter does not write the expose `description` and `tags`, `policy.classification`, or the per-column `sensitivity` and `semanticType` into the BigQuery resources. They stay in the contract, and the exports in Step 9a read from it.
+As of 0.18.1 the GCP emitter does not write the expose `description` and `tags`, or the per-column `sensitivity` and `semanticType`, into the BigQuery resources. They stay in the contract, and the exports in Step 9a read from it.
 
 ::: warning Keys that look like they configure BigQuery and do not
 `binding.properties.partitioning` (with `expirationDays` or `expiration_days`) and `binding.properties.clustering` create no partitioning, expiry or clustering, and `policy.authz.readers` / `writers` grant no table access on GCP. Use `location.partitionBy` and `lifecycle` for partitioning and expiry, `binding.properties.cluster_by` for clustering, and `accessPolicy.grants` for access.
 :::
 
-::: warning Contract labels do not reach BigQuery
-The labels on the tables and the dataset are `managed_by: fluid` and `fluid_contract: <contract id with dots as underscores>`. A `labels:` map on the contract, the expose or the binding is not copied to them. Use the `fluid_contract` label for cost attribution (Step 11).
+::: tip Labels on the BigQuery resources
+The dataset and the tables carry `managed_by: fluid`, the attribution keys such as `fluid_product_id` and `fluid_product_hash`, the older spellings of the contract id, the classification as `fluid_classification`, and the `labels:` maps of the contract and the expose. A dataset that several exposes share takes those of the first expose that creates it. `binding.labels` is not read.
 :::
 
 ---
@@ -392,7 +392,7 @@ dry-run: plan only — not applying.
 
 | Resource | Why |
 | --- | --- |
-| `google_bigquery_dataset` | `crypto_data`, location `us-central1`, labels `managed_by` and `fluid_contract` |
+| `google_bigquery_dataset` | `crypto_data`, location `us-central1`, with the labels of [Step 11](#step-11-attribute-costs) |
 | `google_bigquery_table` | `bitcoin_prices` with the schema, and `time_partitioning` (below) |
 | `terraform_data` | A marker that holds the partition column; see [Changing retention later](#changing-retention-later) |
 | `google_bigquery_dataset_iam_member` (two) | The analyst group as `roles/bigquery.dataViewer`, the ingestion service account as `roles/bigquery.dataEditor` |
@@ -421,7 +421,7 @@ Check the result with `bq`:
 bq show --format=prettyjson my-project-id:crypto_data.bitcoin_prices | jq '{timePartitioning, labels}'
 ```
 
-The `timePartitioning` object shows `type: DAY`, `field: price_timestamp` and `expirationMs: "7776000000"`, and `labels` shows the two Fluid labels.
+The `timePartitioning` object shows `type: DAY`, `field: price_timestamp` and `expirationMs: "7776000000"`, and `labels` shows the Fluid labels of [Step 11](#step-11-attribute-costs).
 
 ::: tip Apply output
 `fluid apply` prints the OpenTofu plan and apply progress for your project; this page shows only the lines that were reproduced offline (the dry-run above). Your apply log will differ in the resource ids and timings.
@@ -708,7 +708,7 @@ The function runs as `ingestion@...`, the account named in the contract's `acces
 
 ## Step 11: Attribute Costs
 
-The tables and the dataset that Fluid Forge creates carry two labels: `managed_by=fluid` and `fluid_contract=<contract id>`. The contract id has `.` replaced with `_`: for this contract, `crypto_bitcoin_prices_gcp`.
+The tables and the dataset that Fluid Forge creates carry `managed_by`, the attribution keys, the classification and your own `labels:`:
 
 ```bash
 bq show --format=prettyjson my-project-id:crypto_data.bitcoin_prices | jq '.labels'
@@ -716,14 +716,19 @@ bq show --format=prettyjson my-project-id:crypto_data.bitcoin_prices | jq '.labe
 
 ```json
 {
+  "fluid-contract-id": "crypto-bitcoin_prices_gcp",
+  "fluid_classification": "public",
   "fluid_contract": "crypto_bitcoin_prices_gcp",
+  "fluid_contract_id": "crypto_bitcoin_prices_gcp",
+  "fluid_product_hash": "26ae7d345eb1",
+  "fluid_product_id": "crypto_bitcoin_prices_gcp",
   "managed_by": "fluid"
 }
 ```
 
-Group Cloud Billing export rows by the `fluid_contract` label to see cost per data product.
+Group Cloud Billing export rows by the `fluid_product_id` label to see cost per data product. The older `fluid_contract` spellings are deprecated.
 
-Team or cost-centre labels that you declare in the contract (a `labels:` map) are not carried to these resources in 0.18.1, so they cannot be used for chargeback.
+A team or cost-centre label that you declare in the contract's or the expose's `labels:` map is carried to these resources, so you can group by it too.
 
 ---
 

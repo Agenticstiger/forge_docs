@@ -148,7 +148,7 @@ Provider emitters read `metadata.layer` and `metadata.productType` as the file w
 |---|---|
 | AWS | Parameters on the Glue table: `fluid_layer` = `Gold` and `fluid_product_type` = `CDP`. |
 | Snowflake | Lines in the table comment: `fluid_layer: Gold` and `fluid_product_type: CDP`. |
-| GCP (BigQuery) | Not emitted. The dataset and table labels carry `fluid_contract` and `managed_by`. |
+| GCP (BigQuery) | Not emitted. The dataset and table labels do not carry the layer or the product type. |
 
 Set both fields in the file, or run the migrator, if a dashboard needs to filter on either vocabulary.
 

@@ -205,7 +205,7 @@ See [OpenTofu state](../concepts/state.md) for the key and the one-time move fro
 | An expose that resolves to Cloud Storage | `google_storage_bucket` |
 | An expose that resolves to Pub/Sub | `google_pubsub_topic`, and a `google_pubsub_subscription` for `location.subscription` |
 | An Iceberg expose | the warehouse bucket (see [Iceberg](#iceberg-on-bigquery-via-dbt-since-0-14-0)) |
-| `labels` on the contract and the expose, and the classification and sovereignty fields | resource labels, next to `managed_by: fluid` and `fluid_contract: <id>`. `binding.labels` is accepted and not read |
+| `labels` on the contract and the expose, and the classification and sovereignty fields | resource labels, next to `managed_by: fluid`, `fluid_contract: <id>` and the attribution keys such as `fluid_product_id`. `binding.labels` is accepted and not read |
 | `accessPolicy.grants` | `google_bigquery_dataset_iam_member` / `google_storage_bucket_iam_member`; `google_bigquery_table_iam_member` for a grant that names only some exposes of a dataset, or on a pooled dataset ([Access grants](#access-grants-accesspolicy)) |
 | `policy.authz.columnRestrictions` | Data Catalog taxonomy, policy tags and reader grants; with `access: mask` a `google_bigquery_datapolicy_data_policy` and its masked readers ([Column restrictions](#column-restrictions-policy-tags)) |
 | `policy.authz.rowFilters` *(0.7.6)* | A `google_bigquery_row_access_policy` per filter, and one that selects every row for the other readers ([Row filters](#row-filters)) |
