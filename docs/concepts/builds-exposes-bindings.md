@@ -335,6 +335,18 @@ The three resources are a Glue database, a Glue table whose location is `s3://<y
 Most data products produce one output. Some produce several: a Gold table for analysts, a feature_store view for the ML team, a Pub/Sub topic for downstream consumers. Add multiple `exposes[]` entries:
 
 ```yaml
+accessPolicy:
+  grants:                                 # who reads which expose
+    - principal: group:analysts@company.example.com
+      permissions: [read]
+      resources: ["$.exposes[?(@.exposeId=='customer_360_table')]"]
+    - principal: group:ml-team@company.example.com
+      permissions: [read]
+      resources: ["$.exposes[?(@.exposeId=='customer_360_features')]"]
+    - principal: serviceAccount:training@<project>.iam.gserviceaccount.com
+      permissions: [read]
+      resources: ["$.exposes[?(@.exposeId=='customer_360_features')]"]
+
 exposes:
   - exposeId: customer_360_table          # for analysts
     kind: table
@@ -342,9 +354,6 @@ exposes:
       platform: gcp
       format: bigquery_table
       location: { project: prod, dataset: analytics, table: customer_360 }
-    policy:
-      authz:
-        readers: [group:analysts@company.example.com]
     contract:
       schema:
         - { name: customer_id, type: STRING }
@@ -355,9 +364,6 @@ exposes:
       platform: gcp
       format: bigquery_table
       location: { project: prod, dataset: features, table: customer_360_v1 }
-    policy:
-      authz:
-        readers: [group:ml-team@company.example.com, "serviceAccount:training@<project>.iam.gserviceaccount.com"]
     contract:
       schema:
         - { name: customer_id, type: STRING }
@@ -373,7 +379,7 @@ exposes:
         - { name: customer_id, type: STRING }
 ```
 
-`builds[]` is a list on the contract, not on an expose, and each expose gets its own audience through `policy.authz`. Which build writes which expose is the `outputs` rule [above](#outputs-which-expose-a-build-writes).
+`builds[]` is a list on the contract, not on an expose, and each BigQuery expose gets its own audience through the `resources` of an `accessPolicy` grant. A grant without `resources` covers every expose, and `policy.authz.readers` grants no table access on GCP. A grant that names only some of the tables in a dataset is written on those tables: see [Scoping a grant to an expose](../providers/gcp.md#scoping-a-grant-to-an-expose). The GCP emitter writes no access on a Pub/Sub topic, so grant who may read `customer_changes` outside the contract. Which build writes which expose is the `outputs` rule [above](#outputs-which-expose-a-build-writes).
 
 ## `consumes[]` - depending on another product
 

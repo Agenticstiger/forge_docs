@@ -215,8 +215,8 @@ exposes:
 - **BigQuery.** `fluid apply` creates a Data Catalog taxonomy per product and dataset, a policy tag per set of restricted columns that share their readers, and grants the fine-grained reader role on each tag to exactly the principals allowed. A denied principal gets an access error on the restricted columns. On 4 October 2026, against real Google Cloud, on 0.18.0, the refusal read: `User has neither fine-grained reader nor masked get permission to get data protected by policy tag "<taxonomy> : <tag>" on column <project>.<dataset>.<table>.<column>.`
 - **AWS.** On a binding with Lake Formation grants, each `SELECT` grant excludes the restricted columns its principal may not read.
 - A restriction on an expose that has no reader is refused on both clouds (`column-restriction-no-readers` on GCP, `column-restriction-unenforceable` on AWS), because the policy tag or Lake Formation exclusion would otherwise lock the columns for everyone.
-- **Snowflake.** As of 0.18.1, forge reads none of `sensitivity`, `policy.privacy.masking`, `policy.authz.columnRestrictions` or `policy.privacy.rowLevelPolicy` when it deploys to Snowflake, and creates no masking or row access policy object from them. Treat the data with step 2 before it reaches Snowflake.
-- **Dynamic masking on BigQuery** (a data policy that shows hashed or nulled values to a masked-reader role) is not emitted: it would need a third set of principals the contract has no field for.
+- **Snowflake.** *(since 0.51.0)* `fluid apply` writes a masking policy for each restricted column, and refuses `policy.privacy.masking`. See [Snowflake-native security](../providers/snowflake.md#snowflake-native-security).
+- **Dynamic masking on BigQuery.** *(since 0.19.0, `fluidVersion: "0.7.6"`)* A column restriction with `access: mask` creates a BigQuery data policy, and a masked principal reads the column masked. `policy.privacy.masking` creates none. See [Data masking](../providers/gcp.md#data-masking).
 
 `fluid policy compile` turns `accessPolicy` into provider bindings. With the expose bound to a BigQuery table (`platform: gcp`, `format: bigquery_table`):
 
