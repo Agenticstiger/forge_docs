@@ -2,6 +2,8 @@
 
 Runbook for running fluid pipelines unattended on Jenkins, GitHub Actions, GitLab CI or any other runner. The commands and file contents below were generated or run with CLI 0.18.1 from the `fluid init --quickstart` contract.
 
+The generated GitLab CI and Tekton pipelines have not been run on GitLab or on a Tekton cluster: only their commands were run.
+
 ::: tip Companion page
 When a stage fails, [Production troubleshooting](./production-troubleshooting.md) has the symptom, diagnosis and fix for each error the stages raise.
 :::

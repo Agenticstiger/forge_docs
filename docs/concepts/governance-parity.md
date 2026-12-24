@@ -160,7 +160,7 @@ exposes:
   the expose must be mapped. An unmapped one is refused at validate:
 
   ```text
-  exposes accessPolicy names principal 'group:stewards@acme.example', and this gcp binding's
+  exposes[customer_events] accessPolicy names principal 'group:stewards@acme.example', and this gcp binding's
   binding.principals does not map it to an identity. forge-cli never emits a logical principal
   as written once a binding maps principals. ...
   ```

@@ -132,7 +132,7 @@ accessPolicy:
 on a `gcp` binding fails:
 
 ```text
- 1. exposes accessPolicy: principal 'group:analysts' is not a GCP IAM member
+ 1. exposes[orders] accessPolicy: principal 'group:analysts' is not a GCP IAM member
 (user:, group: or serviceAccount: with an email address, or domain:), and this
 binding's binding.principals does not map it, so it can only be a logical name.
 ...
