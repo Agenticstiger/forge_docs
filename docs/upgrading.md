@@ -2666,6 +2666,7 @@ fluid validate contract.fluid.yaml
 
 **Fixed**
 
+- `fluid apply --mode amend-and-build` and `replace-and-build` refuse an expose an inline-SQL build cannot land, instead of writing a local file and exiting `0`. *([forge-cli #1494](https://github.com/Agenticstiger/forge-cli/pull/1494))*
 - A contract, or an environment, no longer plans against the OpenTofu state of another one whose name leads to the same location: `fluid apply` and `fluid plan --tofu` stop before the plan and name both. *([forge-cli #1520](https://github.com/Agenticstiger/forge-cli/pull/1520))*
 - `fluid import --dir` no longer writes a contract that `fluid validate` refuses. *([forge-cli #1521](https://github.com/Agenticstiger/forge-cli/pull/1521))*
 - `fluid odps import` of a folder keeps `builds`, `packaging`, `metadata.layer` and the other blocks the export recorded, and names on stderr the builds and blocks that `fluid apply` would run. A Bitol ODPS v1.1.0 document comes back as it was, one output port name in several versions can be imported and exported, and an export writes the schema and binding filled in after an import. *([forge-cli #1521](https://github.com/Agenticstiger/forge-cli/pull/1521))*
