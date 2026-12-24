@@ -1323,10 +1323,33 @@ The message names the view, says that it and the grants on it would go and that 
 
 What the view does not carry is named by `fluid plan --tofu` and `fluid apply`, and does not keep a table from getting a view: `semantics.name` when it is not the table's, `defaultAggTimeDimension`, `aggTimeDimension`, `createMetric: false`, a metric's `owner`, an entity's `lifecycle`, a dimension's `validityParams` (a relationship to a table with a validity window gives no view, as above), `tags`, and labels other than `ai-synonyms` and `ai-instructions`.
 
+### A new column and what reads it
+
+*(from the release after 0.54.0, [forge-cli #1496](https://github.com/Agenticstiger/forge-cli/pull/1496))* The build writes a table's columns, and `fluid apply` applies the module before the build runs. So when one change adds a column to a table that already exists and also a dimension, a measure, a key, a relationship or a quality rule that reads it, Snowflake would refuse the new reader in the middle of `tofu apply`, after it dropped a semantic view that the apply replaces, with its grants, and the build would not run. `fluid apply` stops before `tofu apply` instead, so every table, view, grant and quality rule stays as it is. For a contract that added a column `renewals` together with a dimension and a completeness rule over it, it prints:
+
+```text
+❌ opentofu_new_column_gate  [ERR_OPENTOFU_NEW_COLUMN_GATE]
+  error: the apply stops before tofu apply, so every table, view, grant and quality rule stays as it is: table ANALYTICS.PUBLIC.LOANS has no column RENEWALS yet, read by exposes[loans] semantics.dimensions[1], quality rule renewals_known. The build adds a column, and it runs after this apply
+```
+
+For each such column, the message names the table, the column and every place in the contract that reads it. `fluid plan --tofu` says ahead that the apply will stop. No flag lets the apply go on.
+
+To go on, do one of these:
+
+- Apply the column alone with the build: take out what reads it, keep the column in `contract.schema`, and run `fluid apply --mode amend-and-build`, whose build adds it. Then put back what you took out and run `fluid apply` again.
+- If the build can run without `fluid apply`, run it first, then run `fluid apply` on the contract. A plan saved before the build still shows the table without the column.
+
+Two applies name the column and go on, because what they put on a table matters more than the reader that fails:
+
+- the apply that follows a build, which puts grants, masks, row filters and tags back on a table the build created again (see [Governance after a build](#governance-after-a-build));
+- an apply whose plan puts a masking policy or a row access policy back on a table of the product, as after something else created the table again or took the policy off it.
+
+In both, creating what reads the column still fails, and so does the run. A semantic view that the apply replaces is then gone, with its grants, until the table has the column and you apply again.
+
 ### Known limits
 
 - A week grain (`DATE_TRUNC('WEEK', ...)`) follows the querying session's `WEEK_START`: the contract states no week start.
-- *(since 0.54.0, [forge-cli #1486](https://github.com/Agenticstiger/forge-cli/pull/1486))* A new column of a table that exists, declared in the same change as a dimension, a measure or a key that reads it, stops `fluid apply`: the module is applied before the build adds the column, so Snowflake refuses the new semantic view (`invalid identifier`) after the old one is dropped. The view and the grants on it are then gone, the build has not run, and later runs stop the same way. To go on, take out what reads the column, keep the column and apply with `fluid apply --mode amend-and-build`, which brings the view and its grants back and adds the column. Then add what reads it and apply again. To avoid the stop, declare the column alone, apply with the build, and add what reads it in a second change.
+- *(since 0.54.0, [forge-cli #1486](https://github.com/Agenticstiger/forge-cli/pull/1486))* In 0.54.0, a new column of a table that exists, declared in the same change as a dimension, a measure or a key that reads it, stops `fluid apply` half way: the module is applied before the build adds the column, so Snowflake refuses the new semantic view (`invalid identifier`) after the old one is dropped. The view and the grants on it are then gone, the build has not run, and later runs stop the same way. To go on, take out what reads the column, keep the column and apply with `fluid apply --mode amend-and-build`, which brings the view and its grants back and adds the column. Then add what reads it and apply again. To avoid the stop, declare the column alone, apply with the build, and add what reads it in a second change. From the release after 0.54.0 the apply stops before it changes anything: see [A new column and what reads it](#a-new-column-and-what-reads-it).
 - *(since 0.54.0, [forge-cli #1489](https://github.com/Agenticstiger/forge-cli/pull/1489))* An expression that Snowflake itself refuses, such as `DATE_TRUNC` over a text column in a dimension without a grain, stops the apply: correct it, or take it out.
 - *(since 0.54.0, [forge-cli #1489](https://github.com/Agenticstiger/forge-cli/pull/1489))* Where the OpenTofu state no longer holds a semantic view, `fluid apply` does not adopt it. A view that the module does not write is neither changed nor dropped, so drop it by hand if it is not wanted. A view that the module does write already exists under its name, so the apply fails when it creates it: drop the view by hand and apply again. The masking and row access policies of its tables still apply to whoever reads it.
 - `fluid verify` compiles a relationship only when the view has a metric and the joined table gives a dimension, and it does not compare comments or synonyms. See [The `semantic_view` row](../cli/verify.md#the-semantic-view-row).
@@ -1448,7 +1471,7 @@ exposes:
 - A table that stops changing is caught by `fluid verify`, which evaluates the expectations when it runs, or by a timed `DATA_METRIC_SCHEDULE` that you set on the table.
 - A key over required columns counts a NULL as a value: a table that holds one there, against the contract, violates the expectation where `fluid test` passes.
 - A rule is attached by the column type the contract declares. A build that writes the column as a type the function does not take fails the apply after the build, at that step.
-- *(since 0.54.0, [forge-cli #1486](https://github.com/Agenticstiger/forge-cli/pull/1486))* A rule attached over a new column of a table that exists, declared in the same change, stops `fluid apply` at its step: the module is applied before the build adds the column. The build does not run, later runs stop the same way, and the functions attached before stay. To go on, take the rule out, keep the column and apply with `fluid apply --mode amend-and-build`, then add the rule and apply again. To avoid the stop, declare the column alone, apply with the build, and add the rule in a second change.
+- *(since 0.54.0, [forge-cli #1486](https://github.com/Agenticstiger/forge-cli/pull/1486))* In 0.54.0, a rule attached over a new column of a table that exists, declared in the same change, stops `fluid apply` at its step: the module is applied before the build adds the column. The build does not run, later runs stop the same way, and the functions attached before stay. To go on, take the rule out, keep the column and apply with `fluid apply --mode amend-and-build`, then add the rule and apply again. To avoid the stop, declare the column alone, apply with the build, and add the rule in a second change. From the release after 0.54.0 the apply stops before it changes anything: see [A new column and what reads it](#a-new-column-and-what-reads-it).
 - A DMF that something else attaches to the same columns after a build creates the table again, and before the next `fluid apply`, is replaced by the module's: a drop names the DMF and its columns only.
 - An association dropped by hand comes back when the table is next created, or with `tofu apply -replace` on its step, not on a plain `fluid apply`. `fluid verify` reports it.
 - A changed table comment, or another in-place change to the table, replaces the associations once on that apply: they are dropped, then attached.
