@@ -179,8 +179,8 @@ Contract SQL runs in a DuckDB sandbox. It can read and write the contract's dire
 | SQL | What you see |
 |---|---|
 | A path outside the allowed directories, an absolute path elsewhere, `../` escapes | `Permission Error: Cannot access file ... DuckDB refused it: contract SQL may only read and write the locations the contract declares and its own directory (...)` |
-| A URL: `read_csv('https://...')` | `File https://... requires the extension httpfs to be loaded` |
-| `SET` or `PRAGMA` that changes a setting | `Cannot change configuration option "threads" - the configuration has been locked` |
+| A URL: `read_csv('https://...')` | On DuckDB 2.x: `Permission Error: Cannot access file "https://..." - file system operations are disabled by configuration`. On DuckDB 1.5: `requires the extension httpfs to be loaded` |
+| `SET` that changes a setting | `The SQL holds a statement of kind SET, which a build's SQL may not hold` |
 | Functions DuckDB used to autoload: `read_xlsx`, `sqlite_scan`, `delta_scan`, `iceberg_scan` | not in the catalog |
 
 Move remote data into the contract's directory with an acquisition build first, or declare it. See [DuckDB sandbox](../advanced/duckdb-sandbox.md) and the [0.18.0 release notes](../RELEASE_NOTES_0.18.0.md).

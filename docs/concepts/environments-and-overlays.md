@@ -122,13 +122,7 @@ not name the file.
   [Composing a contract with `$ref`](./contract-refs.md)). Positional patches
   line up with the order of the `$ref` entries in the root file.
 
-::: warning Do not put `$ref` in an overlay
-Overlay files are not ref-resolved. As of 0.18.1, an overlay that contains a
-`$ref` is silently ignored by `fluid validate` and `fluid plan`: they print
-`overlay_applied` and then check and plan the base contract. Measured with an
-overlay that set an invalid `binding.format` next to a `$ref`: validate passed
-and the plan kept the base format. Keep overlays as plain values.
-:::
+*(since 0.25.0)* A `$ref` in an overlay is resolved as in the contract, relative to the overlay file.
 
 ## When no overlay matches
 
@@ -208,9 +202,7 @@ exposes:
 | `fluid generate iac`, `fluid apply`, builds, `fluid publish`, `fluid verify` | Resolved from the process environment. |
 | `fluid diff` | Resolved for the state check and, since 0.18.1, for the live check too. |
 
-A variable that is not set is left as written. Measured on 0.18.1:
-`fluid generate iac` with `FLUID_GCP_PROJECT` unset wrote
-`"project": "{{ env.FLUID_GCP_PROJECT }}"` into `main.tf.json` and exited 0.
+*(since 0.41.0)* A variable that is unset or empty stops `fluid generate iac`, `fluid apply`, `fluid diff` and `fluid verify`: each names the variable and exits `1`. `fluid validate` warns, and exits `0` unless it runs with `--strict`. Export the variable where the command runs.
 Under a strict `sovereignty` block, a region written as a placeholder fails
 `fluid validate`, because validate checks the literal text: put the real region
 in the overlay instead. See [Sovereignty](./sovereignty.md).
@@ -222,7 +214,7 @@ cannot quietly use another one.
 
 | Artifact | Where the env is recorded | What a mismatch does |
 |---|---|---|
-| `plan.json` from `fluid plan --env <env>` | `contract_metadata.env` | `fluid apply plan.json` without `--env` uses it. When the apply runs a build, a different `--env` is refused with `ERR_PLAN_ENV_MISMATCH`. |
+| `plan.json` from `fluid plan --env <env>` | `contract_metadata.env` | `fluid apply plan.json` without `--env` uses it. *(since 0.45.0)* A different `--env` is refused with `apply_env_differs_from_plan`. |
 | A bundle from `fluid bundle --env <env> --format tgz` | `MANIFEST.json` `source.env`. `source.overlay` too in 0.32.0 and earlier; *(since 0.33.0, [forge-cli #985](https://github.com/Agenticstiger/forge-cli/pull/985))* it is in the [provenance file](../cli/bundle.md#the-provenance-file) | A bundle is never re-overlaid. `--env` naming another env is refused with `ERR_BUNDLE_ENV_MISMATCH`. |
 | Airflow DAGs from `fluid generate artifacts --env <env>` | directory `<product-id>__<env>/`, dag id `<product>__<env>__<build>` | The aws and gcp DAGs of one product no longer replace each other. |
 | A Command Center publish | `metadata.fluid_env` | One catalogue product per contract id; the last publish wins (see below). |
@@ -243,10 +235,7 @@ CLI command error
   hint: the bundle was built for env 'gcp' but this stage was asked for env 'aws'. A bundle is never re-overlaid; rebuild it with `fluid bundle <contract> --env aws --format tgz`, or pass the env it was built for.
 ```
 
-As of 0.18.1, `fluid apply plan.json --env <other>` checks the plan's env only
-in the build step. Measured: `fluid apply plan-aws.json --env gcp --dry-run`
-ran the AWS OpenTofu engine without a mismatch error. Apply a plan with the env
-it was made with, or without `--env`.
+*(since 0.45.0)* `fluid apply plan.json --env <other>` is refused with `apply_env_differs_from_plan`. See [The plan's environment](../cli/apply.md#the-plan-s-environment).
 
 ::: warning Through 0.46.0, OpenTofu state is keyed by provider, not by environment
 The default remote state key is `fluid/<id>/<provider>/terraform.tfstate`, and

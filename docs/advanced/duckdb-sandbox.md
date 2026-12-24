@@ -25,8 +25,7 @@ release the first limit has one gap: see
   remote data with an acquisition build first.
 - **`SET` and `PRAGMA` statements that change a DuckDB setting**
   (`memory_limit`, `threads`, `TimeZone`, …) in contract SQL now fail the
-  action with `Cannot change configuration option "memory_limit" - the
-  configuration has been locked`. Remove them from the SQL.
+  action. Remove them from the SQL.
 - The `local` extra requires **`duckdb>=1.5.0`**, and the engine refuses to
   open DuckDB on anything older.
 
@@ -84,21 +83,20 @@ shows `<cwd>/runtime` rather than `orders/runtime`.
 
 ## What SQL is refused
 
-The same message (`DuckDB refused it: …`) follows each of these:
+A file DuckDB refuses is followed by `DuckDB refused it: …`. forge refuses some statements itself, before DuckDB runs them, with `DuckDBSandboxError`:
 
-| SQL in the contract | DuckDB's error |
+| SQL in the contract | Error |
 |---|---|
 | `read_csv('/etc/passwd')`, `read_text(...)`, `read_blob(...)`, `read_parquet(...)`, `read_json(...)`, `glob('/etc/*')` on a path outside the list | `Permission Error: Cannot access file …` |
 | `read_csv('../shared/x.csv')`, `<dir>/./../`, a symlink that points outside | `Permission Error: Cannot access file …` |
-| `read_csv('https://example.com/x.csv')`, or any `http(s)://`, `gs://` or Azure URL, declared or not (only declared `s3://` locations are readable) | When the build declares no `s3://` location: `File https://example.com/x.csv requires the extension httpfs to be loaded`. When it declares one (so `httpfs` is loaded): `Permission Error: Cannot access file "https://example.com/x.csv" - file system operations are disabled by configuration`, because the URL is outside `allowed_directories` |
-| `INSTALL httpfs` | `Permission Error: Cannot access directory "~/.duckdb/extensions/…"` |
-| `LOAD httpfs`, or `LOAD` of any extension that is not built in (a built-in one such as `json` still loads) | `Permission Error: Loading external extensions is disabled through configuration` |
-| `SET enable_external_access = true`, or any other `SET` or `PRAGMA` that changes a setting (`SET memory_limit='1GB'`, `PRAGMA threads=2`, `SET TimeZone='UTC'`) | `Invalid Input Error: Cannot change configuration option "memory_limit" - the configuration has been locked` |
+| `read_csv('https://example.com/x.csv')`, or any `http(s)://`, `gs://` or Azure URL, declared or not (only declared `s3://` locations are readable) | On DuckDB 2.x: `Permission Error: Cannot access file "https://example.com/x.csv" - file system operations are disabled by configuration`. On DuckDB 1.5, when the build declares no `s3://` location: `File https://example.com/x.csv requires the extension httpfs to be loaded` |
+| `INSTALL httpfs`, or `LOAD` of an extension | `The SQL holds a statement of kind LOAD, which a build's SQL may not hold` |
+| `SET` | `The SQL holds a statement of kind SET, which a build's SQL may not hold` |
 | `read_xlsx(...)`, `sqlite_scan(...)`, `ST_Read(...)`, `delta_scan(...)`, `iceberg_scan(...)` | `Catalog Error: Table Function with name "read_xlsx" is not in the catalog` |
 
-`ATTACH` of another database file and `COPY … TO` / `COPY … FROM` a location
-outside the list are refused the same way. `~/…` is refused unless the
-matching file under `$HOME` is itself in the list.
+`ATTACH` and `COPY` are refused too: `The SQL holds an ATTACH statement, which
+writes a file or database of its own`, and the same line for `COPY`. `~/…` is
+refused unless the matching file under `$HOME` is itself in the list.
 
 *(since 0.50.2, [forge-cli #1315](https://github.com/Agenticstiger/forge-cli/pull/1315))* The session time zone is UTC on the connections that land a build's output and on the local provider's connection. forge sets it before it locks the configuration, so SQL has no need of `SET TimeZone`, which stays refused. A `TIMESTAMPTZ` that a build lands in a CSV carries a `+00` offset on every machine, and `CURRENT_DATE` and a cast of a `TIMESTAMPTZ` to a `DATE` or a `TIMESTAMP` give UTC values. Through 0.50.1 the offset and those values followed the machine's zone.
 
@@ -486,7 +484,7 @@ guide gives.
 - [Upgrading to 0.18.0](../RELEASE_NOTES_0.18.0.md)
 
 ::: tip About the examples
-Output on this page was produced with the 0.18.0 code (forge-cli
+The refusals of `SET`, `LOAD`, `COPY` and `ATTACH` are from 0.54.0. Other output on this page was produced with the 0.18.0 code (forge-cli
 [#689](https://github.com/Agenticstiger/forge-cli/pull/689)) and DuckDB 1.5.6.
 Only the build block of each run is shown. Long temporary paths are shortened
 to `/work` and `$TMPDIR`, `$HOME` is shown as `/home/me`, and long lines are

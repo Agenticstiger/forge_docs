@@ -48,7 +48,7 @@ There is no `script` key on `embedded-logic`: a build that carries `properties.s
 
 ### Which builds `fluid apply` runs
 
-In the default `--mode amend`, the local provider runs the inline SQL of an embedded-SQL build itself. It binds `parameters.inputs`, and it does not resolve `consumes[]`. A Python build or an acquisition build is not run: the expose gets a placeholder file (`id,value` and `1,materialized`) and the apply reports success. `--mode amend-and-build` runs each build through its own runner:
+In the default `--mode amend`, the local provider runs the inline SQL of an embedded-SQL build itself. It binds `parameters.inputs`, and it does not resolve `consumes[]`. A Python build or an acquisition build is not run in this mode: run it with `--mode amend-and-build`. `--mode amend-and-build` runs each build through its own runner:
 
 ```bash
 fluid apply contract.fluid.yaml --yes --mode amend-and-build

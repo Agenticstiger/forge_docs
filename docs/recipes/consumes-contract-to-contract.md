@@ -163,7 +163,7 @@ cd ../crm_customers     && fluid apply contract.fluid.yaml --mode amend-and-buil
 cd ../../silver/orders_enriched && fluid apply contract.fluid.yaml --mode amend-and-build --yes
 ```
 
-`--mode amend-and-build` is what runs the builds; the default `amend` mode does not. The downstream apply prints what it resolved:
+Use `--mode amend-and-build`. The default `amend` mode runs embedded SQL but does not resolve `consumes[]`, so the Silver build fails there with `Table with name orders does not exist`. The downstream apply prints what it resolved:
 
 ```text
 🔷 Build 'enrich' (embedded-SQL / local DuckDB)
@@ -317,6 +317,12 @@ workspaces:
     product_path_template: "{product_id}/contract.fluid.yaml"
 ```
 
+`GITHUB_TOKEN` and `GH_TOKEN` are sent only to `api.github.com`, `github.com` and `raw.githubusercontent.com`. For another host, as in this example, list the pair before you apply, or the pin is not checked:
+
+```bash
+export FLUID_FEDERATION_SECRET_REF_ALLOWLIST=GITHUB_TOKEN@git.telco-billing.example
+```
+
 Compute the digest from a copy of the upstream contract:
 
 ```bash
@@ -346,7 +352,7 @@ apply_consumes_drift: 1 federated consumes[] entry could not be confirmed in syn
 ```
 
 - **The gate warns; it does not abort.** `apply_consumes_drift` is logged at warning level and the apply continues, whether the upstream drifted, was unreachable, or has no pin. Check for it in your pipeline's log if a pin matters to you. `--no-verify-federation` skips the check and logs that it was skipped.
-- **As of 0.18.1 the gate does not run for build modes.** The same contract applied with `--mode amend-and-build` printed no federation line at all, because that mode hands off to the build runner before the gate. `--mode amend`, the default, runs it.
+- **The gate runs in the build modes too.** `--mode amend-and-build` prints the same `apply_consumes_drift` line.
 - **The embedded-SQL build does not read federated upstreams for you.** It looks a `productId` up in the workspace and the `FLUID_UPSTREAM_CONTRACTS` roots. If the SQL reads a federated entry's `exposeId`, bind that name by hand with `parameters.inputs`; an entry the SQL does not read is lineage only, as in the apply above.
 - `FLUID_FEDERATION_HOST_ALLOWLIST` (comma-separated host suffixes) permits a federation endpoint on a private address; without it, an endpoint that resolves to a private, loopback or metadata address is refused. `FLUID_FEDERATION_TIMEOUT_SECONDS` bounds each fetch (default 30).
 - **Digests of `git_registry` upstreams changed in 0.15.0.** A pin made on 0.14.1 reads as drift: recompute it with `fluid contract digest` and clear `.fluid/federation/`.

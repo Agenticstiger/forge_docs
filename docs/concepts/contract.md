@@ -99,22 +99,14 @@ fluid validate contract.fluid.yaml
 Validation completed in 0.007s
 ```
 
-`fluid apply contract.fluid.yaml --yes` does not prompt and does not ask for data. With no build to run, the local provider logs `hello_output: materialize missing source_table`, writes a placeholder file, and reports success:
+`fluid apply contract.fluid.yaml --yes` does not prompt and does not ask for data. With no build to run, the local provider writes no data file, and the command still exits `0`. It prints:
 
 ```text
-✅ Data product deployed successfully
+⚠️  Apply ran but produced no output files.
+  Actions applied: 0
 ```
 
-```bash
-cat runtime/out/hello.csv
-```
-
-```text
-id,value
-1,materialized
-```
-
-The placeholder does not have the columns the contract declares (`message`, `created_at`). Add a `builds[]` entry before you treat an applied product as real. [Builds, Exposes, Bindings](./builds-exposes-bindings.md) shows the shapes.
+Add a `builds[]` entry before you treat an applied product as real. [Builds, Exposes, Bindings](./builds-exposes-bindings.md) shows the shapes.
 
 ## One contract, one file or many
 
@@ -187,7 +179,7 @@ Through 0.26.0, `fluid diff --baseline` reads columns from `exposes[].schema`, w
 
 The first contract you write when bringing a new data source online. `fluid init --discover <uri>` writes one contract per stream it finds. Each has an acquisition build (`pattern: acquisition`, `engine: duckdb`, with `properties.source` and `properties.sink`) and one expose. It is not a contract without builds.
 
-A plain `fluid apply` does not run that build: the expose gets the placeholder file described above. Data lands when you run the build:
+A plain `fluid apply` does not run that build and writes no data. Data lands when you run the build:
 
 ```bash
 fluid apply contract.customers.fluid.yaml --mode amend-and-build
