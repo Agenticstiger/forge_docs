@@ -198,42 +198,13 @@ And the [MCP output port](./agent-policy.md) replaces tagged column values with 
 
 ## What forge recognises as a credential in the texts it publishes
 
-`fluid apply` writes parts of a contract where everyone who can read the catalog reads them: the
-contract recorded beside a Glue or Snowflake table, descriptions, labels and tags. forge masks a
-credential it recognises in the recorded contract and in a description, and refuses a label or a tag
-that holds one. It recognises a value by its form (a password in a URL, a known token format, a
-webhook URL, a private key), by the words right before it (`password:`, `API key:`), or by the name
-of the field that holds it (`password`, `api_key`).
+*(since 0.55.0)* `fluid apply` writes the descriptions of a contract to the catalog of Snowflake, BigQuery, Glue and Databricks, and to a Genie space. A password, a token or a webhook URL that forge recognises in one of them is masked there, with a warning that names the field. `fluid validate` gives the same warning.
 
-This is a safety net, not a place to keep credentials. Examples of what it does not recognise:
+A label or a tag that holds a credential is refused: `fluid validate`, `fluid plan` and `fluid apply` name the field, not the value. That includes a label whose own name says that it is one, such as `api_key`, and a label with the same value as such a field of the contract, unless that is a plain word or a short number. Remove the credential from the contract and change it. A label with the value of a variable is published as before, unless that value is a credential. A tag such as `token:pii` or `secret:restricted` reads like a credential and its value, and is refused. Write it another way, for example `pii-token`.
 
-### In a description, a label or a tag
+In the contract recorded beside a Glue table or a Snowflake table or view, forge also masks a mapping such as `passwords: {admin: ...}`, `tokens: {prod: ...}` or `password: {raw: ...}`, an entry such as `{key: DB_PASSWORD, value: ...}`, and a password that a SQL text sets with `IDENTIFIED BY '...'` or `PASSWORD '...'`.
 
-- **A password in a sentence without `password:` right before it.** "The password is ...", "password
-  for ann: ...", "PIN: ...", and the word in another language.
-- **A password of letters only in a sentence that goes on.** "password: hunter for the beds" reads
-  like "password: ask the garden team".
-- **A value from a variable that has no form of a credential.** It is published as its value. forge
-  cannot tell it from a cost centre, unless the contract also holds it under a credential's name.
-- **The texts of a dbt model.** dbt writes them, and forge does not check them.
-
-### In the recorded contract
-
-- **An entry whose name does not say so.** `{name: SOURCE_LOGIN, value: ...}` is recorded as written.
-  `{name: SOURCE_PASSWORD, value: ...}` is masked.
-- **A member of `credentials`.** `credentials: {admin: ...}` is recorded as written, since such a block
-  mostly holds a user, an account or a role. A member called `password` or `token` in it is masked.
-- **A plain word in a mapping of tokens, secrets or keys.** `secrets: {beds: garden-secret}` reads like a
-  name. In a mapping of passwords every member is masked, except a plain word under a name such as
-  `source` or `owner`.
-- **A plain or unusual member of a block of one credential.** In `password: {...}`, `secret: {...}` and
-  `token: {...}` forge masks members such as `value`, `raw`, `prod` and `test`, and any value that looks
-  random. Others are recorded as written, since such a block often holds settings.
-- **Numbers that may be a count.** A number under `tokens` (`tokens: {prompt: 4000}`) and any number
-  under 1000.
-
-A tag such as `token:pii` or `secret:restricted` reads like a credential and its value, and is refused.
-Write it another way, for example `pii-token`.
+forge masks what it recognises. A password in a sentence without `password:` or, in SQL, `PASSWORD` and quotes right before it, and one of letters only in the middle of a sentence, read like words. The texts of a dbt model are not checked. In a mapping of `tokens`, `secrets` or `keys`, a value of ordinary words in small letters and small numbers is recorded as written, since it reads like a name: `secrets: {beds: garden-secret}`. Keep credentials out of the contract.
 
 ## Sovereignty
 
