@@ -154,6 +154,8 @@ Through 0.47.0, run `fluid apply` from the contract's directory: from anywhere e
 
 When the build's SQL fails, `fluid apply` exits 1 and writes no placeholder file. A file an earlier run left at the output path stays as it was.
 
+*(since 0.55.0, [forge-cli #1500](https://github.com/Agenticstiger/forge-cli/pull/1500))* A local SQL build runs its SQL once when it keeps the rows as a table: the table, the output or preview file and the row count come from that one run. SQL of several statements, such as `CREATE TEMP TABLE s AS ...; SELECT * FROM s`, lands its rows. A transient DuckDB error while those statements run fails the apply, so that no statement is applied twice. Reading the rows of a last `SELECT` is still retried. A single `PIVOT` counts as several statements on DuckDB 1.5. Run `fluid apply` again after such a failure.
+
 A `{{ env.NAME }}` placeholder in an output path resolves the same way in `fluid apply`, `fluid verify` and `fluid diff`, so chained products can share a data directory:
 
 ```yaml
@@ -164,7 +166,15 @@ binding:
     path: "{{ env.DATA_DIR }}/customers.parquet"
 ```
 
-*(since 0.48.0, [forge-cli #1275](https://github.com/Agenticstiger/forge-cli/pull/1275))* An upper-case `S3://` location is read like `s3://` by every classifier (the local provider, the DuckDB sandbox allow list and the runner), so it lands in the object store instead of a folder named `S3:`. In 0.54.0 a plain `fluid apply` does not check the scheme: an `ftp://` output is written into a local folder named `ftp:` and the apply reports success. An embedded-SQL build run by `--mode amend-and-build` refuses it: `the embedded-SQL path cannot land in a ftp:// location`.
+*(since 0.48.0, [forge-cli #1275](https://github.com/Agenticstiger/forge-cli/pull/1275))* An upper-case `S3://` location is read like `s3://` by every classifier (the local provider, the DuckDB sandbox allow list and the runner), so it lands in the object store instead of a folder named `S3:`. Through 0.54.0 a plain `fluid apply` did not check the scheme: an `ftp://` output was written into a local folder named `ftp:` and the apply reported success. An embedded-SQL build run by `--mode amend-and-build` refuses it: `the embedded-SQL path cannot land in a ftp:// location`.
+
+*(since 0.55.0, [forge-cli #1500](https://github.com/Agenticstiger/forge-cli/pull/1500))* A URL location that the local provider cannot write is refused:
+
+- In a mode that runs no build, the default included, `fluid apply` exits 1 with `local_object_store_unsupported` before anything is written, for `s3://`, `S3://`, `gs://` and any other URL.
+- In such a mode, `fluid plan` and `fluid apply --dry-run` warn of the location and go on. `fluid plan` warns only if the contract writes the location out, not if it comes from an environment variable.
+- In a mode that runs the builds, a SQL output whose location comes from an environment variable and is no S3 object (`gs://bucket/x.csv`, `s3://bucket/dir/`) fails the same way.
+
+An expose the local provider writes needs a local `binding.location.path`, also under `--provider local`. A build with `properties.sql` and one expose can write its rows to an `s3://` object with `fluid apply --mode amend-and-build`. With that mode, a Parquet expose whose `s3://` location comes from an environment variable is written to that object, also when the location has no `.parquet` or `.pq` suffix.
 
 A relative contract path that climbs out of the working directory (`fluid apply ../other/contract.fluid.yaml`) is refused with `ERR_PATH_TRAVERSAL_DETECTED`.
 

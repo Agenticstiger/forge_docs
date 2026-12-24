@@ -1,6 +1,6 @@
 # `fluid demo`
 
-Scaffold a customer-360 example project with sample data, then try to run it locally. No API key and no cloud account.
+Scaffold a customer-360 example project with sample data, then run it locally. No API key and no cloud account.
 
 ## Syntax
 
@@ -29,47 +29,23 @@ fluid demo my-project --no-run
     │   ├── customers.csv
     │   ├── interactions.csv
     │   └── orders.csv
+    ├── output/            # written by the pipeline run
+    │   ├── customer_360.parquet
+    │   └── high_value_customers.parquet
     └── .fluid/
         ├── db.duckdb
         └── init-receipt.json
 ```
 
-## What happens on 0.18.1
+## What the run writes
 
-The scaffold step works. The step that runs the pipeline does not: as of 0.18.1 it fails, and the command still reports success and exits `0`.
+*(since 0.55.0, [forge-cli #1500](https://github.com/Agenticstiger/forge-cli/pull/1500))* `fluid demo` runs its pipeline. It writes the two tables of the example to `fluid-demo/output/`, `customer_360.parquet` and `high_value_customers.parquet`, and lists them at the end.
 
-```text
-✅ Copied template files from customer-360
-✅ Sample data loaded: 3 CSV files
-✅ Local database initialized (DuckDB)
+When the pipeline fails, the demo shows no success panel, prints the error of `fluid apply` and exits with its code. The run needs DuckDB, and the demo now fails without it: install it with `pip install 'data-product-forge[local]'`, or pass `--no-run` to scaffold only.
 
-🚀 Running pipeline locally...
+A `NAME` with spaces or capitals is turned into a folder name: `fluid demo "My Demo"` makes `my-demo/` and names that folder in its messages.
 
-Loading FLUID contract: .../fluid-demo/contract.fluid.yaml
-Using simple execution mode (local provider)
-💥 Unexpected error during execution: 'ApplyArgs' object has no attribute 'config_override'
-⚠️  Could not auto-run pipeline: 'ApplyArgs' object has no attribute 'debug'
-You can run it manually:
-  $ cd fluid-demo
-  $ fluid apply contract.fluid.yaml --provider local
-
-╭─ 🎉 Success ─────────────────────────────────────────────────────────────────╮
-│                                                                              │
-│  Your data product is ready!                                                 │
-...
-```
-
-Nothing ran at that point. Treat `Success` as "the project was scaffolded". The manual command it prints does run:
-
-```bash
-cd fluid-demo
-fluid validate contract.fluid.yaml
-fluid apply contract.fluid.yaml --provider local --yes
-```
-
-`validate` passes. `apply` exits `0` and writes `output/customer_360.parquet` and `output/high_value_customers.parquet`, but each is a 24-byte placeholder: the contract declares its SQL per stage under `builds[].properties.stages[]`, and the local provider reports `Build customer_360_pipeline has no SQL, skipping`. The demo contract is a good project to read and to run `validate`, `plan` and `verify` against. It does not produce data on 0.18.1.
-
-For a scaffold whose local apply writes rows, use `fluid init orders --blueprint fluid.starter` (it writes `runtime/out/orders.csv`) or the `csv-basics` template. See [Run what you scaffolded](./init.md#run-what-you-scaffolded).
+Through 0.54.0 the step that runs the pipeline failed, and the command still reported success and exited `0`.
 
 ## Key options
 
@@ -84,6 +60,6 @@ For a scaffold whose local apply writes rows, use `fluid init orders --blueprint
 
 - The demo runs against the `local` provider. It has no option to deploy to a cloud account.
 - It refuses to write into a symlinked target or a non-empty existing directory. Pick a different name or remove the directory first.
-- `--no-run` skips the step that fails on 0.18.1, so it is the option to use when you want a clean exit status.
+- `--no-run` needs no DuckDB, since it runs no pipeline.
 - After it finishes you have a normal project: try [`fluid validate`](./validate.md), [`fluid plan`](./plan.md) and [`fluid apply`](./apply.md) inside it.
 - To start your own project, use [`fluid init`](./init.md); for AI-guided creation, [`fluid forge`](./forge.md).
