@@ -754,6 +754,8 @@ For a grant on the expose with the path `books/`, `fluid generate iac` writes:
 
 A row access policy and a column restriction count only the grants that cover their expose. A principal that one expose's `binding.principals` does not map stops only the grants that cover that expose. A column restriction whose only readers are grants scoped to other exposes is refused (`column-restriction-no-readers`).
 
+**A grant with `conditions` is refused** (`gcp-grant-conditions-unmapped`) when it covers a BigQuery table or view, a Cloud Storage bucket or an Iceberg table on GCP, because forge-cli writes no IAM condition from it: `fluid validate`, `fluid plan`, `fluid generate iac` and `fluid apply` stop on it. Remove `conditions` if the access may hold without them; otherwise give that access outside the contract, in a way that holds the condition, and remove the grant. An expose whose `binding.principals` maps the principal to `[]` does not count: nothing is granted there. *(since 0.55.0)*
+
 **What is refused.** A grant that cannot be placed on the exposes it names is refused, rather than written on more resources than the contract names. `fluid validate` reports each as `ERR_CONTRACT_GOVERNANCE`, and `fluid generate iac`, `fluid plan` and `fluid apply` stop with an `unsupported_binding` error of the kind in the first column. These are kinds of that error, not entries of the [error catalog](../advanced/error-codes.md):
 
 | Kind | When | Fix |
