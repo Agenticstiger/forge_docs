@@ -396,6 +396,8 @@ This means **adding a new provider** requires zero Jenkinsfile changes:
 
 ## Stages Reference
 
+*(from 0.55.0, [forge-cli #1517](https://github.com/Agenticstiger/forge-cli/pull/1517))* A verify stage that runs `--strict` now stops on a failed acquisition run. See [`fluid verify`](../cli/verify.md#what-gets-checked); set `VERIFY_STRICT=false` to accept it as a warning.
+
 | # | Stage | Command | Purpose |
 |---|-------|---------|---------|
 | 1 | Setup | — | Load credentials, detect format, print summary |

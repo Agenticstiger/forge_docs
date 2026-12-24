@@ -384,6 +384,8 @@ The tasks only log `Action: generic.dbt.run, Params: ...`. They run nothing. For
 
 ---
 
+*(from 0.55.0, [forge-cli #1519](https://github.com/Agenticstiger/forge-cli/pull/1519))* An `aws.glue.ensure_table` task gives Glue the table the contract declares, and on a table that exists it changes only what it names. A task with no columns, no location, a column or partition key without a name and a type, a format other than `parquet`, `orc`, `json` or `csv`, or an Airflow template in the location is refused by its id, as is `{{account_id}}` when the account id is not known (set `AWS_ACCOUNT_ID`). DAGs written by earlier releases must be generated again: see [Upgrading](../upgrading.md#airflow-dags-with-a-glue-table-task).
+
 ## Choose a DAG
 
 | You want | Use |
