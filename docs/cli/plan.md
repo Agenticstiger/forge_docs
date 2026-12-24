@@ -283,7 +283,7 @@ Other errors:
 
 A refusal exits 1 with `ERR_SOVEREIGNTY_VIOLATION` and writes no plan. A plan file an earlier run left at `--out` stays as it was. The check builds no provider, so it needs no cloud SDK and no credentials. When nothing blocks it prints nothing, and the plan is written as before: for a contract with no `sovereignty` block, and for one whose findings are only warnings or info lines (under `advisory` or `audit`, every finding but a denied region). The exception is a region written as a placeholder: *(since 0.55.0, [forge-cli #1502](https://github.com/Agenticstiger/forge-cli/pull/1502))* when nothing blocks, `plan` still prints one line for each finding about such a region.
 
-*(since 0.55.0, [forge-cli #1502](https://github.com/Agenticstiger/forge-cli/pull/1502))* A region written as `{{ env.NAME }}` is checked by the value of the variable. A variable that is not set is reported as not read, and a `strict` policy with `allowedRegions` or a `jurisdiction` refuses it.
+*(since 0.55.0, [forge-cli #1502](https://github.com/Agenticstiger/forge-cli/pull/1502))* A region written as `{{ env.NAME }}` is checked by the value of the variable. A variable that is not set is reported as not read, and a `strict` policy with `allowedRegions` or a `jurisdiction` refuses it. A variable whose name reads as a secret's is not filled in.
 
 This is the refusal on 0.30.0 for a contract with `enforcementMode: strict`, `allowedRegions: [eu-central-1, eu-west-1]`, `deniedRegions: [us-west-2]` and one binding in `us-west-2`:
 

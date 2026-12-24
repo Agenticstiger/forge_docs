@@ -101,7 +101,7 @@ backend locks state itself.
 
 ## Two contracts, one state location
 
-*(since 0.55.0, [forge-cli #1520](https://github.com/Agenticstiger/forge-cli/pull/1520))* Ids that differ only in `.`, `-`, `_` or case, such as `orders-v1` and `orders_v1`, can lead to one state: in one project's local state (ids that differ only in case meet on a disk that ignores case), and in a bucket-only `--state-backend` when a contract has a `packaging` block.
+*(since 0.55.0, [forge-cli #1520](https://github.com/Agenticstiger/forge-cli/pull/1520))* Ids that differ only in `.`, `-`, `_` or case, such as `orders-v1` and `orders_v1`, can lead to one state: in one project's local state (ids that differ only in case meet on a disk that ignores case), and, for ids that differ in `.`, `-` or `_`, in a bucket-only `--state-backend` when one of them has a `packaging` block.
 
 `fluid apply` and `fluid plan --tofu` read from the state which contract its resources name, before they plan:
 

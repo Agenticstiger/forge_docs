@@ -81,7 +81,7 @@ builds:
 - **Asset orchestration depth** — software-defined assets, partitioned assets, asset checks, asset sensors. Forge has builds + exposes; Dagster has a richer asset graph model with native lineage.
 - **Python-first** — write your business logic in Python and let Dagster orchestrate. Forge's primary interface is YAML; Python is for builds via `engine: python`.
 - **Dagster Cloud / Plus** — hosted control plane, branch deployments, concurrency controls. The Forge CLI has no hosted offering; for a web catalog and run history on top of it, see the [Command Center](./command-center.md).
-- **Op-level retries, backfills, and sensors** — operationally rich. Forge defers orchestration to the chosen scheduler (`fluid generate schedule --scheduler dagster | airflow | prefect`). *(since 0.55.0, [forge-cli #1504](https://github.com/Agenticstiger/forge-cli/pull/1504))* The Dagster and Prefect output covers BigQuery datasets and queries only.
+- **Op-level retries, backfills, and sensors**: operationally rich. Forge defers orchestration to the chosen scheduler (`fluid generate schedule --scheduler dagster | airflow | prefect`). *(since 0.55.0, [forge-cli #1504](https://github.com/Agenticstiger/forge-cli/pull/1504))* The Dagster and Prefect output covers BigQuery datasets and queries only.
 
 ### Where Forge wins
 - **Contract-first vs pipeline-first** — Forge starts with "what is this data product" (schema, SLAs, governance). Dagster starts with "how is it computed" (assets, ops). Different first principle.

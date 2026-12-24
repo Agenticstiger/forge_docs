@@ -1247,10 +1247,10 @@ sovereignty:
   deniedRegions: [us-east-1, us-west-2]
   crossBorderTransfer: false
   regulatoryFramework: [GDPR]
-  enforcementMode: strict   # advisory and audit do not soften the AWS region check below
+  enforcementMode: strict   # advisory and audit do not soften the check of the module's region below
 ```
 
-*(since 0.55.0, [forge-cli #1502](https://github.com/Agenticstiger/forge-cli/pull/1502))* The check covers every AWS expose. When the exposes name several regions, or none, the module goes to the shell's region: `AWS_REGION`, then `AWS_DEFAULT_REGION`, then the profile. That region is checked too. When both variables are set to different regions, the refusal names both. It does not show the value of the shell's region.
+*(since 0.55.0, [forge-cli #1502](https://github.com/Agenticstiger/forge-cli/pull/1502))* `fluid generate iac` and `fluid apply` also check every AWS expose. That check follows `enforcementMode`: `advisory` and `audit` warn, except for a denied region. When the exposes name several regions, or none, the module goes to the shell's region: `AWS_REGION`, then `AWS_DEFAULT_REGION`, then the profile. That region is checked too. When both variables are set to different regions, the refusal names both. It does not show the value of the shell's region.
 
 #### Which key holds what (since 0.15.0)
 
@@ -1260,7 +1260,7 @@ sovereignty:
 | `deniedRegions` | list of regions | Refused outright, and deny beats allow *(since 0.15.0 — it was never consulted before)* |
 | `dataResidency` | boolean | "Must this data stay inside the declared jurisdiction?" It is **not** a region list, and it does not gate `allowedRegions` |
 | `jurisdiction` | e.g. `EU`, `UK`, `US` | Checked against the jurisdiction the binding region resolves to |
-| `enforcementMode` | `strict` / `advisory` / `audit` | Decides the severity in the checks `fluid validate` runs, see [Sovereignty enforcement modes](../advanced/governance.md#sovereignty-enforcement-modes-since-0-15-0). The AWS region check of `fluid plan`, `fluid generate iac` and `fluid apply` blocks in every mode, and refuses `jurisdiction: Global` too |
+| `enforcementMode` | `strict` / `advisory` / `audit` | Decides the severity in the checks `fluid validate` runs, see [Sovereignty enforcement modes](../advanced/governance.md#sovereignty-enforcement-modes-since-0-15-0). The check of the module's region by `fluid plan`, `fluid generate iac` and `fluid apply` blocks in every mode, and refuses `jurisdiction: Global` too |
 
 ::: warning Newly blocking in `0.15.0`
 The AWS util read the region allow-list *out of* `dataResidency`, which every
