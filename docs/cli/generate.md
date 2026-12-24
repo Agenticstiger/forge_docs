@@ -878,6 +878,8 @@ After generating, run `dbt test` in your dbt project to execute the rules.
 
 Generate orchestration artifacts: Airflow DAGs, Dagster pipelines or Prefect flows. The scheduler is read from `orchestration.engine`, or set with `--scheduler`.
 
+*(since 0.55.0, [forge-cli #1504](https://github.com/Agenticstiger/forge-cli/pull/1504))* Dagster and Prefect files cover three BigQuery operations of a `provider: gcp` contract: `create_dataset` (with `params.dataset_id`), `query` and `run_query` (with `params.query`). The command refuses every other task by its id, including every AWS and Snowflake action, and exits `1`. It also exits `1` for an `orchestration` section that names no tasks beside builds it would have to schedule. For work it refuses, generate for Airflow if Airflow has an operator for it, or have Dagster or Prefect run `fluid apply --mode amend-and-build --build-id <build>`.
+
 ```bash
 fluid generate schedule contract.fluid.yaml --scheduler airflow -o dags
 fluid generate schedule contracts/orders/contract.fluid.yaml --env aws
@@ -939,7 +941,7 @@ The DAG's contents, its worker requirements and the environment it passes to flu
   {"time": "...", "level": "ERROR", "name": "fluid.cli", "message": "[orchestration.tasks[score].type] error: Task 'score' has type 'python', which the Airflow scheduler cannot render: it makes operators of provider_action tasks only, so the DAG would leave this task out and still run green"}
   ```
 
-  Through 0.50.1 the renderer dropped a task of another type when the section also had a `provider_action` task, and wrote a DAG with no operator for it. `fluid validate` still passes such a contract, so the refusal comes only when you generate. Render a `bash` or `python` task outside the DAG, or remove it.
+  Through 0.50.1 the renderer dropped a task of another type when the section also had a `provider_action` task, and wrote a DAG with no operator for it. *(since 0.55.0, [forge-cli #1504](https://github.com/Agenticstiger/forge-cli/pull/1504))* `--scheduler dagster` and `--scheduler prefect` refuse these types too. `fluid validate` warns about such a task for the engine the contract names, so `--strict` fails. Render a `bash` or `python` task outside the DAG, or remove it.
 
 The [Airflow integration](../advanced/airflow.md#build-graphs-and-dataset-triggers) has a worked example, the asset URI of each platform and the errors.
 

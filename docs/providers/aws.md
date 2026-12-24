@@ -39,7 +39,7 @@ The AWS provider turns a FLUID contract into cloud resources.
 - **Verification** — `fluid verify` reads Glue, runs an Athena `COUNT(*)` and checks the governance above on the live account. See [Verify on AWS](#verify-on-aws).
 - **Sovereignty validation** — region allow and deny lists are enforced before deployment. See [Data Sovereignty](#data-sovereignty).
 - **IAM policy compilation** — `fluid policy-compile` writes IAM bindings from `accessPolicy`, as advisory output only. See [accessPolicy on AWS](#accesspolicy-on-aws).
-- **Scheduling** *(since 0.52.0, [forge-cli #1373](https://github.com/Agenticstiger/forge-cli/pull/1373))* `fluid apply` creates no AWS schedule that runs a product's builds. (An always-on streaming [Spark build](../advanced/spark-iceberg-aws.md) is different: `fluid apply` starts its job, and `fluid apply --mode reconcile` keeps it running.) Schedule the product with an engine that runs it (`orchestration.engine: dagster` or `prefect`, or `airflow` for an Airflow you run, each through `fluid generate schedule`; with `airflow`, leave `orchestration.schedule` out of the contract and let `builds[].execution.trigger` drive the DAGs, because `orchestration.schedule` asks AWS for an MWAA environment and is refused), or run `fluid apply --mode amend-and-build` on that cadence from CI. A schedule or trigger that would need AWS to run the product is refused. See [Scheduling on AWS](#scheduling-on-aws).
+- **Scheduling** *(since 0.52.0, [forge-cli #1373](https://github.com/Agenticstiger/forge-cli/pull/1373))* `fluid apply` creates no AWS schedule that runs a product's builds. (An always-on streaming [Spark build](../advanced/spark-iceberg-aws.md) is different: `fluid apply` starts its job, and `fluid apply --mode reconcile` keeps it running.) Schedule the product with an engine that runs it: `airflow` for an Airflow you run, through `fluid generate schedule`, or `dagster` or `prefect`, with a job of yours that runs `fluid apply --mode amend-and-build`. *(since 0.55.0, [forge-cli #1504](https://github.com/Agenticstiger/forge-cli/pull/1504))* `fluid generate schedule` writes no Dagster or Prefect code for AWS. With `airflow`, leave `orchestration.schedule` out of the contract and let `builds[].execution.trigger` drive the DAGs, because `orchestration.schedule` asks AWS for an MWAA environment and is refused. You can also run `fluid apply --mode amend-and-build` on that cadence from CI. A schedule or trigger that would need AWS to run the product is refused. See [Scheduling on AWS](#scheduling-on-aws).
 
 ## Working example: Bitcoin price tracker
 
@@ -585,7 +585,7 @@ fluid generate iac contract.fluid.yaml --out ./review
 ❌ unsupported_binding  [ERR_UNSUPPORTED_BINDING]
   kind: mwaa-environment-not-emitted
   error: The contract asks for the MWAA environment 'mwaa-sales_orders_daily' (orchestration.engine airflow or mwaa with orchestration.schedule), but the OpenTofu engine cannot create an aws_mwaa_environment: it needs a VPC network_configuration (subnets and security groups) that the contract does not carry. Applying would report success with no Airflow environment, so nothing was applied.
-  remediation: ["To schedule without an MWAA environment from forge, run the product from a scheduler you run (`fluid generate schedule` writes it for Airflow, Dagster or Prefect), or on a CI cadence with `fluid apply --mode amend-and-build`, and remove orchestration.schedule from what AWS is asked to do.", "To keep Airflow, create the MWAA environment 'mwaa-sales_orders_daily' yourself (it needs your VPC), then push this contract's DAG to it with `fluid generate schedule --scheduler airflow --output dags/sales_orders_daily` and `fluid schedule-sync --scheduler mwaa --dags-dir dags --destination s3://<the environment's DAG bucket>/dags/`. fluid apply still plans the environment while the contract has orchestration.schedule, so apply a copy of the contract without it."]
+  remediation: ["To schedule without an MWAA environment from forge, run the product from a scheduler you run (`fluid generate schedule` writes it for Airflow; Dagster, Prefect or CI can run `fluid apply --mode amend-and-build` on that cadence), and remove orchestration.schedule from what AWS is asked to do.", "To keep Airflow, create the MWAA environment 'mwaa-sales_orders_daily' yourself (it needs your VPC), then push this contract's DAG to it with `fluid generate schedule --scheduler airflow --output dags/sales_orders_daily` and `fluid schedule-sync --scheduler mwaa --dags-dir dags --destination s3://<the environment's DAG bucket>/dags/`. fluid apply still plans the environment while the contract has orchestration.schedule, so apply a copy of the contract without it."]
 ```
 
 `fluid apply contract.fluid.yaml` prints the same refusal before `tofu init` and writes no module, and `fluid generate iac` writes no output directory. Before this change the module had no `aws_mwaa_environment`, `fluid apply` reported success, and no Airflow environment existed. The OpenTofu engine cannot create one: `aws_mwaa_environment` needs a VPC `network_configuration` (private subnets and security groups), and a contract carries no network.
@@ -601,7 +601,7 @@ What `orchestration` makes `fluid apply` do on AWS:
 | `orchestration` | What the module gets |
 |---|---|
 | `engine: airflow` and a `schedule` | Nothing: the contract is refused with `mwaa-environment-not-emitted` |
-| `engine: dagster`, `prefect`, `kubeflow` or `custom` and a `schedule` | No AWS schedule resource: that engine's scheduler runs the schedule (`fluid generate schedule` writes it for `dagster` and `prefect`; for `kubeflow` or `custom` you run the scheduler yourself) |
+| `engine: dagster`, `prefect`, `kubeflow` or `custom` and a `schedule` | No AWS schedule resource: that engine's scheduler runs the schedule (you run the scheduler; *(since 0.55.0, [forge-cli #1504](https://github.com/Agenticstiger/forge-cli/pull/1504))* for `dagster` and `prefect` it runs `fluid apply --mode amend-and-build` itself, since `fluid generate schedule` writes no code for AWS) |
 | `engine: none` and a `schedule` | Nothing: the contract is refused with `AwsScheduleRunsNoBuildError` |
 | `orchestration.triggers`, with any engine | Nothing: the contract is refused with `AwsScheduleRunsNoBuildError` |
 | `engine: airflow` and no `schedule` | No schedule resource. Builds scheduled with `builds[].execution.trigger` run from the DAGs `fluid generate schedule` writes; see [MWAA on AWS](../advanced/airflow.md#mwaa-on-aws) |
@@ -625,7 +625,7 @@ forge now refuses such a contract, in `fluid plan`, `fluid generate iac`, `fluid
 The contract asks AWS to run this product on a schedule or event (orchestration.schedule; orchestration.engine: none), and forge deploys nothing on AWS that runs a product's builds.
 in   orchestration
 why  A generated AWS schedule would fire and run no build, so a green apply would stand for a pipeline that does nothing.
-fix  Run the product from a scheduler that runs it: set orchestration.engine to dagster or prefect and use `fluid generate schedule`, or run `fluid apply --mode amend-and-build` on that cadence from CI. For Airflow, `fluid generate schedule --scheduler airflow` writes a DAG for an Airflow you run; on AWS, apply the contract without orchestration.schedule (see mwaa-environment-not-emitted).
+fix  Run the product from a scheduler that runs it: set orchestration.engine to dagster or prefect and have it run `fluid apply --mode amend-and-build` on that cadence, or run the same command from CI. For Airflow, `fluid generate schedule --scheduler airflow` writes a DAG for an Airflow you run; on AWS, apply the contract without orchestration.schedule (see mwaa-environment-not-emitted).
 doc  https://agenticstiger.github.io/forge_docs/advanced/production-troubleshooting.html
 ```
 
@@ -635,7 +635,7 @@ The refusal comes before the AWS account is looked up, so it needs no account an
 
 To schedule the product:
 
-- **With a scheduler that runs it.** Set `orchestration.engine` to `dagster` or `prefect` and write its code with `fluid generate schedule --scheduler <engine>`. On AWS, an Airflow you already run (MWAA included) takes the DAG through `fluid schedule-sync`; see [MWAA on AWS](../advanced/airflow.md#mwaa-on-aws). With `dagster`, `prefect`, `kubeflow` or `custom`, AWS plans nothing for the schedule, so a plan needs no AWS account for it either.
+- **With a scheduler that runs it.** Set `orchestration.engine` to `dagster` or `prefect` and have that scheduler run `fluid apply --mode amend-and-build`; *(since 0.55.0, [forge-cli #1504](https://github.com/Agenticstiger/forge-cli/pull/1504))* `fluid generate schedule` writes no Dagster or Prefect code for AWS. On AWS, an Airflow you already run (MWAA included) takes the DAG through `fluid schedule-sync`; see [MWAA on AWS](../advanced/airflow.md#mwaa-on-aws). With `dagster`, `prefect`, `kubeflow` or `custom`, AWS plans nothing for the schedule, so a plan needs no AWS account for it either.
 - **From CI.** Remove the schedule and run `fluid apply --mode amend-and-build` on that cadence from your CI system.
 
 #### Schedule names and refusals
@@ -684,7 +684,7 @@ To keep Airflow, run the DAGs on an MWAA environment you create in your own VPC,
 | `athena.create_view` | A view expose (`kind: view`) with `binding.query` | Create the view in a build step (an Athena `CREATE VIEW` in your dbt project), and remove `binding.query` |
 | `redshift.ensure_schema` | An expose bound to platform `redshift` with `binding.schema` | Create the schema and table in a build step (dbt on Redshift) |
 | `redshift.ensure_table` | A table expose bound to platform `redshift` with `binding.table` | The same |
-| `events.ensure_schedule` | `execution.trigger` of type `schedule` | Remove `execution.trigger`. Run the product from a scheduler that runs it (`fluid generate schedule` for airflow, dagster or prefect), or run `fluid apply --mode amend-and-build` on that cadence from CI |
+| `events.ensure_schedule` | `execution.trigger` of type `schedule` | Remove `execution.trigger`. Run the product from a scheduler that runs it (`fluid generate schedule` for airflow), or run `fluid apply --mode amend-and-build` on that cadence from Dagster, Prefect or CI |
 
 `format: redshift_serverless` provisions Redshift Serverless compute only: a namespace and a workgroup. It never creates a schema or a table, so those come from a build step. `format: redshift_external_schema` does create one thing inside Redshift: an external schema over a Glue database, from `location.external_schema`, `workgroup`, `glue_database` and `iam_role_arn`.
 
@@ -692,7 +692,7 @@ Seen on `fluid generate iac` for a contract with `execution.trigger` of type `sc
 
 ```text
 ❌ generate_iac_failed  [ERR_GENERATE_IAC_FAILED]
-  error: The AWS plan for this contract lists events.ensure_schedule (from execution.trigger of type schedule). The OpenTofu engine does not create these yet, so fluid apply would report success without them. Remove execution.trigger. To run the product on a schedule, use a scheduler that runs it (`fluid generate schedule` for airflow, dagster or prefect), or run `fluid apply --mode amend-and-build` on that cadence from CI.
+  error: The AWS plan for this contract lists events.ensure_schedule (from execution.trigger of type schedule). The OpenTofu engine does not create these yet, so fluid apply would report success without them. Remove execution.trigger. To run the product on a schedule, use a scheduler that runs it (`fluid generate schedule` for airflow), or run `fluid apply --mode amend-and-build` on that cadence from Dagster, Prefect or CI.
 ```
 
 No bundled schema (0.7.1 to 0.7.7) admits the fields that plan these operations, and `fluid plan` and `fluid apply` check the schema first. So the paths that were affected are the ones that skip it: `fluid generate iac`, and code that calls the planner directly.
