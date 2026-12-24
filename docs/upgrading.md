@@ -2478,45 +2478,11 @@ Each of the other changes of this release carries an upgrade note in forge-cli's
 
 `<next>` sets a Snowflake certification tag from the contract, lets `fluid profile` read a Kafka topic, gives Lake Formation resources one address per table and principal, applies a contract's sovereignty policy to every expose of the cloud a command builds for, and stops where a command used to leave something out and exit `0`.
 
-::: warning AWS with Lake Formation: read this before the first apply
-The first `fluid apply` moves resources to new addresses in the state. Look at it first with `--dry-run`, and do not go back to an earlier release afterwards. See [Lake Formation grants](#lake-formation-grants-next).
-:::
-
 ::: warning A task that was left out now starts by itself
 A task of `orchestration.tasks` that an earlier release left out of the module is created by the next `fluid apply`. It runs on its schedule, or after the task it follows, and each run costs compute. `fluid plan` and `fluid apply` name each such task. Set `enabled: false` on a task to create it suspended. *([forge-cli #1502](https://github.com/Agenticstiger/forge-cli/pull/1502))*
 :::
 
 ### Upgrade notes
-
-#### Lake Formation grants {#lake-formation-grants-next}
-
-*([forge-cli #1499](https://github.com/Agenticstiger/forge-cli/pull/1499))* For a contract with Lake Formation governance, or with a Spark build on a Glue table where Lake Formation governs new tables:
-
-1. If the state is still at the location that contracts without a packaging block shared, run one apply with `0.53.0` or `0.54.0` first, which copies it:
-
-   ```bash
-   fluid apply contract.fluid.yaml
-   ```
-
-2. If you apply a module from `fluid generate iac` with `tofu` yourself, apply the unchanged contract first and change `grants` in a second step. In one step a grant that both lists hold can end up revoked.
-
-3. With the new release, look at the moves before you apply:
-
-   ```bash
-   fluid apply contract.fluid.yaml --dry-run
-   ```
-
-   An unchanged contract plans no grant to destroy, except for a grant option it does not name. Stop if the plan destroys anything else that you did not remove from the contract.
-
-4. To keep a grant option that somebody added by hand, name it in `permissionsWithGrantOption` before you apply, or the apply revokes it.
-
-5. Make a saved plan again: one from an earlier release still has the old addresses.
-
-These contracts are refused now, by `fluid validate` too, when Lake Formation governance is on one of the two exposes or both: two exposes on the same Glue database and table, and two names that fold to one key, such as the databases `sales-eu` and `sales_eu`. A masked view counts as a table: with a mask on `orders`, no other expose can be on `orders_masked` in that database. Declare the table in one expose, or rename one.
-
-When a masked view's definer is no longer the definer and an entry of `grants` still limits its columns, the run stops with `same_object_destroyed`: revoke the definer's grant on the whole table in Lake Formation, take its address out of the state as the message says, and run again. A changed permission replaces the principal's grant, so for that moment the principal has none.
-
-Do not go back to an earlier release after the apply: it does not know the new addresses, so its plan destroys each grant and creates it again. If you must, run `fluid apply` once more with it afterwards and check the grants.
 
 #### Sovereignty
 
@@ -2561,7 +2527,6 @@ fluid validate contract.fluid.yaml
 
 #### Local provider and builds
 
-- *([forge-cli #1494](https://github.com/Agenticstiger/forge-cli/pull/1494))* `fluid apply --mode amend-and-build` and `replace-and-build` refuse an inline-SQL expose on `kafka`, `confluent`, `kubernetes`, `postgres`, `other` or an unknown platform, unless its path is an `s3://` URI. Bind it as `local` to keep the file, or land it with an engine that writes to the platform.
 - *([forge-cli #1500](https://github.com/Agenticstiger/forge-cli/pull/1500))* An expose the local provider writes needs a local `binding.location.path`. A build with `properties.sql` and one expose can write its rows to an `s3://` location:
 
   ```bash
