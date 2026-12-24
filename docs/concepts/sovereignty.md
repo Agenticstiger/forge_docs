@@ -219,15 +219,6 @@ fluid generate iac contract.fluid.yaml --out infra/
 # GCP placement refused by the sovereignty policy: customers: Binding
 # declares no region, so where its data lives cannot be checked against the
 # sovereignty policy (the platform would choose)
-```bash
-fluid generate iac contract.fluid.yaml --out infra/
-# ❌ generate_iac_failed  [ERR_GENERATE_IAC_FAILED]
-#   error: GCP placement refused by the sovereignty policy: customers: Binding
-# declares no region, so where its data lives cannot be checked against the
-# sovereignty policy (the platform would choose); dataset_crm: Region 'US' not in
-# allowed regions list; dataset_crm: Region 'US' (jurisdiction: US) does not match
-# required jurisdiction: EU; ...
-# exit 1
 ```
 
 No module is written. Under `advisory` the same run writes the module and logs each finding as a warning. An embedded-SQL build that reads from or loads into BigQuery checks those placements too, and fails with `EmbeddedSqlSovereigntyError`.

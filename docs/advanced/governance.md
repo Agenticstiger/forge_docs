@@ -306,10 +306,6 @@ It raises `SovereigntyViolationError`, and the message begins:
 
 ```text
 GCP placement refused by the sovereignty policy: customer_table: Region 'us-central1' not in allowed regions list; customer_table: Region 'us-central1' (jurisdiction: US) does not match required jurisdiction: EU
-```text
-  error: GCP placement refused by the sovereignty policy: customer_table:
-Region 'us-central1' not in allowed regions list; customer_table: Region
-'us-central1' (jurisdiction: US) does not match required jurisdiction: EU; ...
 ```
 
 ## What the platform enforces

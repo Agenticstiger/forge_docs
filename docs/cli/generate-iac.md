@@ -116,11 +116,6 @@ It raises `SovereigntyViolationError`. For a binding with no region, the message
 
 ```text
 GCP placement refused by the sovereignty policy: gcpqs_output: Binding declares no region, so where its data lives cannot be checked against the sovereignty policy (the platform would choose)
-```text
-❌ generate_iac_failed  [ERR_GENERATE_IAC_FAILED]
-  error: GCP placement refused by the sovereignty policy: gcpqs_output: Binding
-declares no region, so where its data lives cannot be checked against the
-sovereignty policy (the platform would choose); dataset_analytics: Region 'US' not in allowed regions list; ...
 ```
 
 On Databricks, `generate iac` holds the same policy: with a `sovereignty` block, a Databricks binding with no `binding.location.region`, or one in a region the policy forbids, raises `SovereigntyViolationError` before a module is written. It also refuses, as `databricks-enforcement-outside-module`, a contract with column masks or row filters, because Unity Catalog enforces them through functions that `fluid apply` binds around `tofu apply` and a plain `tofu apply` of the module would grant unmasked access. Both are new in 0.27.0. See [Databricks](../providers/databricks.md#residency).
