@@ -2666,6 +2666,7 @@ fluid validate contract.fluid.yaml
 
 **Fixed**
 
+- A contract, or an environment, no longer plans against the OpenTofu state of another one whose name leads to the same location: `fluid apply` and `fluid plan --tofu` stop before the plan and name both. *([forge-cli #1520](https://github.com/Agenticstiger/forge-cli/pull/1520))*
 - `fluid import --dir` no longer writes a contract that `fluid validate` refuses. *([forge-cli #1521](https://github.com/Agenticstiger/forge-cli/pull/1521))*
 - `fluid odps import` of a folder keeps `builds`, `packaging`, `metadata.layer` and the other blocks the export recorded, and names on stderr the builds and blocks that `fluid apply` would run. A Bitol ODPS v1.1.0 document comes back as it was, one output port name in several versions can be imported and exported, and an export writes the schema and binding filled in after an import. *([forge-cli #1521](https://github.com/Agenticstiger/forge-cli/pull/1521))*
 - `fluid verify` fails on a failed acquisition run, reports a refused Databricks table as an error, judges each expose on its own, and no longer takes a check that could not look for a table not built yet. *([forge-cli #1517](https://github.com/Agenticstiger/forge-cli/pull/1517))*
