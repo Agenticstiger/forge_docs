@@ -231,6 +231,8 @@ fluid validate contract.*.fluid.yaml
 ```
 
 ::: tip Run `dbt parse` first
+*(from 0.55.0, [forge-cli #1521](https://github.com/Agenticstiger/forge-cli/pull/1521))* `fluid import --dir` on a dbt project with no `target/manifest.json` writes nothing and exits `1`; before, it wrote a contract that `fluid validate` refuses and exited `0`. Run `dbt parse` first. With `--provider databricks` on Terraform or SQL files it exits `1` too: a Databricks table needs a catalog, a schema and columns, which those files do not give.
+
 The importer reads `target/manifest.json`, so make sure it is fresh — a stale manifest imports
 the project as it was when last parsed. `dbt parse` needs no warehouse connection. If
 `target/catalog.json` exists (from `dbt docs generate`), it is used as an overlay for
@@ -290,6 +292,8 @@ Like all importers, the command prints an **import report** alongside the writte
 what mapped 1:1, where defaults were used, and what is unsupported and must be re-authored.
 After importing, [`fluid generate transformation`](./generate.md) can regenerate a dbt project
 from the contract — test mappings are shared, so the round-trip stays symmetric.
+
+*(from 0.55.0, [forge-cli #1505](https://github.com/Agenticstiger/forge-cli/pull/1505))* A partial dbt test, or one with severity `warn`, is no longer read as a rule that fails on every row, so a contract imported again can hold fewer required columns, keys and rules. The import report lists each partial test.
 
 ## Importing PySpark jobs and Airflow DAGs
 

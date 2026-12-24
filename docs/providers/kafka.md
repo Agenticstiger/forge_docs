@@ -228,6 +228,8 @@ exposes[0]: accessPolicy grants read access ('group:readers@library.example.com'
 
 ## Next steps
 
+- *(from 0.55.0, [forge-cli #1498](https://github.com/Agenticstiger/forge-cli/pull/1498))* Profile the records of a topic: [Profiling a Kafka topic](../cli/profile.md#profiling-a-kafka-topic).
+
 - [Schema registry](../advanced/schema-registry.md): consumed and produced subjects, and the registry credential.
 - [Managed Flink to Iceberg](../advanced/managed-flink-iceberg.md): a job that reads a topic, which the contract's own producers write.
 - [Builds, exposes, bindings](../concepts/builds-exposes-bindings.md#streams-written-outside-forge-cli-producer): the `producer` marker for a stream that something else writes.
