@@ -2478,11 +2478,56 @@ Each of the other changes of this release carries an upgrade note in forge-cli's
 
 `<next>` sets a Snowflake certification tag from the contract, lets `fluid profile` read a Kafka topic, gives Lake Formation resources one address per table and principal, applies a contract's sovereignty policy to every expose of the cloud a command builds for, and stops where a command used to leave something out and exit `0`.
 
+::: warning Generate Airflow DAGs with a Glue table task again
+A DAG with an `aws.glue.ensure_table` task that an earlier release wrote gave Glue a table without its columns, partition keys or location, and overwrites the table on its next run. Generate each such DAG again and deploy it. *([forge-cli #1519](https://github.com/Agenticstiger/forge-cli/pull/1519))*
+:::
+
 ::: warning A task that was left out now starts by itself
 A task of `orchestration.tasks` that an earlier release left out of the module is created by the next `fluid apply`. It runs on its schedule, or after the task it follows, and each run costs compute. `fluid plan` and `fluid apply` name each such task. Set `enabled: false` on a task to create it suspended. *([forge-cli #1502](https://github.com/Agenticstiger/forge-cli/pull/1502))*
 :::
 
 ### Upgrade notes
+
+#### Airflow DAGs with a Glue table task
+
+*([forge-cli #1519](https://github.com/Agenticstiger/forge-cli/pull/1519))*
+
+1. Generate every Airflow DAG with an `aws.glue.ensure_table` task again, and deploy it:
+
+   ```bash
+   fluid generate schedule contract.fluid.yaml --scheduler airflow
+   ```
+
+2. See whether a table was hit:
+
+   ```bash
+   aws glue get-table --database-name <database> --name <table>
+   ```
+
+   Any of these is a sign: no `Columns`, an empty `Location`, no `PartitionKeys` on a partitioned table, or the Parquet SerDe on files that are not Parquet. The old helper also dropped the owner, the retention, the description and the SerDe settings.
+
+3. The new task fills in what the contract declares. If the files are not Parquet, name `format` in the task, or the table keeps the Parquet SerDe. Take the rest from an older version of the table, if Glue still has one:
+
+   ```bash
+   aws glue get-table-versions --database-name <database> --table-name <table>
+   ```
+
+`fluid generate schedule`, `fluid generate-airflow` and `fluid export --engine airflow` now refuse an `aws.glue.ensure_table` task that declares no columns, no location, a column or partition key without a name and a type, a format other than `parquet`, `orc`, `json` or `csv`, or an Airflow template in the location. For an Iceberg table, remove the task. They refuse `{{account_id}}` when the account id is not known: set `AWS_ACCOUNT_ID`.
+
+#### Dagster, Prefect and provider actions
+
+*([forge-cli #1504](https://github.com/Agenticstiger/forge-cli/pull/1504))*
+
+- `fluid generate schedule` for Dagster and Prefect exits `1` for a task they have no code for: a task of another type than `provider_action`, every action but BigQuery's `create_dataset`, `query` and `run_query` with their parameter, and the tasks made from `builds` for the same actions. The files written before logged such a task and reported success, so check whether a schedule you rely on ever ran its work.
+- Generate for Airflow where it has an operator, or have Dagster or Prefect run the build:
+
+  ```bash
+  fluid apply contract.fluid.yaml --mode amend-and-build --build-id <build>
+  ```
+
+- A dbt build with `properties.sql` or `properties.query` that ran as a plain query is refused. Give it a cron trigger (`execution.trigger`) and generate for Airflow.
+- `fluid generate schedule` and `fluid generate-airflow` exit `1` for a contract that has `providerActions` and schedules nothing else. Write the work as `orchestration.tasks`.
+- `fluid generate artifacts` fails on the same contracts, and `fluid validate --strict` counts the new warnings as failures. If your own scheduler runs the work, set `orchestration.engine: none`.
 
 #### Snowflake certification
 
@@ -2553,6 +2598,25 @@ fluid validate contract.fluid.yaml
   export PGCONNECT_TIMEOUT=<seconds>
   ```
 
+#### dbt tests
+
+*([forge-cli #1505](https://github.com/Agenticstiger/forge-cli/pull/1505))*
+
+- `dbt test` no longer fails on a violated `warn` or `info` rule. Set `severity: error` on a rule that must stop the run, then generate the tests again:
+
+  ```bash
+  fluid generate dbt-tests contract.fluid.yaml
+  ```
+
+- A completeness threshold below 1 needs the `dbt_utils` package. The generated `packages.yml` names it; `dbt deps` reads the one beside `dbt_project.yml`, so move the entry there if `--out` is elsewhere.
+- A completeness rule that compares with `>`, `<` or `!=`, or with a threshold outside 0 to 1, gives a test that always fails. Write `threshold: 0.95`, not `95`, with `>=`, `<=` or `==`.
+- A rule whose selector is `first name`, quoted or not, gives a test that always fails. Name a plain column.
+- A contract imported again with `fluid import dbt` can hold fewer required columns, keys and rules. The import report lists each partial test.
+
+#### OpenTofu data folders
+
+*([forge-cli #1516](https://github.com/Agenticstiger/forge-cli/pull/1516))* Folders in `~/.cache/fluid/tofu-data` from earlier releases are only counted until their workspace is used again. `fluid doctor --verbose` shows what they take, and `FLUID_TOFU_DATA_KEEP_DAYS` sets how long unused ones of deleted temporary workspaces stay (`0` keeps everything).
+
 #### `fluid profile`
 
 *([forge-cli #1498](https://github.com/Agenticstiger/forge-cli/pull/1498))*
@@ -2569,6 +2633,10 @@ fluid validate contract.fluid.yaml
 
 **Fixed**
 
+- An Airflow `aws.glue.ensure_table` task gives Glue the table the contract declares, and changes only what it names on a table that is there. *([forge-cli #1519](https://github.com/Agenticstiger/forge-cli/pull/1519))*
+- `fluid generate schedule` for Dagster and Prefect names each task it cannot run, instead of leaving it out or writing one that does nothing. *([forge-cli #1504](https://github.com/Agenticstiger/forge-cli/pull/1504))*
+- A completeness threshold and a rule's severity reach their dbt test, a rule over several columns gives each column its test, and `fluid import dbt` no longer reads a partial or warning test as a rule that fails on every row. *([forge-cli #1505](https://github.com/Agenticstiger/forge-cli/pull/1505))*
+- OpenTofu data of deleted temporary workspaces no longer piles up, and `fluid doctor --verbose` shows what it takes. *([forge-cli #1516](https://github.com/Agenticstiger/forge-cli/pull/1516))*
 - `fluid diff`, `fluid rollback` and the live quality checks take the table and project names BigQuery takes, such as a table with a hyphen or a domain-scoped project. *([forge-cli #1502](https://github.com/Agenticstiger/forge-cli/pull/1502))*
 - Two tables of one name in two Glue databases keep the Lake Formation governance of both, a changed list of grants touches only the principals that changed, and no plan revokes a live grant that another address declares. *([forge-cli #1499](https://github.com/Agenticstiger/forge-cli/pull/1499))*
 - A new column of a Snowflake table and what reads it, added in one change, no longer cost the table its semantic view: `fluid apply` stops before it changes anything and says to apply the column first, with the build. *([forge-cli #1496](https://github.com/Agenticstiger/forge-cli/pull/1496))*
