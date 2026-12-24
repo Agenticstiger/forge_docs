@@ -94,7 +94,7 @@ The stage toggles are `RUN_STAGE_1_BUNDLE` to `RUN_STAGE_11_SCHEDULE_SYNC`, and 
 | Deploy to `dev` and run the builds | `APPLY_MODE=amend-and-build`; `APPLY_BUILD_ID` names the build to run, blank runs every build |
 | Deploy additive changes only | `APPLY_MODE=amend` |
 | Promote to another environment | `FLUID_ENV=prod`; stage 1 bundles the contract with `overlays/prod.yaml` and every later stage checks it is working on that bundle |
-| Replace a table | `APPLY_MODE=replace` or `replace-and-build`; it also needs `ALLOW_DATA_LOSS` unless the environment is `dev` and the target is provably empty |
+| Replace a table | `APPLY_MODE=replace` or `replace-and-build`; it also needs `ALLOW_DATA_LOSS`, in every environment |
 | Smoke test without publishing | clear `RUN_STAGE_10_PUBLISH` and `RUN_STAGE_11_SCHEDULE_SYNC` |
 | Fail on warnings | `VALIDATE_STRICT` (stage 2) and `VERIFY_STRICT` (stage 9), both on by default |
 
