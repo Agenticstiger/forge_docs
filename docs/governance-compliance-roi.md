@@ -130,6 +130,8 @@ fluid verify contract.fluid.yaml --strict         # checks them on the live plat
 
 → Detail: [`fluid policy check`](/forge_docs/cli/policy-check.html) · [`fluid policy apply`](/forge_docs/cli/policy-apply.html) · [agent enforcement modes](/forge_docs/cli/tasks/agent-governance.html).
 
+*(from 0.55.0, [forge-cli #1502](https://github.com/Agenticstiger/forge-cli/pull/1502))* `fluid generate iac` and `fluid apply` ask the contract's sovereignty policy about every expose of the cloud they build for. With a `strict` policy (the default), an AWS or Snowflake expose that names no `binding.location.region` is refused.
+
 ## The business case (qualitative)
 
 > **Why it matters**

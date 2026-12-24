@@ -878,6 +878,8 @@ After generating, run `dbt test` in your dbt project to execute the rules.
 
 Generate orchestration artifacts: Airflow DAGs, Dagster pipelines or Prefect flows. The scheduler is read from `orchestration.engine`, or set with `--scheduler`.
 
+*(from 0.55.0, [forge-cli #1504](https://github.com/Agenticstiger/forge-cli/pull/1504))* Dagster and Prefect files hold only what these engines can run. They have code for three BigQuery operations, `create_dataset`, `query` and `run_query`, from `provider_action` tasks. The command exits `1` and names each task it cannot run: a `bash`, `python` or `sensor` entry, any other action, a query without `params.query`, a dataset without `params.dataset_id`, a dbt build, and builds beside an `orchestration` section that names no tasks. `providerActions` are not scheduled: with nothing else to schedule the command exits `1`.
+
 ```bash
 fluid generate schedule contract.fluid.yaml --scheduler airflow -o dags
 fluid generate schedule contracts/orders/contract.fluid.yaml --env aws

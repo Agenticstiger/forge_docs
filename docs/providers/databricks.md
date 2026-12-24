@@ -2369,6 +2369,8 @@ What is refused, before the table exists where `fluid validate` or `fluid apply`
 
 ## What validate refuses
 
+*(from 0.55.0, [forge-cli #1517](https://github.com/Agenticstiger/forge-cli/pull/1517))* `fluid verify` reports a table that `fluid apply` refuses as an error, with or without `--strict`. It used to skip the expose.
+
 `fluid validate` refuses what would apply with exit 0 and not be enforced:
 
 - a host in the contract, on a binding or a build;

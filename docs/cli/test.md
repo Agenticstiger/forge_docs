@@ -99,6 +99,13 @@ The native engine evaluates each expose's `contract.dq.rules[]` against the data
 
 A rule's severity decides the result: `info` failures are recorded and count as passed, `warn` shows as a warning and exits `0`, and `error` and `critical` fail the run with exit `1`.
 
+*(from 0.55.0, [forge-cli #1505](https://github.com/Agenticstiger/forge-cli/pull/1505))* The dbt tests of `fluid generate dbt-tests` and `fluid generate transformation` follow the rules too:
+
+- A `warn` or `info` rule gives a test with `config: {severity: warn}`, so `dbt test` reports a violation and does not fail. Where a column's own constraint (`required`, a key, a value list) asks for the same check, the constraint still fails the run.
+- A completeness rule with a `threshold` below 1 gives `dbt_utils.not_null_proportion` with that share. A comparison that test cannot make (`>`, `<`, `!=`) and a threshold outside 0 to 1 give a test that fails.
+- A completeness or `valid_values` rule over several columns gives each column its test.
+- On an empty table the dbt test passes, while `fluid test` reads the share of no rows as 0. Add a row-count rule where a table must not be empty.
+
 ### Reference rules on the local provider
 
 *(since 0.46.0, [forge-cli #1240](https://github.com/Agenticstiger/forge-cli/pull/1240))* A `valid_values` rule on a column that declares `labels.references: <product id>.<column>` is checked against that product's file by `fluid test` and by [`fluid contract-validation`](./contract-validation.md): every non-null value must exist in the referenced column, as dbt's `relationships` test and Soda's reference check read it. A NULL child passes. Through 0.45.0 the local provider could not look up another product's table, so the rule always failed with `but this platform cannot look up another product's table, so nothing was checked`.
