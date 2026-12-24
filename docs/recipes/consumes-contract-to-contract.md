@@ -11,7 +11,7 @@ A Silver or Gold data product builds on upstream products rather than raw source
 
 This recipe builds a chain on CLI 0.18.1: two Bronze products and one Silver product that joins them. The commands and outputs up to the end of [How a consumes entry is read](#how-a-consumes-entry-is-read) are from a local run.
 
-**Prerequisite:** the local DuckDB engine, from `pip install "data-product-forge[local]"`. Without it, `fluid apply --mode amend-and-build` fails with `No module named 'duckdb'`.
+**Prerequisite:** the local DuckDB engine, from `pip install "data-product-forge[local]"`. Without it, `fluid apply --mode amend-and-build` fails with `duckdb not installed. Install it with: pip install 'duckdb>=1.5,<3'`.
 
 ## The workspace
 
@@ -276,8 +276,8 @@ Refused before any SQL runs, as `EmbeddedSqlLandingError`:
 ```text
    ❌ expose 'orders_enriched' declares policy.privacy.masking, which the
 embedded-SQL landing path does not apply yet
-      why: This build writes the query result as the SQL returns it, so it
-cannot apply the rule on region.
+      why: This build writes the query result as the SQL returns it and this
+path applies no masking, so it cannot apply the rule on region.
       fix: Land the expose with an acquisition build on DuckDB, which masks at
 landing, use the default fluid apply, which checks the masked columns of what
 it writes, or remove the masking rule.

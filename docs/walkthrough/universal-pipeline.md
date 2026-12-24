@@ -2,7 +2,7 @@
 
 One hand-written Jenkinsfile for every provider, with no provider branches in it: the contract's `binding.platform` selects the provider.
 
-**Docs baseline:** CLI `0.18.1`  <!-- cli-version: historical -->
+**Docs baseline:** CLI `0.54.0`
 
 ::: tip Starting a new pipeline?
 `fluid generate ci --system jenkins` writes a pipeline for you that runs the bundle chain, checks the digests between stages and gives every parameter a default, so the first build runs with them. See [Jenkins CI/CD](./jenkins-cicd.md) and [The 11-stage pipeline](./11-stage-pipeline.md). This page is for teams that keep a Jenkinsfile of their own and want one that does not change per cloud.
@@ -82,6 +82,7 @@ It demonstrates a provider-agnostic structure. It also has these defects:
 - **Build permission is root on the host.** `FLUID_IMAGE` is a free-text parameter and the agent mounts `/var/run/docker.sock`, so whoever may start a build can run any image with control of the host's Docker daemon.
 - **A build picks its own credentials.** `CREDENTIALS_ID` is free text, so a build of a dev branch can name the production credential.
 - **The credentials are long-lived and broad.** The header comment shows an `AKIA...` access key and `SNOWFLAKE_ROLE=SYSADMIN`.
+- **OpenTofu state is lost with the workspace.** A cloud `fluid apply` runs OpenTofu and, without `FLUID_STATE_BACKEND`, keeps its state on the agent; this pipeline ends with `deleteDir()`. Set `FLUID_STATE_BACKEND` to a bucket: in the env file, or, for GCP, whose credential is a JSON key, in the agent's or the pipeline's environment. See [OpenTofu state](../concepts/state.md).
 - **`main` deploys to production without a gate.** `ENV` is `prod` on `main`, and `fluid apply --yes` runs with no `input` step before it.
 
 For a pipeline you will run, use `fluid generate ci --system jenkins`. Its Jenkinsfile has no `.env` fallback and no Docker socket mount, takes credentials from the agent or from Jenkins credentials you bind, and defaults `APPLY_MODE` to `dry-run`. *(since 0.31.0, [forge-cli #942](https://github.com/Agenticstiger/forge-cli/pull/942))* It also stops after stage 6 on a change request, and asks for an `input` approval (`APPLY_APPROVAL`), then takes a `milestone` and a per-environment `lock`, before stages 7 to 11. See [Jenkins CI/CD](./jenkins-cicd.md#give-the-pipeline-credentials), and [Require approval before apply](./jenkins-cicd.md#require-approval-before-apply) for the gate.
@@ -313,6 +314,7 @@ pipeline {
                         --scheduler airflow --env ${ENV} \
                         --output airflow-dags/
                     for dag in airflow-dags/*.py; do
+                        [ -e "$dag" ] || continue
                         python3 -m py_compile "$dag" && echo "DAG valid: $dag"
                     done
                 '''
@@ -403,9 +405,9 @@ This means **adding a new provider** requires zero Jenkinsfile changes:
 | 5 | Plan | `fluid plan` | Generate execution plan |
 | 6 | Tests | `fluid contract-tests` | Compare the schema with a committed baseline |
 | 7 | Apply Infra | `fluid apply` | Deploy cloud resources |
-| 8 | Apply IAM | `fluid policy-apply` | Hand the compiled bindings to the provider; changes no permissions in 0.18.1 |
+| 8 | Apply IAM | `fluid policy-apply` | Hand the compiled bindings to the provider. It changes no permissions on AWS, GCP or Snowflake, where `fluid apply` writes access |
 | 9 | Execute | `fluid apply --mode amend-and-build` | Run build scripts (ingest, transform) |
-| 10 | Airflow DAG | `fluid generate schedule` | Generate the Airflow DAG for the environment |
+| 10 | Airflow DAG | `fluid generate schedule` | Generate the Airflow DAG for the environment. Run it against your contract before you keep the stage: it can exit 1 or write no file, for example for a contract with no scheduled build |
 | 11 | Summary | — | Print artifacts and results |
 
 ### The contract-test baseline
@@ -421,7 +423,7 @@ fluid contract-tests contract.fluid.yaml --write-baseline contract-baseline/base
 ✅ Baseline written to contract-baseline/baseline.schema.json
 ```
 
-Create the directory first: as of 0.18.1, `--write-baseline` does not create it, and fails with `contract_tests_failed` and `No such file or directory`. Commit the file. The pipeline then compares every build with it:
+Create the directory first: as of 0.54.0, `--write-baseline` does not create it, and fails with `contract_tests_failed` and `No such file or directory`. Commit the file. The pipeline then compares every build with it:
 
 ```bash
 fluid contract-tests contract.fluid.yaml --baseline contract-baseline/baseline.schema.json
@@ -445,7 +447,7 @@ The command exits 2 on an incompatibility and 1 for a missing or unreadable base
 ### Prerequisites
 
 - Jenkins with Docker Pipeline plugin
-- A Docker image with the `fluid` CLI installed (`pip install data-product-forge`, with the extra for your provider), in a registry the agents can pull from
+- A Docker image with the `fluid` CLI installed (`pip install data-product-forge`, with the extra for your provider) and, for a cloud provider, OpenTofu 1.12.0 or later, in a registry the agents can pull from
 - One Secret File credential per provider environment
 
 ### Creating a Pipeline Job

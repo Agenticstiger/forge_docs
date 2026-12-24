@@ -164,7 +164,7 @@ binding:
     path: "{{ env.DATA_DIR }}/customers.parquet"
 ```
 
-*(since 0.48.0, [forge-cli #1275](https://github.com/Agenticstiger/forge-cli/pull/1275))* An upper-case `S3://` location is read like `s3://` by every classifier (the local provider, the DuckDB sandbox allow list and the runner), so it lands in the object store instead of a folder named `S3:`. In 0.53.0 a plain `fluid apply` does not check the scheme: an `ftp://` output is written into a local folder named `ftp:` and the apply reports success. A build run by `--mode amend-and-build` refuses a scheme the runner cannot write, with the fix: `location.path 'ftp://host/x/visits.parquet' names the scheme ftp://, which a build cannot write`.
+*(since 0.48.0, [forge-cli #1275](https://github.com/Agenticstiger/forge-cli/pull/1275))* An upper-case `S3://` location is read like `s3://` by every classifier (the local provider, the DuckDB sandbox allow list and the runner), so it lands in the object store instead of a folder named `S3:`. In 0.54.0 a plain `fluid apply` does not check the scheme: an `ftp://` output is written into a local folder named `ftp:` and the apply reports success. An embedded-SQL build run by `--mode amend-and-build` refuses it: `the embedded-SQL path cannot land in a ftp:// location`.
 
 A relative contract path that climbs out of the working directory (`fluid apply ../other/contract.fluid.yaml`) is refused with `ERR_PATH_TRAVERSAL_DETECTED`.
 

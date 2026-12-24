@@ -256,7 +256,7 @@ $ fluid generate iac contract.fluid.yaml --env aws --out iac-aws
 Wrote OpenTofu module: iac-aws/main.tf.json  (provider: aws, 10 resources)
 $ fluid generate iac contract.fluid.yaml --env gcp --out iac-gcp
 ...
-Wrote OpenTofu module: iac-gcp/main.tf.json  (provider: gcp, 11 resources)
+Wrote OpenTofu module: iac-gcp/main.tf.json  (provider: gcp, 12 resources)
 ```
 
 | Contract field | `iac-aws/main.tf.json` | `iac-gcp/main.tf.json` |
@@ -272,8 +272,9 @@ where `fluid verify` writes Athena query results, and an `aws_s3_bucket_policy`
 with its `aws_iam_policy_document`. The policy's `count` is 1 only when a Lake
 Formation grantee's account differs from the account running OpenTofu. The
 grantees here use account `123456789012`, so whether the policy is created
-depends on your account. GCP adds a `terraform_data` that forces the table's
-replacement when its partitioning changes. The full mapping is in
+depends on your account. GCP adds two `terraform_data` markers: one forces the table's
+replacement when its partitioning changes, and one is a constant
+marker that forge adds to every GCP table module. The full mapping is in
 [Governance parity](../concepts/governance-parity.md).
 
 ## 7. Plan and apply each cloud

@@ -14,7 +14,7 @@ A minimal end-to-end walkthrough of a source-aligned Bronze (`SDP`) data product
 The reel above shows the flow this walkthrough covers: `fluid init --discover postgres://…`, `fluid validate`, `fluid apply`, `fluid runs status`. The steps below start from the contract the repo ships instead of discovering one.
 
 ::: tip Where this walkthrough lives
-The exact contract, docker-compose, seed SQL, Makefile, and verification script for this walkthrough live in the `forge-cli` repo at [`examples/source-aligned-postgres-duckdb/`](https://github.com/Agenticstiger/forge-cli/tree/main/examples/source-aligned-postgres-duckdb). The contract declares schema `0.7.3`, as the repo ships it; `0.7.5`, a later stable schema, also validates it. This page was run against `data-product-forge` 0.18.1.
+The exact contract, docker-compose, seed SQL, Makefile, and verification script for this walkthrough live in the `forge-cli` repo at [`examples/source-aligned-postgres-duckdb/`](https://github.com/Agenticstiger/forge-cli/tree/main/examples/source-aligned-postgres-duckdb). The contract declares schema `0.7.3`, as the repo ships it; `0.7.5`, a later stable schema, also validates it. The contract below matches the example on v0.54.0. The command output on this page was recorded with earlier releases.
 :::
 
 ## What you'll build
@@ -58,7 +58,6 @@ metadata:
   productType: SDP
   owner:
     team: data-platform
-    email: data-platform@co.example
   classification: confidential
   experimental: [acquisition]
 
@@ -117,7 +116,19 @@ exposes:
       location:
         path: ./out/orders.parquet
     contract:
-      schema: []
+      schema:
+        - name: id
+          type: bigint
+          required: true
+        - name: customer
+          type: string
+          required: true
+        - name: amount
+          type: decimal(12,2)
+          required: true
+        - name: placed_at
+          type: timestamp
+          required: true
       schemaPolicy: discover_and_freeze
 ```
 

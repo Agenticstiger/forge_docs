@@ -110,7 +110,7 @@ Each contract declares its own `fluidVersion`, and `fluid validate` checks it ag
 | `--quickstart --provider gcp\|snowflake`, `--blueprint` (`fluid.starter`, `fluid.analytics-daily`) | `0.7.4` |
 | `--blank`, `--template` with a code template (`analytics`, `etl_pipeline`, `ml_pipeline`, `starter`, `streaming`), `--discover` | `0.7.6` |
 
-A blueprint writes the version its own file declares. The GCP starter's placeholder project and missing region are described on the [GCP provider](../providers/gcp.md) page. [`fluid product-new`](./product-new.md) and [`fluid import`](./import.md) also write `0.7.6`. To move an older contract up, change the `fluidVersion` line and run [`fluid validate`](./validate.md); [Contracts do not need a new `fluidVersion`](../upgrading.md#contracts-do-not-need-a-new-fluidversion) says what moving to `0.7.6` changes for overlays. The fields each version adds are listed in the [contract concept page](../concepts/contract.md).
+A blueprint writes the version its own file declares. The GCP starter's placeholder project and missing region are described on the [GCP provider](../providers/gcp.md) page. [`fluid product-new`](./product-new.md) and [`fluid import`](./import.md) also write `0.7.6`; `fluid import schema-registry`, and a dbt import that carries relationships or a validity window, write `0.7.7`. To move an older contract up, change the `fluidVersion` line and run [`fluid validate`](./validate.md); [Contracts do not need a new `fluidVersion`](../upgrading.md#contracts-do-not-need-a-new-fluidversion) says what moving to `0.7.6` changes for overlays. The fields each version adds are listed in the [contract concept page](../concepts/contract.md).
 
 ## Templates
 
@@ -148,10 +148,10 @@ An unknown name fails and lists the names the code templates know. The `--templa
 
 ## Run what you scaffolded
 
-Scaffolds differ in what `fluid apply` produces locally. These were measured on 0.18.1:
+Scaffolds differ in what `fluid apply` produces locally. These were measured on 0.54.0:
 
-- `fluid.starter` (`--blueprint`): one embedded-SQL build with a local CSV output. `fluid apply contract.fluid.yaml --yes` writes `runtime/out/orders.csv` with a row of data.
-- `customer-360` (`--quickstart`): `fluid validate` passes. `fluid apply` exits 0 but writes 24-byte placeholder files to `output/`, with `Build customer_360_pipeline has no SQL, skipping` in its log. The contract's SQL is declared per stage under `builds[].properties.stages[]`, and the local provider does not run it. Use the contract to explore `validate`, `plan` and `verify`, and use `fluid.starter` or `csv-basics` when you want a local file with data in it.
+- `fluid.starter` (`--blueprint`): one embedded-SQL build with a local CSV output. `fluid apply contract.fluid.yaml --yes` writes a CSV under `runtime/out/` with a row of data.
+- `customer-360` (`--quickstart`): `fluid apply contract.fluid.yaml --yes` runs the SQL and writes two Parquet files, of 10 and 3 rows.
 
 ## `--discover` — introspect a source into a Bronze contract
 
@@ -203,7 +203,7 @@ The build resolves the `secretRef` when it runs. *(since 0.31.0, [forge-cli #893
 
 ### Run a discovered contract
 
-A default `fluid apply` does not run the acquisition build. It writes a 24-byte placeholder to `out/<stream>.parquet`. Data lands with `--mode amend-and-build`:
+A default `fluid apply` does not run the acquisition build: it writes nothing and exits 0. Data lands with `--mode amend-and-build`:
 
 ```bash
 fluid apply contract.orders.fluid.yaml --mode amend-and-build --yes
