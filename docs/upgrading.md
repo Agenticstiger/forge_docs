@@ -2476,7 +2476,7 @@ Each of the other changes of this release carries an upgrade note in forge-cli's
 
 ## Changes in 0.55.0
 
-`0.55.0` sets a Snowflake certification tag from the contract, lets `fluid profile` read a Kafka topic, gives Lake Formation resources one address per table and principal, applies a contract's sovereignty policy to every expose of the cloud a command builds for, stops where a command used to leave something out and exit `0`, and comes with [five security advisories](#security). Some of the fixes stop a command that ran before: see [the steps below](#upgrade-notes).
+`0.55.0` sets a Snowflake certification tag from the contract, lets `fluid profile` read a Kafka topic, gives Lake Formation resources one address per table and principal, applies a contract's sovereignty policy to every expose of the cloud a command builds for, stops where a command used to leave something out and exit `0`, and comes with [five security advisories](#security-0-55-0). Some of the fixes stop a command that ran before: see [the steps below](#upgrade-notes-0-55-0).
 
 ::: warning The 0.55 line is the last for Python 3.10
 `0.55.0` still runs on Python 3.10. The next feature release needs Python 3.11 or later, so move runners and images to 3.11 before you upgrade to it.
@@ -2490,7 +2490,11 @@ A DAG with an `aws.glue.ensure_table` task that an earlier release wrote gave Gl
 A task of `orchestration.tasks` that an earlier release left out of the module is created by the next `fluid apply`. It runs on its schedule, or after the task it follows, and each run costs compute. `fluid plan` and `fluid apply` name each such task. Set `enabled: false` on a task to create it suspended. *([forge-cli #1502](https://github.com/Agenticstiger/forge-cli/pull/1502))*
 :::
 
+<a id="upgrade-notes-0-55-0"></a>
+
 ### Upgrade notes
+
+<a id="security-0-55-0"></a>
 
 #### Security
 
