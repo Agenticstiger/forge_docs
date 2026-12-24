@@ -2574,6 +2574,19 @@ fluid validate contract.fluid.yaml
 - A check that could not look, such as a failed login or a table that cannot be read, is an error on a reference-only expose too.
 - A Databricks table that `fluid apply` refuses is an error, with or without `--strict`.
 
+#### `fluid import --dir`
+
+*([forge-cli #1521](https://github.com/Agenticstiger/forge-cli/pull/1521))*
+
+- On a dbt project with no `target/manifest.json` it wrote a contract that `fluid validate` refuses and exited `0`. It now writes nothing and exits `1`. Parse the project, which needs no connection to the warehouse, then import it:
+
+  ```bash
+  dbt parse
+  fluid import dbt <project>
+  ```
+
+- With `--provider databricks` on Terraform or SQL files it now exits `1`: a Databricks table needs a catalog, a schema and columns, which those files do not give.
+
 #### Sovereignty
 
 *([forge-cli #1502](https://github.com/Agenticstiger/forge-cli/pull/1502))*
@@ -2653,6 +2666,8 @@ fluid validate contract.fluid.yaml
 
 **Fixed**
 
+- `fluid import --dir` no longer writes a contract that `fluid validate` refuses. *([forge-cli #1521](https://github.com/Agenticstiger/forge-cli/pull/1521))*
+- `fluid odps import` of a folder keeps `builds`, `packaging`, `metadata.layer` and the other blocks the export recorded, and names on stderr the builds and blocks that `fluid apply` would run. A Bitol ODPS v1.1.0 document comes back as it was, one output port name in several versions can be imported and exported, and an export writes the schema and binding filled in after an import. *([forge-cli #1521](https://github.com/Agenticstiger/forge-cli/pull/1521))*
 - `fluid verify` fails on a failed acquisition run, reports a refused Databricks table as an error, judges each expose on its own, and no longer takes a check that could not look for a table not built yet. *([forge-cli #1517](https://github.com/Agenticstiger/forge-cli/pull/1517))*
 - An Airflow `aws.glue.ensure_table` task gives Glue the table the contract declares, and changes only what it names on a table that is there. *([forge-cli #1519](https://github.com/Agenticstiger/forge-cli/pull/1519))*
 - `fluid generate schedule` for Dagster and Prefect names each task it cannot run, instead of leaving it out or writing one that does nothing. *([forge-cli #1504](https://github.com/Agenticstiger/forge-cli/pull/1504))*
