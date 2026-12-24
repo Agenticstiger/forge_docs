@@ -259,6 +259,8 @@ Generated 1 files (airflow scheduler):
 - **Known issue: `fluid ship` cannot set it.** Stage 3 runs `generate artifacts` and passes none of the `--task-*` flags, so a schedule it writes uses the `bash` task. Run `fluid generate schedule` with the flags as a separate step.
 - **Known issue: a pod has no working-directory setting.** The pod starts in the image's own `WORKDIR`, so that folder must be the project folder (`--task-project-dir`, default `/workspace`). A Docker task sets its working directory itself.
 
+*(from 0.55.0, [forge-cli #1504](https://github.com/Agenticstiger/forge-cli/pull/1504))* This command fails when it writes the schedule of a contract whose `providerActions` are all there is to schedule, or for a task that Dagster or Prefect cannot run. If your own scheduler runs the work, set `orchestration.engine: none`. See [`fluid generate schedule`](./generate.md).
+
 ## PySpark schema modules
 
 *(since 0.37.0)* `--emit pyspark-schema` puts the modules of [`fluid generate pyspark-schema`](./generate-pyspark-schema.md) in the tree and in the MANIFEST, so a sealed release carries them.

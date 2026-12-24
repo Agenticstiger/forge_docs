@@ -54,6 +54,8 @@ In the default `--mode amend`, the local provider runs the inline SQL of an embe
 fluid apply contract.fluid.yaml --yes --mode amend-and-build
 ```
 
+*(from 0.55.0, [forge-cli #1494](https://github.com/Agenticstiger/forge-cli/pull/1494))* `amend-and-build` and `replace-and-build` refuse an expose that an inline-SQL build on the local engine cannot land, on a platform it does not write to. It is refused before its SQL runs, with `--dry-run` too, and the error names the expose, its platform and what to do. An `s3://` path, a local file, a BigQuery table and a `pgvector` expose land as before, and so does what a dbt project or an acquisition build writes. Earlier releases wrote a local file and exited `0`.
+
 Under `--mode amend-and-build`, each build goes to the runner that matches it:
 
 - *(since 0.30.0, [forge-cli #872](https://github.com/Agenticstiger/forge-cli/pull/872))* a build with `engine: lakeflow` (schema 0.7.7) runs in the Databricks workspace as the Lakeflow pipeline the apply provisions, although its `pattern` is `embedded-logic`: the apply starts an update and waits for it, except for a continuous pipeline, which Databricks keeps running (see [Lakeflow pipelines](../providers/databricks.md#lakeflow-pipelines));

@@ -808,6 +808,15 @@ All three are in-process (single-replica) and tunable by environment variable. S
 | **Rate limit** | `FLUID_MCP_RATE_LIMIT`, `FLUID_MCP_RATE_WINDOW_SECONDS` | 60 calls / 60s | Sliding-window monotonic-clock deque (no background thread, no dependency). Over the cap ⇒ `RateLimitExceeded`. |
 | **Backpressure** | `FLUID_MCP_MAX_CONCURRENCY` | 8 | `asyncio.Semaphore` bounds concurrent dispatches. The gateway tracks `_in_flight` (queued + running, for graceful drain) separately from `_actively_dispatching` (running, for connection-pool sizing). |
 | **Circuit breaker** | `FLUID_MCP_CIRCUIT_THRESHOLD`, `FLUID_MCP_CIRCUIT_WINDOW_SECONDS`, `FLUID_MCP_CIRCUIT_COOLDOWN_SECONDS` | 5 failures / 60s window, 30s cooldown | Trips after `threshold` driver failures inside `window`; open for `cooldown` (implicit half-open — the first call after cooldown is allowed). Returns `CircuitOpen` fast instead of pinning event-loop slots on a downstream outage. A successful call partially heals the breaker. |
+| **PostgreSQL connect timeout** | `PGCONNECT_TIMEOUT` | 10s for each address of the host | *(from 0.55.0)* A connect that takes longer fails. |
+
+*(from 0.55.0, [forge-cli #1497](https://github.com/Agenticstiger/forge-cli/pull/1497))* Which failures the breaker counts:
+
+- **Counted:** a connection that cannot be opened, a connection lost or a server error (500, 502, 503) while a call runs, and any engine error of a `sample` that no row filter narrows, a timeout included. Before 0.55.0 a failed read was recorded as a success, so the breaker never opened.
+- **Not counted:** a refused input, a missing identity, and an error or a timeout of what is the caller's own (a statement or values in `query` and `query_sql`, a row filter in `sample`), because every client of the port shares the breaker. An engine that only hangs on those calls does not trip it.
+- While it is open, every tool answers `CircuitOpen`, `describe` included.
+
+On PostgreSQL the calls of a port share one connection, and each waits for the one before it. After the connection is lost, the call that finds out still fails and the next one connects again. A PostgreSQL port connects for one call at a time, so when each attempt takes longer than 15 seconds, give the breaker a longer window.
 
 On graceful shutdown (SIGTERM / SIGINT) the gateway drains in-flight calls (up to 5s) before tearing down driver connections.
 

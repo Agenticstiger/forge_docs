@@ -207,6 +207,8 @@ Under a strict `sovereignty` block, a region written as a placeholder fails
 `fluid validate`, because validate checks the literal text: put the real region
 in the overlay instead. See [Sovereignty](./sovereignty.md).
 
+*(from 0.55.0, [forge-cli #1502](https://github.com/Agenticstiger/forge-cli/pull/1502))* `fluid plan` checks a region written as `{{ env.NAME }}` by its value, unless the variable's name reads as a secret's. With both set, `AWS_REGION` decides over `AWS_DEFAULT_REGION` in the AWS plan and its policy check.
+
 ## What records the environment
 
 The env a command ran with travels with what it produced, so a later stage

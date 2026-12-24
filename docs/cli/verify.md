@@ -146,6 +146,13 @@ Flink <build>: <status>; snapshot <snapshot id>; checkpoint <checkpoint id>; row
 
 ## What gets checked
 
+*(from 0.55.0, [forge-cli #1517](https://github.com/Agenticstiger/forge-cli/pull/1517))*
+
+- `--strict` exits `1` when the last run of an acquisition build failed or was cancelled, passed its dead-letter limit or row budget, or when the probes did not run. `--warn-only` downgrades it to a warning.
+- Each expose is judged on its own. One that no build writes, or that reference builds alone write, is reference-only: a missing table is an INFO line and an empty one is not gated. Every other expose is held to its table.
+- A check that could not look (a failed login, a BigQuery table that cannot be read, an unset variable, a missing path, a failed Iceberg publish) is an error on a reference-only expose too.
+- A Databricks table that `fluid apply` refuses is an error, with or without `--strict`.
+
 `fluid verify` picks a verifier from each expose's binding. Each expose gets one status in the summary and the JSON report: a match, a mismatch, an error (the target could not be checked), or `unsupported` (no verifier for it).
 
 | Binding | Verifier |
