@@ -118,7 +118,7 @@ fluid's BigQuery and Data Catalog clients and OpenTofu's `hashicorp/google` prov
 | A GCE VM, GKE pod or Cloud Build step | the attached service account |
 | Another cloud or CI system | a Workload Identity Federation `external_account` file named by `GOOGLE_APPLICATION_CREDENTIALS` |
 
-::: warning A project `.env` no longer chooses your Google login
+::: warning A project `.env` sets fewer Google names
 *(since 0.54.0)* `GOOGLE_OAUTH_ACCESS_TOKEN`, `GOOGLE_IMPERSONATE_SERVICE_ACCOUNT` and other names that steer the cloud tools are ignored in a project's `.env`, with a notice. Without them a run signs in with whatever other Google login it finds, which may be your own. Export them in the shell or in CI. The list is in [What a project's `.env` may set](../advanced/project-dotenv-trust.md#more-names-since-0-54-0).
 :::
 
