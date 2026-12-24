@@ -304,14 +304,15 @@ What each block does on GCP:
 | --- | --- |
 | `binding.location` (`project`, `dataset`, `table`, `region`) | One `google_bigquery_dataset` and one `google_bigquery_table`. `region` becomes the dataset location. |
 | `lifecycle.retention` + `lifecycle.expire: true` | `time_partitioning` on the table: type `DAY`, and `expiration_ms` set to the retention period (`P90D` is `7776000000` ms). |
-| `binding.location.partitionBy` | The column the partitions are cut on. It is an **array** naming one `DATE`, `TIMESTAMP` or `DATETIME` column; a scalar fails `fluid validate`. It takes effect only together with `lifecycle.expire: true`. With `expire: true` and no `partitionBy`, the table is partitioned by ingestion time. |
+| `binding.location.partitionBy` | The column the partitions are cut on. It is an **array** naming one `DATE`, `TIMESTAMP` or `DATETIME` column; a scalar fails `fluid validate`. *(since 0.33.0)* The table is partitioned by day on it with or without retention; `lifecycle.expire: true` adds only the expiry. With `expire: true` and no `partitionBy`, the table is partitioned by ingestion time. |
+| `binding.properties.cluster_by` | *(since 0.33.0)* The table's clustering: at most four columns. See [Partitioning and clustering](../providers/gcp.md#partitioning-and-clustering). |
 | `accessPolicy.grants` | `google_bigquery_dataset_iam_member` resources: `read`/`select` become `roles/bigquery.dataViewer`, `write`/`insert`/`update` become `roles/bigquery.dataEditor`. |
 | `contract.schema` | The table schema (`name`, `type`, `mode` and `description` per column). |
 
 As of 0.18.1 the GCP emitter does not write the expose `description` and `tags`, `policy.classification`, or the per-column `sensitivity` and `semanticType` into the BigQuery resources. They stay in the contract, and the exports in Step 9a read from it.
 
 ::: warning Keys that look like they configure BigQuery and do not
-`binding.properties.partitioning` (with `expirationDays` or `expiration_days`), `binding.properties.clustering` and `policy.authz.readers` / `writers` are not read by the GCP emitter. A contract that uses them validates, plans and applies, and produces a table with **no** partitioning, no expiry and no IAM grants. Use `lifecycle` and `location.partitionBy` for partitioning and expiry, and `accessPolicy.grants` for access. As of 0.18.1 the emitter writes no clustering at all.
+`binding.properties.partitioning` (with `expirationDays` or `expiration_days`) and `binding.properties.clustering` create no partitioning, expiry or clustering, and `policy.authz.readers` / `writers` grant no table access on GCP. Use `location.partitionBy` and `lifecycle` for partitioning and expiry, `binding.properties.cluster_by` for clustering, and `accessPolicy.grants` for access.
 :::
 
 ::: warning Contract labels do not reach BigQuery
@@ -733,10 +734,10 @@ Three changes to the contract behave differently once the table holds data:
 | Change | What the plan does |
 | --- | --- |
 | `retention: P90D` to `P30D` | An in-place update of `expiration_ms`. Partitions older than the new period expire. |
-| Adding `lifecycle.expire: true` to a table that exists, or changing the partition column | A **replacement** of the table: BigQuery cannot partition an existing table. `fluid apply` refuses it unless you pass `--allow-data-loss`, and the next load starts from an empty table. |
-| Removing `expire: true` | Also a replacement (BigQuery cannot un-partition a table), gated the same way. |
+| Adding `partitionBy` or `lifecycle.expire: true` to a table that exists and is not partitioned, or changing the partition column | A **replacement** of the table: BigQuery cannot partition an existing table. `fluid apply` refuses it unless you pass `--allow-data-loss`, and the next load starts from an empty table. |
+| Removing `expire: true` | The module leaves out the expiry period, and without `partitionBy` also the partitioning and its marker. Do not assume the expiry on the live table ends: read the plan before you apply, and check the table afterwards with `bq show`. |
 
-The replacement comes from the `terraform_data` resource that holds the partition column and type: the table's `replace_triggered_by` names it, and the period is deliberately left out of it, which is why a new period is only an update. Plan with `fluid plan` and `fluid apply --dry-run` before you change either key on a live product. The rules for `--allow-data-loss` are in the [`fluid apply`](../cli/apply.md) reference.
+The replacement comes from the `terraform_data` resource that holds the partition column and type: the table's `replace_triggered_by` names it, and the period is deliberately left out of it, which is why a new period is only an update. Before you change either key on a live product, run [`fluid plan --tofu`](../cli/plan.md#saving-the-opentofu-plan-tofu) with the state backend your apply uses. It shows the replacement before anything happens: the `tofu plan: +<add> ~<change> -<remove>` line counts a replaced table as one add and one remove, and `plan.tfplan.json` names it. A plain `fluid plan` does not. The rules for `--allow-data-loss` are in the [`fluid apply`](../cli/apply.md) reference.
 
 ---
 
