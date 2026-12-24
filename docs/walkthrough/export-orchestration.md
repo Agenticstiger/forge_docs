@@ -64,7 +64,7 @@ orchestration:
 
 A task is `taskId`, `type: provider_action`, an `action`, `params`, and `dependsOn` for ordering. Only `provider_action` tasks become code. Write the action as `<provider>.<service>.<operation>`, for example `aws.s3.ensure_bucket`. With two parts (`s3.ensure_bucket`) the AWS Airflow export stops with exit 1, and the Dagster and Prefect exports write a task that only logs the action.
 
-For an Athena query, set `outputLocation` to a bucket you own.
+For an Athena query, set `outputLocation`.
 
 ## 2. Export
 
@@ -308,7 +308,7 @@ The Snowflake exporter generates a real task only for `query` and `run_query` ac
 - **AWS Prefect function names.** The flow builds a function name from the task id, with `-` written as `_`, and adds no suffix when two names are the same. Keep task ids different after that change.
 - **Schedule presets in the AWS Prefect exporter.** It does not know the `@`-prefixed presets, so `@hourly` becomes `0 2 * * *`. Write a cron expression.
 - **Actions it cannot map.** The AWS and GCP Airflow exports stop with exit 1 and name the tasks. The AWS Dagster and Prefect exports write a task that only logs an action of another service. For `s3`, `glue`, `athena` and `lambda` they choose the code by the service and not by the operation, so check each generated task before you run it.
-- **Parameter names.** Each provider reads its own `params` keys, as sections 3 to 5 show. The GCP Dagster and Prefect exports fall back to placeholder names such as `unknown_dataset`, `unknown-bucket` and `unknown-topic` when a key is missing, so check the generated values.
+- **Parameter names.** Each provider reads its own `params` keys, as sections 3 to 5 show. The GCP Dagster and Prefect exports fall back to `unknown_dataset` and `unknown_table` instead of failing.
 
 ## Schedules
 
