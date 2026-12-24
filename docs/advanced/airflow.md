@@ -510,7 +510,7 @@ See [`fluid apply RELEASE_DIR`](../cli/apply.md#applying-from-a-sealed-release) 
 
 ```dockerfile
 FROM python:3.12-slim
-RUN pip install --no-cache-dir "data-product-forge[local]==0.54.0"
+RUN pip install --no-cache-dir "data-product-forge[local]==0.55.0"
 WORKDIR /workspace
 ```
 
