@@ -84,7 +84,7 @@ On a GCP binding, `fluid validate` refuses a placeholder principal in any `fluid
 
 ```bash
 fluid validate contract.fluid.yaml
-#  1. exposes accessPolicy: principal 'group:analysts@northwind.example' resolves
+#  1. exposes[customers] accessPolicy: principal 'group:analysts@northwind.example' resolves
 #  to 'group:analysts@northwind.example', a placeholder: .example is a reserved
 #  top-level domain (RFC 2606), so no real identity has it, and BigQuery refuses an
 #  access entry for an identity that does not exist. Map the logical principal in
@@ -118,7 +118,7 @@ On AWS, `fluid validate` refuses the restriction when the binding declares no La
 
 ```bash
 fluid validate contract.fluid.yaml
-#  1. exposes.policy.authz.columnRestrictions restricts columns, but this aws
+#  1. exposes[customers].policy.authz.columnRestrictions restricts columns, but this aws
 #  binding declares no governance.lakeFormation.grants, the only column-level
 #  control the AWS emitter writes. Nothing would enforce the restriction. ...
 # exit 1

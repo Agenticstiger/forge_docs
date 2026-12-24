@@ -976,7 +976,7 @@ and a plain table grant for `data-analyst`. The rules:
 - A restriction needs Lake Formation grants. On an aws binding with none, `fluid validate`, `fluid generate iac` and `fluid apply` refuse it, because nothing would enforce it:
 
   ```text
-   1. exposes.policy.authz.columnRestrictions restricts columns, but this aws
+   1. exposes[bitcoin_prices_table].policy.authz.columnRestrictions restricts columns, but this aws
   binding declares no governance.lakeFormation.grants, the only column-level
   control the AWS emitter writes. Nothing would enforce the restriction. Add
   governance.lakeFormation to the aws overlay's binding: registerLocation: true
@@ -990,7 +990,7 @@ and a plain table grant for `data-analyst`. The rules:
 - A restriction's principal must be an IAM principal ARN. A logical principal such as `role:intern` fails validation unless [`binding.principals`](#logical-principals-and-binding-principals) maps it:
 
   ```text
-  exposes.policy.authz.columnRestrictions: principal 'role:intern' resolves to
+  exposes[bitcoin_prices_table].policy.authz.columnRestrictions: principal 'role:intern' resolves to
   'role:intern', which is not an IAM principal ARN
   (arn:aws:iam::<account>:role/<name> or :user/<name>). Map it in
   binding.principals to the IAM role or user ARN it stands for.
@@ -1322,6 +1322,8 @@ fluid verify contract.fluid.yaml --env dev --strict --out runtime/verify-report.
 CRITICAL fails `--strict`. `--fail-on-warning` also fails a mismatch that is not critical, such as an extra column. A check that only reports that there was nothing to compare, such as no object yet, does not fail the run. An error fails the command with or without `--strict`.
 
 The column-restrictions check lists the permissions the caller can see, so **it must run as a Lake Formation administrator**. When the contract's own grants are missing from the listing, it reports an error, not a pass, because a partial listing cannot be trusted.
+
+A partitioned table without Athena partition projection is counted over the partitions registered in Glue only. When that count is 0, verify says so and names the command, `MSCK REPAIR TABLE <table>`. A table with only some of its partitions registered gets a low count and no hint.
 
 **Which run the count is held to.** A build writes a run record under `.fluid/runs/<contract id>/<build id>/runs/<run id>.json` in the contract directory. A CI pipeline that runs verify on another machine must carry over that directory and the trust folder under `FLUID_USER_HOME` (default `~/.fluid`): a record that this machine did not sign is not used, so the count is then reported without a comparison and only an empty table fails. Verify takes the newest run that landed in this table and compares by the mode that run recorded:
 
