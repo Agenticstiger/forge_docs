@@ -2,7 +2,7 @@
 
 Runbook for running fluid pipelines unattended on Jenkins, GitHub Actions, GitLab CI or any other runner. The commands and file contents below were generated or run with CLI 0.18.1 from the `fluid init --quickstart` contract.
 
-The generated GitLab CI and Tekton pipelines have not been run on GitLab or on a Tekton cluster: only their commands were run.
+The generated GitHub Actions workflow and Jenkinsfile have been run on those systems. The files for GitLab CI, Azure DevOps, Bitbucket, CircleCI and Tekton have not: the GitLab and CircleCI files are checked against the published schemas, the other three for their structure, and all of them call the same `fluid ship` commands.
 
 ::: tip Companion page
 When a stage fails, [Production troubleshooting](./production-troubleshooting.md) has the symptom, diagnosis and fix for each error the stages raise.
@@ -33,11 +33,7 @@ fluid generate ci --system circleci        # CircleCI
 fluid generate ci --system tekton          # Tekton (writes tekton/*.yaml)
 ```
 
-The templates are not the same pipeline. The Jenkins template runs the stages described next (a stage 0 bootstrap, then stages 1-11), and the Tekton template generates the same eleven stages as tasks in `tekton/tasks.yaml`, with `APPLY_MODE` defaulting to `amend` where Jenkins defaults to `dry-run`. The tables below are Jenkins's. Generated with the default `standard` complexity, the GitHub Actions workflow runs `fluid doctor`, `fluid validate`, `fluid generate speed-transformation` and `fluid generate schedule`, a plan with `--check-sovereignty`, tests, and per-environment `fluid apply`, `fluid policy-apply`, `fluid verify` and `fluid contract-tests`. The GitLab file runs validation, `fluid test`, the two generate commands, the same plan, `fluid apply` and `fluid publish`. Neither of those two has a bundle, diff or schedule-sync stage. Open the generated file for the commands a given system runs. That is the 0.30.1 output. *(since 0.31.0, [forge-cli #942](https://github.com/Agenticstiger/forge-cli/pull/942))* Every system gets the same wrapper instead, described in [What a generated pipeline runs](#what-a-generated-pipeline-runs).
-
-::: warning Check the GitHub and GitLab deploy steps before you use them
-As of 0.18.1, the per-environment deploy step in those two templates is written `FLUID_ENV=<env> if [ -n "$BUILD_ID" ]; then fluid apply ...; else ...; fi`. `bash` and `sh` both reject that with a syntax error (`near unexpected token 'then'`), and `fluid apply` does not read `FLUID_ENV`, so the environment is not selected by it. Pass `--env <env>` to the stage commands, as the Jenkins template does.
-:::
+*(since 0.31.0, [forge-cli #942](https://github.com/Agenticstiger/forge-cli/pull/942))* Every system gets the same wrapper around `fluid ship`, described in [What a generated pipeline runs](#what-a-generated-pipeline-runs).
 
 ## What a generated pipeline runs
 
