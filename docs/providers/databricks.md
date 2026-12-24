@@ -529,6 +529,8 @@ exposes:
             where: "region = 'EMEA'"
 ```
 
+*(since 0.54.0, `fluidVersion: "0.7.7"`)* An entry of `columnRestrictions[]` may write `tag` instead of `columns`, exactly one of the two: it covers every column of the expose's schema whose `tags` hold that word, and a column tagged later is covered at the next `fluid apply`. An entry with both or neither, a tag that no column carries or only a nested field carries, and a `tags` value that is not a list of words are refused.
+
 #### Why `fluid apply` binds them, outside OpenTofu
 
 The `databricks/databricks` provider (1.140.0) has no function resource and no mask or filter attribute on `databricks_sql_table` ([terraform-provider-databricks #4550](https://github.com/databricks/terraform-provider-databricks/issues/4550)). So the statements run on the SQL warehouse `DATABRICKS_WAREHOUSE_ID` names, through the SQL Statement Execution API, in two hooks `fluid apply` runs around `tofu apply`:

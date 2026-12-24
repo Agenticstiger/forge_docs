@@ -357,6 +357,14 @@ apply_consumes_drift: 1 federated consumes[] entry could not be confirmed in syn
 - `FLUID_FEDERATION_HOST_ALLOWLIST` (comma-separated host suffixes) permits a federation endpoint on a private address; without it, an endpoint that resolves to a private, loopback or metadata address is refused. `FLUID_FEDERATION_TIMEOUT_SECONDS` bounds each fetch (default 30).
 - **Digests of `git_registry` upstreams changed in 0.15.0.** A pin made on 0.14.1 reads as drift: recompute it with `fluid contract digest` and clear `.fluid/federation/`.
 
+### Upgrading a federated pin to 0.54.0
+
+- The digest cache of an earlier release is not used, so the upstreams must be reachable on the first run.
+- A contract whose text is not all in Unicode NFC gets another digest once: run `fluid contract digest` again and set the new value in `upstreamDigest`.
+- An endpoint that holds a `user:password@` part is refused.
+
+The steps are in [Changes in 0.54.0](../upgrading.md#changes-in-0-54-0).
+
 ## Scaffold a downstream contract
 
 `fluid forge --from-product` pre-fills `consumes[]` from existing products:

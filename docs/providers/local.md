@@ -603,7 +603,7 @@ For a local output, `fluid verify` checks column names and the shape of masked c
 
 *(since 0.47.0, [forge-cli #1251](https://github.com/Agenticstiger/forge-cli/pull/1251))* For an expose published to an Iceberg REST catalogue it reads the Parquet file that was published, not the table, and fails when the last publish failed or sent another file: see [`fluid verify` and `fluid test`](#fluid-verify-and-fluid-test).
 
-*(since 0.47.0, [forge-cli #1254](https://github.com/Agenticstiger/forge-cli/pull/1254))* An output the contract declares is read only where the local provider may write it: the contract's directory (unless that is a home or temp directory or `/`), its workspace with the roots `FLUID_UPSTREAM_CONTRACTS` names, and `FLUID_DUCKDB_ALLOWED_DIRS`. A path that is not inside those folders is an error, and it reads the same whether the file exists or not:
+*(since 0.47.0, [forge-cli #1254](https://github.com/Agenticstiger/forge-cli/pull/1254))* *(since 0.54.0)* `fluid test`, `fluid contract-validation` and `fluid diff` hold to the same folders as `fluid verify`. An output the contract declares is read only where the local provider may write it: the contract's directory (unless that is a home or temp directory or `/`), its workspace with the roots `FLUID_UPSTREAM_CONTRACTS` names, and `FLUID_DUCKDB_ALLOWED_DIRS`. A path that is not inside those folders is an error, and it reads the same whether the file exists or not:
 
 ```text
    ❌ Error: The contract declares '/work/exports/loans.parquet', which resolves outside the directories it may read and write (/work/library-loans). The operator can allow a directory with FLUID_DUCKDB_ALLOWED_DIRS.

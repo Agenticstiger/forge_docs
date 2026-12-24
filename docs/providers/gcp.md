@@ -118,6 +118,10 @@ fluid's BigQuery and Data Catalog clients and OpenTofu's `hashicorp/google` prov
 | A GCE VM, GKE pod or Cloud Build step | the attached service account |
 | Another cloud or CI system | a Workload Identity Federation `external_account` file named by `GOOGLE_APPLICATION_CREDENTIALS` |
 
+::: warning A project `.env` no longer chooses your Google login
+*(since 0.54.0)* `GOOGLE_OAUTH_ACCESS_TOKEN`, `GOOGLE_IMPERSONATE_SERVICE_ACCOUNT` and other names that steer the cloud tools are ignored in a project's `.env`, with a notice. Without them a run signs in with whatever other Google login it finds, which may be your own. Export them in the shell or in CI. The list is in [What a project's `.env` may set](../advanced/project-dotenv-trust.md#more-names-since-0-54-0).
+:::
+
 ### Keyless from AWS (Workload Identity Federation)
 
 A pipeline that runs on an EC2 instance with an IAM role can deploy to GCP without a service-account key. `fluid apply` hands `tofu` no `AWS_*` variable for a GCP module, unless the state backend or its encryption key is on AWS, so an identity that reaches Google's library only through `AWS_*` variables is not used. Create a workload identity pool with an AWS provider, let the AWS role impersonate a deploy service account, then write the credential configuration:
@@ -871,6 +875,8 @@ Semantics:
 - A restriction never grants access. The readers are the `accessPolicy` read grantees and the expose's `policy.authz.readers`; an allowed principal that is not a reader is logged, not added.
 - An expose with a restriction and no reader is refused (`column-restriction-no-readers`): the tag would lock the columns for everyone.
 - The restriction's `tags` and `labels` go into the policy tag's description.
+
+*(since 0.54.0, `fluidVersion: "0.7.7"`)* An entry of `columnRestrictions[]` may write `tag` instead of `columns`, exactly one of the two: it covers every column of the expose's schema whose `tags` hold that word, and a column tagged later is covered at the next `fluid apply`. An entry with both or neither, a tag that no column carries or only a nested field carries, and a `tags` value that is not a list of words are refused.
 
 A denied principal gets an error on the restricted columns, and `SELECT * EXCEPT (email)` still works for it. Measured against real Google Cloud on 4 October 2026, on 0.18.0, the refusal reads:
 
