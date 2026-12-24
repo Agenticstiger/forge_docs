@@ -174,7 +174,7 @@ While the one-time move to the per-provider state key is pending after an upgrad
 
 Without `--exit-on-drift`, `diff` reports and exits 0.
 
-A contract whose `sovereignty` policy blocks a region is the exception, on every cloud: `fluid diff` stops with exit 1 before it compares.
+*(since 0.55.0, [forge-cli #1502](https://github.com/Agenticstiger/forge-cli/pull/1502))* A contract whose `sovereignty` policy refuses an expose of the compared cloud is the exception: `fluid diff` stops with exit 1 and `SovereigntyViolationError` before it compares. When the AWS exposes name several regions or none, a shell region that the policy blocks stops it too.
 
 | Exit | When |
 | --- | --- |

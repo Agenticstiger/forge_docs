@@ -203,16 +203,22 @@ If you need a genuinely multi-jurisdiction product with real limits, name them i
 
 ## `apply` re-checks placements on AWS, GCP, Databricks and Snowflake, and binds the plan by digest
 
-`fluid generate iac` and `fluid apply` refuse an out-of-policy placement on AWS, GCP, Databricks and Snowflake before any module is written or any resource is created:
+`fluid generate iac` and `fluid apply` refuse an out-of-policy placement on AWS, GCP, Databricks and Snowflake before any module is written or any resource is created (Snowflake and every AWS expose *(since 0.55.0, [forge-cli #1502](https://github.com/Agenticstiger/forge-cli/pull/1502))*):
 
 - **GCP** (since 0.17.0) checks the locations its OpenTofu plugin emits and the actions its planner produces, including regions a resource inherits by default: the planner's `US` dataset default, a provider region a Cloud Scheduler job or staging bucket picks up. A KMS key ring or Data Catalog taxonomy is placed at its dataset's location and checked there.
-- **AWS** checks every AWS expose against the policy, and the region the module goes to: see [Data Sovereignty](../providers/aws.md#data-sovereignty).
+- **AWS** *(since 0.55.0, [forge-cli #1502](https://github.com/Agenticstiger/forge-cli/pull/1502))* checks every AWS expose against the policy, and the region the module goes to: see [Data Sovereignty](../providers/aws.md#data-sovereignty).
 - **Databricks** *(since 0.27.0, [forge-cli #778](https://github.com/Agenticstiger/forge-cli/pull/778))* is a region-placed platform that fails closed. Each table is one placement, in the region its expose declares in `binding.location.region`; the policy reads only that declared region. A binding with no region is refused under `strict`. `fluid validate`, `fluid plan --check-sovereignty`, `fluid apply` and `fluid generate iac` all hold the policy; apply and `generate iac` refuse with `SovereigntyViolationError` before a module is written. The region must be a plain lower-case name (`databricks-region-invalid` otherwise), and every expose in a contract must declare the same one (`databricks-region-conflict`), because a contract has one workspace. The generated module then checks that the workspace's metastore is in that region, so `tofu plan` fails, before anything is written, when `DATABRICKS_HOST` names a workspace elsewhere.
-- **Snowflake** exposes are held to the policy too: see [The binding's region](../providers/snowflake.md#the-binding-s-region). *(since 0.52.0, [forge-cli #1400](https://github.com/Agenticstiger/forge-cli/pull/1400))* The OpenTofu plan also stops when the account is in another region than the binding names.
+- **Snowflake** *(since 0.55.0, [forge-cli #1502](https://github.com/Agenticstiger/forge-cli/pull/1502))* exposes are held to the policy too: see [The binding's region](../providers/snowflake.md#the-binding-s-region). *(since 0.52.0, [forge-cli #1400](https://github.com/Agenticstiger/forge-cli/pull/1400))* The OpenTofu plan also stops when the account is in another region than the binding names.
 - **Local** has no such gate; `fluid validate` is the check.
 
 The same contract with no region on its gcp binding, run through `generate iac`:
 
+```bash
+fluid generate iac contract.fluid.yaml --out infra/
+# exit 1, SovereigntyViolationError. The message begins:
+# GCP placement refused by the sovereignty policy: customers: Binding
+# declares no region, so where its data lives cannot be checked against the
+# sovereignty policy (the platform would choose)
 ```bash
 fluid generate iac contract.fluid.yaml --out infra/
 # ❌ generate_iac_failed  [ERR_GENERATE_IAC_FAILED]

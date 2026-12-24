@@ -211,7 +211,7 @@ sovereignty:
   validationRequired: true
 ```
 
-With `jurisdiction: EU` and `enforcementMode: strict`, a binding in `us-central1` fails `fluid validate`, and an AWS, GCP, Azure, Databricks or *(since 0.50.2, [forge-cli #1316](https://github.com/Agenticstiger/forge-cli/pull/1316))* Snowflake binding that names no region fails too. `fluid generate iac` and `fluid apply` refuse the same placements on AWS, GCP and Snowflake. The rules, the exit codes and the query-time gate are on [Sovereignty](./sovereignty.md).
+With `jurisdiction: EU` and `enforcementMode: strict`, a binding in `us-central1` fails `fluid validate`, and an AWS, GCP, Azure, Databricks or *(since 0.50.2, [forge-cli #1316](https://github.com/Agenticstiger/forge-cli/pull/1316))* Snowflake binding that names no region fails too. `fluid generate iac` and `fluid apply` refuse the same placements on AWS, GCP and Snowflake (Snowflake *(since 0.55.0, [forge-cli #1502](https://github.com/Agenticstiger/forge-cli/pull/1502))*). The rules, the exit codes and the query-time gate are on [Sovereignty](./sovereignty.md).
 
 ## What gets emitted per cloud
 

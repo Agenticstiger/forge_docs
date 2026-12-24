@@ -195,7 +195,7 @@ A value shared by several products, such as a data directory, can come from the 
 Under a strict `sovereignty` block, a region written as a placeholder fails
 `fluid validate` with `Region '{{ env.GCP_REGION }}' not in allowed regions
 list`, because validate checks the literal text. Write the real region in the overlay.
-`fluid plan` reads the value of the variable and checks that.
+*(since 0.55.0, [forge-cli #1502](https://github.com/Agenticstiger/forge-cli/pull/1502))* `fluid plan` reads the value of the variable and checks that.
 
 ## Logical principals
 

@@ -136,7 +136,7 @@ For state that is encrypted or in an OpenTofu workspace there is no command: cop
 - The key `fluid/terraform.tfstate` that contracts without a `packaging` block share, and a key that you write yourself in `--state-backend` or `FLUID_STATE_BACKEND`.
 - Remote state that names no contract.
 
-**A stop for your own resources.** A renamed contract keeps the old id on its Glue tables, so its state counts as holding two contracts, and each dropped grant stops. Set `fluid_product_id` on the table to the new id, as the message says. An object whose tags or comment were edited to name the other contract also stops a planned delete of it.
+**A stop for your own resources.** A contract renamed to an id that leads to the same location keeps the old id on its Glue tables, so its state counts as holding two contracts, and each dropped grant stops. Set `fluid_product_id` on the table to the new id, as the message says. An object whose tags or comment were edited to name the other contract also stops a planned delete of it.
 
 **Environment names.** On a disk that ignores case, `--env prod` after `--env Prod` leads to the same local folder. The run stops with `state_of_another_environment`. Use the old spelling, or rename the folder with the command in the message. Remote keys keep the two apart.
 

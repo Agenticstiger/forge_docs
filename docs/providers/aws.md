@@ -1250,7 +1250,7 @@ sovereignty:
   enforcementMode: strict   # advisory and audit do not soften the AWS region check below
 ```
 
-The check covers every AWS expose. When the exposes name several regions, or none, the module goes to the shell's region: `AWS_REGION`, then `AWS_DEFAULT_REGION`, then the profile. That region is checked too. When both variables are set, the refusal names both and shows no value.
+*(since 0.55.0, [forge-cli #1502](https://github.com/Agenticstiger/forge-cli/pull/1502))* The check covers every AWS expose. When the exposes name several regions, or none, the module goes to the shell's region: `AWS_REGION`, then `AWS_DEFAULT_REGION`, then the profile. That region is checked too. When both variables are set to different regions, the refusal names both. It does not show the value of the shell's region.
 
 #### Which key holds what (since 0.15.0)
 

@@ -112,6 +112,10 @@ The refusals for retention, keys, column restrictions and principals are tabulat
 
 `generate iac` refuses these GCP cases before it writes a module, so a refusal leaves no module behind. With a `sovereignty` block, a GCP binding with no region is refused, because where the data lives cannot be checked, and so is a placement outside the allowed regions or jurisdiction:
 
+It raises `SovereigntyViolationError`. For a binding with no region, the message begins:
+
+```text
+GCP placement refused by the sovereignty policy: gcpqs_output: Binding declares no region, so where its data lives cannot be checked against the sovereignty policy (the platform would choose)
 ```text
 ❌ generate_iac_failed  [ERR_GENERATE_IAC_FAILED]
   error: GCP placement refused by the sovereignty policy: gcpqs_output: Binding
@@ -121,7 +125,7 @@ sovereignty policy (the platform would choose); dataset_analytics: Region 'US' n
 
 On Databricks, `generate iac` holds the same policy: with a `sovereignty` block, a Databricks binding with no `binding.location.region`, or one in a region the policy forbids, raises `SovereigntyViolationError` before a module is written. It also refuses, as `databricks-enforcement-outside-module`, a contract with column masks or row filters, because Unity Catalog enforces them through functions that `fluid apply` binds around `tofu apply` and a plain `tofu apply` of the module would grant unmasked access. Both are new in 0.27.0. See [Databricks](../providers/databricks.md#residency).
 
-With a `sovereignty` block, `generate iac` checks Snowflake and AWS exposes too. Under `strict`, a contract with an expose that names no region is refused on AWS, GCP, Databricks and Snowflake.
+*(since 0.55.0, [forge-cli #1502](https://github.com/Agenticstiger/forge-cli/pull/1502))* With a `sovereignty` block, `generate iac` checks every expose of the cloud it builds for, AWS and Snowflake exposes included. Under `strict`, such an expose that names no region is refused on AWS, GCP, Databricks and Snowflake.
 
 *(since 0.27.0, [forge-cli #793](https://github.com/Agenticstiger/forge-cli/pull/793), [forge-cli #794](https://github.com/Agenticstiger/forge-cli/pull/794))* Two more refusals, both for AWS and GCP unless noted:
 
