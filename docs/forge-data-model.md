@@ -167,6 +167,10 @@ See [Source catalogs](./cli/catalogs/README.md) for the full Snowflake, Unity, B
 
 ## Generate dbt after forging
 
+::: warning Write the SQL of a model before you run dbt
+With forge-cli 0.55.0 and earlier, some generated dbt models are placeholders, and a run can replace a table that exists. Read [the warning under `fluid generate transformation`](./cli/generate.md#fluid-generate-transformation) first.
+:::
+
 The transformation generator auto-loads the logical sidecar referenced by `labels.modelSidecar` and writes deterministic dbt SQL from the forged model:
 
 ```bash

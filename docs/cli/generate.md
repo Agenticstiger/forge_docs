@@ -44,6 +44,21 @@ It takes the contract, `--out` (`-o`) for the directory (default `runtime/flink`
 
 ### `fluid generate transformation`
 
+::: warning Write the SQL of a model before you run dbt
+With forge-cli 0.55.0 and earlier, some of the models that `fluid generate transformation` writes for dbt are placeholders. Write their SQL before you run `dbt run`, or an apply that runs the dbt build. A placeholder model is built as a table under the name of its model, so a run can replace a table that already has that name with rows of `NULL`, or with no rows.
+
+Placeholders come with a `hybrid-reference` build, with a stage of a `multi-stage` build that has no `properties.sql`, and after a dimensional or data vault forge.
+
+After a flat `fluid forge data-model from-source` from a warehouse, the exposes are bound to the source tables themselves. The same is true of a contract that you wrote by hand for a table that exists. Before the first run, give each such expose a schema of its own in `binding.location` (`schema`, or `dataset` where the location names one). A new table name alone is not enough.
+
+Tried with a real dbt on DuckDB (dbt-duckdb 1.12.0): a `hybrid-reference` model that reads another product turned a table of 3 rows into 5 rows of `NULL`, one for each row of the source, and a data vault forge left the tables that share a model's name with no rows. A coming release stops there.
+
+If a table was already replaced, act soon, because the time to get it back is limited:
+
+- BigQuery: "After you replace an existing table by using the CREATE OR REPLACE TABLE statement, you can use FOR SYSTEM_TIME AS OF to query the previous version of the table" ([access historical data](https://docs.cloud.google.com/bigquery/docs/access-historical-data)). Time travel covers the past seven days by default, and a dataset can set as few as two ([time travel](https://docs.cloud.google.com/bigquery/docs/time-travel)).
+- Snowflake: with `OR REPLACE`, "the dropped table is not permanently removed from the system. Instead, it is retained in Time Travel" ([CREATE TABLE](https://docs.snowflake.com/en/sql-reference/sql/create-table)). Rename the new table, then restore the old one with `UNDROP TABLE` ([DROP TABLE](https://docs.snowflake.com/en/sql-reference/sql/drop-table)). The default retention period is one day ([Time Travel](https://docs.snowflake.com/en/user-guide/data-time-travel)).
+:::
+
 Generate transformation artifacts from the contract's builds. The engine is read from `builds[].engine`; `fluid generate transformation --list` prints the engines the CLI has:
 
 ```text

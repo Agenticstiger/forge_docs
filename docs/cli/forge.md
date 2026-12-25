@@ -300,6 +300,10 @@ For finer control over what the pipeline contains, use `fluid generate ci` ([gen
 
 ## Forging a data model
 
+::: warning Write the SQL of a model before you run dbt
+With forge-cli 0.55.0 and earlier, some generated dbt models are placeholders, and a run can replace a table that exists. Read [the warning under `fluid generate transformation`](./generate.md#fluid-generate-transformation) first.
+:::
+
 The model-first path is `fluid forge data-model`. It writes a Fluid contract, a `.model.json` logical sidecar, and a human-readable Mermaid + Markdown model document.
 
 *(since 0.31.0, [forge-cli #881](https://github.com/Agenticstiger/forge-cli/pull/881))* `fluid forge data-model` is unchanged by the copilot's removal: every subcommand and flag below stays, and so does the engine that runs them. Command Center's `from-intent` path, with `--deterministic` or `--llm-provider`, works as before.
