@@ -51,12 +51,14 @@ Placeholders come with a `hybrid-reference` build, with a stage of a `multi-stag
 
 After a flat `fluid forge data-model from-source` from a warehouse, the exposes are bound to the source tables themselves. The same is true of a contract that you wrote by hand for a table that exists. Until the SQL is written, run dbt only where no table that you need can be hit: check the target in the generated `profiles.yml`, and point it at an empty schema or database. If you change `binding.location` instead, generate the project again into an empty folder and check `profiles.yml` again.
 
-Tried with a real dbt on DuckDB (dbt-duckdb 1.12.0): a `hybrid-reference` model that reads another product turned a table of 3 rows into 5 rows of `NULL`, one for each row of the source, and a data vault forge left the tables that share a model's name with no rows. A coming release stops there.
+After a flat forge this does not end when the SQL is written: each model writes into the table it reads from, so finished SQL replaces the source too. dbt then needs another schema or database for good.
+
+Tried with a real dbt on DuckDB (dbt-duckdb 1.12.0): a `hybrid-reference` model that reads another product turned a table of 3 rows into 5 rows of `NULL`, one for each row of the source, and a data vault forge left the tables that share a model's name with no rows.
 
 If a table was already replaced, act soon, because the time to get it back is limited:
 
-- BigQuery: "After you replace an existing table by using the CREATE OR REPLACE TABLE statement, you can use FOR SYSTEM_TIME AS OF to query the previous version of the table" ([access historical data](https://docs.cloud.google.com/bigquery/docs/access-historical-data)). Time travel covers the past seven days by default, and a dataset can set as few as two ([time travel](https://docs.cloud.google.com/bigquery/docs/time-travel)).
-- Snowflake: with `OR REPLACE`, "the dropped table is not permanently removed from the system. Instead, it is retained in Time Travel" ([CREATE TABLE](https://docs.snowflake.com/en/sql-reference/sql/create-table)). Rename the new table, then restore the old one with `UNDROP TABLE` ([DROP TABLE](https://docs.snowflake.com/en/sql-reference/sql/drop-table)). The default retention period is one day ([Time Travel](https://docs.snowflake.com/en/user-guide/data-time-travel)).
+- BigQuery keeps the version from before a `CREATE OR REPLACE TABLE`: query it with `FOR SYSTEM_TIME AS OF` ([access historical data](https://docs.cloud.google.com/bigquery/docs/access-historical-data)). Time travel covers the past seven days by default, and a dataset can set as few as two ([time travel](https://docs.cloud.google.com/bigquery/docs/time-travel)).
+- Snowflake keeps a table that `CREATE OR REPLACE` replaced in Time Travel ([CREATE TABLE](https://docs.snowflake.com/en/sql-reference/sql/create-table)). Rename the new table, then restore the old one with `UNDROP TABLE` ([DROP TABLE](https://docs.snowflake.com/en/sql-reference/sql/drop-table)). The default retention period is one day ([Time Travel](https://docs.snowflake.com/en/user-guide/data-time-travel)).
 :::
 
 Generate transformation artifacts from the contract's builds. The engine is read from `builds[].engine`; `fluid generate transformation --list` prints the engines the CLI has:
