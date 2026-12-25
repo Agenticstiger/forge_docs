@@ -213,6 +213,16 @@ See [OpenTofu state](../concepts/state.md) for the key and the one-time move fro
 | `binding.encryption.kms` *(0.7.6)* | Cloud KMS key ring and key, used by the dataset and table, and the BigQuery service agent's role on the key ([Encryption](#encryption-at-rest-cmek-0-7-6)) |
 | Any BigQuery table | One `terraform_data` marker per contract ([Decimal precision and scale](#decimal-precision-and-scale)) |
 
+::: warning Do not remove a column from a BigQuery table that holds data
+Before you take a column out of a contract, copy its values elsewhere. Keep in the contract every column that the live table has, including one that something else added, such as a dbt model that writes more columns than the contract names.
+
+With forge-cli 0.55.0 and earlier, `fluid apply` deletes a top-level column that the contract does not name, with its data, and does not ask. This happens in the default mode and with `--mode create-only`. `fluid plan --tofu` shows it only as one change (`+0 ~1 -0`), and `--mode dry-run` does not stop on it. A coming release stops there and asks.
+
+To move values into a new column, add the new column to the contract and apply, copy the values, then take the old column out. Do not rename a column in place: a rename would replace the whole table with all its rows, so the data-loss check stops it, and `--allow-data-loss` is not the way on.
+
+If a column is already gone, BigQuery's documentation says: "You can restore a dropped column in a table using time travel" ([DROP COLUMN](https://docs.cloud.google.com/bigquery/docs/reference/standard-sql/data-definition-language#alter_table_drop_column_statement)). Time travel covers the past seven days by default, and a dataset can set as few as two ([time travel](https://docs.cloud.google.com/bigquery/docs/time-travel)), so act soon.
+:::
+
 ### Column types
 
 Contract types are written as BigQuery types:
