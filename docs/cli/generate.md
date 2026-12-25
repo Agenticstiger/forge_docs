@@ -45,11 +45,11 @@ It takes the contract, `--out` (`-o`) for the directory (default `runtime/flink`
 ### `fluid generate transformation`
 
 ::: warning Write the SQL of a model before you run dbt
-With forge-cli 0.55.0 and earlier, some of the models that `fluid generate transformation` writes for dbt are placeholders. Write their SQL before you run `dbt run`, or an apply that runs the dbt build. A placeholder model is built as a table under the name of its model, so a run can replace a table that already has that name with rows of `NULL`, or with no rows.
+With forge-cli 0.55.0 and earlier, some of the models that `fluid generate transformation` writes for dbt are placeholders. Write their SQL before you run `dbt run`, or an apply that runs the dbt build. A placeholder is built under the name of its model and holds rows of `NULL`, no rows, or a plain copy of the model it reads. A run can replace a table or view of that name with it.
 
-Placeholders come with a `hybrid-reference` build, with a stage of a `multi-stage` build that has no `properties.sql`, and after a dimensional or data vault forge.
+Placeholders come with a `hybrid-reference` build, with a stage of a `multi-stage` build that has no `properties.sql`, and after a dimensional or data vault forge, except one from DDL.
 
-After a flat `fluid forge data-model from-source` from a warehouse, the exposes are bound to the source tables themselves. The same is true of a contract that you wrote by hand for a table that exists. Before the first run, give each such expose a schema of its own in `binding.location` (`schema`, or `dataset` where the location names one). A new table name alone is not enough.
+After a flat `fluid forge data-model from-source` from a warehouse, the exposes are bound to the source tables themselves. The same is true of a contract that you wrote by hand for a table that exists. Until the SQL is written, run dbt only where no table that you need can be hit: check the target in the generated `profiles.yml`, and point it at an empty schema or database. If you change `binding.location` instead, generate the project again into an empty folder and check `profiles.yml` again.
 
 Tried with a real dbt on DuckDB (dbt-duckdb 1.12.0): a `hybrid-reference` model that reads another product turned a table of 3 rows into 5 rows of `NULL`, one for each row of the source, and a data vault forge left the tables that share a model's name with no rows. A coming release stops there.
 

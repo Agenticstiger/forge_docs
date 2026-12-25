@@ -148,7 +148,7 @@ The modes `amend-and-build` and `replace-and-build` skip it on the native engine
 ## Apply mode
 
 ::: warning BigQuery: do not remove a column from a table that holds data
-Copy its values first. With forge-cli 0.55.0 and earlier, `fluid apply` deletes a column that the contract does not name, with its data, and does not ask. See [What `fluid apply` creates on GCP](../providers/gcp.md#what-fluid-apply-creates) for what to do and how to get data back.
+Copy its values first. With forge-cli 0.55.0 and earlier, `fluid apply` deletes a top-level column that the contract does not name, with its data, and does not ask. See [What `fluid apply` creates on GCP](../providers/gcp.md#what-fluid-apply-creates) for what to do and how to get data back.
 :::
 
 | `--mode` | What it does |
