@@ -4,9 +4,16 @@ updates:
     directory: "/"
     schedule:
       interval: "weekly"
-    labels:
-      - "dependencies"
+    # No labels: the repository has none for dependency updates, and without
+    # this key Dependabot creates its own default ones.
+    labels: []
     open-pull-requests-limit: 5
+    ignore:
+      # vite and the VuePress theme ask for sass-embedded 1.x as a peer, so a
+      # new major cannot be installed beside them.
+      - dependency-name: "sass-embedded"
+        update-types:
+          - "version-update:semver-major"
     groups:
       # Each @vuepress/* package pins an exact @vuepress/helper version, so
       # bumped one at a time they rewrite the same package-lock.json lines
@@ -19,6 +26,4 @@ updates:
     directory: "/"
     schedule:
       interval: "weekly"
-    labels:
-      - "dependencies"
-      - "ci"
+    labels: []
