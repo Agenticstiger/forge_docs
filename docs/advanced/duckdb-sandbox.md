@@ -166,6 +166,8 @@ On those releases, a connection that grants local folders or files logs this war
 duckdb_path_check_folds_dotdot: DuckDB 2.0.1 checks a file path against the allowed folders with '..' folded before the links in the path are followed, so a path through a link can name a file outside them (DuckDB #29765 changes this; no release carries it yet). Pin duckdb<2 (pip install 'duckdb<2') until a release carries the change, or set FLUID_DUCKDB_PATH_CHECK=strict to refuse forge's DuckDB connections to local files on this DuckDB.
 ```
 
+If you run contracts that other people wrote, use one of the two.
+
 `FLUID_DUCKDB_PATH_CHECK` says what happens:
 
 | Value | On a DuckDB 2.0 release | On another DuckDB |
