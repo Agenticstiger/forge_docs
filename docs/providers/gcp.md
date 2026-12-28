@@ -213,6 +213,10 @@ See [OpenTofu state](../concepts/state.md) for the key and the one-time move fro
 | `binding.encryption.kms` *(0.7.6)* | Cloud KMS key ring and key, used by the dataset and table, and the BigQuery service agent's role on the key ([Encryption](#encryption-at-rest-cmek-0-7-6)) |
 | Any BigQuery table | One `terraform_data` marker per contract ([Decimal precision and scale](#decimal-precision-and-scale)) |
 
+::: warning forge-cli 0.55.0: builds that can lose rows of a BigQuery table
+After a failed `incremental_append` load, the next run skips its rows. A generated dbt model can also get the name of a table that another build fills. Read [who is affected and what to do](../cli/apply.md#apply-mode).
+:::
+
 ::: warning Do not remove a column from a BigQuery table that holds data
 Before you take a column out of a contract, copy its values elsewhere. Keep in the contract every column that the live table has, including one that something else added, such as a dbt model that writes more columns than the contract names.
 
