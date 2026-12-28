@@ -151,8 +151,8 @@ The modes `amend-and-build` and `replace-and-build` skip it on the native engine
 Copy its values first. With forge-cli 0.55.0 and earlier, `fluid apply` deletes a top-level column that the contract does not name, with its data, and does not ask. See [What `fluid apply` creates on GCP](../providers/gcp.md#what-fluid-apply-creates) for what to do and how to get data back.
 :::
 
-::: warning forge-cli 0.55.0: three ways a build can lose rows
-The next release repairs all three. Until then:
+::: warning forge-cli 0.55.0: five ways a build can lose rows
+The next release repairs the first three, not the other two.
 
 **An `incremental_append` load into BigQuery that failed or was stopped.** This is an acquisition build with `engine: duckdb`. The next run skips the rows of that load and ends with success, so the table never gets them. To bring them back while the source still has all rows:
 
@@ -172,6 +172,10 @@ Until the next release, do this after every load of such a build that fails.
 In any release and on any warehouse, a dbt model whose own name is the name of a table that another build fills can replace that table too. Give it another name and delete the file of the old name in `models/`. The next release reports this case but does not stop it.
 
 If dbt has already replaced a table, see [how to get it back](./generate.md#fluid-generate-transformation).
+
+**`incremental_dedup` or `incremental_merge` into one file or one object in a bucket.** This is an acquisition build with `engine: duckdb`. Each run replaces the file or the object with only the rows that are new since the run before, and exits 0. A run that finds no new row leaves it empty. `fluid validate` does not warn. Do not use these two modes there. With `mode: full_refresh` each run writes all rows, and one such run brings lost rows back while the source still has them. For a file on disk, `incremental_append` keeps the rows of earlier runs. Before you change to it, move `.fluid/runs/<product>/<build>/` away and delete the file, so that the build loads everything once more.
+
+**`incremental_append` or `incremental_dedup` with Meltano into a DuckDB file on your machine.** This is an acquisition build with `engine: meltano` and a local expose. A build that uses a Singer target for Snowflake, BigQuery, Redshift or Postgres is not written this way. Each run that finds new rows replaces the table with only those rows, and exits 0. `fluid validate` does not warn. Use `mode: full_refresh` there: each run writes all rows, and one such run brings lost rows back while the source still has them.
 :::
 
 | `--mode` | What it does |
