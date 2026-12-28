@@ -44,6 +44,10 @@ It takes the contract, `--out` (`-o`) for the directory (default `runtime/flink`
 
 ### `fluid generate transformation`
 
+::: warning BigQuery: check the `alias` lines before you run dbt
+With forge-cli 0.50.3 to 0.55.0, a dbt model can get the name of a table with access rules that another build fills, and a full dbt run can then replace that table. Read [who is affected and what to do](./apply.md#apply-mode).
+:::
+
 ::: warning Write the SQL of a model before you run dbt
 With forge-cli 0.55.0 and earlier, some of the models that `fluid generate transformation` writes for dbt are placeholders. Write their SQL before you run `dbt run`, or an apply that runs the dbt build. A placeholder is built under the name of its model and holds rows of `NULL`, no rows, or a plain copy of the model it reads. A run can replace a table or view of that name with it.
 

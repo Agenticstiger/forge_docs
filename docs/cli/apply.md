@@ -151,6 +151,29 @@ The modes `amend-and-build` and `replace-and-build` skip it on the native engine
 Copy its values first. With forge-cli 0.55.0 and earlier, `fluid apply` deletes a top-level column that the contract does not name, with its data, and does not ask. See [What `fluid apply` creates on GCP](../providers/gcp.md#what-fluid-apply-creates) for what to do and how to get data back.
 :::
 
+::: warning forge-cli 0.55.0: three ways a build can lose rows
+The next release repairs all three. Until then:
+
+**An `incremental_append` load into BigQuery that failed or was stopped.** This is an acquisition build with `engine: duckdb`. The next run skips the rows of that load and ends with success, so the table never gets them. To bring them back while the source still has all rows:
+
+1. Empty the table.
+2. Move the folder `.fluid/runs/<product>/<build>/` beside the contract away.
+3. If the build declares `allowedLateness`, take that out for this one run, or older rows go to the late rows.
+4. Run the build. It starts anew and loads everything.
+
+One run with `mode: full_refresh` is not enough: it does not move the position of the build, so the next `incremental_append` run loads the newest rows a second time.
+
+Until the next release, do this after every load of such a build that fails.
+
+**`incremental_append` into one object in a bucket.** This is an acquisition build with `engine: duckdb` and the same `location.path` in each run. Each run replaces the object with only its own new rows, and exits 0. Do not use `incremental_append` there. Use `mode: full_refresh`. For a Glue table in Parquet or CSV, `binding.location.partitionBy` works too, but it replaces the table, and without a projection its partitions need registering: read [Partitioned Glue tables](../providers/aws.md#partitioned-glue-tables) first. To write all rows again with `partitionBy`, while the source still has them, first move `.fluid/runs/<product>/<build>/` away, and delete the old object when you have checked the new ones.
+
+**A dbt model that gets the name of another build's table** (0.50.3 to 0.55.0, BigQuery). This needs a table with a row filter or a column restriction that another build of the contract fills, and a dbt build that does not name that expose in its `outputs` but has a model with its name. `fluid generate transformation` writes the name of the table as the `alias` of that model, without a warning, and the next full dbt run can then replace the table. Before you run dbt, look in `models/marts/schema.yml` for an `alias` that is the name of a table another build fills. If you find one, do not run that dbt project until the next release is installed and you have generated the project again. When no model has the name of the expose, 0.55.0 refuses to generate and asks you to give a model that name: do not do that for a table that another build fills.
+
+In any release and on any warehouse, a dbt model whose own name is the name of a table that another build fills can replace that table too. Give it another name and delete the file of the old name in `models/`. The next release reports this case but does not stop it.
+
+If dbt has already replaced a table, see [how to get it back](./generate.md#fluid-generate-transformation).
+:::
+
 | `--mode` | What it does |
 | --- | --- |
 | `dry-run` | Render the plan without applying it. Nothing is changed. |

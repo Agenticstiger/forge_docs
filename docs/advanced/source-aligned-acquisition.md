@@ -121,6 +121,10 @@ Each runner declares which capabilities and deployment modes it supports. These 
 | `kafka-connect` | `streaming`, `cdc`, `schema_discovery`, `at_least_once`, `exactly_once` | `bring-your-own`, `managed` |
 | `debezium` | `streaming`, `cdc`, `schema_discovery`, `at_least_once` | `embedded`, `bring-your-own`, `managed` |
 
+::: warning forge-cli 0.55.0: `incremental_append` with `duckdb` into BigQuery or one bucket object
+A run can lose rows and still end with success. Read [who is affected and what to do](../cli/apply.md#apply-mode).
+:::
+
 ### Asking for a capability
 
 A build lists the capabilities it needs in `builds[].capabilities`. At apply time, the CLI compares that list with the engine's declared set and refuses a mismatch before running anything. `fluid validate` does not make this check.
