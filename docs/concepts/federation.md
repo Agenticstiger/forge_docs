@@ -226,10 +226,13 @@ Forge-cli 0.53.0 and earlier load such a row. Do not count on the refusal to fin
 every password: in `https://reader:2024/rest@host`, the part before the `/` reads
 as a port number, and the row loads.
 
-A user name alone is allowed, but leave it out of an `https://` endpoint that
-has an `auth.secret_ref`: with `https://reader@host/...` the credential is not
-sent. Git gets no credential from forge-cli. An `http_registry` or `catalog`
-request that is not refused logs in as `reader` with an empty password.
+Up to 0.55.0 a user name alone was allowed. Since 0.56.0 it is refused, as below.
+
+*(since 0.56.0)* A user name in an endpoint is refused too: `https://name@host/...` in `federation/upstreams.yaml`. An `ssh://` endpoint keeps its `git@`. An endpoint that names no host, or holds a tab or a line break, is refused as well. `fluid apply` refuses the workspace's entry until the endpoint is corrected; it warns that the pinned digest was not checked, and applies anyway.
+
+- If the name is a plain one, delete `name@`. Azure DevOps and Bitbucket put it into the address they offer for cloning. If git needs it, run `git config --global credential.https://<host>.username <name>`.
+- If the name is a token, make it invalid. Name the variable that holds a new one in `auth.secret_ref`, and set `auth.mode` (`github_token` or `http_token` for git, `bearer` or `basic` for a catalog or an HTTP registry): without a mode nothing is sent. The endpoint has to be `https://`. For any host but GitHub's, add `NAME@host` to `FLUID_FEDERATION_SECRET_REF_ALLOWLIST`.
+- A cached clone keeps the old address in `.git/config` until the next fetch from the corrected endpoint. If you removed the workspace, delete `~/.cache/fluid/federation-git/<workspace id>`.
 
 ### How each kind finds the digest
 
@@ -271,6 +274,8 @@ whole fetch, and HTTP fetches do not follow redirects to a private address. An e
 cloud-metadata address is refused for `http_registry` and `catalog` unless the
 host is listed in `FLUID_FEDERATION_HOST_ALLOWLIST` (comma-separated host
 suffixes). See [Network safety](../advanced/network-safety.md).
+
+*(since 0.56.0)* For a catalog or an HTTP registry whose host is not in `FLUID_FEDERATION_HOST_ALLOWLIST`, the digest is fetched from the address that was checked. Three cases can behave differently: of a name with several addresses only the first is tried, an IPv4 one if there is any; behind `HTTP_PROXY`, the proxy is asked for the address of an `http://` endpoint, with the name in the `Host` header (use `https://` if the proxy filters by name); and a cookie that a registry sets on a redirect is not sent to the next address. If one of these stops you, list the host in the allowlist. Its address is then not checked, so list only a host you trust.
 
 ### Handling the token
 

@@ -55,6 +55,8 @@ fluid plan CONTRACT [--env ENV] [--mode MODE] [--out PATH]
 | `--adopt-tables` | *(since 0.37.0)* With `--tofu`: plan the take-over of existing Glue tables that match the contract, each through an `import` block. *(since 0.54.0, [forge-cli #1472](https://github.com/Agenticstiger/forge-cli/pull/1472), [forge-cli #1484](https://github.com/Agenticstiger/forge-cli/pull/1484))* On Snowflake it takes over the existing objects the contract names that are not marked for the product (see [Taking over an existing object](../providers/snowflake.md#taking-over-an-existing-object)). Without `--tofu` the command exits with `plan_adopt_tables_needs_tofu`. See [Adopting existing tables](./apply.md#adopting-existing-glue-tables-since-0-37-0). |
 | `--ensure-opentofu` | With `--tofu`: provision a pinned, verified `tofu` if it is missing, as on apply. |
 | `--html` | Generate an HTML visualization with a mermaid-rendered action DAG (colour-coded by mode: blue=amend, red=replace, grey=skipped). Optional path argument; defaults to `plan.html` in the current directory. |
+| `--odps PATH` | *(since 0.56.0)* A document of the Open Data Product Specification 4.3 development draft (not released) that names the bundle. See [below](#planning-the-archive-a-document-names). |
+| `--odps-contract NAME` | With `--odps`: the contract profile that names the bundle. Default `default`. |
 
 *(since 0.31.0, [forge-cli #905](https://github.com/Agenticstiger/forge-cli/pull/905))* With `--tofu`, the saved plan is encrypted when `FLUID_STATE_ENCRYPTION` is set, and `fluid apply` of that plan needs the same setting. See [State and plan encryption](./apply.md#state-and-plan-encryption).
 
@@ -65,6 +67,9 @@ fluid plan CONTRACT [--env ENV] [--mode MODE] [--out PATH]
 - `bundleDigest` — SHA-256 of the tgz bundle the plan was derived from (matches `MANIFEST.json`'s merkle root). An empty string when planning from a raw YAML contract.
 - `planDigest`: SHA-256 of the plan's action list itself. It is an unkeyed hash: it catches an accidental edit or a stale plan, not a deliberate one, and it does not show who made the plan.
 - `packetDigest` — *(since 0.33.0, [forge-cli #985](https://github.com/Agenticstiger/forge-cli/pull/985))* SHA-256 of the bundle file's bytes, for a plan made from a bundle. `bundleDigest` names the resolved contract and the files it packs; `packetDigest` names the exact archive, so the plan applies only with the bytes it was made from. It sits under `planDigest`. See [The packet digest](./bundle.md#the-packet-digest).
+- `contentDigest`: *(since 0.56.0, [forge-cli #1589](https://github.com/Agenticstiger/forge-cli/pull/1589))* the plan as `planDigest` covers it, without the absolute paths of the contract and the bundle. `fluid apply` checks it when the plan has one. `planDigest` covers it, so a contract that is planned again has another `planDigest` than the plan an older version made: approve the new plan, or apply the old one. Plans made by an older version still apply.
+
+To see whether two runners planned the same thing, compare `contentDigest`, not `planDigest`. Both must run the same version with the same options and environment, and plan the contract file, or both the same bundle. A plan made with `--tofu` cannot be compared so, because it names its own saved OpenTofu plan. The digest does not say where relative local paths land.
 
 `fluid apply` re-verifies both before executing any DDL. Helpers live in `fluid_build/forge/core/plan_digest.py`:
 
@@ -173,6 +178,16 @@ dbt project NOT bound: transform (no dbt_project.yml for repository './dbt', or 
 
 A bundle is never re-overlaid: `fluid plan bundle.tgz --env prod` on a bundle built for `dev` is refused with `bundle_env_mismatch`. Plan the bundle without `--env`, or rebuild it with `fluid bundle <contract> --env prod --format tgz`.
 
+## Planning the archive a document names
+
+*(since 0.56.0, [forge-cli #1628](https://github.com/Agenticstiger/forge-cli/pull/1628))* A contract profile of the Open Data Product Specification 4.3 development draft (not released, it can change) can name a build archive and its checksum. `fluid plan --odps` checks the bundle being planned against it, before anything is loaded or written:
+
+```bash
+fluid plan product.tgz --odps product.odps.json
+```
+
+The bundle must be the `.tgz` itself. When its bytes differ, the command stops with `odps_contract_checksum_mismatch`. A profile that is missing or unusable stops it with `odps_contract_profile_missing` or `odps_contract_profile_invalid`. A profile that only refers to another (`$ref`) is not followed. [`fluid odps export --build`](./odps.md#the-4-3-development-draft) writes such a profile.
+
 ## Saving the OpenTofu plan (`--tofu`)
 
 *(since 0.31.0, [forge-cli #898](https://github.com/Agenticstiger/forge-cli/pull/898))* Without `--tofu`, `fluid plan` never runs `tofu plan`, and `fluid apply` plans and applies in one step. A manual approval in CI then covers forge's abstract `plan.json`, not the OpenTofu diff that actually runs. With `--tofu`, the approval binds the OpenTofu plan:
@@ -244,6 +259,14 @@ The machine that applies the saved plan needs `boto3` too: without it `fluid app
 **Brownfield adoption.** A saved plan carries the state it was made from, so planning must leave the state as it was. Adoption runs `tofu import` to confirm each resource exists, hands the import back with `state rm`, and puts it into the plan as an `import` block. The reviewer sees the resource listed as to be imported, and the apply does the import. If the hand-back fails, the plan stops with `plan_tofu_adoption_not_released` and prints the `tofu state rm` command to run.
 
 **Lake Formation addresses.** *(since 0.55.0, [forge-cli #1499](https://github.com/Agenticstiger/forge-cli/pull/1499))* With `--tofu`, the plan moves the Lake Formation resources of an earlier release to their new addresses and lists each move: see [Lake Formation resources with a new address](./apply.md#lake-formation-resources-with-a-new-address).
+
+**More that the OpenTofu plan reports.** *(since 0.56.0)*
+
+- A BigQuery column that the live table has and the contract does not name: the plan says that the apply will stop, without the names. `--allow-data-loss` lets the drop through ([forge-cli #1600](https://github.com/Agenticstiger/forge-cli/pull/1600)).
+- After a lost state, a partitioned BigQuery table and forge's own partitioned Glue table are kept, where nothing in them would change ([forge-cli #1600](https://github.com/Agenticstiger/forge-cli/pull/1600), [forge-cli #1588](https://github.com/Agenticstiger/forge-cli/pull/1588)).
+- A table that forge only maintains: a table or bucket that does not exist stops the plan (`maintained-table-missing`), and one that does not carry this product's marker needs `--adopt-tables` where Lake Formation settings or a bucket policy would be written ([forge-cli #1557](https://github.com/Agenticstiger/forge-cli/pull/1557)).
+- A state file or data directory behind a link that leads outside the project stops the run with `output_path_leads_outside` ([forge-cli #1541](https://github.com/Agenticstiger/forge-cli/pull/1541)).
+- On a timeout, Ctrl-C or SIGTERM, forge waits up to 30 seconds for OpenTofu to give back its state lock, so the command can take that long to end. On Windows OpenTofu is stopped as before ([forge-cli #1547](https://github.com/Agenticstiger/forge-cli/pull/1547)). OpenTofu runs without the terminal: sign in to a credential helper before the command.
 
 **A trashed Databricks alert.** *(since 0.45.0, [forge-cli #1175](https://github.com/Agenticstiger/forge-cli/pull/1175))* `fluid plan --tofu` writes state for one reason: it drops an alert in the trash, so the reviewed plan shows the re-create. An owner alert that someone deleted in the workspace goes to the trash, where Databricks keeps it 30 days and still returns it, so OpenTofu would read it as present and plan nothing. Before it plans, `fluid plan --tofu` reads each owner alert in the state as the apply's identity and runs `tofu state rm` on a trashed one, with a line naming its address. The plan then creates the alert again, or leaves it in the trash when the contract no longer asks for it, and the trashed copy stays in the trash. Without `databricks-sdk`, or when the read fails, the alert is left as it was, with a note. It runs `tofu state rm` only for an alert the read finds trashed.
 
@@ -412,6 +435,22 @@ A pull-request job that runs `fluid plan` on each changed contract now shows a r
 
 *(since 0.54.0, [forge-cli #1424](https://github.com/Agenticstiger/forge-cli/pull/1424))* So is an `orchestration.tasks` entry that a Snowflake task cannot be made of as written, or that has no database to be created in, with the kind `snowflake-task`. See [Tasks from `orchestration.tasks`](../providers/snowflake.md#tasks-from-orchestration-tasks).
 
+### Refused since 0.56.0
+
+*(since 0.56.0)* `fluid plan` also exits `1` on these, and writes no `plan.json`. `fluid validate` does not report the first two.
+
+| Refused | Error |
+| --- | --- |
+| A contract with a cloud expose beside a local one. Not refused with `--mode amend-and-build` or `replace-and-build`, or with `--provider <cloud>`, which applies what is on that cloud. The message names the exposes of each side and how to apply each part ([forge-cli #1579](https://github.com/Agenticstiger/forge-cli/pull/1579)). A `data_profile` expose may stay. | `apply_mixed_providers` |
+| A build whose `properties.language` is `python`, `pyspark`, `scala` or `r`, that would run as SQL and writes a local expose. A plan for `amend-and-build` or `replace-and-build` passes it, and `fluid apply` refuses it when it would run the build ([forge-cli #1522](https://github.com/Agenticstiger/forge-cli/pull/1522)) | The message names the build and the language |
+| `image_signature` in `properties.airbyte`, `properties.kafka-connect` or `properties.debezium` of a build ([forge-cli #1568](https://github.com/Agenticstiger/forge-cli/pull/1568)) | The message names the build and says where a signature can be enforced |
+| A `binding.location.bucket` written as an address, such as `s3://lake` or `lake/raw` ([forge-cli #1566](https://github.com/Agenticstiger/forge-cli/pull/1566)) | `bucket_is_an_address` |
+| Two objects of the contract at one OpenTofu address on Snowflake, AWS or Google Cloud ([forge-cli #1609](https://github.com/Agenticstiger/forge-cli/pull/1609)) | The message names both objects |
+| Two BigQuery tables whose restricted columns would get one policy tag ([forge-cli #1529](https://github.com/Agenticstiger/forge-cli/pull/1529)) | The message names the two tables |
+| Two `kafka-connect` or `debezium` builds that lead to one connector name, or two Debezium builds with one `server_name`, on one cluster ([forge-cli #1535](https://github.com/Agenticstiger/forge-cli/pull/1535)) | The message names the builds |
+
+`fluid validate` reports `image_signature`, a bucket, the two objects, the policy tags and the connector names; see [`fluid validate`](./validate.md#declarations-refused-since-0-56-0). It judges only a bucket the contract writes out, while `fluid plan` also judges a `{{ env.NAME }}` by its value where the variable is set.
+
 ### Governance a target does not apply
 
 *(since 0.52.0, [forge-cli #1375](https://github.com/Agenticstiger/forge-cli/pull/1375))* `fluid plan` prints the notes [`fluid validate`](./validate.md#governance-a-target-does-not-apply) gives for governance a target does not apply, each on a line that starts `Note: `, before the plan block: a local expose that declares `accessPolicy.grants`, `policy.authz` or `lifecycle.expire: true`, and an AWS or GCP expose that declares `policy.authz.readers` or `writers` that no grant is written from. For a local expose that declares all of them:
@@ -446,13 +485,16 @@ A contract of `fluidVersion` 0.7.6 or older that sets a consumer's `audience` or
 
 ### Snowflake: what the plan reads from the account
 
-*(since 0.53.0)* Plain `fluid plan` reads nothing from a Snowflake account. Three checks read it in the OpenTofu plan, so they run in `fluid plan --tofu`, in the plan step of `fluid apply` and in a module from [`fluid generate iac`](./generate-iac.md) that you plan by hand with `tofu plan`. Each stops before any change, with exit code `1`, and `fluid apply` shows it as `opentofu_plan_failed` with a `kind`, the message and the fix:
+*(since 0.53.0)* Plain `fluid plan` reads nothing from a Snowflake account. These checks read it in the OpenTofu plan, so they run in `fluid plan --tofu`, in the plan step of `fluid apply` and in a module from [`fluid generate iac`](./generate-iac.md) that you plan by hand with `tofu plan`. Each stops before any change, with exit code `1`, and `fluid apply` shows it as `opentofu_plan_failed` with a `kind`, the message and the fix:
 
 | Check | The plan stops when | `kind` |
 | --- | --- | --- |
 | The roles the contract names *([forge-cli #1404](https://github.com/Agenticstiger/forge-cli/pull/1404))* | `SHOW ROLES`, run as the role that runs the plan, lists no role of the exact name that a grant, column restriction or row filter names | `snowflake-role-missing` |
 | The region *([forge-cli #1400](https://github.com/Agenticstiger/forge-cli/pull/1400), since 0.52.0)* | The account's region (`SELECT CURRENT_REGION()`) differs from `binding.location.region` | `snowflake-region` |
+| The account locator *(since 0.56.0, [forge-cli #1528](https://github.com/Agenticstiger/forge-cli/pull/1528))* | The account the session is in (`CURRENT_ACCOUNT()`, with its region and cloud when the locator names them) is not the `binding.location.account` locator | `snowflake-account` |
 | Lower case columns *([forge-cli #1414](https://github.com/Agenticstiger/forge-cli/pull/1414))* | A table the module created earlier holds a plain column that is not written in upper case | `snowflake-column-guard` |
+
+*(since 0.56.0, [forge-cli #1528](https://github.com/Agenticstiger/forge-cli/pull/1528))* An account written as an organization and account name is compared before `tofu` starts, with the settings or the profile: see [The binding's account](../providers/snowflake.md#the-binding-s-account).
 
 **A role that does not exist.** A grant to a missing role used to fail half way through an apply, and a column restriction or row filter that named one covered nobody. Create the role, or correct its name in the contract (an unquoted name is stored upper case; a quoted one keeps its case). A role that differs only by case does not count, and a role the running role cannot see fails the same way:
 
@@ -489,6 +531,14 @@ A rename changes metadata only, and the mask, the row access policy and the colu
 **A lower-case name.** *(since 0.54.0, [forge-cli #1422](https://github.com/Agenticstiger/forge-cli/pull/1422))* `fluid plan --tofu` and `fluid apply` print a note for a database, schema, table or view name that Snowflake reads as a different object quoted and unquoted, and nothing is renamed. Generating the dbt project of a governed table that a dbt build writes does refuse such a name. See [Names Snowflake cannot take](../providers/snowflake.md#names-snowflake-cannot-take).
 
 **A semantic view.** *(since 0.54.0, [forge-cli #1462](https://github.com/Agenticstiger/forge-cli/pull/1462))* `fluid plan --tofu` and `fluid apply` note each semantic view the module makes from an expose's `semantics`: its name, how many dimensions and metrics it holds, the roles that get `SELECT` on it, and that a change to its definition replaces it, so its queries fail until the apply has created it again. *(since 0.54.0, [forge-cli #1489](https://github.com/Agenticstiger/forge-cli/pull/1489))* A table whose semantics do not fit a view gets none: `fluid plan --tofu` and `fluid apply` name the table, the reason and what to change, and the plan goes on. When the plan would drop a view that an earlier apply created for such a reason, or because its table, or a table it joins, now has column restrictions or row filters, `fluid plan --tofu` says that the apply will stop. See [Semantic views](../providers/snowflake.md#semantic-views).
+
+**Column descriptions.** *(since 0.56.0, [forge-cli #1537](https://github.com/Agenticstiger/forge-cli/pull/1537))* `fluid plan --tofu` and `fluid apply --dry-run` name the columns of existing Snowflake tables whose comment the apply would update to the contract's description, up to ten for each table, whether the description changed or the comment was edited by hand: `column descriptions to update, 1 column of ANALYTICS.PUBLIC.LOANS: FINE`. See [Column comments](../providers/snowflake.md#column-comments).
+
+**A row expiry.** *(since 0.56.0, [forge-cli #1567](https://github.com/Agenticstiger/forge-cli/pull/1567))* `fluid plan --tofu` and `fluid apply` say what each Snowflake storage lifecycle policy deletes, when and at what cost, and `plan --tofu` says ahead when the apply will need `--allow-data-loss`. See [Row expiry](../providers/snowflake.md#row-expiry).
+
+### Snowflake compute classes
+
+*(since 0.56.0, [forge-cli #1595](https://github.com/Agenticstiger/forge-cli/pull/1595), [forge-cli #1574](https://github.com/Agenticstiger/forge-cli/pull/1574))* Under `planDigest`, the plan records the compute class, warehouse, statement timeout, queued statement timeout and source of each Snowflake build that a `fluid.compute.yaml` applies to (`attribution.compute` in `plan.json`). A build the contract names a warehouse for is left out, and so are a build whose runner applies no class, such as an acquisition build, and a build with no class when the policy has no default class. A plan of a bundle reads the compute policy the bundle carries. A `dbt-snowflake` build records no statement timeout. A plan made where the policy cannot answer says so, and an apply of it is refused. See [`fluid compute`](./compute.md).
 
 ## Examples
 

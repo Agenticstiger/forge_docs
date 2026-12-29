@@ -96,7 +96,7 @@ Engine selection is automatic and per-provider (`apply.py::resolve_apply_engine`
 |---|---|
 | `aws` | S3 buckets / IAM roles + policies / Glue databases + tables + column comments (for an Iceberg expose, only when its catalog is Glue: [forge-cli #707](https://github.com/Agenticstiger/forge-cli/pull/707), since 0.20.0) / Athena workgroups / Lake Formation grants, with a contract's `columnRestrictions` written as excluded columns *(0.17.0)* / KMS keys and aliases for `binding.encryption.kms` and S3 lifecycle rules for `lifecycle.expire` *(0.16.5)*. No MWAA environment: a contract that asks for one is refused ([forge-cli #715](https://github.com/Agenticstiger/forge-cli/pull/715), since 0.20.0; see [Scheduling on AWS](../providers/aws.md#scheduling-on-aws)) |
 | `gcp` | BigQuery datasets + tables / `google_bigquery_dataset_iam_member` grants *(0.17.0)* / GCS buckets / BigLake-Iceberg warehouse buckets *(0.14.0)* / Pub/Sub topics, with the binding's region as `message_storage_policy.allowed_persistence_regions` / Cloud KMS key rings and keys, Data Catalog taxonomies and policy tags, and a `terraform_data` partition-replace trigger *(0.17.0)*. *(since 0.33.0, [forge-cli #968](https://github.com/Agenticstiger/forge-cli/pull/968), [forge-cli #973](https://github.com/Agenticstiger/forge-cli/pull/973))* Nested columns as REPEATED and RECORD fields, `time_partitioning` from `partitionBy` and `clustering` from `cluster_by`; see [Nested columns](../providers/gcp.md#nested-columns) and [Partitioning and clustering](../providers/gcp.md#partitioning-and-clustering). |
-| `snowflake` | Databases / schemas / tables / column comments (Horizon-aware) / external volumes + Glue catalog integrations for Iceberg exposes *(0.13.1)* / Iceberg tables for Snowflake-catalog exposes *(0.51.0)* / isolated warehouses / account role grants, masking policies and row access policies *(0.51.0)* / tags / tasks from `orchestration.tasks` / data metric function steps *(0.54.0)* / semantic views *(0.54.0)* |
+| `snowflake` | Databases / schemas / tables / column comments (Horizon-aware) / external volumes + Glue catalog integrations for Iceberg exposes *(0.13.1)* / Iceberg tables for Snowflake-catalog exposes *(0.51.0)* / isolated warehouses / account role grants, masking policies and row access policies *(0.51.0)* / tags / tasks from `orchestration.tasks` / data metric function steps *(0.54.0)* / semantic views *(0.54.0)* / storage lifecycle policies for `lifecycle.expire` *(0.56.0)* |
 
 *(since 0.15.0)* A **GCP** expose resolves to its target from the whole binding, not from `binding.format` alone: an explicit GCP `format` wins, otherwise the shape of `binding.location` decides (`dataset` → BigQuery, `bucket` → Cloud Storage, `topic` → Pub/Sub). That brings GCP in line with `aws` and `snowflake`, which already dispatch on the location shape and let `format` merely refine. Previously the emitter matched five `format` spellings only — two of which (`bigquery_view`, `gcs_bucket`) appear in no shipped `fluid-schema-*.json` — while the one schema-valid Cloud Storage spelling, `gcs_file`, matched none of them. So `{platform: gcp, format: gcs_file, location: {bucket: acme-raw}}` validated clean and emitted **nothing**, on a correctly auto-detected provider. Under [the empty-module rule](#a-resource-free-module-is-an-error-since-0-15-0) that silent no-op is now a hard failure, and [`fluid validate`](./validate.md#gcp-binding-checks-since-0-15-0) reports it earlier still.
 
@@ -106,9 +106,31 @@ The same class of bug affected `aws`, which filtered `exposes[]` by comparing `b
 
 Catalog metadata that previously lived in the retired `glue` and `snowflake_horizon` publish-side registrars is now emitted into `aws_glue_catalog_table.parameters` and `snowflake_table` column comments directly — one source of truth, drift-detected by `tofu plan`. See [catalog overview](./catalogs/overview.md#retired-registrars-—-glue-snowflake-horizon).
 
+### The schema is checked first
+
+*(since 0.56.0, [forge-cli #1550](https://github.com/Agenticstiger/forge-cli/pull/1550))* `generate iac` checks the contract against its schema first, as `fluid plan` and `fluid apply` do. A misspelled field such as `polcy` used to be left out of the module without a word. Now the command exits `1`, names the field and writes nothing:
+
+```text
+❌ generate_iac_contract_invalid  [ERR_GENERATE_IAC_CONTRACT_INVALID]
+  command: generate iac
+  error_count: 1
+  errors: ["root: Additional properties are not allowed ('security' was unexpected)"]
+  message: Contract validation failed with 1 error(s); ``fluid generate iac`` will not proceed on a schema-invalid contract. Run ``fluid validate`` for the full report.
+```
+
+A contract written for a version before 0.7 is refused as `contract_version_unsupported`. The command also refuses what `fluid plan` refuses beside the schema: an alert route that cannot work, and a change-data-capture sink without a usable `sink.changes`. One exception, for Google Cloud: a contract with `execution` at its top level, which no schema version knows, still gets its Cloud Run service and Cloud Scheduler job when nothing else is wrong with it. A warning says that a later version may stop reading it.
+
+If you applied a module that an earlier version wrote for a contract that is refused now, its state holds what came from the refused keys, such as the grants and policies of a top-level `security` block. Read [Upgrading](../upgrading.md) before you remove them.
+
 ### Refusals before a module is written
 
 The refusals for retention, keys, column restrictions and principals are tabulated in [Governance parity](../concepts/governance-parity.md#refused-not-dropped-on-aws-and-gcp).
+
+*(since 0.56.0)* Also refused:
+
+- A `binding.location.bucket` written as an address, such as `s3://lake` or `lake/raw`, as `bucket_is_an_address`. The message gives the name to write ([forge-cli #1566](https://github.com/Agenticstiger/forge-cli/pull/1566)).
+- Two objects of the contract at one OpenTofu address, on Snowflake, AWS or Google Cloud. The message names both ([forge-cli #1609](https://github.com/Agenticstiger/forge-cli/pull/1609)).
+- A schedule or timezone that cannot be read, for a DAG that the module deploys to Cloud Composer ([forge-cli #1560](https://github.com/Agenticstiger/forge-cli/pull/1560)). See [`fluid validate`](./validate.md#schedules-sql-stages-and-dbt-tables).
 
 `generate iac` refuses these GCP cases before it writes a module, so a refusal leaves no module behind. With a `sovereignty` block, a GCP binding with no region is refused, because where the data lives cannot be checked, and so is a placement outside the allowed regions or jurisdiction:
 
@@ -169,6 +191,18 @@ The module used to be written without an `aws_mwaa_environment`, and `fluid appl
 *(since 0.55.0, [forge-cli #1499](https://github.com/Agenticstiger/forge-cli/pull/1499))* The module carries a `moved` block for each [earlier Lake Formation address](./apply.md#lake-formation-resources-with-a-new-address) that stood for one resource. The blocks go by the place in `grants[]`, and only the `fluid` commands check them against the state. So if you apply the module with `tofu`, upgrade and change `grants[]` in two steps: apply the unchanged contract first. In one step, a grant that the old list and the new one both hold can end up revoked.
 
 For an earlier address that no `moved` block can follow, the command prints a `Note:` with the `tofu state show`, `tofu state mv` or `tofu state rm` lines to run before the first plan.
+
+### Google Cloud tables, projects and platforms
+
+*(since 0.56.0, [forge-cli #1529](https://github.com/Agenticstiger/forge-cli/pull/1529))* Two BigQuery tables of one name in two datasets each get their own resource. So do names in one dataset that differ only in `-` and `_`, and their row access policies. Before, the module held one of the two. Tables whose names meet like this have a new address in the OpenTofu state, with the dataset in it. If you apply the module with `tofu`, run the `tofu state mv` commands the command prints before you plan. Upgrade every runner that shares a state together, and make saved plans again. If one of two such tables leaves the contract, the other one's address changes back, which `generate iac` cannot know: use `fluid apply`, or move it first.
+
+*(since 0.56.0, [forge-cli #1579](https://github.com/Agenticstiger/forge-cli/pull/1579))* The Google Cloud module holds nothing for an expose on another platform, such as `local` or `aws`, whatever its `binding.format` says. An expose that names no platform is unchanged. If an earlier apply made such a resource, the next plan removes it, with its data: a bucket is removed with everything in it, unless its binding has a `location.path`, and then it has to be empty first. `fluid apply` stops without `--allow-data-loss`. A plain `tofu apply` of the module has no such stop. To keep a resource, take it out of the state before the apply, a table together with its dataset:
+
+```bash
+tofu -chdir=.fluid/iac/<provider>/<safe-id>/ state rm <address>
+```
+
+*(since 0.56.0, [forge-cli #1543](https://github.com/Agenticstiger/forge-cli/pull/1543))* The project of your Application Default Credentials is never read. It comes from `--project`, the contract or the environment (`GOOGLE_PROJECT`, `GOOGLE_CLOUD_PROJECT`, `GCLOUD_PROJECT`, `CLOUDSDK_CORE_PROJECT`, then `FLUID_PROJECT`). Without one, the module leaves out what a trigger adds, such as a Cloud Scheduler job, and a warning says so.
 
 ### Snowflake columns and types
 

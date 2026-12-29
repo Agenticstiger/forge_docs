@@ -124,16 +124,12 @@ omitted, every table in the database is forged into one model.
 
 ## What lands where
 
-::: warning A domain stops the forge in 0.53.0
-A `domain` table parameter or Lake Formation tag is written to `metadata.domain`, which the contract schema refuses. The run fails validation and writes no contract.
-:::
-
 | Glue source | Forge output |
 |---|---|
 | Table `Description` | `OSIDataset.description` |
 | Column `Comment` | `OSIDataset.fields[].description` |
 | Table `Owner` | `metadata.owner.team` (excluded if it looks like a system role); a team or owner parameter or LF tag is used before it |
-| Table `Parameters.domain` or LF tag `domain` | `metadata.domain` (see the warning above); the industry hint reads table parameters only |
+| Table `Parameters.domain` or LF tag `domain` | `domain` *(since 0.56.0, [forge-cli #1542](https://github.com/Agenticstiger/forge-cli/pull/1542))*; the industry hint reads table parameters only |
 | Other Lake Formation tags | Not written to a sensitivity policy |
 | `PartitionKeys` | Ordinary columns; not carried into dbt `partition_by` |
 

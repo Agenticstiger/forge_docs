@@ -42,6 +42,8 @@ builds:
 | `multi-stage` | `stages[]`: each has `name`, `pattern`, `properties`, `dependsOn`, `outputs` | Orchestration of named build steps. |
 | `acquisition` | `source` (required), `sink`, `delivery`, `schemaEvolution`, `quality`, and engine blocks | An ingestion engine. See [Source-Aligned Acquisition](../advanced/source-aligned-acquisition.md). |
 
+*(since 0.56.0)* `fluid verify` reads a build without a `pattern` as the schema does, as `hybrid-reference`: something outside forge-cli writes the table, so a missing one is information, not a failure. This holds when the only build that writes the table has no `pattern`. A build with `engine: sql` and no `pattern` is still one forge-cli runs.
+
 A build with `properties` and no `pattern` fails validation: the schema cannot tell which key set applies, so it reports the missing and unexpected keys of several patterns at once (`'model' is a required property`, `'source' is a required property`, and `'sql' was unexpected`). Name the `pattern`.
 
 There is no `script` key on `embedded-logic`: a build that carries `properties.script` fails validation with `properties: Additional properties are not allowed ('script' was unexpected)` and `'sql' is a required property`. A Python script is a `hybrid-reference` build, shown in [Build execution](#build-execution-where-sql-and-python-run).
@@ -55,6 +57,18 @@ fluid apply contract.fluid.yaml --yes --mode amend-and-build
 ```
 
 *(from 0.55.0, [forge-cli #1494](https://github.com/Agenticstiger/forge-cli/pull/1494))* `amend-and-build` and `replace-and-build` refuse an expose that an inline-SQL build on the local engine cannot land, on a platform it does not write to. It is refused before its SQL runs, with `--dry-run` too, and the error names the expose, its platform and what to do. An `s3://` path, a local file, a BigQuery table and a `pgvector` expose land as before, and so does what a dbt project or an acquisition build writes. Earlier releases wrote a local file and exited `0`.
+
+*(since 0.56.0)* These are refused too, where an inline-SQL build wrote a local file and exited `0`:
+
+- an `aws` binding with a `location.bucket`, `database` or `table` and no `location.path`. Add `location.path`, or bind the expose as `local`;
+- a `location.path` from a variable such as `{{ env.LAKE }}` is now judged after the variable is read: an `s3://` value lands in the bucket, and a `gs://` value is refused with the reason;
+- a further output on `kubernetes`, `postgres` or another platform the build cannot write to. Take it out of `outputs`. One on `pgvector`, `kafka` or `confluent` stays a warning: another stage delivers it.
+
+A DuckDB or inline-SQL build also does not load into BigQuery when nothing names the project: set `binding.location.project` or `GOOGLE_CLOUD_PROJECT`.
+
+*(since 0.56.0)* `fluid plan` and `fluid apply` refuse a contract with a cloud expose beside a `local` one (`apply_mixed_providers`), because one apply uses one provider and the local one wrote the cloud table as a file on this machine. Apply the cloud part with `--provider <cloud>`, and move the local exposes to a contract of their own. A `data_profile` expose can stay, and so can a cloud expose that something outside forge-cli writes. `--mode amend-and-build` and `replace-and-build` are not refused.
+
+*(since 0.56.0)* A build whose `properties.language` is `python`, `pyspark`, `scala` or `r` is no longer run as SQL: `fluid apply` that would run it exits `1` and says how to declare the job, and `fluid plan` does the same for a local expose. Builds that forge's Spark runner, Flink or Databricks runs are unchanged. For Python, put the code in a script (`pattern: hybrid-reference`, `engine: python`, `repository` and `properties.model`). For PySpark, declare `engine: spark`. forge-cli has no runner for Scala or R. Remove `language` if the text is SQL.
 
 Under `--mode amend-and-build`, each build goes to the runner that matches it:
 
@@ -97,18 +111,40 @@ Four rules, each measured on 0.18.1:
 
 `builds[].outputs` lists the `exposeId`s a build produces. What it does depends on the runner:
 
-- **Acquisition builds** write to the first expose whose `exposeId` appears in the build's `outputs`, and to `exposes[0]` when it names none. As of 0.18.1 their schema-drift check still compares the source with `exposes[0]`'s declared schema, so a second build whose source differs fails with `source schema drift detected` when `exposes[0]` has `schemaPolicy: discover_and_freeze`, the policy `fluid init --discover` writes. With `evolve_safe` on `exposes[0]` the second build lands in its own expose.
-- **Embedded-SQL builds on the local DuckDB engine** write one result, to `exposes[0]`, whatever `outputs` says. Naming a second expose prints a warning and writes nothing there.
+- **Acquisition builds** write to the expose their `outputs` name, and compare the source with that expose's declared schema *(since 0.41.0)*. A build with no `outputs` in a contract with several exposes is refused when it cannot be told which one is its own; see [Build ids and outputs](../advanced/source-aligned-acquisition.md#build-ids-and-outputs). *(since 0.56.0)* A DuckDB build writes one output per stream, so more outputs than streams is refused.
+- **Embedded-SQL builds on the local DuckDB engine** write the exposes their `outputs` name *(since 0.41.0)*. An unknown `exposeId`, or no `outputs` beside several exposes, is refused before the build runs.
 - **Streaming Iceberg sinks.** *([forge-cli #710](https://github.com/Agenticstiger/forge-cli/pull/710), since 0.20.0)* A Kafka Connect or embedded Debezium Server build whose Iceberg sink config forge-cli derives writes the Iceberg exposes its `outputs` name: exactly one for Kafka Connect, and for Debezium Server one or more that share a database and a catalog. `fluid validate` refuses a build whose outputs its sink cannot write that way. See [Which exposes a streaming sink writes](../advanced/source-aligned-acquisition.md#which-exposes-a-streaming-sink-writes).
 
-As of 0.18.1, two embedded-SQL builds in one contract therefore share a destination. Each names its own expose in `outputs`; both run; and the second overwrites the first's file:
+Two embedded-SQL builds in one contract therefore each name their own expose in `outputs`, and each writes its own file.
 
-```text
-⚠️  expose by_customer is named in the build's outputs, but this path writes
-only the first expose (by_region); by_customer is not written by this build
-```
+### dbt builds
 
-After that run `out/by_region.parquet` held the second build's rows (`customer_id`, `revenue`). Until this changes, give each embedded-SQL build its own contract. An extra expose bound to a cloud store or a warehouse is refused instead of skipped (from the v0.18.1 source).
+A dbt build is a `hybrid-reference` build that runs the project at `repository`. [`fluid generate transformation`](../cli/generate.md#fluid-generate-transformation) writes the project, and these changed in 0.56.0:
+
+- *(since 0.56.0)* **Models.** A build with `outputs` gets models, `schema.yml` entries and tests only for them. When several dbt builds use one folder, generate each. `--overwrite` deletes no file, so remove a skeleton an earlier version wrote for another build's expose.
+- *(since 0.56.0)* **Unwritten SQL.** A placeholder model in a project generated with 0.56.0 stops when its table already holds a row or is no table, so it no longer replaces your data. Run dbt as a role that sees the rows. A project that is already on your disk does not have this check: read [the warning under `fluid generate transformation`](../cli/generate.md#fluid-generate-transformation) before you run it.
+- *(since 0.56.0)* **Table names.** A model is named after the expose or the build ([How dbt models are named](../cli/generate.md#how-dbt-models-are-named)). On Databricks the declared `binding.location.table` is now the model's `alias`, except where a warning says why not: a table in another catalog or schema than the profile names, a name with a variable, or a dimensional or Data Vault model, among others. On BigQuery, the command and `fluid validate` name a declared table that no model builds. On every warehouse, both name a table that a model would replace and another build writes.
+- *(since 0.56.0)* **BigQuery layout.** A model named like the declared table now names its `partition_by`, `cluster_by` and product labels, so a full dbt build no longer drops them. It still drops the partition expiry, and some models get no layout; the command warns about those. If dbt already rebuilt such a table, it may have lost its partitions, and `fluid apply` cannot give them back: look at the table, and do not use `--allow-data-loss`. Copy the table first, run `fluid generate transformation --overwrite`, rebuild only that model (`dbt build --select <model>`, with `--full-refresh` for an incremental model), then run `fluid apply`, which also sets the partition expiry back.
+- *(since 0.56.0)* **Profiles.** For BigQuery, `fluid apply` and a generated `profiles.yml` take the location from `execution.runtime.resources.location`, else the region of the tables' binding, else `GCP_REGION`; and the project from `execution.runtime.resources.project`, else the project of the tables, else the [project variables](../advanced/environment-variables.md#verify-import-and-cloud-apis). A build stops before dbt starts when two exposes of one dataset disagree about its region. Projects generated earlier keep their old file until you generate again ([Where the dbt profile comes from](../cli/generate.md#where-the-dbt-profile-comes-from)).
+
+<a id="dbt-warehouse-0-56-0"></a>
+
+#### Which warehouse a dbt build runs on
+
+*(since 0.56.0)* For a build that names no `execution.runtime.platform` and no adapter engine, the tables it writes in BigQuery, Snowflake, Databricks or Redshift decide, not the first expose of the contract. A build whose exposes are all `local` gets a DuckDB project, and the schema of a generated `profiles.yml` comes from an expose on the build's own warehouse.
+
+`fluid validate`, `plan`, `generate transformation` and `apply` stop when a dbt build does not name its warehouse and either the first expose is a warehouse table while the build writes something else (another warehouse, an Athena table, files), or the build writes two warehouses. The message names the line to write: `builds[].execution.runtime.platform` (`gcp` for BigQuery, `aws` for Redshift), or an engine such as `dbt-snowflake` or `dbt-athena`.
+
+- `validate`, `plan` and `apply` ask this only of a build that dbt runs: not of one without an `engine`, and not of inline SQL (`pattern: embedded-logic` with `properties.sql`).
+- It holds for a dbt project you wrote yourself too, and for an `apply` in a mode or with a `--build-id` that does not run the build. `--mode reconcile` and `--mode maintain` do not stop.
+- With the platform written down, dbt builds every model of the build there. Give an expose on another warehouse a build of its own.
+- `fluid apply` also stops before dbt when the `profiles.yml` that forge wrote targets another warehouse than the build's.
+
+#### A dbt project that names its own server
+
+*(since 0.56.0)* A `profiles.yml` inside the project names the host dbt signs in to, and reads the credentials for it from the environment. `fluid apply` prints a warning when that host is not one you chose. No warning comes for a host that is one whole `env_var` (unless a `.env` file of the project sets the variable), the host in `DATABRICKS_HOST`, `SNOWFLAKE_ACCOUNT`, `REDSHIFT_HOST` or `PGHOST`, this machine, a private address, a name without a dot, or a host in `FLUID_ACQUISITION_DEPLOYMENT_HOST_ALLOWLIST`. The warning gives the entry to add. A link-local or cloud metadata address stops the build. The same holds for `dbt-cloud.tenant_hostname` when dbt's artifact upload is on. Run only dbt projects you trust: their Python code runs with the same environment.
+
+To name the host of a committed `profiles.yml` yourself, write it as one whole variable, such as `host: "{{ env_var('DATABRICKS_HOST') }}"`, and set it in the shell or CI. A filter behind the variable counts as text of the project. To keep the host in the file, add it to `FLUID_ACQUISITION_DEPLOYMENT_HOST_ALLOWLIST`.
 
 ### Streams written outside forge-cli: `producer`
 
@@ -382,6 +418,10 @@ exposes:
 ```
 
 `builds[]` is a list on the contract, not on an expose, and each BigQuery expose gets its own audience through the `resources` of an `accessPolicy` grant. A grant without `resources` covers every expose, and `policy.authz.readers` grants no table access on GCP. A grant that names only some of the tables in a dataset is written on those tables: see [Scoping a grant to an expose](../providers/gcp.md#scoping-a-grant-to-an-expose). The GCP emitter writes no access on a Pub/Sub topic, so grant who may read `customer_changes` outside the contract. Which build writes which expose is the `outputs` rule [above](#outputs-which-expose-a-build-writes).
+
+### Two exposes on one table
+
+*(since 0.56.0)* When two exposes stand on one table and only one restricts a column, `fluid validate` (as a note, so `--strict` and `fluid ship` end as before), `fluid generate vector` and the start of `fluid mcp output-port serve` name both exposes, the table and the column. What the output ports hand on stays as it was. To end the message, restrict the column in both exposes, or bind the open one to a view without it. The AI-ready agent does not label such a column for embedding. A data profile no longer releases a small public table whole when a rule names one of its columns in other letters or by a nested field, names no column of the table, or stands on another expose of the same table.
 
 ## `consumes[]` - depending on another product
 

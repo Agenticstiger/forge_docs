@@ -59,19 +59,7 @@ fluid auth list
 Usage: fluid auth login <provider>
 ```
 
-::: warning The PROVIDER argument takes installed providers only
-The provider you type after a verb is also checked against the registry of infrastructure providers, which on 0.54.0 holds `aws`, `databricks`, `gcp`, `local` and `snowflake`. A name outside it is rejected with exit `2`:
-
-```bash
-fluid auth status azure
-```
-
-```text
-⚠️ Unknown provider 'azure' — installed providers: aws, databricks, gcp, local, snowflake (see `fluid providers`)
-```
-
-Aliases that `fluid auth list` shows, such as `google` or `amazon`, are rejected the same way: use `gcp` and `aws`. For Azure, sign in with the platform's own tooling, then run `fluid auth status` with **no provider**, which checks every provider.
-:::
+*(since 0.56.0, [forge-cli #1539](https://github.com/Agenticstiger/forge-cli/pull/1539))* The `PROVIDER` of `fluid auth` is not checked against the registry of infrastructure providers, so `azure` and aliases such as `google` or `amazon` are accepted. `fluid auth login gcp` no longer asks for `--project`. Earlier releases refused a name outside `fluid providers`.
 
 ## `fluid auth status`
 

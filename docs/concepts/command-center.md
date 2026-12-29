@@ -212,6 +212,10 @@ whose asset write has already succeeded.
 **Lineage.** The Command Center derives product-to-product edges from the
 contract's `consumes[]`. `--dry-run` shows the edges it will derive.
 
+*(since 0.56.0)* No login of a contract is sent. Where a variable holds it, such as `url: "{{ env.DATABASE_URL }}"`, the Command Center gets the text with the variable's name, as its author wrote it; a login written into the contract is sent as `***REDACTED***`. The same goes for a build that registers its product, for the description, tags and location sent beside the contract, and for what `--dry-run` prints. An address whose path is the login, on a chat server of your own, is not recognised; the addresses of Slack, Teams and Discord are.
+
+`fluid publish` names the variables and fields concerned in one line, and `--dry-run` shows the line without sending anything. A product that the Command Center can check or deploy only through such a login stops doing so until its owner sets up a connection there or writes a `secretRef` in the contract. The next publish records one new version, and a certificate of the product ends once because the contract changed. Replace a login that was sent before, at its source.
+
 ### Publishing an environment, and last-writer-wins
 
 `--env <name>` publishes the contract with that environment's overlay applied,

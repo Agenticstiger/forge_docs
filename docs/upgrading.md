@@ -1,6 +1,6 @@
 ---
 title: Upgrading
-description: How to upgrade and pin data-product-forge, the checklist for each step from 0.15.x to 0.54.0, and what moving the local engine from DuckDB 1.x to 2.x changes, including what breaks, what to do, and how to check it.
+description: How to upgrade and pin data-product-forge, the checklist for each step from 0.15.x to 0.56.0, and what moving the local engine from DuckDB 1.x to 2.x changes, including what breaks, what to do, and how to check it.
 ---
 
 # Upgrading
@@ -19,7 +19,7 @@ fluid version
 $ fluid version
 ╭─────────────────────────── 📦 Version Information ───────────────────────────╮
 │ FLUID CLI                                                                    │
-│ Version: 0.55.0                                                              │
+│ Version: 0.56.0                                                              │
 │ API: v1                                                                      │
 │                                                                              │
 │ Supported Specifications:                                                    │
@@ -40,7 +40,7 @@ DuckDB.
 **Pin an exact version in CI and production:**
 
 ```bash
-pip install "data-product-forge[local]==0.55.0"
+pip install "data-product-forge[local]==0.56.0"
 ```
 
 A range such as `>=0.16,<0.17` is not safe for CLI behaviour. Patch releases have changed
@@ -56,7 +56,7 @@ through the checklist below.
 ```console
 $ fluid generate ci contract.fluid.yaml --system jenkins
 ...
-  |- FLUID_PACKAGE_SPEC default: data-product-forge[local]==0.55.0
+  |- FLUID_PACKAGE_SPEC default: data-product-forge[local]==0.56.0
 ```
 
 Upgrading the CLI on your machine does not upgrade that pipeline. Regenerate it, or set
@@ -2473,6 +2473,405 @@ Each of the other changes of this release carries an upgrade note in forge-cli's
 - **`fluid privacy-audit` states an interval and a verdict and joins the privacy unit across related tables.** See [`fluid privacy-audit`](./cli/privacy-audit.md).
 - **OpenTofu keeps its data directory outside the project, and a local apply keeps its state beside the contract.** See [Environment variables](./advanced/environment-variables.md) and [Local provider](./providers/local.md#where-paths-resolve).
 - **Printed text masks a short credential value only at 6 characters or more.** See [Production troubleshooting](./advanced/production-troubleshooting.md).
+
+## Changes in 0.56.0
+
+`0.56.0` needs Python 3.11 or later, checks more before it acts, and no longer overwrites or drops some things without being asked. Some runs that passed on 0.55.0 stop now. The first list below holds what can stop an ordinary run or touch data. After it come the changes by area: read the ones you use.
+
+::: warning Python 3.10 ends
+`fluid` needs Python 3.11 or later. An environment on Python 3.10 stays on `0.55.x`, which pip selects by itself. Python 3.10 has had no security fixes since October 2026. Files that `fluid` generates, such as Dockerfiles and CI pipeline files, use Python 3.12.
+:::
+
+<a id="upgrade-notes-0-56-0"></a>
+
+### Upgrade notes
+
+#### Read first
+
+Do these first, in this order:
+
+1. **Before you upgrade, set `FLUID_RUN_ID`, and remove a `ref_root` that is not wanted.** A pipeline half way through at the upgrade, with `FLUID_WORKSPACE_ROOT` set, needs `FLUID_RUN_ID`. A `ref_root` beside the `workspace:` mapping takes effect now. Also before the upgrade: remove `expire` and `partitionBy` from a Snowflake table whose rows must all stay, raise `fluidVersion` of a contract you serve with `fluid mcp output-port serve` to what it uses, and add `--force` to an import that runs into the same file again.
+2. **Upgrade every runner that shares a state together, before the first apply,** when your BigQuery contracts have two tables of one name. Make saved plans again. See [BigQuery tables of one name](#bigquery-two-tables-0-56-0).
+3. **AWS: look at the policy of a bucket that is there already, before the first `fluid apply` that writes one for it.** The apply replaces the bucket's whole policy, a `Deny` in it included, and the data-loss gate does not see that. To keep it, set `bucketPolicy: none` on every expose whose files are in that bucket. That keeps a policy that forge-cli has never written. One that it has written goes away with `none`: save it, and follow the data-loss gate under [Bucket policy](./providers/aws.md#restricted-readers-0-56-0). Before that apply, also name in `location.path` where a build keeps a table's files when that is not `<database>/<table>/`, and grant a reader in another account the other tables it needs. See [Bucket policy](./providers/aws.md#restricted-readers-0-56-0).
+4. **Glue tables without a partition projection: look at what is under the table's location before the next `duckdb` build.** That build registers the folders of all earlier runs, so Athena returns their rows to whoever can read the table. Remove what should not be read. See [Glue partitions](#glue-partitions-0-56-0).
+
+What stops:
+
+- **Python 3.10.** Move runners and images to 3.11 or later.
+- **`fluid ship` can stop at validate.** With `--env <name>` it stops for a contract that has other environments and none of that name, except `dev` and the platform of the base contract. So do `fluid validate`, `fluid test` and `fluid contract-validation` with `--env <name> --strict`. Way on: pass an environment that the contract has, or add `overlays/<name>.yaml`. *([forge-cli #1523](https://github.com/Agenticstiger/forge-cli/pull/1523))*
+- **Imports no longer overwrite.** A command that would replace a file that holds something else exits 1. Way on: add `--force` to pipelines that import into the same file again and again. See [Imports](#imports-0-56-0).
+- **`fluid mcp output-port serve` checks the contract against its schema.** Way on: before you upgrade, raise `fluidVersion` to what the contract uses, and run `fluid validate` with the `--env` you serve with. See [MCP output port](#mcp-0-56-0).
+- **`fluid generate iac` checks the contract against its schema.** A contract that fails it gets no module. Way on: correct the contract. If you applied a module for such a contract before, read [these steps](#generate-iac-state-0-56-0) before the next `tofu apply`, which can revoke grants.
+- **dbt on Snowflake tables with grants, masks or row filters.** The first `fluid apply` can stop a dbt build that ran before. Way on: keep your SQL first (`--overwrite` replaces it), generate again with `--overwrite`, then put it back, right after the upgrade and before the next scheduled run. Generate again also without a stop when a build's `outputs` are empty or name no `exposeId`, or when several dbt builds use one folder. See [declared table](./providers/snowflake.md#dbt-declared-table-0-56-0).
+- **dbt on Databricks.** A build that would fill another table than a protected one stops. A dbt build that writes tables in more than one catalog or schema is refused at generate, protected or not. See [protected tables](./providers/databricks.md#dbt-protected-table-0-56-0).
+- **dbt on BigQuery tables with grants, masks or row filters.** A model whose SQL moves a governed table stops, also through `dataset` or `project`. So does a build that nothing names a project for. Give tables in different datasets a build each. See [dbt tables](./providers/gcp.md#dbt-governed-table-0-56-0).
+- **A dbt build that does not name its warehouse, or writes two,** can stop. See [Which warehouse](./concepts/builds-exposes-bindings.md#dbt-warehouse-0-56-0).
+- **A strict region policy, or a region in `deniedRegions` under any mode, asks about more places,** a build's own region and the region settings of a connector included. See [More places](./concepts/sovereignty.md#regions-0-56-0).
+- **AWS: a column or row restriction beside a grant to the role's account or a SAML group is refused.** `fluid validate --strict` and `fluid ship` also fail where a SAML group is denied a column and another group of its provider, or a role of its account, reads it, and where a filtered group stands beside an unfiltered one. See [Sets of principals](./providers/aws.md#sets-of-readers-0-56-0).
+- **AWS: `--strict` and `fluid ship` fail for a restricted reader where `registerLocation` is left out,** and an apply that would remove a `Deny` from a bucket policy stops. See [restricted readers](./providers/aws.md#restricted-readers-0-56-0).
+- **An apply that writes to an `<account>-fluid-data` named in another field** stops when the bucket is not yours. See [The bucket](./providers/aws.md#default-bucket-0-56-0).
+- **Saved catalog sources sign in as they were saved, or stop.** See [the catalog sources](./cli/catalogs/README.md#three-guarantees-that-hold-across-every-catalog).
+- **Several outputs with different masking in one `duckdb` build, and local outputs with masking from `dlt`, `meltano` or `airbyte`, are refused.** Way on: a `duckdb` build for each masked output, and look at the files that are there. See [Masking at landing](./advanced/source-aligned-acquisition.md#masking-at-landing).
+- **A federation endpoint with a user name is refused.** If the name is a token, make it invalid. See [the endpoint](./concepts/federation.md#a-password-in-the-endpoint).
+- **A DAG is no longer generated for a contract with `metadata.snowflake_connection_id`.** Remove the key, and set `FLUID_AIRFLOW_SNOWFLAKE_CONNECTION` where you generate the DAG.
+- **On macOS and Linux, a local path with a backslash stops on DuckDB,** and on DuckDB 2 so does a repository that holds a folder or link with one. With DuckDB 2 a run also stops where there are more than 400,000 files and folders to look at, or a folder there cannot be listed. See [the path check](./advanced/duckdb-sandbox.md#the-path-check-on-duckdb-2-0).
+
+What touches data:
+
+- **dbt: a placeholder model from an earlier release can replace a table with rows of NULLs or with none.** The upgrade alone does not protect a project that an earlier version generated. A project generated with 0.56.0 stops instead where its table holds a row or is no table. Way on: do not run the old project while a model has no SQL of its own; generate it again into an empty folder, or write the SQL first. After a `flat` forge from a warehouse, do not run the project at all. See [dbt](#dbt-0-56-0).
+- **BigQuery: removing a column deletes its data, and `fluid apply` now stops first.** Through 0.55.0 it dropped a column that the contract did not name. A contract that names no columns is not stopped. Way on: name the column, or take it out of the dbt model's SQL first if a model writes it, and give `--allow-data-loss` once. `fluid apply --mode dry-run` names it beforehand.
+- **dbt on BigQuery: a table that dbt rebuilt may have lost its partitions.** Way on: [repair it](#dbt-bigquery-layout-0-56-0).
+- **Snowflake: `lifecycle.expire: true` now deletes rows.** Without `--allow-data-loss` the first `fluid apply` is refused; with it the rows go. Way on: to keep every row, remove `expire` and `partitionBy` before you upgrade.
+- **Snowflake: `tofu destroy` can still drop schema `PUBLIC`** from a state that holds it. Way on: run `fluid apply` once with 0.56.0 before you move or destroy such a product.
+- **Snowflake: the first `fluid apply` overwrites column comments edited by hand.** Way on: copy each text you want into the column's `description` first.
+- **BigQuery: an `incremental_append` build can have left out the rows of a failed load,** also when later runs ended with success. Way on: [bring them back](#incremental-append-0-56-0) while the source still has them.
+- **Buckets: an `incremental_append` build that writes the same object in each run left only the newest rows there.** Such a run now stops before it reads anything. Way on: see [Incremental builds](#incremental-append-0-56-0).
+- **DuckDB and ingest builds could land rows in the wrong place.** Way on: check the outputs listed under [Builds](#builds-0-56-0) and run the build again.
+- **Stage 11 of `fluid ship` deletes the DAGs of a product that schedules nothing now,** on a local path or `git+ssh://`. Way on: check that this is what the product's schedule means before the first run.
+- **Google Cloud: a resource made for an expose on another platform is planned for removal.** Way on: to keep it, [take it out of the state](#state-commands-0-56-0) before you apply, a table together with its dataset.
+- **BigQuery: two tables of one name get new state addresses.** Upgrade runners that share a state together. Way on: use `fluid apply`, or run the `tofu state mv` commands that `fluid generate iac` prints before you plan.
+- **AWS: an existing table that forge only maintains leaves the state.** Way on: apply once with the contract unchanged before you remove, rename or move such an expose.
+- **`fluid apply --mode create-only` fails when a local file exists.** Way on: use `--mode amend`.
+- **AWS: a reader in another account that the contract restricts loses direct access to the table's files** at the next apply, and a grant opens the files of its own table only. Way on: `registerLocation: true` and Lake Formation. See [restricted readers](./providers/aws.md#restricted-readers-0-56-0).
+- **AWS: `governance.lakeFormation.rowFilter` alone filters nothing for a reader.** Use `policy.authz.rowFilters`. See [restricted readers](./providers/aws.md#restricted-readers-0-56-0).
+- **Snowflake: after the first dbt build, look for a stray table beside a table with grants or policies, and drop it.** See [declared table](./providers/snowflake.md#dbt-declared-table-0-56-0).
+- **BigQuery: a table that dbt filled through `alias`, `schema`, `dataset`, `database` or `project` in the model SQL stays without the policies.** Look who can read it. See [dbt tables](./providers/gcp.md#dbt-governed-table-0-56-0).
+
+#### Contracts, validation and CI
+
+- A workspace run of `fluid validate`, and `fluid datamesh-manager publish` with `--validation-mode strict`, fail for a contract that `fluid validate <contract>` refuses. `fluid validate --strict` in a workspace fails for a product with any warning. *([forge-cli #1523](https://github.com/Agenticstiger/forge-cli/pull/1523))*
+- A check of `fluid validate` that stops with an unexpected error is an error finding (`ERR_CONTRACT_CHECK_FAILED`), where the contract was reported valid. *([forge-cli #1523](https://github.com/Agenticstiger/forge-cli/pull/1523))*
+- `fluid validate --probe` exits 1: leave the flag out. It never checked anything. To check live, run `fluid secrets check <contract> --resolve` and `fluid doctor --contract <contract> --operation apply --live`. *([forge-cli #1523](https://github.com/Agenticstiger/forge-cli/pull/1523))*
+- `fluid test` fails for a local expose whose required column holds nulls. Fill the column in the build, or declare it `required: false`. *([forge-cli #1531](https://github.com/Agenticstiger/forge-cli/pull/1531))*
+- A bucket written as an address or with a folder (`lake/`, `lake/raw`) is refused, on every platform. Write the name alone and put the folder at the start of `location.path`. A Snowflake volume or a BigQuery Iceberg table that exists would move: also write its present address in `location.warehouse`, which the message gives. *([forge-cli #1566](https://github.com/Agenticstiger/forge-cli/pull/1566))*
+- `image_signature` is refused: forge never checked it. Remove it and enforce signatures where they can be checked. `fluid diff --baseline` still accepts a baseline that has it. In Python, `execute_airbyte_build` and `AirbyteRunner` no longer take an `image_verifier`. See [Image signature verification](./advanced/source-aligned-acquisition.md#image-signatures). *([forge-cli #1568](https://github.com/Agenticstiger/forge-cli/pull/1568))*
+- An option of an alert route or a maintenance plugin whose name ends in the word `pass`, `pat`, `pw`, `pwd` or `salt` (`db_pass` or `githubPat`, for example), or names a credential after an abbreviation in capitals, is refused. Take the value out, or rename an option that holds no secret. *([forge-cli #1571](https://github.com/Agenticstiger/forge-cli/pull/1571))*
+- A contract that declares two objects at one OpenTofu address is refused. See [these steps](#one-address-0-56-0). *([forge-cli #1609](https://github.com/Agenticstiger/forge-cli/pull/1609))*
+- `fluid diff --baseline --fail-on-breaking` fails on changes it passed before: a model, use case or permission taken from AI systems; a lower or first `maxTokensPerDay` or `maxTokensPerRequest`; a change of what `deniedRegions` refuses or of where MCP gateway callers must be; and, under `enforcementMode: strict` (the default), a change of what `allowedRegions`, `jurisdiction`, `dataResidency` or `crossBorderTransfer` enforce, or the step to or from `strict`. A first `sovereignty` block without a mode is strict. A region taken off `allowedRegions` under `audit` or `advisory` passes now. See [`fluid diff`](./cli/diff.md#contract-version-diff). *([forge-cli #1530](https://github.com/Agenticstiger/forge-cli/pull/1530))*
+- `planDigest` covers the new `contentDigest` field, so a contract planned again has another digest: approve the new plan, or apply the old one, which still works, also with a build that names a `computeClass`. Compare two runners by `contentDigest`. *([forge-cli #1589](https://github.com/Agenticstiger/forge-cli/pull/1589))*
+- `fluid generate ci` stops on a `$ref` that does not resolve, and `fluid product-add` fails on a contract whose fragments do not compose. A contract with a key written twice is not found as an upstream. dbt run records of a build kept in a fragment are written under its own product from now on. *([forge-cli #1584](https://github.com/Agenticstiger/forge-cli/pull/1584))*
+- A `ref_root` beside the `workspace:` mapping takes effect now. Remove it if that is not wanted. *([forge-cli #1523](https://github.com/Agenticstiger/forge-cli/pull/1523))*
+- A command that Ctrl-C stops exits 130. After an interrupted `policy-apply` or `schedule-sync` stage, `fluid ship` asks for `--acknowledge-inspected`. *([forge-cli #1539](https://github.com/Agenticstiger/forge-cli/pull/1539))*
+- `fluid init --template`, `--quickstart` and `--yes` without an LLM refuse a folder that is not empty. A folder that holds only `.git` is fine. An importer plugin gets placeholders outside SQL, connections and task arguments written apart, so nothing fills them in. *([forge-cli #1539](https://github.com/Agenticstiger/forge-cli/pull/1539))*
+- Give a container at least 30 seconds between SIGTERM and SIGKILL, so OpenTofu can end. OpenTofu runs without the terminal, so sign in before the command. *([forge-cli #1547](https://github.com/Agenticstiger/forge-cli/pull/1547))*
+- A state file or data directory below the project that is a link leading outside it stops `fluid apply`, `fluid plan --tofu`, `fluid diff` and `fluid verify --state-drift`. Put the state file in the link's place. Or keep the whole workdir in another folder with `--workspace-dir`, and move the state file into it first: `--workspace-dir` alone starts from an empty state. For a shared data directory, set `TF_DATA_DIR` to its absolute path. *([forge-cli #1541](https://github.com/Agenticstiger/forge-cli/pull/1541))*
+- With `FLUID_WORKSPACE_ROOT` set, `.fluid/run-id.txt` and `.fluid/agents/` are under that folder, which must be writable. A pipeline half way through at the upgrade needs `FLUID_RUN_ID`. *([forge-cli #1546](https://github.com/Agenticstiger/forge-cli/pull/1546))*
+- A project whose `.fluid` or `.fluid/agents` links to a folder outside it is refused by the `data-model` commands and `fluid agents prune`; `fluid forge` runs but keeps no cost record or forge receipt there. Move the runs inside, point the link inside, or set `FLUID_WORKSPACE_ROOT` to the folder whose `.fluid` should hold the records. For `fluid forge` the variable moves the cost record, not the forge receipt. *([forge-cli #1564](https://github.com/Agenticstiger/forge-cli/pull/1564))*
+- Environment names of the form `pr-<number>`, in any case, are kept for [previews](./cli/preview.md#environment-names-pr-number-are-reserved). Every command that reads a contract for an environment refuses one, also when a tool that runs `fluid` passes it, and so does `fluid generate ci --fluid-env-default`. Rename such an environment. Write a global option in full: `fluid --log-level DEBUG plan ...`, not `--log-l`. *([forge-cli #1562](https://github.com/Agenticstiger/forge-cli/pull/1562))*
+- `fluid validate` warns about a description that holds a credential, so `--strict` and `fluid ship` stop. See [`fluid validate`](./cli/validate.md#validation-notes).
+- `fluid test` judges a rule on the declared file also when its name holds `*`, `?` or `[`, so a rule can now fail that passed. See [rules](./cli/test.md#rules-from-contract-quality-and-contract-invariants).
+- A run id in `.fluid/run-id.txt` with a space, `/` or `%` is replaced by a new one. Set `FLUID_RUN_ID` instead.
+- A log holds the lines of libraries only from `WARNING` up. `FLUID_LOG_WIRE=1` brings them back. Delete `--log-level DEBUG` logs of earlier versions that hold a login, and change the login if somebody else has read the log.
+- A project `.env` can no longer set `REGISTRY_AUTH_FILE`; set it in your own environment.
+- With `--release-to-require object-lock`, `release.remote.retention` in the run report reads `GOVERNANCE, until <time>`, and a store that sends no `Date` or `LastModified` can be refused. See [the lock](./cli/ship.md#how-long-the-lock-must-hold).
+- `fluid diff --impact` lists a changed grant condition. See [the impact report](./cli/diff.md#impact-report-for-a-pull-request).
+- A warning names the host that a `profiles.yml` inside a dbt project chooses for your credentials; see [its own server](./concepts/builds-exposes-bindings.md#a-dbt-project-that-names-its-own-server).
+- Two exposes on one table with a column restricted in only one: `fluid` says so. See [two exposes](./concepts/builds-exposes-bindings.md#two-exposes-on-one-table).
+- A federated digest is fetched from the address that was checked, and a host in an IPv6 range that stands for a public IPv4 address needs an allowlist entry. See [network safety](./advanced/network-safety.md#allowlists-for-outbound-integrations).
+
+#### AWS
+
+- A table that forge only maintains is looked up, not managed. The first apply takes its bucket, database, table and their settings out of the OpenTofu state without changing them. Do not return to an earlier release on such a state. See [these steps](#aws-maintained-0-56-0). *([forge-cli #1557](https://github.com/Agenticstiger/forge-cli/pull/1557))*
+- `fluid generate iac` refuses Redshift Serverless workgroup and private endpoint keys that no schema knows. If a module applied from such a contract holds them, the next `tofu apply` deletes the endpoint: read `tofu plan` first. See [these steps](#generate-iac-state-0-56-0). *([forge-cli #1550](https://github.com/Agenticstiger/forge-cli/pull/1550))*
+- Two objects at one OpenTofu address are refused. See [these steps](#one-address-0-56-0). *([forge-cli #1609](https://github.com/Agenticstiger/forge-cli/pull/1609))*
+- The next DuckDB build of an unprojected partitioned table registers every partition folder, so Athena can return older rows. See [these steps](#glue-partitions-0-56-0). *([forge-cli #1570](https://github.com/Agenticstiger/forge-cli/pull/1570))*
+- An inline-SQL build refuses a place it cannot write. Add `location.path` to an `aws` binding that has none, bind the expose as `local`, or take the output out of `builds[].outputs`. *([forge-cli #1583](https://github.com/Agenticstiger/forge-cli/pull/1583))*
+- A contract with both local and cloud exposes: `fluid plan`, and `fluid apply` in a mode that runs no build, refuse it where the run would not do all of it. `--mode amend-and-build` and `--mode replace-and-build` do not, and can exit 0 without creating the cloud tables. Apply the cloud part with `--provider <cloud>` and move local exposes to a contract of their own. A `data_profile` expose can stay, and a contract whose cloud expose is written by something outside forge-cli is unchanged. *([forge-cli #1579](https://github.com/Agenticstiger/forge-cli/pull/1579))*
+- Redshift Serverless gets no extra Glue table. The earlier one is forgotten, not deleted, and a `type: schema` rule on the table fails: set `severity: warn` or take it out. Apply once before you remove or rename such an expose, or run `tofu destroy` yourself. See [AWS](./providers/aws.md).
+
+<a id="gcp-0-56-0"></a>
+
+#### BigQuery and Google Cloud
+
+- forge no longer plans or generates for the project of your Application Default Credentials. Set `binding.location.project`, or one of `GOOGLE_PROJECT`, `GOOGLE_CLOUD_PROJECT`, `GCLOUD_PROJECT`, `CLOUDSDK_CORE_PROJECT` or `FLUID_PROJECT`, or pass `--project`. The order changed: these are now read as listed, where `GOOGLE_CLOUD_PROJECT` came before `FLUID_PROJECT` and `fluid export` read them the other way round, so a run with several set can take another project. For `fluid diff`, `--project`, which defaults to `FLUID_PROJECT`, comes before all of them. Without one, `fluid diff` and `fluid export` stop, and the module of `fluid generate iac` and `fluid apply` leaves out what a trigger adds, with a warning. *([forge-cli #1543](https://github.com/Agenticstiger/forge-cli/pull/1543))*
+- A DuckDB or inline SQL load into BigQuery takes the project only from `binding.location.project`, `GOOGLE_PROJECT`, `GOOGLE_CLOUD_PROJECT`, `GCLOUD_PROJECT` or `CLOUDSDK_CORE_PROJECT`, not from `FLUID_PROJECT` or `--project`. A dlt build also reads `GCP_PROJECT`, `BIGQUERY_PROJECT` and `PROJECT_ID`, after those.
+- A load or a dbt build that nothing names a project for stops, also under `fluid apply --dry-run`. dbt can build in another project than before when the bindings name one, when `GOOGLE_PROJECT` and `GOOGLE_CLOUD_PROJECT` differ, or when `GCP_PROJECT` differs from one of the other variables; set `execution.runtime.resources.project` to choose. A `sources.yml` source whose upstream contract is not found still reads `GCP_PROJECT`: set `FLUID_SOURCE_DATABASE` or unset it. A dbt project generated before still reads `GCP_PROJECT` only, until you save your changes and generate it again with `--overwrite`. *([forge-cli #1578](https://github.com/Agenticstiger/forge-cli/pull/1578))*
+- A dlt or Meltano build into BigQuery uses the binding's project and region, and one whose BigQuery outputs are in different projects or regions is refused. If your data must stay in a region, [check where your datasets are](#dlt-bigquery-0-56-0). *([forge-cli #1563](https://github.com/Agenticstiger/forge-cli/pull/1563))*
+- Two tables of one name in two datasets, or names in one dataset that differ only in `-` and `_`, are both created. See [these steps](#bigquery-two-tables-0-56-0). *([forge-cli #1529](https://github.com/Agenticstiger/forge-cli/pull/1529))*
+- Two tables whose restricted columns would get one policy tag are refused. Two exposes that name the same dataset and table are one table, unless they name two different projects. Run `fluid validate` on contracts with `columnRestrictions`, rename one table, apply, and check in the Google Cloud console who could read under that policy tag until then. *([forge-cli #1529](https://github.com/Agenticstiger/forge-cli/pull/1529))*
+- The column check does not cover the apply that follows a dbt build in the same run: a column added since the run's first apply is dropped, with a warning. To rename a column without losing values, add the new one, copy, then take the old one out with `--allow-data-loss`. A column dropped earlier can be restored with [time travel](https://docs.cloud.google.com/bigquery/docs/time-travel) while its window lasts. *([forge-cli #1600](https://github.com/Agenticstiger/forge-cli/pull/1600))*
+- No Google Cloud resource is made for an expose on another platform. If an earlier apply made such a resource, the next plan removes it, and `fluid apply` stops without `--allow-data-loss`. With it, a bucket is removed with its content, unless its binding has a `location.path`: then it must be empty first. To keep a resource, [take it out of the state](#state-commands-0-56-0), a table together with its dataset. *([forge-cli #1579](https://github.com/Agenticstiger/forge-cli/pull/1579))*
+- `fluid policy compile` lists the access that `fluid apply` deploys: principals with their kind (`user:ana@example.com`) and deployed roles (`write` on a table is `roles/bigquery.dataEditor`). Update checks that read `bindings.json`. A `gcs_file` expose without `platform` is no longer listed. *([forge-cli #1538](https://github.com/Agenticstiger/forge-cli/pull/1538))*
+
+#### Snowflake
+
+forge now deletes expired rows, checks the account a binding names, writes column descriptions to existing tables, makes private preview copies for pull requests, runs builds on the warehouse of their compute class, and only names the schema `PUBLIC`.
+
+- **Row expiry.** An expose with `lifecycle.expire: true` needs `binding.location.partitionBy` naming one `DATE` or `TIMESTAMP` column, and starts deleting on the first `fluid apply` with `--allow-data-loss`: rows older than `lifecycle.retention` go within minutes. Without the flag that apply is refused. `fluid validate` also refuses `expire` on a view or an Iceberg table, without `retention`, or set differently by two exposes of one table. Check your contracts, and your pipelines for `--allow-data-loss` and `ALLOW_DATA_LOSS=true`. A module that you apply with `tofu` has no such check. See [Row expiry](./providers/snowflake.md#row-expiry). *([forge-cli #1567](https://github.com/Agenticstiger/forge-cli/pull/1567))*
+- **Schema `PUBLIC`.** Upgrade, run `fluid apply` while the contract still names `PUBLIC`, and only then move it or run `tofu destroy`. Moving does not move the data: the apply destroys the tables in `PUBLIC`, so keep a copy. Once the contract has left `PUBLIC`, a plain `tofu apply` does not cover a state that still holds the schema. If a plan shows the schema `PUBLIC` as destroyed, [take its address out of the state](#state-commands-0-56-0) and do not pass `--allow-data-loss`. In a database that another product creates, declare the containers as shared. See [Schema `PUBLIC`](./providers/snowflake.md#schema-public). *([forge-cli #1613](https://github.com/Agenticstiger/forge-cli/pull/1613))*
+- **Account.** A `binding.location.account` that names another account than your settings stops the run: point the settings at the account the contract names, or correct the contract. `fluid diff` and `fluid verify --state-drift` then do not compare the state, and `fluid diff --exit-on-drift` ends with exit 2. Remove an `app-` prefix from `SNOWFLAKE_ACCOUNT`, which the provider reads as the organization name. `fluid validate` refuses a value that is no account identifier, and exposes that name different accounts or locators. See [The binding's account](./providers/snowflake.md#the-binding-s-account). *([forge-cli #1528](https://github.com/Agenticstiger/forge-cli/pull/1528), [#1608](https://github.com/Agenticstiger/forge-cli/pull/1608))*
+- **Column comments.** `fluid plan --tofu` names the columns whose comment would change, up to ten for each table, but not the text now in Snowflake: read it with `DESC TABLE`. A column with no description keeps its comment. `fluid diff` can show a table as `pending` for this alone. See [Column comments](./providers/snowflake.md#column-comments). *([forge-cli #1537](https://github.com/Agenticstiger/forge-cli/pull/1537))*
+- **A module applied from a contract that `generate iac` refuses now.** The next `tofu apply` can revoke grants and take a row access policy off a table. Follow [these steps](#generate-iac-state-0-56-0) first. *([forge-cli #1550](https://github.com/Agenticstiger/forge-cli/pull/1550))*
+- **Two objects at one address** are refused. The warehouse may hold only one of two such tables. See [these steps](#one-address-0-56-0). *([forge-cli #1609](https://github.com/Agenticstiger/forge-cli/pull/1609))*
+- **dbt placeholders.** A table that a placeholder replaced can come back from Time Travel, for 1 day unless you set another time. See [these steps](#dbt-restore-0-56-0). *([forge-cli #1599](https://github.com/Agenticstiger/forge-cli/pull/1599))*
+- **Compute classes.** With a `fluid.compute.yaml`, `SNOWFLAKE_WAREHOUSE` no longer chooses the warehouse of a build. Add `snowflake.defaultClass`, or a build that names nothing runs on `COMPUTE_WH`. A `resources.warehouse` or `binding.properties.warehouse` must be one the policy lists for the environment. `fluid apply` now reads the file for each Snowflake build, also where the contract names no class: the file must be valid, and a build that gets the default class needs an environment the class has a warehouse for (`--env`, `defaultEnvironment` or `--warehouse`). A `binding.location.warehouse` that Snowflake takes only in quotes, such as `loans-wh`, is refused. A build that names a class with no policy file, and a saved plan that records no warehouse for a class, are refused: plan again. A plan made by 0.55.0 or earlier is not: it runs as it did, without the class, and a warning says so. A dbt profile of your own that names a warehouse in plain text still wins; write `"{{ env_var('SNOWFLAKE_WAREHOUSE') }}"`. dbt applies no statement timeout of a class. See [Which warehouse a build runs on](./cli/compute.md#which-warehouse-a-build-runs-on). *([forge-cli #1595](https://github.com/Agenticstiger/forge-cli/pull/1595))*
+- **The policy file.** `fluid.compute.yaml` above the contract's folder is read, in a git repository, only inside it; where there is no repository, only when `fluid.workspace.yaml` names a `ref_root`; and never from the filesystem root, a home folder or a temp folder. A hard-linked file is not read, and a Snowflake contract beside a policy file that cannot be used no longer bundles. Put the file beside the contract where these apply. `fluid verify --release` with a contract file now compares the policy, so any byte changed since sealing is a mismatch. Build and apply a bundle with the same release: an older one refuses a release apply of a bundle that holds the file. *([forge-cli #1574](https://github.com/Agenticstiger/forge-cli/pull/1574))*
+
+#### Databricks
+
+- A dbt placeholder model from an earlier release can replace a table, or lose it. Do not run such a project, and ask who runs the warehouse for its history if a table is gone. See [these steps](#dbt-restore-0-56-0). *([forge-cli #1599](https://github.com/Agenticstiger/forge-cli/pull/1599))*
+- A dbt build whose table has another name than its expose, or whose expose has a `contract.version`, builds the declared table after you generate the project again, unless a warning names the table. See [these steps](#databricks-table-name-0-56-0). *([forge-cli #1581](https://github.com/Agenticstiger/forge-cli/pull/1581))*
+
+<a id="dbt-0-56-0"></a>
+
+#### dbt
+
+- **Placeholders.** A model file with `TODO`, `cast(null as ...)` for each column or only `select 1` has no SQL of its own. Do not run dbt in a project that an earlier release generated while it has such a model. After a `flat` forge from a warehouse, do not run that project at all. If dbt ran there, a table can hold NULL rows, another model's rows or one row with the value 1, or be a view or gone. [Get it back](#dbt-restore-0-56-0) before anything else runs. *([forge-cli #1599](https://github.com/Agenticstiger/forge-cli/pull/1599))*
+- **A stage without SQL** is now built empty. Before, with `dependsOn` it copied the stage before it. In a new environment nothing stops, and the models after it are empty too. If you want the copy, write `select * from {{ ref('...') }}`. *([forge-cli #1599](https://github.com/Agenticstiger/forge-cli/pull/1599))*
+- **A second writer.** A model in `models/marts/schema.yml` no longer gets the name of a table that only another build writes. Stop the dbt runs, then check [these cases](#dbt-second-writer-0-56-0). *([forge-cli #1610](https://github.com/Agenticstiger/forge-cli/pull/1610))*
+- **Regenerate.** `--overwrite` replaces files and deletes none. Save your own changes first. Delete the old skeletons it names, and generate each dbt build that shares a folder. `outputs` that name no expose of the contract, such as a table name, now count as none: the build is taken to write each expose that no other build names, and `fluid validate` can refuse it for its platform or a column type. Write the `exposeId`s into `outputs`, and the platform into `execution.runtime.platform`. *([forge-cli #1552](https://github.com/Agenticstiger/forge-cli/pull/1552))*
+- **BigQuery profile and location.** An existing project reads `GCP_PROJECT` only. Save your own changes, then generate again with `fluid generate transformation --overwrite`, or write the dataset location into `profiles.yml`. Where `fluid apply` writes the profile, a region in the binding now wins over `GCP_REGION`; if your datasets are elsewhere, set `execution.runtime.resources.location`. Exposes of one dataset must not name different regions. When you start dbt yourself, set `FLUID_DBT_LOCATION` and `FLUID_DBT_PROJECT` for another environment. *([forge-cli #1587](https://github.com/Agenticstiger/forge-cli/pull/1587), [#1591](https://github.com/Agenticstiger/forge-cli/pull/1591))*
+- **Probe.** A dbt build fails when `dbt --version` takes more than 60 seconds: set `FLUID_DBT_PROBE_SECONDS` higher. To run dbt in Docker on purpose, leave no dbt with the adapter in `DBT_EXECUTABLE`, on `PATH` or beside the Python that runs `fluid`. *([forge-cli #1552](https://github.com/Agenticstiger/forge-cli/pull/1552))*
+- **Import and tests.** Import a dbt project again when its metrics use an offset, a filter or an alias on an input. Run `fluid generate dbt-tests` again for a primary key of several columns. *([forge-cli #1576](https://github.com/Agenticstiger/forge-cli/pull/1576))*
+- **File names.** A later release numbers the files of a multi-stage SQL build in dependency order. If a script names them, declare the stages in that order now. *([forge-cli #1525](https://github.com/Agenticstiger/forge-cli/pull/1525))*
+- Names that cannot be written as text are refused, in a model sidecar, in the names given to dbt and in a consumed product's `binding.location`. See [`fluid generate transformation`](./cli/generate.md#fluid-generate-transformation).
+- `--emit-ddl-dir` quotes a name that is not plain and leaves out a table it cannot write, with exit 1.
+
+<a id="builds-0-56-0"></a>
+
+#### Builds and ingestion
+
+- A dlt, Meltano or Airbyte build whose rows would stay on this machine while the expose is elsewhere fails now. See [the cases](#local-landing-0-56-0). *([forge-cli #1559](https://github.com/Agenticstiger/forge-cli/pull/1559))*
+- DuckDB acquisition builds without an `id` could fill each other's outputs. Give each an `id` and run again. See [the cases](#acquisition-outputs-0-56-0). *([forge-cli #1603](https://github.com/Agenticstiger/forge-cli/pull/1603))*
+- A DuckDB acquisition bound where it cannot write is refused. Rows of an earlier run are in `out/` beside the contract: add `location.path` or split the build, and run it again. An incremental build goes on from its last position, whatever the place: before its first run into the bucket or the table, remove `.fluid/runs/<product>/<build>/cursors/`, or only newer rows arrive there. That also holds for a build with `platform: s3`, `glue`, `athena`, `redshift`, `gcs` or `google` whose rows went to a local folder before. In a bucket, `incremental_append` needs `partitionBy` for a Glue table, and another path in each run without one. A build that wrote `out/` on purpose needs `platform: local`. *([forge-cli #1586](https://github.com/Agenticstiger/forge-cli/pull/1586))*
+- A build no longer reads `properties.dlt`, `.meltano`, `.airbyte`, `.delivery` or `.quality` from the first build: copy shared settings to each ingest build. Two builds of one engine need an `id` each. `outputs`, where given, must name an expose, and a build beside other builds and several exposes has to name them. *([forge-cli #1552](https://github.com/Agenticstiger/forge-cli/pull/1552))*
+- A build with `language` `python`, `pyspark`, `scala` or `r` is not run as SQL; an apply that would run it exits 1. Spark, Flink and Databricks builds are unchanged. In a project from `etl_pipeline` or `ml_pipeline`, use `pattern: hybrid-reference`, `repository: ./src` and `properties: {model: main}`, and write `src/main.py`. If `properties.sql` is SQL, remove `language` instead. *([forge-cli #1522](https://github.com/Agenticstiger/forge-cli/pull/1522))*
+- Two `kafka-connect` or `debezium` builds with one connector name, or two Debezium builds with one `server_name`, on one cluster are refused. Leave the build that ran last as it is, and set `connector_name` (and `server_name`) on the other. Debezium builds on one database also need `source.connection.slot_name` or `server_id` on the other; its stream starts with its next run. Two Debezium builds with a `connector_name` each but one `server_name` can both be running and share the prefix of their topics: set another `server_name` on one. It then writes into topics with the new prefix, and Debezium probably takes a new snapshot of its tables, so move the readers of its topics. *([forge-cli #1535](https://github.com/Agenticstiger/forge-cli/pull/1535))*
+- `tokenize_pii` in `preLand` only scans, and has always landed the values as they are. If you relied on it, look at what landed and declare `policy.privacy.masking`. *([forge-cli #1583](https://github.com/Agenticstiger/forge-cli/pull/1583))*
+- With `watermark.allowedLateness` and two or more streams in one DuckDB build, landed and `__late_events` files can be wrong. A full refresh writes them again. For an incremental build, remove its landed files, `__late_events` files and cursors (`.fluid/runs/<product id>/<build id>/cursors/`) together, while the source still holds every row. *([forge-cli #1522](https://github.com/Agenticstiger/forge-cli/pull/1522))*
+- `fluid verify` no longer fails for a missing table when the only build that writes it has no `pattern` and an engine other than `sql`. If forge-cli runs that build, add its `pattern`, or use `--require-every-port`. *([forge-cli #1558](https://github.com/Agenticstiger/forge-cli/pull/1558))*
+- The host of a JDBC Iceberg catalog needs an entry in `FLUID_ACQUISITION_DEPLOYMENT_HOST_ALLOWLIST`, and the address has fixed forms. See [network safety](./advanced/network-safety.md#allowlists-for-outbound-integrations).
+- `tokenize_pii` changes no value. `validate` and `plan` say so.
+
+#### Schedules
+
+- `schedule: manual` or `none` ran every night. Make the file again; write a cron to keep the nightly run. An Airflow DAG with `orchestration.dagConfig.schedule` ran at 02:00; made again it runs at its own time. A schedule or timezone that cannot be read now fails: use a five-field cron, `hourly`, `daily`, `midnight`, `weekly`, `monthly`, `yearly` or `manual`, and an IANA timezone. *([forge-cli #1560](https://github.com/Agenticstiger/forge-cli/pull/1560))*
+- With `fluid generate schedule`, `fluid generate-airflow` and `fluid scaffold-composer`, an id that starts with a digit gets a new file name: delete the old file, or Airflow runs the tasks twice. `fluid export` keeps the old name. `fluid generate schedule` refuses such an id for a contract with scheduled builds. Two contracts with one DAG name stop the second command. `fluid export` keeps a file that was not generated for the same contract. *([forge-cli #1565](https://github.com/Agenticstiger/forge-cli/pull/1565))*
+- `fluid scaffold-composer` and `fluid generate-airflow` no longer replace a DAG file that forge did not write: move it, or add `--force`. Run `fluid scaffold-composer` again for a contract with `schedule`, `timezone` or `orchestration.schedule`. It refuses builds on different schedules, a build that a dataset update starts, and a six-field cron. In the trigger of a build write `@daily`, not `daily`; `fluid generate schedule` writes a DAG for each schedule. *([forge-cli #1540](https://github.com/Agenticstiger/forge-cli/pull/1540))*
+- Stage 11 of `fluid ship` retires the DAGs of a product with nothing to schedule, on a local path or `git+ssh://`. DAGs from hand-declared `orchestration.tasks` carry no mark: remove them by hand. *([forge-cli #1536](https://github.com/Agenticstiger/forge-cli/pull/1536))*
+- Make every Prefect file again: an old one does not load in Prefect 3. See [these notes](#prefect-0-56-0). *([forge-cli #1556](https://github.com/Agenticstiger/forge-cli/pull/1556))*
+- Dagster jobs come from one renderer. `fluid export --engine dagster` exits 1 for a task it has no code for. See [these notes](#dagster-0-56-0). *([forge-cli #1554](https://github.com/Agenticstiger/forge-cli/pull/1554))*
+- Exported Snowflake jobs: an account from the project's `.env` file is refused in every way it can be written.
+
+<a id="imports-0-56-0"></a>
+
+#### Imports
+
+- `fluid import singer`, `meltano`, `dlt` and `dbt` accept `--force` and ignore it in 0.55.0, so add it before you upgrade. Add it with the upgrade to `fluid import` over a folder, `fluid odcs import`, `fluid odps import`, `fluid forge data-model from-ddl`, `from-intent` and `from-source`, `fluid init --discover`, `fluid product-new` and `fluid market --instantiate`. A symbolic link at a place these write is refused, with `--force` too. *([forge-cli #1606](https://github.com/Agenticstiger/forge-cli/pull/1606))*
+- A forged data vault or dimensional model has table names of its own. See [these notes](#forged-models-0-56-0). *([forge-cli #1607](https://github.com/Agenticstiger/forge-cli/pull/1607))*
+- A contract forged again from BigQuery or Snowflake uses declared keys, so relationships and key marks can differ. To keep a guessed relationship, write it under `semantics.relationships`. On Snowflake a new column label becomes an object tag at the next apply. *([forge-cli #1590](https://github.com/Agenticstiger/forge-cli/pull/1590))*
+- `fluid forge data-model from-source` stops for a table whose catalog lists no columns. Choose other tables with `--tables`, or add the schema in the catalog. *([forge-cli #1542](https://github.com/Agenticstiger/forge-cli/pull/1542))*
+- `labels.provenance` and `labels.agenticStageManifest` are no longer JSON. Read `source_summary.forge_record` in the model file that `labels.modelSidecar` names. *([forge-cli #1551](https://github.com/Agenticstiger/forge-cli/pull/1551))*
+- Credentials in nested settings become `{{ env.NAME }}` variables. A contract imported before is not changed: look through its `source.connection` and replace a credential that was committed. See [`fluid import`](./cli/import.md#secrets-become-env-name-placeholders).
+
+#### Exports and publishing
+
+- ODPS 4.1 and 4.2 documents (4.2 is written by `fluid generate artifacts --emit opds` and `fluid ship`) and ODCS exports state only what the contract says, so they can lose or change values. A consumer of `SLA.availability` or `SLA.freshness` for a contract with several outputs reads `SLA.declarative` and `qos.freshnessSLO`. Check `qos.latencyP95` and `qos.freshnessSLO` in contracts imported from ODCS earlier. An ODCS file that an earlier release wrote holds that value as `latency`, and an import now keeps it as a label: export the file again from the FLUID contract. See [`fluid export-odps`](./cli/export-odps.md). *([forge-cli #1553](https://github.com/Agenticstiger/forge-cli/pull/1553))*
+- `fluid publish --target openmetadata` needs `FLUID_CATALOG_OPENMETADATA_DATABASE_SCHEMA`, or `catalogs.openmetadata.database_schema`, as `service.database.schema`. A project `.env` cannot set it. Define the custom properties in OpenMetadata to see the FLUID fields. *([forge-cli #1542](https://github.com/Agenticstiger/forge-cli/pull/1542))*
+- `fluid publish` sends the Command Center the name of a variable, not the login in it. A product that the Command Center can check or deploy only through such a login stops doing so until its owner sets up a connection there or writes a `secretRef`. Replace a login that was sent before. See [what is sent](./concepts/command-center.md#what-fluid-publish-sends).
+- Exports and table comments leave out a credential that its surroundings name, in what comes from the contract's own fields. The descriptions of exposes and columns in ODCS and Bitol ODPS exports are not read. Replace a credential written into a contract. See [what a publish carries](./cli/publish.md#what-a-publish-carries).
+
+<a id="mcp-0-56-0"></a>
+
+#### MCP output port
+
+- On Postgres, `format: table` is refused in every version: write `postgres_table`. A key that the contract's `fluidVersion` does not know is refused, and a gateway that starts by itself would not start again. `relationships` in `semantics` and `audience` and `clearance` of a consumer need `0.7.7` (preview); `policy.authz.rowFilters` needs `0.7.6`; `workgroup`, `namespace` and `warehouse` in `binding.location` need `0.7.5`; `mcp` in an expose and the formats `postgres_table`, `athena_table` and `glue_table` need `0.7.4`; `semantics` in an expose needs `0.7.2`. *([forge-cli #1605](https://github.com/Agenticstiger/forge-cli/pull/1605))*
+- A DuckDB database file moves from `binding.location.dbFile` to `binding.properties.dbFile` (`attach` the same way). Move it together with the upgrade: an earlier release does not read it there. `binding.location.outputLocation` is refused: set `ATHENA_OUTPUT_LOCATION`. *([forge-cli #1605](https://github.com/Agenticstiger/forge-cli/pull/1605))*
+- An `exposeId` that the contract uses twice stops the port too. What stops only a build or an apply, such as a bucket written as an address or two builds with one connector name, does not.
+- The port can open up to eight connections to PostgreSQL. *([forge-cli #1569](https://github.com/Agenticstiger/forge-cli/pull/1569))*
+- `fluid mcp serve --allow-inline-credentials` refuses an address that is not public unless the server lists the host. See [access controls](./cli/mcp.md#access-controls).
+
+### Steps for specific cases
+
+<a id="state-commands-0-56-0"></a>
+
+The `tofu state` commands below work on the state that forge keeps, so run them on forge's module folder: `tofu -chdir=.fluid/iac/<provider>/<safe-id> state rm <address>`, and `state list` and `state show` the same way. `.fluid` is beside the contract, or in the `--workspace-dir` folder. A run with an environment has one folder more: `.fluid/iac/<provider>/<safe-id>/<env>`. If you apply a module of `fluid generate iac` yourself, run them where you run `tofu`.
+
+Since 0.48.0 forge keeps the OpenTofu data folder, which records the backend, outside the project, so a `tofu -chdir=...` typed by hand does not know a remote backend. Where `fluid plan` or `fluid apply` prints such a command, use that one: it also names the data folder (`TF_DATA_DIR`) that forge uses. For a command you type yourself against a remote state, set `TF_DATA_DIR` as described under [Environment variables](./advanced/environment-variables.md).
+
+<a id="generate-iac-state-0-56-0"></a>
+
+#### Keys that `generate iac` refuses since it checks the schema
+
+On AWS these are settings of a Redshift Serverless workgroup and its private endpoint: the next apply without them deletes the endpoint. On Snowflake, taking the refused keys out can revoke grants and remove row filters at the next apply, so take old grant addresses out of the state first, as below.
+
+The error is `generate_iac_contract_invalid`, or `contract_version_unsupported` for a version before 0.7. On Google Cloud, a contract whose only fault is a top-level `execution` still gets its module, with a warning. An alert route that cannot work and a change-data-capture sink without a usable `sink.changes` are refused too. *([forge-cli #1550](https://github.com/Agenticstiger/forge-cli/pull/1550))*
+
+The state of an earlier module holds what came from the refused keys. On Snowflake these are grants, masking and row access policies of a top-level `security` block, and views, streams, procedures and functions. Once the keys leave the contract, the next `tofu apply` revokes or drops them. To keep access that people need:
+
+1. Declare it in the contract: grants in `accessPolicy`, readers, masks and row filters in `policy.authz`. Generate the module again.
+2. For each grant you declared again, [take its old address out of the state](#state-commands-0-56-0) (`state list` shows the addresses). This includes `USAGE` on the database and schema, which the new module writes by itself for ones it creates. For one it does not create, take the old address out too; the grant stays in Snowflake.
+3. Leave an old grant of more than you declare now, such as `ALL PRIVILEGES`, in the state. Its revoke can take the new grant with it: run `tofu apply` a second time, until `tofu plan` shows no change.
+4. Read `tofu plan` before you apply. It must destroy no grant a role needs, and take no `row_access_policy` off a `snowflake_table`, which shows as a change in place.
+
+A row access policy that somebody put by hand on a table of the product is taken off by `tofu apply`, perhaps without an error: declare it in `policy.authz.rowFilters` first. (`fluid apply` stops before it takes a filter off.) A masking policy put on a column by hand stops the apply: take it out of the state with `tofu state rm` to keep it, or take it off before `policy.authz.columnRestrictions` sets its own, and stop its readers meanwhile. To keep views, streams, procedures, functions or account grants, take them out of the state and manage them outside forge. On AWS, `tofu plan` shows what becomes of the workgroup settings.
+
+<a id="one-address-0-56-0"></a>
+
+#### Two objects at one OpenTofu address are refused
+
+Two objects of one contract can share an address, for example the tables `RAW_LOANS` and `RAW-LOANS` in one schema. `fluid validate`, `fluid plan`, `fluid apply` and `fluid generate iac` now name both and stop. A table that `fluid` only maintains counts too, with its bucket and database: a team's bucket `lake-raw` beside the product's own `lake.raw` is refused. What to do:
+
+If one of the two is new, rename it or give it a product of its own. If two tables have been there longer, the module created only one: look in the warehouse (on Snowflake, `SHOW TABLES` in both schemas) and rename the expose whose table does not exist, or give it a product of its own. In one schema, the table that exists can be the other expose's table under a new name, with its rows: check its rows. If both exist, keep the name that `tofu state show <address>` prints; renaming the one in the state makes the next plan replace or rename it. For two databases or schemas, look which one exists (`SHOW DATABASES`, `SHOW SCHEMAS IN DATABASE <database>`) and write that name in both exposes; another name makes the next plan replace tables. *([forge-cli #1609](https://github.com/Agenticstiger/forge-cli/pull/1609))*
+
+<a id="dbt-restore-0-56-0"></a>
+
+#### Rows replaced by a generated dbt model without SQL
+
+**How to look for it.** You are concerned if dbt ran, by hand or through `fluid apply`, in a project from an earlier release with a model that has no SQL of its own: a line with `TODO`, `cast(null as ...)` for each column, or only `select 1`. The table then has rows whose columns are all NULL, a copy of another model's rows, a single row with the value 1 or no row, or it is a view or gone.
+
+**How to get it back.** Do this soon, and run nothing before that.
+
+- Snowflake keeps a replaced table in Time Travel, for 1 day unless you set another time: `SHOW TABLES HISTORY`, then `ALTER TABLE books RENAME TO books_new`, then `UNDROP TABLE books`. If the table you get back is a placeholder too, rename it to a name that is still free, such as `books_new2`, and repeat the `UNDROP`. For a view in its place, use `ALTER VIEW`.
+- BigQuery keeps seven days unless the dataset says otherwise: for a table that still exists, `SELECT * FROM books FOR SYSTEM_TIME AS OF <a time before the run>`; for a table that is gone, `bq cp dataset.books@<milliseconds> dataset.books_back`.
+- On Databricks, ask who runs the warehouse for the table history or the last snapshot.
+- On Redshift, ask who runs the warehouse for its history or its last snapshot.
+
+A table that an earlier placeholder built can hold such rows, and the new check stops there. Drop it once when you are sure that you need nothing in it.
+
+<a id="dbt-bigquery-layout-0-56-0"></a>
+
+#### A BigQuery table that dbt rebuilt without partitions
+
+`fluid apply` cannot give them back, and its plan does not show it for a table with no required column: look at the table. In this order:
+
+1. Copy every table that step 3 rebuilds into a dataset without a default expiry. Check the copy's rows, and that it does not expire.
+2. Save your changes, run `fluid generate transformation --overwrite`, and put them back. Stop if it warns about this model.
+3. Check first that the dataset has no default partition expiry of its own. Then run `dbt build --select <model>`, with `--full-refresh` if the model is incremental. Without `--select`, `--full-refresh` rebuilds every incremental model. dbt builds in the BigQuery project that the dbt project was generated for: set `FLUID_DBT_PROJECT` for another environment. dbt deletes the table before it builds it, so a failed build leaves none; this is why you copy first.
+4. Run `fluid apply`. It also sets the partition expiry, so old rows are deleted then.
+5. Keep the copy until you have checked the new table. Do not use `--allow-data-loss`.
+
+Also:
+
+- `fluid apply` with a build of an old project can now end with an error after the build. Nothing is lost by the error; follow the steps above.
+- If you run dbt without `fluid apply`, run `fluid apply` after each full build to set the expiry back.
+- dbt now stops a build when columns or types differ from the contract, and BigQuery refuses a `NULL` in a required column. An incremental model that sets `on_schema_change` needs `append_new_columns` or `fail`.
+- `dimensional` and `data_vault_2` models, and tables with a nested column, a column name that cannot be quoted or a rule on an undeclared column, get no model contract: with a required column, the next apply after a full build still stops.
+- Environments with other partitions or clustering need a project each.
+- `fluid generate transformation` refuses a table that a generated model fills with `lifecycle.expire: true` and no `binding.location.partitionBy`. Copy it, name a date or timestamp column, generate, run `fluid apply --allow-data-loss` once after you check that the plan replaces only this table, then build and apply. Rows older than the retention are deleted at once. It also refuses a partition or cluster column that needs quotes. *([forge-cli #1593](https://github.com/Agenticstiger/forge-cli/pull/1593))*
+
+<a id="dbt-second-writer-0-56-0"></a>
+
+#### A dbt model and another build on one table
+
+Look at contracts with two builds where only one names the expose in `outputs`, with a dbt project of the other. A model that itself has the name of the table still replaces it, and `fluid validate` now says so for a generated project. If rows are missing, use time travel before it ends. For a name in `schema.yml`, save your own changes, then generate again with `--overwrite`. Rename a model that has the table's name, and delete its old file in `models/`. If your dbt build is meant to write the table, name everything it writes in `outputs`. Without that, a model that had the table's name from `schema.yml` now fills a table of its own name, without the row filters and column restrictions of the declared one. The check reads SQL as written: it does not see a table behind a macro, view, function or variable. *([forge-cli #1610](https://github.com/Agenticstiger/forge-cli/pull/1610))*
+
+<a id="aws-maintained-0-56-0"></a>
+
+#### AWS tables that forge only maintains
+
+- The table must exist before `fluid apply`. The apply identity needs `glue:GetTable`, `DESCRIBE` where Lake Formation governs the table, and `s3:ListBucket`.
+- Apply once with the contract unchanged (adding `binding.location.region` is fine) before you remove, rename or move such an expose or run `tofu destroy`. If that apply says that the table reads another location, correct `location.path` first. Before that apply, a plan without the expose destroys the objects, and `tofu destroy` deletes the bucket with its content.
+- To correct a `bucket`, first take the old one's `aws_s3_bucket`, lifecycle, encryption, `aws_kms_key` and `aws_kms_alias` addresses [out of the state](#state-commands-0-56-0), and do not pass `--allow-data-loss` for them.
+- A KMS key that forge made stays with its policy: change it by hand. A bucket policy for another account still replaces the whole policy; to keep yours, set `governance.lakeFormation.bucketPolicy: none`. If forge-cli has written the policy before, `none` removes it: save it first and follow the data-loss gate under [Bucket policy](./providers/aws.md#restricted-readers-0-56-0).
+- A `projection.*` that an earlier release left stays: set `projection.enabled` to `false`. If an apply that drops partition keys fails between its steps, the next run names a projection for you to delete. *([forge-cli #1557](https://github.com/Agenticstiger/forge-cli/pull/1557))*
+
+<a id="glue-partitions-0-56-0"></a>
+
+#### Glue partitions
+
+The build identity needs `glue:GetTable`, `glue:GetPartitions`, `glue:BatchCreatePartition`, `s3:ListBucket` and the table's Lake Formation permissions; without them the build succeeds with a warning. Folders whose value Athena cannot read are counted in `skipped_folders`. A partition registered at another folder is left and recorded as `PartitionLocationMismatch`. At most 2,000 list calls are made. A projected table with keys outside the declared values now fails its build: widen the declaration or correct the rows. *([forge-cli #1570](https://github.com/Agenticstiger/forge-cli/pull/1570))*
+
+<a id="bigquery-two-tables-0-56-0"></a>
+
+#### BigQuery tables of one name
+
+- A dataset or table of one name in two projects got one access member for both, so the readers of one had no access. Each project now gets its own. `fluid apply` moves the member that the state holds and grants the missing one: look at the grants of both exposes before you apply. With your own `tofu`, when one of the two leaves, move the access members too.
+- With your own `tofu`, no command is printed for these access members. The new module makes the state forget the earlier member and destroys nothing. If the contract takes that access away in the same step, it stays in BigQuery until somebody revokes it there. Look with `tofu state show` which project the earlier member is in, and apply 0.56.0 once before you change who may read.
+- In a shared pool, only the members of a table that has one name in two projects name their project now. The members of a pool's other tables still name none.
+- Their state addresses now hold the dataset, and `fluid apply` moves them. With your own `tofu`, run the printed `tofu state mv` commands before you plan; without them the apply fails, and you may need `tofu import`.
+- The missing table is created. One that exists is adopted with the contract's row access policies: check who could read it. One that the contract partitions, or that has a decimal with a precision, is adopted only if its labels name this product and nothing of its rows, columns or partitioning would change. `--allow-data-loss` does not help there.
+- When one of the two leaves the contract, use `fluid apply`, or move the other table and its partition and policy resources first. A plain `tofu apply` of the new module plans to destroy it.
+- Upgrade every runner that shares a state together, and make saved plans again.
+- Tables that differ only in `project` need `project` on both exposes. In a shared pool's dataset, a grant for every expose is refused when two names differ only in `-` and `_`. *([forge-cli #1529](https://github.com/Agenticstiger/forge-cli/pull/1529))*
+
+<a id="dlt-bigquery-0-56-0"></a>
+
+#### dlt and Meltano into BigQuery
+
+`bq show --format=prettyjson <project>:<dataset>` shows where a dataset is. BigQuery cannot move one, so a binding with another region fails on the old dataset: load into a new one (`properties.dlt.dataset_name`, or the Meltano dataset), or keep the old place with `DESTINATION__BIGQUERY__LOCATION` or `location` in `properties.meltano.target_config`. Before an incremental Meltano build loads into a new dataset, remove `.fluid/runs/<product>/<build>/cursors/`, or only newer rows arrive there. To keep the old project, set `DESTINATION__BIGQUERY__PROJECT_ID`, or `project_id` under `[destination.bigquery]`. A generated Airflow DAG needs those variables named in `FLUID_DAG_ENV_PASSTHROUGH`.
+
+An incremental load goes on where it was when project, region and dataset stay the same. A run that left rows unloaded stops and names the folder. With `restore_from_destination` off, a build stays in its old folder and says what to copy. If you switch it on for a build in an old folder, run it once alone with `DLT_DATA_DIR` set to that folder: `fluid apply contract.fluid.yaml --mode amend-and-build --build-id <build>`. In an old folder, or with a `DLT_DATA_DIR` of your own, set a new `properties.dlt.pipeline_name` when project, region or dataset changes, or only newer rows arrive. *([forge-cli #1563](https://github.com/Agenticstiger/forge-cli/pull/1563))*
+
+<a id="incremental-append-0-56-0"></a>
+
+#### Incremental builds
+
+**Rows of a failed load into BigQuery.** Through 0.55.0 the position of an `incremental_append` build moved before the load into BigQuery. After a load that failed or was stopped, the next run read only newer rows and ended with success, so the table never got the others. The position now moves after the load. If such a load of a build ever failed or was stopped, bring the rows back while the source still has all of them, in this order:
+
+1. Empty the table.
+2. Move the folder `.fluid/runs/<product>/<build>/` beside the contract away.
+3. If the build declares `allowedLateness`, take it out for this one run, or older rows go to the late rows.
+4. Run the build. It starts anew and loads everything.
+
+One run with `full_refresh` is not enough: it does not move the position, so the next `incremental_append` run loads the newest rows a second time. When BigQuery finishes a load but its answer does not reach `fluid`, the run fails and the next one loads the same rows again: look for double rows after such an error.
+
+With `allowedLateness`, a load into BigQuery that failed can leave late rows twice in their file, `.fluid/staging/<build>/<table>__late_events.<ext>`: they are written there before the load, and the next run reads them again. The table in BigQuery is right. Look for double rows in that file after a failed load.
+
+**One object in a bucket.** A store replaces an object whole, so with the same `location.path` in each run, every run left only its own new rows. A run that would replace the object of an earlier one now stops before it reads anything, and the object holds only the rows of its last run. Ways on:
+
+- `mode: full_refresh`: each run writes all rows.
+- For a Glue table in Parquet or CSV, `binding.location.partitionBy`: each run adds files.
+- Without a Glue table, a path of its own for each run, such as `events/{{ env.RUN_DATE }}/`.
+
+For the last two, first move `.fluid/runs/<product>/<build>/` away, so that the build writes all rows once more, and delete the old object when you have checked the new ones. Files on this machine and tables with `partitionBy` work as before.
+
+Do not change to `incremental_dedup` or `incremental_merge` instead: with `engine: duckdb` they [keep only the rows of the last run](./cli/apply.md#apply-mode).
+
+`fluid` knows the objects of a build from its run records. If the position is there and the record is not, because it was deleted or the run stopped before it wrote one, the run goes on. `fluid retention sweep` deletes run records too, those older than 30 days unless the `retention` of the product says otherwise, and it keeps the position.
+
+::: warning A stream with a name like `authors`
+The same holds for a stream whose name contains a word such as `auth`, `token` or `secret`: up to 0.55.0 the record masked its object. Copy that object away before the first run with 0.56.0, which may replace it. Every later run is refused like the others.
+:::
+
+*([forge-cli #1616](https://github.com/Agenticstiger/forge-cli/pull/1616))*
+
+<a id="local-landing-0-56-0"></a>
+
+#### Builds that would stay on this machine
+
+For an expose that is not local, these builds now fail: dlt without `properties.dlt.destination` or with `filesystem`; Meltano unless the platform is `snowflake`, `bigquery`, `redshift` or `postgres`, or the format starts with one of these; embedded Airbyte with no PyAirbyte cache for the platform (BigQuery is one); Airbyte on a server that would be asked for a JSON file (no `destination_definition_id`, and no Snowflake, BigQuery or Postgres in platform or format). A build of these engines whose outputs are on different platforms fails too, except a dlt build with a destination and an Airbyte build with a `destination_definition_id`. `fluid validate`, `fluid plan` and `fluid apply --dry-run` do not report these yet. With `destination: duckdb` a local file is still written, with a warning. A new destination for an incremental load needs a new `pipeline_name`. Give builds that share a `DLT_DATA_DIR` a `pipeline_name` each. *([forge-cli #1559](https://github.com/Agenticstiger/forge-cli/pull/1559))*
+
+If an incremental Meltano build now gets another dataset or place, first remove `.fluid/runs/<product>/<build>/cursors/`, or only newer rows arrive there; check the new rows before you delete the old ones. With dlt's `restore_from_destination` switched off, the position of a dlt build is only in its working folder, and the second dlt build of one `fluid apply`, and each one after it, kept its position in the folder of the first. Into any destination but BigQuery, such a build now starts in an empty folder and loads all rows again, so with `incremental_append` they are then in the table twice. Before its first run, copy `.fluid/dlt/<product>/<first build>/pipelines/<pipeline name>` to the same place below its own `.fluid/dlt/<product>/<build>/`. For BigQuery the build stops and says so.
+
+<a id="acquisition-outputs-0-56-0"></a>
+
+#### DuckDB acquisition outputs
+
+- Two acquisition builds without `id`: the first output holds the second's rows. An SQL build before one, both without `id`: its output holds the other's rows. Give ids and run again.
+- A build with neither `id` nor `outputs`, beside other builds and several exposes: name its `outputs`, and check the other build's output.
+- A build that names more outputs than it reads streams now stops, except for two names of one place and for `pgvector`, `kafka` or `confluent`. Take `<output>__late_events` out of `outputs`.
+- Quality gates of a build without `id` that is not the first now run for the first time. *([forge-cli #1603](https://github.com/Agenticstiger/forge-cli/pull/1603))*
+
+<a id="databricks-table-name-0-56-0"></a>
+
+#### A Databricks table under its declared name
+
+Save your changes, run `fluid generate transformation --overwrite` and build. Unless a warning names the table, dbt then builds it under its declared name. An incremental model starts empty: copy the old rows first if you need them. Drop the old table when the declared one has the rows and nothing reads the old one. *([forge-cli #1581](https://github.com/Agenticstiger/forge-cli/pull/1581))*
+
+<a id="forged-models-0-56-0"></a>
+
+#### Forged vault and star models
+
+If the source's schema held a table with the name of a generated model, do not run dbt there: forge again into an empty folder, because `--overwrite` keeps old model files. Existing contracts do not change; a model forged again has other names, so write hand-filled names in again. Write your platform team's name for `packaging.pool`. On Snowflake such a contract sets no object tags. If a BigQuery dataset holds another table of a new name, the first apply takes it over; Snowflake and AWS stop and ask for `--adopt-tables`; Databricks takes over an existing schema with the product's name, and a table in it of a new one's name. *([forge-cli #1607](https://github.com/Agenticstiger/forge-cli/pull/1607))*
+
+<a id="prefect-0-56-0"></a>
+
+#### Prefect
+
+Run `fluid generate schedule <contract> --scheduler prefect --overwrite` or `fluid export <contract> --engine prefect`. A Snowflake flow reads the `snowflake-user` and `snowflake-password` `Secret` blocks; the account is taken from your `SNOWFLAKE_ACCOUNT` and written into the file. To run the flow against another account, make the file again. `daily`, `weekly` and `monthly` in an exported AWS flow mean midnight. `aws.redshift.execute_sql` needs `params.database`. A deployment is named after the contract id (`<contract id>__<env>` with `--env`); delete old ones in Prefect. Missing cloud settings are asked for. *([forge-cli #1556](https://github.com/Agenticstiger/forge-cli/pull/1556))*
+
+<a id="dagster-0-56-0"></a>
+
+#### Dagster
+
+- Remove a task that has no code, or use Airflow. Write an AWS action as an operation (`s3.create_bucket`), a Snowflake one in three parts (`snowflake.sql.query`), a GCP one in three parts that begin with `gcp.`.
+- A dataset or bucket made on GCP is in the job's region; set `params.location: US` to keep `US`.
+- `fluid export` takes project, region, database and warehouse from the bindings before the environment (the environment still comes first for a top-level `provider`); pass the global `--project` and `--region` to choose. `AWS_REGION` now comes before `FLUID_REGION`, and `SNOWFLAKE_DATABASE` and the GCP project variables before `FLUID_PROJECT`. A missing region or warehouse is asked for.
+- `fluid generate schedule --scheduler dagster` takes the Snowflake account from `SNOWFLAKE_ACCOUNT`, not from a project `.env`, and refuses a contract bound to another account. Make Snowflake jobs again so that a failure no longer logs the SQL.
+- The warning about a root `providerActions` has the code `ERR_CONTRACT_UNSCHEDULED_PROVIDER_ACTION`. *([forge-cli #1554](https://github.com/Agenticstiger/forge-cli/pull/1554))*
+
+The full list is in the [changelog](https://github.com/Agenticstiger/forge-cli/blob/main/CHANGELOG.md). What is still open stands there under Known issues.
 
 ## Changes in 0.55.0
 

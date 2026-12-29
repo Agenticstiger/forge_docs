@@ -90,6 +90,8 @@ fluid generate iac contract.fluid.yaml --out infra
 fluid apply contract.fluid.yaml --yes
 ```
 
+*(since 0.56.0)* `fluid generate iac` checks the contract against the schema first, as `fluid plan` and `fluid apply` do. A misspelled field such as `polcy` ends with `generate_iac_contract_invalid` and writes no module; earlier releases left the field out without a word. If you applied a module that an earlier release wrote for such a contract, read `tofu plan` before you apply the new one.
+
 `fluid generate iac` prints what it wrote:
 
 ```text
@@ -149,8 +151,10 @@ The file holds no secret: it tells the Google auth library to exchange the insta
 
 | Field | When it is omitted |
 |---|---|
-| `location.project` | `tofu` uses the provider's project (`GOOGLE_PROJECT`, `GOOGLE_CLOUD_PROJECT`, `GCLOUD_PROJECT`, `CLOUDSDK_CORE_PROJECT`). The build's load job reads the same variables. |
+| `location.project` | `tofu` uses the provider's project (`GOOGLE_PROJECT`, `GOOGLE_CLOUD_PROJECT`, `GCLOUD_PROJECT`, `CLOUDSDK_CORE_PROJECT`). The build's load job reads the same variables. *(since 0.56.0)* When none of them is set, a DuckDB or inline-SQL build stops before it reads its source: the project of your credentials is not used. dlt also reads `GCP_PROJECT`, `BIGQUERY_PROJECT` and `PROJECT_ID`, and dbt reads `FLUID_PROJECT` and `GCP_PROJECT`. |
 | `location.region` | The dataset is created in BigQuery's `US` multi-region. With a `sovereignty` block the contract is refused instead (below). |
+
+*(since 0.56.0)* `fluid diff`, `fluid export`, `fluid generate schedule` and the planner behind `fluid apply` do not use the project of your Application Default Credentials either. `fluid diff` takes `--project` first, whose default is `FLUID_PROJECT`, then the contract, then the four variables above. `fluid export` and `fluid generate schedule` take a `--project` that you type, then the contract, the four variables, then `FLUID_PROJECT`. The planner behind `fluid apply` takes the contract, then the variables. `fluid diff` and `fluid export` stop when nothing names a project. With none named, the module of `fluid generate iac` and `fluid apply` leaves out what `execution.trigger` adds, such as a Cloud Scheduler job, and warns.
 
 ::: warning Before 0.16.2
 `binding.location.project` was ignored by the GCP module, so resources went to the ambient project. If you applied a contract that names a project with an earlier release, check where its datasets live before the next apply.
@@ -195,6 +199,16 @@ See [OpenTofu state](../concepts/state.md) for the key and the one-time move fro
 
 *(since 0.47.0, [forge-cli #1248](https://github.com/Agenticstiger/forge-cli/pull/1248))* With `--env` the state is [that environment's own](../concepts/state.md#one-state-per-environment): a per-contract prefix becomes `fluid/<id>/gcp/<env>`, and local state moves into `.fluid/iac/gcp/<id>/<env>/`. State written before is [asked about once](../concepts/state.md#state-kept-without-an-environment). *(since 0.47.0, [forge-cli #1252](https://github.com/Agenticstiger/forge-cli/pull/1252))* A bucket-only `--state-backend gcs://<bucket>` on a contract without a `packaging` block takes the environment too, with the prefix `fluid/<id>/gcp/<env>` and the id as written. State at the bucket's root, which every such contract shared, is [asked about once and checked before it is copied](../concepts/state.md#the-shared-key).
 
+### After the state was lost
+
+*(since 0.56.0)* `fluid apply` and `fluid plan --tofu` keep a live BigQuery table that is partitioned, or that has a decimal with a precision, when the state is gone. Earlier releases planned to delete it and make it again, which the data-loss check stopped. The table is kept when all of this holds:
+
+- its labels name this product, and it is at the declared place;
+- it has the declared partitioning, and the same columns with the same types and modes;
+- the contract gives it no new or shorter expiry.
+
+Labels, descriptions and clustering are brought to the contract in place. Row access policies and policy tags that the table has are not taken back into the state. When a table is not kept, the data-loss check names each difference. For a protected table of this product, or one that names no product, it also gives the command that deletes it, since `--allow-data-loss` does not. For a table of another product it says to name another table in the contract.
+
 ---
 
 ## What `fluid apply` creates
@@ -213,19 +227,41 @@ See [OpenTofu state](../concepts/state.md) for the key and the one-time move fro
 | `binding.encryption.kms` *(0.7.6)* | Cloud KMS key ring and key, used by the dataset and table, and the BigQuery service agent's role on the key ([Encryption](#encryption-at-rest-cmek-0-7-6)) |
 | Any BigQuery table | One `terraform_data` marker per contract ([Decimal precision and scale](#decimal-precision-and-scale)) |
 
-::: warning forge-cli 0.55.0: builds that can lose rows of a BigQuery table
-After a failed `incremental_append` load, the next run skips its rows. A generated dbt model can also get the name of a table that another build fills. Read [who is affected and what to do](../cli/apply.md#apply-mode).
+::: warning forge-cli 0.55.0 and earlier: builds that could lose rows of a BigQuery table
+After a failed `incremental_append` load, the next run skipped its rows. A generated dbt model could also get the name of a table that another build fills. 0.56.0 repairs both, but check the tables that an earlier release built: read [who is affected and what to do](../cli/apply.md#apply-mode).
 :::
 
-::: warning Do not remove a column from a BigQuery table that holds data
-Before you take a column out of a contract, copy its values elsewhere. Keep in the contract every column that the live table has, including one that something else added, such as a dbt model that writes more columns than the contract names.
+::: warning A column that the contract does not name
+*(since 0.56.0)* `fluid apply` stops when a live BigQuery table has a column that the contract does not name, and names the table and its columns. This covers a column you took out of the contract and one that something else added, such as a dbt model that writes more columns than the contract declares.
 
-With forge-cli 0.55.0 and earlier, `fluid apply` deletes a top-level column that the contract does not name, with its data, and does not ask. BigQuery itself refuses to drop a partitioning, clustering or key column, or any column of a table with row access policies. This happens in the default mode and with `--mode create-only`. `fluid plan --tofu` shows it only as one change (`+0 ~1 -0`), and `--mode dry-run` does not stop on it.
+- `fluid apply --mode dry-run` names the table and the columns without changing anything. Run it before the first apply after an upgrade.
+- `fluid plan --tofu` says that the apply will stop, without the names.
+- To keep the column, name it in the contract. To drop it with its values, take it out of the model's SQL too and pass `--allow-data-loss` once. BigQuery itself refuses to drop a partitioning, clustering or key column, or any column of a table with row access policies.
+- A contract that names no columns for the table is not stopped, since nothing is dropped.
+- The second apply that follows a dbt build ([Governance after a dbt build](#governance-after-a-dbt-build)) is not stopped by a column added since the run's first apply. It drops that column and its values, and warns.
 
-To move values into a new column, add the new column to the contract and apply, copy the values, then take the old column out. Do not rename a column in place: a rename would delete the table with all its rows and create it again, so the data-loss check stops it, and `--allow-data-loss` is not the way on.
+To move values into a new column, add the new column to the contract and apply, copy the values, then take the old column out and apply with `--allow-data-loss`. Do not rename a column in place: a rename would delete the table with all its rows and create it again, so the data-loss check stops it, and `--allow-data-loss` is not the way on.
+
+With forge-cli 0.55.0 and earlier, `fluid apply` deletes a top-level column that the contract does not name, with its data, and does not ask. This happens in the default mode and with `--mode create-only`. `fluid plan --tofu` shows it only as one change (`+0 ~1 -0`), and `--mode dry-run` does not stop on it.
 
 If a column is already gone, BigQuery can restore it with time travel ([DROP COLUMN](https://docs.cloud.google.com/bigquery/docs/reference/standard-sql/data-definition-language#alter_table_drop_column_statement)). Time travel covers the past seven days by default, and a dataset can set as few as two ([time travel](https://docs.cloud.google.com/bigquery/docs/time-travel)), so act soon.
 :::
+
+### Two tables of one name
+
+*(since 0.56.0)* Two BigQuery tables of one name in two datasets are both created, and so are names in one dataset that differ only in `-` and `_`. Through 0.55.0 the module held one resource for both, and the last expose in the contract won: the other table was missing.
+
+- Such tables have a new address in the OpenTofu state, with the dataset in it, and so have their row access policies and partition triggers. `fluid apply` reads which table the state holds and moves it. All other addresses are unchanged.
+- A dataset or table that has one name in two projects got one access member for both, so the readers of one had no access. Each project now gets its own, at a new address. `fluid apply` moves the one the state holds and grants the missing one: look at the grants of both exposes before you apply.
+- A missing table is created. One that exists already is adopted and gets the contract's row access policies, so check who could read it. A partitioned table, or one with a decimal that has a precision, is adopted only under the conditions of [After the state was lost](#after-the-state-was-lost).
+- If you apply the module of `fluid generate iac` yourself, run the `tofu state mv` commands it prints before you plan. When one of the two tables later leaves the contract, the other one's address changes back, and a plain `tofu apply` of the new module plans to destroy the table that stays: use `fluid apply`, or move its state first. This applies to unattended pipelines too.
+- Upgrade every runner that shares a state together, and make saved plans again.
+
+For Cloud Storage buckets, Pub/Sub topics and subscriptions, *(since 0.56.0)* two different names that would share one OpenTofu address are refused by `fluid validate`, `fluid plan`, `fluid apply` and `fluid generate iac`, which name both.
+
+### One cloud per apply
+
+*(since 0.56.0)* `fluid plan` and `fluid apply` refuse a contract with a GCP expose beside a `local` one, with `apply_mixed_providers`: one apply uses one provider, and the local one would write the BigQuery table as a file on your machine. Pass `--provider gcp` to plan and apply what is on GCP, and move the local exposes to a contract of their own. `--mode amend-and-build` and `replace-and-build` are not refused.
 
 ### Column types
 
@@ -385,7 +421,7 @@ expose 'orders': BigQuery cannot hold its columns as declared: 'd' is declared '
 Columns 'd', 'e': Declare decimal(p,s) with p of at least 1 and s no larger than p. Column 'f': Declare decimal(p) or decimal(p,s) in digits, for example decimal(18,4).
 ```
 
-**The first plan replaces live tables.** BigQuery cannot give an existing `NUMERIC` column a precision, and the provider plans that change as an update in place, which BigQuery refuses at apply. So forge makes the plan a replacement instead: the first plan after this change replaces each live table that declares a decimal with a precision, once. `fluid apply` refuses it without `--allow-data-loss`, as for any plan that destroys a data-bearing resource. To keep a table as it is, declare the column `decimal` with no arguments. A table adopted into an empty state is replaced the same way, as a partitioned table already is.
+**The first plan replaces live tables.** BigQuery cannot give an existing `NUMERIC` column a precision, and the provider plans that change as an update in place, which BigQuery refuses at apply. So forge makes the plan a replacement instead: the first plan after this change replaces each live table that declares a decimal with a precision, once. `fluid apply` refuses it without `--allow-data-loss`, as for any plan that destroys a data-bearing resource. To keep a table as it is, declare the column `decimal` with no arguments. For a table taken into an empty state, see [After the state was lost](#after-the-state-was-lost).
 
 Each contract with a BigQuery table gains one `terraform_data` resource, named after the product id, as `gold_shop_orders_decimal_parameters` for `gold.shop.orders`, with `_decimal_parameters` added, that records this, so that plan adds one more resource. Every table that declares a parameterised decimal names it in `replace_triggered_by`. After it, a new decimal column, a changed precision and a decimal made bare are planned in place, and a move from `NUMERIC` to `BIGNUMERIC` is planned as a replacement, which `fluid apply` refuses without `--allow-data-loss`.
 
@@ -432,6 +468,8 @@ through it, so the stages cannot disagree about what an expose *is*:
 | 1 | An explicit GCP `binding.format` | `bigquery_table` → BigQuery, `pubsub_topic` → Pub/Sub, an Iceberg format with a derivable bucket → the Iceberg warehouse bucket. Name a Cloud Storage expose with `gcs_file` and `location.bucket` (step 2) |
 | 2 | Otherwise, the shape of `binding.location` on a GCP-platform binding | a `dataset` key → BigQuery, `bucket` → Cloud Storage, `topic` → Pub/Sub |
 | 3 | Neither matched | the expose resolves to no GCP resource, and `fluid validate` reports it |
+
+*(since 0.56.0)* The platform is read before the format. An expose on `local`, `aws` or another platform gets no Google Cloud resource, even with a format such as `iceberg` or `bigquery_table`; earlier releases made one. An expose that names no platform is unchanged. If an earlier apply made such a resource, the next plan removes it and `fluid apply` stops without `--allow-data-loss`. With the flag a bucket is removed with everything in it, unless its binding has a `location.path`: such a bucket has to be empty first. To keep a resource, take it out of the state with `tofu state rm` before the apply, a table together with its dataset.
 
 Step 2 is what stops a `platform: gcp` expose whose `format` is absent, or is the
 schema-valid `gcs_file`, from emitting nothing. The platform token goes through the
@@ -502,6 +540,8 @@ exposes:
   product's data with it.
 
 Retention, keys, column restrictions and row filters are refused on an Iceberg binding: they apply only to a BigQuery table.
+
+*(since 0.56.0)* `location.bucket` is the name of a bucket alone. An address or a folder, such as `gs://my-lake`, `my-lake/` or `my-lake/raw`, is refused by `fluid validate`, `fluid plan`, `fluid apply` and `fluid generate iac` (`bucket_is_an_address`), and the message gives the name to write. Put a folder in `location.path`. A BigQuery Iceberg table that already exists under an address with a slash in it, such as `gs://my-lake//orders`, would move: to keep it there, also write that address in `location.warehouse`.
 
 **A table in another catalog.** *(forge-cli [#707](https://github.com/Agenticstiger/forge-cli/pull/707), since 0.20.0)* BigLake metastore is the catalog this section describes, and the one an Iceberg expose gets with no `location.catalog` or with `catalog: bigquery`. An expose that names another catalog (`lakekeeper`, `rest`, `nessie`, ...) is not a BigLake table: `catalogs.yml` leaves it out, with a warning, instead of having dbt write a second table under the name that catalog owns. `fluid validate` accepts that catalog's warehouse name (`warehouse: analytics`), and refuses a warehouse in another object store (`s3://`, `abfss://`), since a `platform: gcp` table cannot live there. *([forge-cli #711](https://github.com/Agenticstiger/forge-cli/pull/711), since 0.20.0)* When a Kafka Connect or embedded Debezium Server build writes a `lakekeeper`, `polaris` or `unity` expose, a `gs://` warehouse is refused too, because those catalogs address a warehouse by name; see [What a Lakekeeper, Polaris or Unity sink needs](../advanced/source-aligned-acquisition.md#what-a-lakekeeper-polaris-or-unity-sink-needs). A streaming sink with no `location.catalog` on GCP writes through a REST catalog, not BigLake. See [Iceberg catalogs](../advanced/source-aligned-acquisition.md#iceberg-catalogs-location-catalog). On 0.19.0 and earlier, an expose naming another catalog became a BigLake table, and a warehouse name failed validation.
 
@@ -609,7 +649,7 @@ The SQL can also read an upstream product's BigQuery table. Name it in `consumes
 Refused before the SQL runs (`EmbeddedSqlLandingError`):
 
 - a landing on GCS, `gs://`, Azure, Snowflake or Databricks;
-- a second expose in `outputs` bound to a cloud store or warehouse (this path lands only the first);
+- a second expose in `outputs` bound to a cloud store or warehouse (this path lands only the first), and *(since 0.56.0)* to `postgres`, `kubernetes` or another platform the build cannot write;
 - a landing that is one of the build's own inputs;
 - an expose with `policy.privacy.masking` (`MaskingNotAppliedError`): this path does not apply masking, so a masked gold table must be built another way.
 
@@ -660,7 +700,69 @@ exposes:
           type: STRING
 ```
 
-Refused before any work runs: more than one stream, a sink format other than `parquet`, a source mode other than `full_refresh` or `incremental_append`, and an install without the `gcp` extra (`loading into BigQuery needs the gcp extra: pip install 'data-product-forge[gcp]'`). Masking in `policy.privacy.masking` is applied before the file is staged. See [source-aligned acquisition](../advanced/source-aligned-acquisition.md#masking-at-landing). A downstream product that reads this table through `consumes[]` is shown in [the same chain on S3 and BigQuery](../recipes/consumes-contract-to-contract.md#the-same-chain-on-s3-and-bigquery).
+Refused before any work runs: more than one stream, a sink format other than `parquet`, a source mode other than `full_refresh` or `incremental_append`, and an install without the `gcp` extra (`loading into BigQuery needs the gcp extra: pip install 'data-product-forge[gcp]'`). *(since 0.56.0)* The build also stops when nothing names the project ([Project and region](#project-and-region-are-binding-fields)), and two acquisition builds without an `id` are refused: give each an `id`. Masking in `policy.privacy.masking` is applied before the file is staged. See [source-aligned acquisition](../advanced/source-aligned-acquisition.md#masking-at-landing). A downstream product that reads this table through `consumes[]` is shown in [the same chain on S3 and BigQuery](../recipes/consumes-contract-to-contract.md#the-same-chain-on-s3-and-bigquery).
+
+*(since 0.56.0, [forge-cli #1616](https://github.com/Agenticstiger/forge-cli/pull/1616))* The position of an `incremental_append` build moves after the load, so the rows of a failed or stopped load are read again. When BigQuery finishes a load but its answer does not arrive, rows can be there twice. Rows that an earlier release left out do not come back by themselves: see [Incremental builds](../upgrading.md#incremental-append-0-56-0).
+
+### dlt and Meltano into BigQuery
+
+A dlt build (`properties.dlt.destination: bigquery`) and a Meltano build create their BigQuery dataset themselves when it does not exist. dlt can also create a `<dataset>_staging` dataset for some loads. Set dlt's dataset with `properties.dlt.dataset_name`.
+
+*(since 0.56.0)*
+
+- **Region.** The dataset is created in the region of the binding (`location.region`). A location in dlt's own settings or in `properties.meltano.target_config` wins over it. When neither the binding nor the engine's settings name one, it is `US`.
+- **Project (dlt).** The build writes to the binding's `location.project`, then `GOOGLE_PROJECT`, `GOOGLE_CLOUD_PROJECT`, `GCLOUD_PROJECT`, `CLOUDSDK_CORE_PROJECT`, `GCP_PROJECT`, `BIGQUERY_PROJECT` or `PROJECT_ID`. A project that dlt's own settings name wins over the binding. When none names one, it stops before it opens its source. The project of your credentials is not used.
+- **One place per build.** A build whose BigQuery outputs are in different projects or regions is refused. A project or region that the build's own settings name is not compared.
+- **A local store is no success.** A dlt build without `properties.dlt.destination`, and an Airbyte build in embedded mode for which forge finds no PyAirbyte cache (BigQuery is one such case), fail before they read a row.
+
+Through 0.55.0 forge did not pass the binding's region to these engines, so the dataset was created in `US` unless the engine was told otherwise, and a dlt build with `destination: bigquery` did not read the binding's project.
+
+::: warning Check where your datasets are
+If your data must stay in a region, look at each dataset that a dlt or Meltano build loads:
+
+```bash
+bq show --format=prettyjson <project>:<dataset>
+```
+
+BigQuery cannot move a dataset, and it runs a load only where the dataset is, so a build whose binding names another region fails on an old dataset. Either load into a new one (a new `properties.dlt.dataset_name` for dlt; for Meltano another `location.dataset` with the platform `bigquery`, or another `dataset` in `properties.meltano.target_config` with `gcp`), or keep the old place with `DESTINATION__BIGQUERY__LOCATION` for dlt, or `location` in `properties.meltano.target_config`, which wins over `BIGQUERY_LOCATION`.
+:::
+
+When you upgrade a dlt build:
+
+- It can write into another project than before. To stay, set `DESTINATION__BIGQUERY__PROJECT_ID`, or `project_id` under `[destination.bigquery]` in dlt's own files. For a destination with a name of its own, that name replaces `BIGQUERY` in the variables. An Airflow DAG from `fluid generate schedule` does not pass `DESTINATION__...` variables to the build: name them in `FLUID_DAG_ENV_PASSTHROUGH` on the worker, or use dlt's files.
+- dlt's working folder is now `.fluid/dlt/<product>/<build>/bigquery-<id>`, one for each project, region and dataset. An incremental load goes on where it was when all three stay the same, because dlt reads its position from `_dlt_pipeline_state` and `_dlt_loads` in the dataset. If those tables were deleted, or the place changes, the first run loads all rows.
+- When an earlier run left rows that it did not load, the build stops and says which folder to move or delete. With `restore_from_destination` switched off, or a `DLT_DATA_DIR` of your own, the build stays in its folder; set a new `properties.dlt.pipeline_name` there when the project, region or dataset changes, or only newer rows arrive.
+
+### dbt on BigQuery
+
+*(since 0.56.0)* The `profiles.yml` that forge writes takes the project and location from the contract:
+
+| Setting | Order |
+|---|---|
+| Project | `execution.runtime.resources.project`, then the project of the build's tables, then `GOOGLE_PROJECT`, `GOOGLE_CLOUD_PROJECT`, `GCLOUD_PROJECT`, `CLOUDSDK_CORE_PROJECT`, `FLUID_PROJECT`, `GCP_PROJECT` |
+| Location | `execution.runtime.resources.location`, then the region of the build's datasets, then `GCP_REGION`, then `US` |
+
+With no project at all the build stops. It also stops when the build's datasets are in several locations, or when two exposes of one dataset name different regions. `fluid apply` passes the project and location of the contract it applies, `--env` overlay included, in `FLUID_DBT_PROJECT` and `FLUID_DBT_LOCATION`; set them yourself when you run dbt on your own for another environment. A dbt project generated before keeps its old `profiles.yml`: save your changes and run `fluid generate transformation --overwrite`.
+
+**Layout.** A generated model whose name is the declared table's name also names `partition_by`, `cluster_by` and the product's labels, and gets an enforced dbt model contract when the table has a required column. So dbt stops a build whose columns or types differ from the contract. Some models get no model contract, such as those of the modelling techniques `dimensional` and `data_vault_2`; the command names them. `fluid generate transformation` warns when a model does not get the layout. For a table that a generated model fills, it refuses `lifecycle.expire: true` without `location.partitionBy`, and a partition or cluster column whose name needs quotes, such as `order`.
+
+If dbt already rebuilt such a table with an earlier release, it may have lost its partitions, which `fluid apply` cannot give back. Copy the table first, into a dataset without a default expiry, then generate the project again, rebuild only that model (`dbt build --select <model>`, with `--full-refresh` when it is incremental), run `fluid apply`, and keep the copy until you have checked the new table. Do not use `--allow-data-loss` for this.
+
+**Tables no model builds.** A generated model is named after the expose or the build. When `location.table` is another name, dbt fills a second table and the declared one stays as it is. `fluid generate transformation` says so, and `fluid validate` gives the same as a note for what it can read from the contract. For a build with a `repository` whose SQL does not stand in the contract, `fluid validate` says nothing: run `fluid generate transformation` to see it.
+
+**Models without SQL.** A placeholder model in a project generated with 0.56.0 stops when its table holds a row or is not a table. A project generated earlier has no such check: do not run dbt in it while a model has no SQL of its own.
+
+<a id="dbt-governed-table-0-56-0"></a>
+
+**Tables with row filters or column restrictions.** *(since 0.56.0)* dbt takes `alias`, `schema`, `dataset`, `database` and `project` of a `config()` in a model's SQL before the names that forge writes. For a table with `rowFilters` or `columnRestrictions`, the rows would then land in a table without its row access policies and policy tags.
+
+- `fluid generate transformation` refuses such SQL where it can read it in the contract, unless it repeats the declared name or project as they stand there. `fluid validate` does not look at it.
+- `fluid apply` asks dbt which table each of these models builds before it starts a build in a generated project. It stops when that is another table, or when the model is a view. Where the binding has a variable that is not set, or not written as `{{ env.NAME }}`, it warns and does not ask dbt. It checks the tables a build names in `outputs`, or, for a build whose `outputs` name no expose, all that no other build names; for a filled-in model of any other table it only warns.
+- The generated model of such a table is a table, also when the name of its stage reads like a staging or intermediate one.
+
+Ways on: take those settings out of the SQL, since the contract names the table in `binding.location`. The table dbt filled before stays, without the policies: look who can read it, and delete it when you no longer need it. Name `project` in `binding.location`: without it the build takes `GOOGLE_PROJECT`, `GOOGLE_CLOUD_PROJECT`, `GCLOUD_PROJECT` or `CLOUDSDK_CORE_PROJECT`, and stops when none is set. A dbt build fills one dataset: give such tables in different datasets a build each, with its own `repository` and its `dataset` in `execution.runtime.resources`.
+
+**Known issue: one folder for two dbt builds.** With two builds with a `repository` each, generated into one folder with `-o`, `fluid generate transformation` writes the second build without a word. The profile then names the dataset of the second build, so in its run dbt builds the first build's table in that other dataset, without its row access policies and policy tags, and `fluid apply` does not stop it. Give each build a folder of its own.
 
 ### Load location and emulators
 
@@ -790,7 +892,7 @@ A row access policy and a column restriction count only the grants that cover th
 
 *(since 0.50.2, [forge-cli #1320](https://github.com/Agenticstiger/forge-cli/pull/1320))* `fluid validate` prints the warning that every platform gets for such a grant beside this error: see [Governance binding checks](../cli/validate.md#governance-binding-checks-since-0-17-0).
 
-[`fluid policy compile`](../cli/policy-compile.md#scoping-a-grant-to-exposes) compiles no binding for it and warns, naming the grant.
+[`fluid policy compile`](../cli/policy-compile.md#scoping-a-grant-to-exposes) warns, naming the grant. *(since 0.56.0)* It lists no Google Cloud access at all for a contract that `fluid apply` refuses, since nothing of it is deployed, and a second warning gives the reason. Its Google Cloud entries are now read from the module itself, so they name the identities and roles that are deployed.
 
 Two of them as they print. `fluid validate` for a grant scoped to an `exposeId` that no expose has, and `fluid generate iac` for a grant that names `books` in a bucket that also holds `maps`:
 
@@ -837,18 +939,16 @@ Removing a grant or a policy tag deletes no data, so it applies without `--allow
 
 #### `metadata.policies` is deprecated
 
-The legacy `metadata.policies` mapping still emits, so existing out-of-tree
-contracts keep working, but it has never been schema-valid and fails
-`fluid validate`. Migrate to `accessPolicy`. Both surfaces are read, so a contract
-mid-migration does not drop half its grants; duplicate grants collapse. See
+The legacy `metadata.policies` mapping has never been schema-valid. Migrate to
+`accessPolicy`. See
 [Release Notes `0.13.0`](../RELEASE_NOTES_0.13.0.md#accesspolicy-is-now-the-iac-access-grant-surface).
 
 *([forge-cli #714](https://github.com/Agenticstiger/forge-cli/pull/714), since 0.20.0)*
-`fluid apply` now validates the contract before it plans, so a contract that still
+`fluid apply` validates the contract before it plans, so a contract that still
 carries `metadata.policies` stops with `apply_contract_invalid`
-(`metadata: Additional properties are not allowed ('policies' was unexpected)`)
-instead of applying. Only `fluid generate iac`, which does not validate, still emits
-it. See [Contract validation](../cli/apply.md#contract-validation).
+(`metadata: Additional properties are not allowed ('policies' was unexpected)`).
+*(since 0.56.0)* `fluid generate iac` refuses it too; through 0.55.0 it still emitted
+the grants. See [Contract validation](../cli/apply.md#contract-validation).
 
 ### Shared vs. isolated containers
 
@@ -911,6 +1011,14 @@ A denied principal gets an error on the restricted columns, and `SELECT * EXCEPT
 User has neither fine-grained reader nor masked get permission to get data protected by policy tag "<taxonomy> : <tag>" on column <project>.<dataset>.<table>.<column>.
 ```
 
+*(since 0.56.0)* Two tables of one contract whose dataset, table and column names join to the same text, such as `loans` in dataset `a_b` and `b_loans` in dataset `a`, are refused: they would share one policy tag, and a tag has one list of readers. `fluid validate` prints:
+
+```text
+ 1. exposes[b] and exposes[a] restrict the column 'email' of two tables, 'my-project-id.a.b_loans' and 'my-project-id.a_b.loans', whose names give one BigQuery policy tag, and a tag has one list of readers. Rename one of the tables or datasets, so that the names differ in more than '-', '.' and '_'. Or, for one table name in two projects, put them in datasets with different names.
+```
+
+`fluid plan` and `fluid apply` refuse it too. Through 0.55.0 (from 0.17.0) the two tables got one tag, so the readers of one could read the other's column. After you rename and apply, look in the Google Cloud console, under the policy tag's permissions, at who could read it until then. Two exposes that name the same dataset and table are one table, unless they name two different projects.
+
 `fluid policy-apply` is a different path, and it changes nothing on GCP: it reports the compiled bindings and returns `applied: 0`. Both the dataset IAM and the policy tags that enforce column restrictions are provisioned by `fluid apply`. See [`fluid policy apply`](../cli/policy-apply.md#what-each-provider-does).
 
 ### Row filters
@@ -939,7 +1047,7 @@ dbt-bigquery builds a `table` model, and an `incremental` model under `--full-re
 
 - The run uses the OpenTofu engine with the GCP module.
 - The selected builds include a dbt project that the run builds itself.
-- The contract governs a BigQuery table with [row filters](#row-filters) or [column restrictions](#column-restrictions-policy-tags).
+- The contract governs a BigQuery table with [row filters](#row-filters) or [column restrictions](#column-restrictions-policy-tags), or *(since 0.56.0)* a BigQuery table whose partitions expire ([Retention](#retention-0-7-6)).
 
 The second apply also runs after a failed build, because a build that failed part way may already have rebuilt a table. A dry run, a `--build-id` that names another build, inline `properties.sql` and a dbt job that runs in a Databricks workspace apply nothing again. Inline SQL runs as forge's own build, whose load keeps the policies.
 
@@ -949,8 +1057,9 @@ You see it as a second `tofu` run. `fluid apply` prints this line before it:
   A dbt build can recreate a governed BigQuery table, which drops its row access policies and policy tags: applying them again.
 ```
 
-- **The data-loss gate stays on.** The second apply ignores `--allow-data-loss`. A change that would replace the table is refused, not run, and the run fails with `apply_governance_after_build_refused`. It says the governed table the build rebuilt stays without its policies and that `--allow-data-loss` does not apply to this step.
-- **What to change.** The dbt model does not build the contract's schema, for example a `NULLABLE` column where the contract marks it required. Make the model build the same column types and modes, then run `fluid apply` again.
+- **Partition expiry comes back.** *(since 0.56.0)* A full dbt build leaves a table without the expiry, which the generated project does not name. The second apply sets it again on a table that dbt built with its partitions. For a table that is not governed, `fluid apply` says `A dbt build can recreate a BigQuery table, which drops its partition expiry`. If you run dbt without `fluid apply`, run `fluid apply` after each full build.
+- **The data-loss gate stays on.** The second apply ignores `--allow-data-loss`. A change that would replace the table is refused, not run, and the run fails with `apply_governance_after_build_refused`. It says the governed table the build rebuilt stays without its policies and that `--allow-data-loss` does not apply to this step. For a table that only has an expiry, the message says instead that its old rows do not expire.
+- **What to change.** The dbt model does not build the contract's schema, for example a `NULLABLE` column where the contract marks it required. Make the model build the same column types and modes, and the contract's partitions (`partition_by`), then run `fluid apply` again.
 - **A saved plan.** With a plan from `fluid plan --tofu`, the second apply plans afresh from the plan's verified contract, because the saved plan was made before the build.
 - **A window remains.** Between the build and the second apply the table is readable without its policies. An `incremental` model with the `merge` or `insert_overwrite` strategy, run without `--full-refresh`, keeps them throughout.
 

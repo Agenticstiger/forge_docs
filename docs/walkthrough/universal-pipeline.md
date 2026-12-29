@@ -2,7 +2,7 @@
 
 One hand-written Jenkinsfile for every provider, with no provider branches in it: the contract's `binding.platform` selects the provider.
 
-**Docs baseline:** CLI `0.55.0`
+**Docs baseline:** CLI `0.56.0`
 
 ::: tip Starting a new pipeline?
 `fluid generate ci --system jenkins` writes a pipeline for you that runs the bundle chain, checks the digests between stages and gives every parameter a default, so the first build runs with them. See [Jenkins CI/CD](./jenkins-cicd.md) and [The 11-stage pipeline](./11-stage-pipeline.md). This page is for teams that keep a Jenkinsfile of their own and want one that does not change per cloud.
@@ -449,7 +449,7 @@ The command exits 2 on an incompatibility and 1 for a missing or unreadable base
 ### Prerequisites
 
 - Jenkins with Docker Pipeline plugin
-- A Docker image with the `fluid` CLI installed (`pip install data-product-forge`, with the extra for your provider) and, for a cloud provider, OpenTofu 1.12.0 or later, in a registry the agents can pull from
+- A Docker image with the `fluid` CLI installed (`pip install data-product-forge`, with the extra for your provider) on Python 3.11 or later *(since 0.56.0, [forge-cli #1614](https://github.com/Agenticstiger/forge-cli/pull/1614))* and, for a cloud provider, OpenTofu 1.12.0 or later, in a registry the agents can pull from
 - One Secret File credential per provider environment
 
 ### Creating a Pipeline Job

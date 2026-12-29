@@ -54,6 +54,8 @@ Output from a real dry run on 0.37.0, on two small files: a job that reads `raw.
 Dry run: nothing was written. 1 file(s) would be written.
 ```
 
+*(since 0.56.0)* No `fluid import` writes over a file that holds something else. It stops, names the file and writes nothing, and `--force` replaces it. A file that already holds what the import would write stops nothing. A pipeline that imports into the same file again and again needs `--force`. A symbolic link at that place is refused, with `--force` too.
+
 The proposal is a starting point. The code cannot state some things, such as column lists or a Snowflake warehouse. The report lists them under **Used defaults**, and the contract is still written.
 
 ## What is read
@@ -506,7 +508,8 @@ The entry point names an object: a class (built with no arguments), an instance,
 | `import_to_contract(source, *, options)` | One of these two | Returns `(contract, report)` |
 | `import_to_contracts(source, *, options)` | One of these two | Returns `([contract, ...], report)` for a tool that splits a source into products |
 | `can_import(source)` | No | Returns whether the source is one this importer reads |
-| `guards_overwrite = True` | No | The command refuses to replace a file that differs from what the plugin writes, unless `--force` |
+
+*(since 0.56.0)* The command guards a plugin's files as it does its own, so a plugin needs no `guards_overwrite`. A placeholder (`{{ ... }}`) that a plugin puts in a name or a text, outside SQL, a connection or a task's arguments, is written apart, so nothing fills it in.
 
 The report is any object with four lists: `mapped_one_to_one`, `required_defaults`, `unsupported` and `notes`. It can also be `None`. `options` holds:
 

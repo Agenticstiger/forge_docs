@@ -73,6 +73,8 @@ Validation Notes:
 - `--format json` lists the notes under `notes`, after `warnings`. A run with no note has no `notes` key.
 - *(since 0.47.0, [forge-cli #1244](https://github.com/Agenticstiger/forge-cli/pull/1244))* A data quality rule that `fluid validate` can tell from the contract will not be executed (`ERR_CONTRACT_DQ_RULE_NOT_EXECUTED`) is a note when its severity is `warn` or `info`, and a warning when it is `error` or `critical`, so `--strict` fails only for a rule that was meant to block. Through 0.46.0 every such finding was a warning whatever the severity, so `--strict` failed on a `warn` rule too (checked on 0.46.0 with a `warn` uniqueness rule that lists a column twice). A tool that reads only the `warnings` of `--format json` reads `notes` as well. The `issues` entry of either carries `ERR_CONTRACT_DQ_RULE_NOT_EXECUTED`, with `severity` `warning` or `note`. See [Rules that are not executed](./test.md#rules-that-are-not-executed).
 
+*(since 0.56.0)* A description that holds a value its surroundings name as a credential is a warning that names the field, and `--strict` makes it an error. A link with `sign=`, `auth=`, `pass=` or `key=` in it is such a value too. In a description that is one text, two forms of `key=` stay: plain words of up to 20 letters (`?key=opening-hours`), and a name of up to 10 capitals, with or without a number behind a dash (`?key=LIB-123`).
+
 ### Masking that nothing applies
 
 *(since 0.47.0, [forge-cli #1255](https://github.com/Agenticstiger/forge-cli/pull/1255))* An expose that declares `policy.privacy.masking` on a platform that does not apply it draws a note, not a warning. A note does not fail `--strict` and does not stop `fluid ship`: the run exits `0`. In `--format json` the finding is in `issues` with `severity` `note`, the `pointer` `/exposes/0` (the index of the expose) and a `fix` of its own.
@@ -176,9 +178,13 @@ Validation Errors:
 - A region written `{{ env.NAME }}` whose variable name reads as a secret's (password, secret, token, key, auth and the like), such as `{{ env.SHELF_TOKEN }}`. Such a variable is never filled in, so the region could never be compared. It failed only at `fluid apply` before. Write the region, or name a variable that does not read as a secret's.
 - A `sovereignty.jurisdiction` that needs a region the tables cannot place. The tables now know `usgovvirginia` and `usgovarizona` (jurisdiction `US-GOV`, as the AWS GovCloud regions), `qatarcentral` (`QA`), and `italynorth`, `polandcentral` and `spaincentral` (`EU`), for Snowflake and Azure bindings alike. A contract with `jurisdiction: US` in `usgovvirginia` fails the check, or warns under `enforcementMode: advisory`: see [Region tables](../providers/snowflake.md#the-region-is-checked-against-the-account).
 
+### The account
+
+*(since 0.56.0, [forge-cli #1528](https://github.com/Agenticstiger/forge-cli/pull/1528))* `binding.location.account` (or `binding.properties.account`) must be a Snowflake account identifier. One that is not (a locator with `_`, a cloud with no region), two different names or locators on the Snowflake exposes, and a variable whose name reads as a secret's stop here, as `snowflake-account`. An account written `{{ env.NAME }}` is judged once it is filled in, by `fluid plan`, `fluid generate iac` and `fluid apply`, so `fluid validate` passes it. Whether it is the account the settings name is checked by [`fluid apply` and `fluid plan --tofu`](../providers/snowflake.md#the-binding-s-account).
+
 ### A name that cannot be quoted
 
-*(since 0.54.0, [forge-cli #1422](https://github.com/Agenticstiger/forge-cli/pull/1422))* The database, schema, table or view of a Snowflake expose, the warehouse the module creates, an external volume the binding names and a `security.policies` name are refused when Snowflake cannot take them quoted: a double quote, a control, format or line separator character, or more than 255 characters. `fluid validate` names the part of the contract and exits `1`:
+*(since 0.54.0, [forge-cli #1422](https://github.com/Agenticstiger/forge-cli/pull/1422))* The database, schema, table or view of a Snowflake expose, the warehouse the module creates, and an external volume the binding names are refused when Snowflake cannot take them quoted: a double quote, a control, format or line separator character, or more than 255 characters. `fluid validate` names the part of the contract and exits `1`:
 
 ```text
 Validation Errors:
@@ -186,7 +192,7 @@ Validation Errors:
  1. exposes[0].binding.location.table cannot be written as a quoted Snowflake name: it has a double quote. Remove the double quote, control or format character from the name, or shorten it to 255 characters or fewer.
 ```
 
-`fluid plan`, `fluid apply` and `fluid generate iac` stop on the expose, warehouse and volume names, and also on the name of an `orchestration.tasks` task, which `fluid validate` does not read. A `security.policies` name sits in a block the schema rejects, so plan and apply stop on that error first. See [Names Snowflake cannot take](../providers/snowflake.md#names-snowflake-cannot-take).
+`fluid plan`, `fluid apply` and `fluid generate iac` stop on the expose, warehouse and volume names, and also on the name of an `orchestration.tasks` task, which `fluid validate` does not read. See [Names Snowflake cannot take](../providers/snowflake.md#names-snowflake-cannot-take).
 
 ### Snowflake tasks
 
@@ -206,22 +212,7 @@ Validation Errors:
 
 ### A policy name that cannot be quoted
 
-*(since 0.54.0, [forge-cli #1460](https://github.com/Agenticstiger/forge-cli/pull/1460))* A masking or row access policy name in the top-level `security.policies` block is refused when Snowflake cannot take it quoted: a name with a double quote, a control, format, surrogate, line separator or paragraph separator character (a zero-width character and a right-to-left override are format characters), or more than 255 characters. Through 0.53.0 such a name was written into the module as it stood. The schema rejects the `security` block itself (see [Snowflake-Native Security](../providers/snowflake.md#snowflake-native-security)), so `fluid validate` lists the name beside that error, names the part of the contract, and exits `1`:
-
-```text
- 2. security.policies.row_access[0].name cannot be written as a quoted Snowflake name: it has a double quote. Remove the double quote, control or format character from the name, or shorten it to 255 characters or fewer.
-```
-
-`fluid generate iac`, which does not validate against the schema, stops on the same name with the kind `snowflake-identifier-invalid`:
-
-```text
-❌ unsupported_binding  [ERR_UNSUPPORTED_BINDING]
-  kind: snowflake-identifier-invalid
-  error: security.policies.row_access[0].name cannot be written as a quoted Snowflake name: it has a double quote.
-  remediation: ['Remove the double quote, control or format character from the name, or shorten it to 255 characters or fewer.']
-```
-
-The reason names the character or the length: `it has a control character (U+0009)`, `it has a format character (U+202E)`, `it is 300 characters long, more than 255`, and `it is not text` for a value that is a list, a mapping, a boolean or a decimal number. A name with a space, a dot or a `$` passes, since Snowflake takes any text between double quotes. A policy that `policy.authz.columnRestrictions` or `policy.authz.rowFilters` derives gets a name that forge makes, so it is never refused.
+*(since 0.56.0, [forge-cli #1594](https://github.com/Agenticstiger/forge-cli/pull/1594))* No contract version has a top-level `security` block, so the schema refuses it, and `fluid validate`, `fluid plan`, `fluid apply` and `fluid generate iac` stop on that error. The names of a `security.policies` block are no longer checked, because nothing reads the block. forge-cli 0.54.0 and 0.55.0 checked them, and their `fluid generate iac` wrote the block into the module; see [Upgrading](../upgrading.md) before you remove the block from a contract whose module you applied. Declare masks and row filters in `policy.authz.columnRestrictions` and `policy.authz.rowFilters`. A policy that these derive gets a name that forge makes, so its name is never refused.
 
 ### Semantics a semantic view cannot hold
 
@@ -232,6 +223,18 @@ Validation Notes:
 =================
  1. exposes[loans] (table LOANS): no semantic view is written for it, as its semantics do not fit one; nothing else of the table changes. exposes[loans] semantics.measures[0] (OPEN_COUNT) takes 'sum' over a boolean value: it takes numbers only. Aggregate a number (a CAST to one counts), or use min, max, count or count_distinct.
 ```
+
+### Row expiry
+
+*(since 0.56.0, [forge-cli #1567](https://github.com/Agenticstiger/forge-cli/pull/1567))* `lifecycle.expire: true` on a Snowflake table deletes rows older than `lifecycle.retention`. `fluid validate` refuses it on a view or an Iceberg table, without a `retention`, with a period of zero, without `binding.location.partitionBy`, with an age column that is not one DATE or TIMESTAMP column of the schema, and on two exposes of one table that expire it differently. See [Row expiry](../providers/snowflake.md#row-expiry).
+
+## Declarations refused since 0.56.0
+
+`fluid validate` reports each of these as an error:
+
+- *(since 0.56.0, [forge-cli #1568](https://github.com/Agenticstiger/forge-cli/pull/1568))* **`image_signature`** in `properties.airbyte`, `properties.kafka-connect` or `properties.debezium` of a build. forge-cli does not check the signature, because it does not pick the image that runs. The message says who does and where a signature can be enforced. Remove the block once that is in place.
+- *(since 0.56.0, [forge-cli #1566](https://github.com/Agenticstiger/forge-cli/pull/1566))* **A `binding.location.bucket` written as an address**, such as `s3://lake`, `gs://lake`, `lake/` or `lake/raw`. The message gives the name to write. Put a folder at the start of `location.path`. A Snowflake volume or a BigQuery Iceberg table that exists would move; the message gives the address to set in `location.warehouse` to keep it. The check holds on every platform. `fluid validate` judges only what the contract writes itself. `fluid plan`, `fluid apply` and `fluid generate iac` also judge a `{{ env.NAME }}` by its value where the variable is set.
+- *(since 0.56.0, [forge-cli #1535](https://github.com/Agenticstiger/forge-cli/pull/1535))* **Two `kafka-connect` or `debezium` builds that lead to one connector name** on one Kafka Connect cluster, or two Debezium builds with one `server_name` there. Set `connector_name`, and for Debezium also `server_name`, on one of them.
 
 ## Exit codes
 
@@ -263,8 +266,8 @@ A failure prints a stable `[ERR_<EVENT>]` slug, such as `[ERR_VERSION_BELOW_MINI
 | `--diagnostics` | *(since 0.33.0, [forge-cli #969](https://github.com/Agenticstiger/forge-cli/pull/969))* Report each finding at the file, line and column that wrote the value, with the related place in the root contract. One contract or fragment file at a time. See [Findings at the line that wrote them](#findings-at-the-line-that-wrote-them). |
 | `--list-versions` | List the available schema versions and exit. |
 | `--show-schema` | Show the schema used for validation. *(since 0.47.0, [forge-cli #1249](https://github.com/Agenticstiger/forge-cli/pull/1249))* With `--format json` it prints the schema as one JSON document with no header, followed by the validation result as a second document, and keeps every string of the schema as it is. Through 0.46.0 it printed a readable view even with `--format json`. The text format is unchanged. |
-| `--probe` | Accepted and ignored. See [`--probe`](#probe-is-accepted-and-does-nothing). |
-| `--report PATH` | Write the structured report of a `.tgz` bundle validation to `PATH`, in addition to stdout. A single contract writes no report file; see [Validating a bundle](#validating-a-bundle-tgz). |
+| `--probe` | *(since 0.56.0, [forge-cli #1523](https://github.com/Agenticstiger/forge-cli/pull/1523))* Refused: the run exits `1`. Through 0.55.0 it was accepted and ignored. See [`--probe`](#probe-is-accepted-and-does-nothing). |
+| `--report PATH` | Write a structured JSON report to `PATH`, in addition to stdout. *(since 0.56.0, [forge-cli #1523](https://github.com/Agenticstiger/forge-cli/pull/1523))* This holds for a `.tgz` bundle, a contract file and a workspace. Through 0.55.0 only a bundle wrote one. See [Validating a bundle](#validating-a-bundle-tgz). |
 | `--fail-fast` | When validating a `.tgz` bundle, stop at the first error. The default collects every finding, so one bad file does not hide the others. Warnings and infos never stop the traversal. No effect on a single contract. |
 
 ## Validating without a contract path
@@ -286,25 +289,16 @@ All 1 product valid.
 
 When there is no workspace, it validates `contract.fluid.yaml` in the current directory. With neither, it fails with `contract_required`.
 
-::: warning The workspace form runs the schema check only
-As of 0.18.1, the per-product check in workspace mode is JSON Schema validation. It does not run sovereignty and agent-policy checks, the rules described in [Governance binding checks](#governance-binding-checks-since-0-17-0), the Iceberg and GCP binding checks, packaging, semantics, composition or plugin validators, and it ignores `--probe`, `--report`, `--format json`, `--min-version`, `--max-version` and `--schema-version`. `--strict`, `--offline` and `--env` are honored, and a failing product prints only its first three errors. The contract from the first example on this page, placed in a workspace as `gov/contract.fluid.yaml`, fails with two errors when you pass its path, and the workspace form reports it valid:
+*(since 0.56.0, [forge-cli #1523](https://github.com/Agenticstiger/forge-cli/pull/1523))* Each product is checked as `fluid validate <its contract>` checks it: the schema, the contract rules and the plugin checks.
 
-```text
-$ fluid validate gov/contract.fluid.yaml
-❌ Invalid FLUID contract (2 error(s)) (schema v0.7.6)
-...
+- `--schema-version`, `--min-version` and `--max-version` hold for every product.
+- `--format json` prints one result per product, and `--report` writes them.
+- `--quiet` prints only the products that fail, and a product with an overlay warning.
+- `--strict` fails a product on any warning.
+- `--show-schema` shows the schema of one contract, so it is refused here.
+- The listing shows the first three errors and warnings of a product and counts the rest.
 
-$ fluid validate
-
-Validating 1 product in workspace 'ws3'...
-
-  ✅ gov                  valid (0.7.6)
-
-All 1 product valid.
-```
-
-In a workspace, give `fluid validate` the path of each contract you want fully checked. This includes any CI job that gates on `--min-version` or `--max-version`: in the workspace form those flags do nothing and the job passes.
-:::
+Through 0.55.0 the workspace form ran the schema check only, and it ignored `--report`, `--format json`, `--min-version`, `--max-version` and `--schema-version`. A CI job that gates on the workspace form can fail after the upgrade. Run `fluid validate` on the contract that fails to see all its findings.
 
 ## `--env` and environment overlays
 
@@ -313,17 +307,30 @@ In a workspace, give `fluid validate` the path of each contract you want fully c
 | Situation | Result |
 | --- | --- |
 | `--env dev`, no `dev` overlay | An `overlay_base_env` notice. `dev` is the base by convention, so validation continues on the base contract. |
-| `--env gcp`, no `gcp` overlay | A warning, `overlay_not_found`, naming the overlays that do exist and the platform the base is bound to. Validation continues on the **base** contract unchanged. |
+| `--env gcp`, no `gcp` overlay, and the contract has overlay files or names environments in its `environments` block, `gcp` not among them | *(since 0.56.0, [forge-cli #1523](https://github.com/Agenticstiger/forge-cli/pull/1523))* A warning finding, `ERR_CONTRACT_OVERLAY_MISSING` (`overlay_not_found`), naming the overlays that exist. The result is for the **base** contract. `--strict` fails on it. |
+| `--env gcp`, no `gcp` overlay, and the contract's `environments` block names `gcp` | An `overlay_not_found` log line that says forge-cli applies nothing from that block. The run passes on the base contract, also with `--strict`. |
+| `--env gcp`, and the contract has no overlay files and no `environments` block | An `overlay_not_found` log line that says `--env` changes nothing in the contract. The run passes on the base contract, also with `--strict`. |
 | `--env gcp`, no overlay, and `fluid.workspace.yaml` lists `gcp` under `expected-environments` for this product | The command fails with exit `1`. |
 
-The warning for a missing overlay:
+The warning for a missing overlay, here for a contract whose one overlay is `prod`:
 
-```text
-overlay_not_found: --env 'gcp' matched no overlay for /path/to/solo/contract.fluid.yaml, so the BASE contract is used unchanged (it binds to local, not to 'gcp'). Overlays that exist: none. Add an overlay for it under overlays/ or pass one of the existing environments.
-✅ Valid FLUID contract (schema v0.7.5)
+```bash
+fluid validate contract.fluid.yaml --env prdo --strict
 ```
 
-The warning is a log line, not a validation warning, so it does not fail the run even with `--strict`: `fluid validate contract.fluid.yaml --strict --env gcp` prints it and exits `0`. A mistyped environment name therefore validates cleanly against the base contract. To make a missing overlay a hard error, declare the environments each product is deployed to in the workspace's `fluid.workspace.yaml`:
+```text
+✅ Valid FLUID contract (schema v0.7.5)
+⚠️  1 warning(s)
+Validation completed in 0.310s
+
+Validation Warnings:
+====================
+ 1. overlay_not_found: --env 'prdo' matched no overlay for contract.fluid.yaml, so the BASE contract is used unchanged (it binds to local, not to 'prdo'). Overlays that exist: prod. Add an overlay for it under overlays/ or pass one of the existing environments.
+
+❌ Validation failed: warnings treated as errors (--strict)
+```
+
+Through 0.55.0 this was a log line only, and the run exited `0` under `--strict`. `fluid contract-validation --env` and `fluid test --env` under `--strict`, and `fluid ship --env`, whose validate stage is strict by default, stop on such a name too. `dev` and the name of a platform the base contract binds to pass. Pass an environment the contract has, or add `overlays/<name>.yaml`. To refuse the name without `--strict`, declare the environments each product is deployed to in the workspace's `fluid.workspace.yaml`:
 
 ```yaml
 # fluid.workspace.yaml
@@ -339,9 +346,11 @@ With that in place, `--env gcp` without an overlay is refused:
    [ERR_CONTRACT_LOAD_FAILED]
 ```
 
-Two environments are exempt from the refusal: `dev`, and an environment whose name equals a platform the base contract is already bound to (`--env local` on a contract bound to `local`). The second still draws the `overlay_not_found` warning. A contract's own `environments` block does not refuse: it is schema-valid, the CLI applies nothing from it, and the warning says so when the name appears there.
+Two environments are exempt from the refusal: `dev`, and an environment whose name equals a platform the base contract is already bound to (`--env local` on a contract bound to `local`). *(since 0.56.0)* The second draws the same information line as `dev` and no warning. A contract's own `environments` block does not refuse: it is schema-valid, the CLI applies nothing from it, and the warning says so when the name appears there.
 
 The check lives in the contract loader, which `plan`, `apply`, `verify` and `publish` also use: `fluid apply --env prod` on a contract with no `prod` overlay prints the same warning. See [Per-environment overlays](../recipes/per-environment-overlays.md).
+
+*(since 0.56.0, [forge-cli #1562](https://github.com/Agenticstiger/forge-cli/pull/1562))* An environment named `pr-<number>`, in any case, is reserved for [`fluid preview`](./preview.md), and every command that reads a contract for an environment refuses it with `contract_env_reserved`. Rename such an environment.
 
 *(since 0.22.0, [forge-cli #734](https://github.com/Agenticstiger/forge-cli/pull/734))* An overlay patch that lands on another entry is a validation warning, so `--strict` fails on it. A contract that merges overlays by position (0.7.5 or older, or a 0.7.6 base whose entries lack unique ids) can do that: an overlay written against `builds: [ingest, transform]` patches the wrong build once the base gains one in front.
 
@@ -552,15 +561,14 @@ consumers[0]: 'audience' (who a consumer is, relative to the data's owner) and '
 
 ## Quiet output
 
-`--quiet` is "errors only". Before 0.26.0 it printed nothing at all when a run stopped on an error such as `contract_load_failed`. The error now prints, and the hints, the slug and the documentation link stay hidden:
+`--quiet` is "errors only". *(since 0.56.0, [forge-cli #1546](https://github.com/Agenticstiger/forge-cli/pull/1546))* A run that stops because a contract or a bundle cannot be loaded prints one line on stderr, with what failed:
 
 ```console
-$ fluid validate contract.fluid.yaml --quiet
-❌ Validation error: contract_load_failed
-   error: $ref target not found: nope.yaml (resolved to /work/nope.yaml), at JSON pointer '/builds/0' in /work/contract.fluid.yaml
+$ fluid validate bad.yaml --quiet
+❌ Validation error: contract_load_failed: $ref target not found: nope.yaml (resolved to /work/nope.yaml), at the document root in /work/bad.yaml
 ```
 
-Without `--quiet` the same run adds the `[ERR_CONTRACT_LOAD_FAILED]` line, the suggestions and the link.
+Without `--quiet` the same run also prints the `[ERR_CONTRACT_LOAD_FAILED]` line, the suggestions and the link.
 
 A contract path that does not exist is named in the error: `❌ Contract file not found: missing.fluid.yaml`. Before 0.26.0 the message read `Contract file not found: None`.
 
@@ -575,6 +583,9 @@ A contract path that does not exist is named in the error: `❌ Contract file no
 - *(since 0.52.0, [forge-cli #1375](https://github.com/Agenticstiger/forge-cli/pull/1375))* **`policy.privacy.rowLevelPolicy` on an AWS or GCP expose.** No AWS or GCP emitter reads it, so the module used to be applied with exit `0` and the table was readable without the row-level restriction the contract promised. It is refused now, as on Databricks, and the message names `policy.authz.rowFilters`, which BigQuery (row access policies) and AWS Glue tables (Lake Formation data cells filters) enforce. An Iceberg table that Lakekeeper catalogs is left out, since a query engine enforces the policy there. The refusal's kind is `aws-governance-unmapped` or `gcp-governance-unmapped`.
 
 - *(since 0.55.0, [forge-cli #1499](https://github.com/Agenticstiger/forge-cli/pull/1499))* **Two exposes on one Glue table**, or two database or table names that fold to one key of the module, where `governance.lakeFormation` is on one of the two or both: see [Two exposes on one table](../providers/aws.md#two-exposes-on-one-table).
+
+- *(since 0.56.0, [forge-cli #1529](https://github.com/Agenticstiger/forge-cli/pull/1529))* **Two BigQuery tables whose restricted columns would get one policy tag**, such as the table `loans` in the dataset `a_b` and the table `b_loans` in the dataset `a`. Rename one of the tables.
+- *(since 0.56.0, [forge-cli #1609](https://github.com/Agenticstiger/forge-cli/pull/1609))* **Two objects of one contract that would share an OpenTofu address**, such as the Snowflake tables `LENDING.RAW_LOANS` and `LENDING_RAW.LOANS` in one database. The check covers Snowflake databases, schemas, tables, views and warehouses, AWS Glue databases and tables, S3 buckets, Kinesis streams and Redshift external schemas, and Google Cloud Storage buckets, Pub/Sub topics and subscriptions. The message names both objects. If the two have been in the contract for a while, see [Upgrading](../upgrading.md) before you rename one.
 
 The two errors in the example at the top of this page come from this check. A principal ending in `.example` fails on GCP until an overlay's `binding.principals` maps it to a real group, and `lifecycle.expire` on a Cloud Storage expose fails because only BigQuery tables apply it.
 
@@ -627,7 +638,7 @@ For a build of the last kind, `fluid apply --mode amend-and-build` prints:
 ⏭️  Build 'ingest_events' - trigger.type continuous on engine 'spark': databricks keeps the job running, outside forge-cli; there is nothing for forge-cli to run.
 ```
 
-The check runs on the contract file and on a bundle's resolved contract, not in [workspace mode](#validating-without-a-contract-path).
+The check runs on the contract file, on a bundle's resolved contract and, since 0.56.0, in [workspace mode](#validating-without-a-contract-path).
 
 ## An id the build phase refuses
 
@@ -645,7 +656,7 @@ Validation Warnings:
 
 Without `--strict` it exits `0`; with it, `1`. `--format json` lists it under `warnings`. The warning names the first id that fails, the one [`fluid apply` refuses](./apply.md#build-ids); after a rename, validate again for the next. A contract without `builds` is not checked. [`fluid plan`](./plan.md#notes) prints the same warning and still writes the plan.
 
-The check runs on the contract file and on a bundle's resolved contract, not in [workspace mode](#validating-without-a-contract-path).
+The check runs on the contract file, on a bundle's resolved contract and, since 0.56.0, in [workspace mode](#validating-without-a-contract-path).
 
 ## A repeated build or expose id
 
@@ -676,6 +687,14 @@ Validation Warnings:
 Set `fluidVersion: 0.7.6` or later, which merges builds by id, or write the overlay's entries in the base's order. Either passes validate again.
 
 [`fluid diff --baseline`](./diff.md#contract-version-diff) accepts a baseline that repeats an id, so that the change that removes the repeat can be diffed against the contract that has it. The contract it compares must not repeat one: that stops with `ERR_DIFF_CONTRACT_INVALID`. The messages came from forge-cli `main`, on a local product with `build_customers` written twice, on one with the expose `customers` written twice, and on a 0.7.5 product with the overlay above.
+
+## Schedules, SQL stages and dbt tables
+
+*(since 0.56.0)* Three more findings:
+
+- **A schedule or a timezone that cannot be read** is a warning, so `--strict` fails ([forge-cli #1560](https://github.com/Agenticstiger/forge-cli/pull/1560)). `fluid generate schedule` and `fluid export` exit `1` on it. Exposes bound to two clouds, projects or regions warn too, where `orchestration.tasks` need one ([forge-cli #1554](https://github.com/Agenticstiger/forge-cli/pull/1554)).
+- **A SQL stage declared before a stage it depends on** is a note ([forge-cli #1525](https://github.com/Agenticstiger/forge-cli/pull/1525)). A later release numbers the SQL files of a multi-stage build in dependency order, so declare the stages in that order.
+- **dbt and the declared table** ([forge-cli #1610](https://github.com/Agenticstiger/forge-cli/pull/1610)). Notes say which declared BigQuery table no generated model builds, and which table a dbt model would replace: one that another build writes, one that two builds write, or one that the model's own SQL reads. The check reads the contract only, so it does not know a model you added to the project yourself. For a build with a `repository` whose SQL is not in the contract, the note about tables no model builds says nothing: run `fluid generate transformation` to see it.
 
 ## A value that ends in a line break
 
@@ -938,6 +957,9 @@ Each of the other checks has one code, whatever its message says:
 | `ERR_CONTRACT_PACKAGING` | The `packaging` block |
 | `ERR_CONTRACT_SEMANTICS` | A semantic model: a measure written as an aggregate (`SUM(amount)` where `agg: sum` already sums), names that clash in dbt MetricFlow ([Names dbt MetricFlow holds once](../concepts/semantic-layer.md#names-dbt-metricflow-holds-once)), a relationship or a validity window |
 | `ERR_CONTRACT_OVERLAY` | An overlay patch that lands on another entry ([`--env` and environment overlays](#env-and-environment-overlays)) |
+| `ERR_CONTRACT_OVERLAY_MISSING` | *(since 0.56.0)* An `--env` that is none of the contract's environments |
+| `ERR_CONTRACT_IMAGE_SIGNATURE_NOT_CHECKED`, `ERR_CONTRACT_BUCKET_IS_AN_ADDRESS`, `ERR_CONTRACT_CONNECTOR_NAME_CLASH` | *(since 0.56.0)* [Declarations refused since 0.56.0](#declarations-refused-since-0-56-0) |
+| `ERR_CONTRACT_UNSCHEDULED_PROVIDER_ACTION`, `ERR_CONTRACT_SQL_STAGE_ORDER`, `ERR_CONTRACT_DBT_TABLE` | *(since 0.56.0)* [Schedules, SQL stages and dbt tables](#schedules-sql-stages-and-dbt-tables). The first is for a root `providerActions` that no schedule holds. |
 | `ERR_CONTRACT_EXTENSION` | A validator a plugin registered for a `contract.extensions` key |
 | `ERR_CONTRACT_VALIDATOR_FINDING` | A `Validator` plugin ([custom validators](#extension-point-custom-validators)) |
 
@@ -956,12 +978,13 @@ Validation Warnings:
 ### Other codes
 
 - `ERR_CONTRACT_CHECK_FAILED`: a check crashed, so the contract was not checked for what that check covers. It is an error when the check that crashed reports errors (the Iceberg sink, Confluent, Iceberg binding and Databricks checks, and, *(since 0.52.0, [forge-cli #1399](https://github.com/Agenticstiger/forge-cli/pull/1399))* the governance check), and a warning when the check only warns (the continuous-trigger, build-id and authoring checks). Run `fluid validate <contract> --verbose`, and report the error with the contract. *(since 0.52.0, [forge-cli #1399](https://github.com/Agenticstiger/forge-cli/pull/1399))* The governance check, which refuses the grants, masks and row filters a target cannot apply, used to log its own crash only with `--verbose` and report the contract valid with none of that checked. Its crash is now an error that names the exception's class (never its message, which could quote the contract) and says the governance the contract declares was not checked, so the contract is not reported valid. A contract that already has schema errors gets no such error: its schema errors are the fix. *(since 0.54.0, [forge-cli #1483](https://github.com/Agenticstiger/forge-cli/pull/1483))* The AWS plan check is one of these: on a contract with no schema error, `The AWS plan check stopped with <error class>` is an error, and `fluid validate` exits `1`. A missing boto3, AWS account, credentials or network does not cause it.
+  *(since 0.56.0, [forge-cli #1523](https://github.com/Agenticstiger/forge-cli/pull/1523))* The Glue table layout, GCP binding, vector binding, packaging, metadata consistency, semantic model and composition rule checks report a crash as an error too. Through 0.55.0 it was logged with `--verbose` only, and the contract could be reported valid.
 - `ERR_CONTRACT_FINDING`: a finding that no check gave a code of its own.
 - Seven findings keep the code the catalog already had for the same failure: `ERR_CONTRACT_FILE_NOT_FOUND`, `ERR_CONTRACT_LOAD_FAILED`, `ERR_CONTRACT_VERSION_UNSUPPORTED`, `ERR_INVALID_SCHEMA_VERSION`, `ERR_SCHEMA_NOT_AVAILABLE`, `ERR_VALIDATION_ERROR` and `ERR_OPTIONAL_DEPENDENCY_MISSING`. Their `docs_url` is the page the [route table](../advanced/error-codes.md#where-the-links-land) gives them, and the `docs_url` of `ERR_CONTRACT_SOVEREIGNTY` is [Sovereignty](../concepts/sovereignty.md).
 
 That makes 45 codes a finding can carry, each with a fix and an example.
 
-*(since 0.45.0, [forge-cli #1187](https://github.com/Agenticstiger/forge-cli/pull/1187))* The two dbt checks in the table above add `ERR_CONTRACT_DBT_COLUMN_TYPE` and `ERR_CONTRACT_DBT_RUNTIME_PLATFORM` to those. *(since 0.46.0, [forge-cli #1240](https://github.com/Agenticstiger/forge-cli/pull/1240))* `ERR_CONTRACT_DUPLICATE_BUILD_ID` and `ERR_CONTRACT_DUPLICATE_EXPOSE_ID` add two more, and `ERR_CONTRACT_DQ_RULE_NOT_EXECUTED` a third. *(since 0.54.0, [forge-cli #1464](https://github.com/Agenticstiger/forge-cli/pull/1464))* `ERR_CONTRACT_COMPUTE_CLASS` is one more, and *(since 0.54.0, [forge-cli #1489](https://github.com/Agenticstiger/forge-cli/pull/1489))* `ERR_CONTRACT_SEMANTIC_VIEW` another.
+*(since 0.45.0, [forge-cli #1187](https://github.com/Agenticstiger/forge-cli/pull/1187))* The two dbt checks in the table above add `ERR_CONTRACT_DBT_COLUMN_TYPE` and `ERR_CONTRACT_DBT_RUNTIME_PLATFORM` to those. *(since 0.46.0, [forge-cli #1240](https://github.com/Agenticstiger/forge-cli/pull/1240))* `ERR_CONTRACT_DUPLICATE_BUILD_ID` and `ERR_CONTRACT_DUPLICATE_EXPOSE_ID` add two more, and `ERR_CONTRACT_DQ_RULE_NOT_EXECUTED` a third. *(since 0.54.0, [forge-cli #1464](https://github.com/Agenticstiger/forge-cli/pull/1464))* `ERR_CONTRACT_COMPUTE_CLASS` is one more, and *(since 0.54.0, [forge-cli #1489](https://github.com/Agenticstiger/forge-cli/pull/1489))* `ERR_CONTRACT_SEMANTIC_VIEW` another. *(since 0.56.0)* The seven codes of that release in the table above add to those.
 
 ## Validating a bundle (`.tgz`)
 
@@ -1054,7 +1077,9 @@ fluid validate runtime/bundle.tgz --env prod --strict
 }
 ```
 
-The `BUNDLE-ENV-MISMATCH` finding is written to the report like any other. `--report` has an effect only for a `.tgz` bundle: `fluid validate contract.fluid.yaml --report out.json` writes no file as of 0.18.1.
+The `BUNDLE-ENV-MISMATCH` finding is written to the report like any other. *(since 0.56.0, [forge-cli #1523](https://github.com/Agenticstiger/forge-cli/pull/1523))* `--report` also writes a file for a contract file and for a workspace.
+
+*(since 0.56.0, [forge-cli #1574](https://github.com/Agenticstiger/forge-cli/pull/1574))* For the bundle of a contract that targets Snowflake, `fluid validate` reads the compute policy (`fluid.compute.yaml`) the bundle carries, not the file on disk, and reports a copy that is no policy.
 
 Codes you will meet in a report:
 
@@ -1156,23 +1181,19 @@ Since `0.15.0`, every schema is validated with the dialect it declares instead o
 One thing did change on this path, in the fail-safe direction: `schema_manager`'s `jsonschema` probe no longer names the unused `Draft7Validator` or the deprecated `RefResolver`. An `ImportError` in that probe sets `JSONSCHEMA_AVAILABLE = False`, which makes contract validation **skip** rather than error — so the day a `jsonschema` release drops `RefResolver`, the probe would have quietly disabled validation across the CLI.
 
 <a id="probe-—-live-external-connectivity-checks"></a>
+<a id="probe-is-accepted-and-does-nothing"></a>
 
-## `--probe` is accepted and does nothing
+## `--probe` is refused
 
-As of 0.18.1, `--probe` is parsed and never read. The help text promises live probes for acquisition contracts (secret resolution, source connectivity, image-signature presence, a schema fingerprint against a baseline), but no code runs them. `fluid validate --probe` returns the same result and exit code as `fluid validate`, even when a declared source is unreachable.
-
-Here, with the `source-aligned-postgres-duckdb` example from the forge-cli repository and `PGHOST` set to an address with no listener:
-
-```bash
-PGHOST=10.255.255.1 fluid validate contract.fluid.yaml --probe
-```
+*(since 0.56.0, [forge-cli #1523](https://github.com/Agenticstiger/forge-cli/pull/1523))* `fluid validate` reads the contract only and never ran a probe, so `--probe` now stops the run with exit `1`:
 
 ```text
-✅ Valid FLUID contract (schema v0.7.3)
-Validation completed in 0.007s
+❌ Validation error: validate_probe_unsupported
+   error: --probe is refused, because fluid validate reads the contract only and never ran a probe. Leave it out, and check live with: fluid secrets check <contract> --resolve (whether each secret exists), fluid doctor --contract <contract> --operation apply --live (the identity and the state backend)
+   [ERR_VALIDATE_PROBE_UNSUPPORTED]
 ```
 
-`fluid validate` never raises `ConnectivityProbeError`. In 0.18.1 only [`fluid init --discover`](./init.md) raises it (see [Connectivity and secrets](../advanced/typed-cli-errors.md#connectivity-secrets)), when it cannot reach the source it was asked to introspect. Do not read a passing `fluid validate --probe` as evidence that a source is reachable. Test the connection with the source's own client, or run `fluid init --discover <uri>` against it.
+Leave the flag out. To check live, run [`fluid secrets check <contract> --resolve`](./secrets.md) for the secrets, and [`fluid doctor --contract <contract> --operation apply --live`](./doctor.md) for the identity and the state backend. Through 0.55.0 the flag was accepted and ignored.
 
 ## The composition index cache
 
@@ -1185,6 +1206,8 @@ The composition rule reads each `*.fluid.yaml` of the workspace for its `id` and
 - `FLUID_USER_HOME` moves the folder: the cache is then under `$FLUID_USER_HOME/cache/composition-index`. Delete the folder to clear it.
 - The folder keeps at most 256 cache files, one per workspace, and drops the least recently used first. A cache file larger than 16 MiB is ignored.
 - A damaged cache, one that another forge-cli version wrote, or one that another account could have written is ignored. Any error with the cache costs only the cache.
+
+**Known issue.** `fluid validate` can take minutes for a contract with `consumes` and a product type or layer that lies in no project. It then reads every `*.fluid.yaml` under the contract's folder and up to three folders above it; from a folder in your home directory that can be the whole disk. A `.git` or an empty `.fluid` folder beside the contract stops that.
 
 ## Notes
 

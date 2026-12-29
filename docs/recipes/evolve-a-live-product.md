@@ -197,6 +197,18 @@ $ echo $?
 [Which column changes are breaking](../cli/diff.md#which-column-changes-are-breaking)
 lists the rules, including which type changes count as a widening.
 
+*(since 0.56.0, [forge-cli #1530](https://github.com/Agenticstiger/forge-cli/pull/1530))* When the `version` of an expose with a breaking change did not
+rise by a major step, the list has one more breaking line. Below `1.0.0` a higher minor version is enough. For the second run
+above, with `version` still `1.0.0` in both files:
+
+```console
+  version_not_bumped               exposes[0].version: expose 'orders_summary' has a breaking change, and its version stayed at 1.0.0: raise the major version
+```
+
+The same command also compares what AI systems may do
+(`policy.agentPolicy`) and what `sovereignty` enforces, so
+`--fail-on-breaking` can fail on a change that passed before.
+
 ::: warning Through 0.26.0, `fluid diff --baseline` does not see these changes
 Through 0.26.0 it reads columns from `exposes[].schema`, while a
 valid 0.7.x contract declares them under `exposes[].contract.schema`, so it

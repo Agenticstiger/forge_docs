@@ -144,9 +144,13 @@ On 0.18.0 the live check read the placeholder text itself. A BigQuery binding wh
 
 For a cloud contract applied through OpenTofu, `diff` also refreshes the state `fluid apply` keeps and reports what changed outside the apply (`drift`) apart from what the next apply will change (`pending`). It runs `tofu plan -detailed-exitcode` against the apply's own workdir and backend, so a resource changed by hand fails `--exit-on-drift`. It writes no state: the apply's `main.tf.json` is put back, the saved plan is deleted, and nothing is imported.
 
-A change counts as drift when the refresh saw an attribute change outside OpenTofu and the plan would put that attribute back. A planned change with no such change behind it is `pending`: the contract moved. A change the module does not declare is listed as outside the contract and is not drift. *(since 0.54.0, [forge-cli #1476](https://github.com/Agenticstiger/forge-cli/pull/1476) and [forge-cli #1482](https://github.com/Agenticstiger/forge-cli/pull/1482))* A parameter that someone else set on a partitioned Glue table is kept by the apply, so it is not `pending` either. Where the contract declares no projection, that includes a projection set by hand, unless forge takes it for its own: see [Partitioned Glue tables](../providers/aws.md#partitioned-glue-tables). Where the contract declares the projection, a `projection.*` parameter edited by hand is `drift`, and the apply puts it back, with `--allow-data-loss` where that can hide rows.
+A change counts as drift when the refresh saw an attribute change outside OpenTofu and the plan would put that attribute back. A planned change with no such change behind it is `pending`: the contract moved. A change the module does not declare is listed as outside the contract and is not drift. *(since 0.56.0, [forge-cli #1537](https://github.com/Agenticstiger/forge-cli/pull/1537))* Snowflake column comments are an exception: `fluid apply` writes a changed [column description](../providers/snowflake.md#column-comments) with a statement of its own. `diff` shows a table whose comments differ from the descriptions as `pending`, also when nothing else about it changed, and names up to ten of the columns: `pending: apply will update it, column comment of FINE`. A comment edited by hand reads the same way, not as `drift`, so `--exit-on-drift` passes it. A table that already reads as `drift` stays `drift`, and its line names those columns after what changed outside the apply: `drift: changed outside the apply, comment; apply will update the column comment of FINE`. *(since 0.54.0, [forge-cli #1476](https://github.com/Agenticstiger/forge-cli/pull/1476) and [forge-cli #1482](https://github.com/Agenticstiger/forge-cli/pull/1482))* A parameter that someone else set on a partitioned Glue table is kept by the apply, so it is not `pending` either. Where the contract declares no projection, that includes a projection set by hand, unless forge takes it for its own: see [Partitioned Glue tables](../providers/aws.md#partitioned-glue-tables). Where the contract declares the projection, a `projection.*` parameter edited by hand is `drift`, and the apply puts it back, with `--allow-data-loss` where that can hide rows.
 
 *(since 0.55.0, [forge-cli #1499](https://github.com/Agenticstiger/forge-cli/pull/1499))* The plan follows Lake Formation resources to their [new addresses](./apply.md#lake-formation-resources-with-a-new-address), as the apply does, and fails with `same_object_destroyed` where the apply would.
+
+*(since 0.56.0, [forge-cli #1608](https://github.com/Agenticstiger/forge-cli/pull/1608))* On Snowflake, when the settings name another account than the contract, the pass says that the state was not compared, and `--exit-on-drift` exits `2`.
+
+*(since 0.56.0, [forge-cli #1541](https://github.com/Agenticstiger/forge-cli/pull/1541))* A state file or data directory in the project that is a link leading outside it stops the run with `output_path_leads_outside`.
 
 *(since 0.55.0, [forge-cli #1520](https://github.com/Agenticstiger/forge-cli/pull/1520))* When the state names only another contract whose id leads to the same location, or the local folder belongs to another spelling of the environment, the pass reports an error instead of drift: see [Two contracts, one state location](../concepts/state.md#two-contracts-one-state-location).
 
@@ -199,7 +203,7 @@ To diff against a non-default provider, export `FLUID_PROVIDER` before the run:
 FLUID_PROVIDER=snowflake fluid diff contract.fluid.yaml
 ```
 
-The binding's project and region are used as `fluid plan` uses them. `--region` overrides the region for the provider plan and for where the live check reads each target; without it the order is the binding's, then the global `--region` or `FLUID_REGION`.
+The binding's project and region are used as `fluid plan` uses them. *(since 0.56.0, [forge-cli #1543](https://github.com/Agenticstiger/forge-cli/pull/1543))* A Google Cloud project is never taken from your credentials: it comes from `--project`, the contract or the environment, and where none names one, `diff` stops and says what to set. `FLUID_PROJECT` is also the default of `--project`, which wins over the others. `--region` overrides the region for the provider plan and for where the live check reads each target; without it the order is the binding's, then the global `--region` or `FLUID_REGION`.
 
 Version-diff mode (`--baseline`) needs no provider at all: it is a pure structural comparison between two contract files. *(since 0.46.0, [forge-cli #1240](https://github.com/Agenticstiger/forge-cli/pull/1240))* The baseline may repeat a `builds[].id` or an `exposeId`, which `fluid validate` refuses (see [A repeated build or expose id](./validate.md#a-repeated-build-or-expose-id)), so that the change that removes the repeat can be diffed against the contract that has it. The contract you compare must not: it stops with `ERR_DIFF_CONTRACT_INVALID`.
 
@@ -298,7 +302,7 @@ fluid diff v2/contract.fluid.yaml --baseline v1/contract.fluid.yaml
 ```text
 BREAKING (1)
 ------------
-  sovereignty_regions_narrowed     sovereignty.allowedRegions: sovereignty.allowedRegions narrowed (removed: ['europe-west4'])
+  sovereignty_regions_narrowed     sovereignty.allowedRegions: the product's data may have to move: no longer allowed: europe-west4
 
 NON-BREAKING (2)
 ----------------
@@ -316,7 +320,7 @@ This is contract-aware comparison, not generic schema differencing. The diff und
 
 - **Expose changes** — an expose added (non-breaking) or removed (breaking).
 - **Upstreams** — `consumes[]` entries added or removed.
-- **Policy narrowing** — `agentPolicy` and `sovereignty.allowedRegions` changes.
+- **AI access and sovereignty**: what `exposes[].policy.agentPolicy` lets in and what `sovereignty` enforces, before and after. See [AI access and sovereignty](#ai-access-and-sovereignty).
 - **Columns** — a column removed or added, a column that becomes NOT NULL or nullable, a type change, and a change to a column's `sensitivity` or description. [Which column changes are breaking](#which-column-changes-are-breaking) lists each rule. *(since 0.27.0, [forge-cli #805](https://github.com/Agenticstiger/forge-cli/pull/805))* In a 0.7.x contract, a column whose `sensitivity` becomes or stops being `pii` or `phi` is `column_pii_added` or `column_pii_removed`, and any other change to it is `column_sensitivity_changed`, all info. A column that carries a key marker (a `primary-key` tag, a `semanticType` of `identifier` or `primary_key`, a `labels.constraint` of `primary_key` or `unique`, or a truthy `labels.unique`) and stops being `required` is `primary_key_nullable` (breaking).
 - **Names declared twice** — an expose id, column or nested field that the new contract declares more than once. See [A name declared twice](#a-name-declared-twice).
 - **Quality severity escalation** — a rule promoted to a stricter severity. *(since 0.27.0, [forge-cli #805](https://github.com/Agenticstiger/forge-cli/pull/805))* In a 0.7.x contract that is a rule in `contract.dq.rules`, `contract.quality` or a column's `quality` whose severity becomes `error` or `critical`. `critical` fails a run as `error` does, so `critical` to `error` is not an escalation.
@@ -343,6 +347,15 @@ Through 0.26.0, the text and JSON on stdout were wrapped at the terminal width, 
 
 From 0.27.0, `fluid diff --baseline` reads the columns of a 0.7.x contract, applies the type rules below and reports a name declared twice. A pipeline that runs `fluid diff --baseline --fail-on-breaking` and passes on 0.26.0 can exit `1` after the upgrade, on a contract nobody changed. A contract that declares a column twice exits `1` even when it is compared with an identical copy of itself (measured). [Both contracts must be valid](#both-contracts-must-be-valid) describes another way a gate can start failing. Run the gate once on the contract you release from, and read what it reports, before it blocks a merge.
 :::
+
+### AI access and sovereignty
+
+*(since 0.56.0, [forge-cli #1530](https://github.com/Agenticstiger/forge-cli/pull/1530))* Earlier releases read a root `agentPolicy`, which no contract can have, so AI access could be taken away unseen.
+
+- **`exposes[].policy.agentPolicy`.** The diff compares whom the MCP gateway lets in, by model and by use case, the token limits, `canReason` and `canStore`. Something taken away is `agent_policy_narrowed` (breaking), something given is `agent_policy_widened` (non-breaking), and a change of another key is `agent_policy_changed` (info).
+- **`sovereignty`.** Breaking are `sovereignty_regions_narrowed`, `sovereignty_residency_loosened` and `sovereignty_callers_narrowed`. A change that neither `fluid validate` nor the gateway enforces, such as an allowed region under `enforcementMode: audit`, is `sovereignty_changed` (info). A first `sovereignty` block without a mode is strict, so it is breaking.
+
+The two contracts are compared as written, so a rule that only an environment's overlay sets is not seen. See [Upgrading](../upgrading.md).
 
 ### A changed product id
 
@@ -388,13 +401,14 @@ fluid diff v2/contract.fluid.yaml --baseline v1/contract.fluid.yaml --fail-on-br
 ```
 
 ```text
-BREAKING (3)
+BREAKING (4)
 ------------
   column_removed                   exposes[0].contract.schema.days_since_last_purchase: column 'days_since_last_purchase' removed from expose 'customers_clean'
   column_added                     exposes[0].contract.schema.country: NOT NULL column 'country' added to expose 'customers_clean' (breaks inserts that don't supply a value)
   column_type_changed              exposes[0].contract.schema.total_purchases.type: column 'total_purchases' type changed INTEGER -> VARCHAR (not a widening cast)
+  version_not_bumped               exposes[0].version: expose 'customers_clean' has a breaking change, and its version stayed at 1.0.0: raise the major version
 
-Summary: 3 breaking, 0 non-breaking, 0 info
+Summary: 4 breaking, 0 non-breaking, 0 info
 ```
 
 ### Type changes
@@ -515,9 +529,9 @@ Two spellings of one duration are no change.
 
 **Quality rules.** A removed rule is `breaking` (`quality_rule_removed`), because whoever relied on the check it ran loses it, and an added one is `non_breaking` (`quality_rule_added`). A rule is matched where it is declared and by its id: in `contract.dq.rules`, in `contract.quality` and in a column's `quality`. So a rule moved from `contract.dq.rules` to a column's `quality` is one rule removed and one added. A rule that is changed in what it checks, under the same id, is `info` (`quality_rule_changed`, not compared); its severity and its description are not part of what it checks. A rule with no id is matched by its type, selector and metric.
 
-**Every other field.** A changed expose field that nothing compares (`title`, `description`, `kind`, `binding`, `policy`, `tags`, `labels`, `docs`, `lifecycle`, `semantics` and the rest of the expose's keys) is `info`, kind `expose_field_not_compared`. The entry names the field and says to review it in the contract; the old and new values are not printed. A change is never reported as `No changes detected.` while an expose field moved.
+**Every other field.** A changed expose field that nothing compares (`title`, `description`, `kind`, `binding`, `policy` other than `agentPolicy`, `tags`, `labels`, `docs`, `lifecycle`, `semantics` and the rest of the expose's keys) is `info`, kind `expose_field_not_compared`. The entry names the field and says to review it in the contract; the old and new values are not printed. A change is never reported as `No changes detected.` while an expose field moved.
 
-This run compares a contract with a changed expose against its baseline (measured on 0.52.0). It exits `1` with `--fail-on-breaking`:
+This run compares a contract with a changed expose against its baseline (measured on 0.56.0). It exits `1` with `--fail-on-breaking`:
 
 ```bash
 fluid diff v2/contract.fluid.yaml --baseline v1/contract.fluid.yaml --fail-on-breaking
@@ -537,18 +551,20 @@ INFO (3)
 --------
   expose_major_version_bumped      exposes[0].version: version of expose 'loans_table' changed from 1.2.0 to 2.0.0; a new major version tells consumers to expect a breaking change
   expose_field_not_compared        exposes[0].title: title of expose 'loans_table' changed; not compared (prose; a change is listed as documentation), so review it in the contract
-  expose_field_not_compared        exposes[0].policy: policy of expose 'loans_table' changed; not compared (expose-level policy is not graded; access grants are, with --impact), so review it in the contract
+  expose_field_not_compared        exposes[0].policy.authz: policy.authz of expose 'loans_table' changed; not compared (who may read is not graded here; access grants are, with --impact), so review it in the contract
 
 Summary: 2 breaking, 1 non-breaking, 3 info
 ```
 
 A pipeline that passes on 0.51.x can exit `1` after the upgrade, on a contract nobody changed, if its `qos` or quality rules changed since the baseline, and the counts of changes rise for contracts whose version or not-compared fields changed. Run the gate once on the contract you release from, and read what it reports, before it blocks a merge.
 
+*(since 0.56.0, [forge-cli #1530](https://github.com/Agenticstiger/forge-cli/pull/1530))* **A breaking change that the version does not announce.** Beside the breaking changes of an expose, the diff adds `version_not_bumped` (breaking) when the expose's `version` did not rise by a major step. It does the same for the contract's own `version` after any breaking change, a `sovereignty` one too, when both contracts state a `version` and have the same id. Below `1.0.0` a higher minor version is enough. An expose with a breaking change and no `version` in either contract gets `version_not_stated` (info). The lines appear only where something else broke.
+
 ### What is not compared
 
 **Column order.** Moving a column prints `No changes detected.` (measured). [`fluid contract-tests`](./contract-tests.md) fails on it.
 
-**An expose's other fields.** A change to `title`, `binding`, `policy` and the other fields listed under [An expose's own fields](#an-expose-s-own-fields) is reported as changed and not compared. It is `info`, so it never fails `--fail-on-breaking`.
+**An expose's other fields.** A change to `title`, `binding`, `policy` (other than `agentPolicy`) and the other fields listed under [An expose's own fields](#an-expose-s-own-fields) is reported as changed and not compared. It is `info`, so it never fails `--fail-on-breaking`.
 
 ### Both contracts must be valid
 
@@ -563,7 +579,7 @@ A pipeline that passes on 0.51.x can exit `1` after the upgrade, on a contract n
 
 Each schema error is also logged as `diff_contract_schema_error`. A pre-0.7 contract is refused with the upgrade `fluid validate` asks for, so a pre-0.7 baseline cannot be diffed against its 0.7.x rewrite: compare two 0.7.x revisions.
 
-With `--baseline`, the command exits `0` when no breaking change gates the run, `1` when `--fail-on-breaking` finds one, and `2` when a contract is not valid or an argument is wrong. Exit 2 is `diff(1)`'s "trouble", so an invalid contract never reads as either verdict. A file that cannot be loaded at all exits 1 with `diff_failed`, as in the `$ref` example below.
+With `--baseline`, the command exits `0` when no breaking change gates the run, `1` when `--fail-on-breaking` finds one, and `2` when a contract is not valid or an argument is wrong. Exit 2 is `diff(1)`'s "trouble", so an invalid contract never reads as either verdict. A file that cannot be loaded at all exits 1 with `diff_failed`, as in the `$ref` example below. *(since 0.56.0, [forge-cli #1568](https://github.com/Agenticstiger/forge-cli/pull/1568))* A baseline that still declares `image_signature`, which the other commands now refuse, is accepted, so you can compare the contract without it.
 
 ### Contracts split with `$ref`
 
@@ -629,7 +645,7 @@ The report has three parts. This is the markdown for a change that removes a req
 - replace: `google_bigquery_table.orders` (`replace_because_cannot_update`); replaced for `time_partitioning.0.field`
 ```
 
-**Consumer interface.** Each change a reader of the product sees, and the workspace products whose `consumes[]` read this one, with the changes that break them. The consumers come from a scan of the [workspace](./workspace.md): every `contract.fluid.yaml` or `contract.fluid.json` below the nearest `fluid.workspace.yaml`. A reader outside the workspace, or in a file of another name, is not seen, and the report says so in its `reason`.
+**Consumer interface.** Each change a reader of the product sees, and the workspace products whose `consumes[]` read this one, with the changes that break them. The consumers come from a scan of the [workspace](./workspace.md): every `contract.fluid.yaml` or `contract.fluid.json` below the nearest `fluid.workspace.yaml`. A reader outside the workspace, or in a file of another name, is not seen, and the report says so in its `reason`. *(since 0.56.0, [forge-cli #1546](https://github.com/Agenticstiger/forge-cli/pull/1546))* A contract that cannot be read, such as one with a YAML error or an impossible date, is left out and named.
 
 **Governance and target.** What decides who can read the data and where it lives:
 
@@ -667,6 +683,8 @@ A partition change counts as a replacement only when the plan replaces that expo
 ```
 
 `--fail-on-breaking` works as before: `--impact` does not change what gates the run.
+
+*(since 0.56.0)* A change of an access grant's `conditions` is listed, as removed and as added. Access that a principal had only under conditions and has without them now is marked `broad`, so `broad_grant_added` is true. The report says that a grant has conditions, never what they are.
 
 ## Notes
 

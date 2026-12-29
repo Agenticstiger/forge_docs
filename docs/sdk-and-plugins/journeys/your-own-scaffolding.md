@@ -162,7 +162,7 @@ name = "{{ product_id }}"
 version = "0.1.0"
 description = "{{ description }}"
 readme = "README.md"
-requires-python = ">=3.10"
+requires-python = ">=3.11"
 license = {text = "Apache-2.0"}
 authors = [
     {name = "{{ owner.email }}"},
@@ -176,7 +176,7 @@ keywords = [
 
 dependencies = [
     "pydantic>=2.0",
-    "data-product-forge==0.55.0",
+    "data-product-forge==0.56.0",
 ]
 
 [project.optional-dependencies]
@@ -196,7 +196,7 @@ addopts = "-ra --strict-markers"
 
 [tool.ruff]
 line-length = 100
-target-version = "py310"
+target-version = "py311"
 ```
 :::
 

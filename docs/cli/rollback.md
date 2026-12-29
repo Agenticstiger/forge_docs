@@ -1,24 +1,13 @@
 # `fluid rollback`
 
-Restore a table from a snapshot recorded in `.fluid/rollback-state.json`. The intended use is the "how do I undo this?" step after a destructive `fluid apply --mode replace` or `replace-and-build`.
+Restore a table from a snapshot recorded in `.fluid/rollback-state.json`. *(since 0.56.0, [forge-cli #1531](https://github.com/Agenticstiger/forge-cli/pull/1531))* No `fluid apply` takes a snapshot today, so this command restores only what an earlier release recorded in that file.
 
 Added in `0.8.0`.
 
-::: warning Check that a snapshot exists before you rely on this (as of 0.18.1)
-`fluid rollback` restores from a state file. It does not create backups. `fluid apply` records a snapshot in that file only on its native apply engine, and in 0.18.1 contracts bound to the following providers do not use it:
+::: warning Do not count on this to undo a destructive apply
+`fluid rollback` restores from a state file. It does not create backups, and no apply does: the clouds apply through OpenTofu, which has no snapshot step, and the local provider takes none. The data-loss gate ([the mode gate](./apply.md#the-mode-gate) on the `apply` page) says so before it lets you proceed with `replace`.
 
-- **`aws`, `gcp`, `snowflake` and `confluent` bindings** apply through OpenTofu, which has no snapshot step. The data-loss gate ([the mode gate](./apply.md#the-mode-gate) on the `apply` page) says so before it lets you proceed:
-
-  ```text
-  ❌ apply_mode_data_loss_blocked  [ERR_APPLY_MODE_DATA_LOSS_BLOCKED]
-    mode: replace
-    env: prod
-    reason: --mode replace is destructive (env='prod'; target row count unknown (treating as populated)). Pass --allow-data-loss to confirm the drop. NO SNAPSHOT WILL BE TAKEN: this contract applies through the OpenTofu engine, which has no CTAS/CLONE step, so no <target>__backup_<ts> table is created and `fluid rollback` will have no restore point. Back the target up yourself before proceeding.
-  ```
-
-- **`local` bindings** apply natively, but `fluid apply --mode replace --allow-data-loss` on a `local` contract wrote no `.fluid/rollback-state.json` in a 0.18.1 test, although the gate's own message for `local` says the table "will be snapshotted".
-
-Back up the target yourself before a destructive apply on any of these. [Evolve a live product](../recipes/evolve-a-live-product.md#breaking-changes-replace-and-rollback) walks through a `replace` and what to check first. The rest of this page describes what `fluid rollback` does when a state file is present.
+Back up the target yourself before a destructive apply. [Evolve a live product](../recipes/evolve-a-live-product.md#breaking-changes-replace-and-rollback) walks through a `replace` and what to check first. The rest of this page describes what `fluid rollback` does when a state file is present.
 :::
 
 ## Syntax
@@ -39,7 +28,7 @@ fluid rollback --list [--env ENV] [--product PRODUCT_ID]
 | --- | --- |
 | `--env` | Environment the product was applied to, matched against the `env` recorded in each snapshot. Required for restore. |
 | `--product` | Product ID from the contract (its `id` field). Required for restore. |
-| `--snapshot` | Name of the snapshot to restore, as shown in the `backup_name` column of `--list`. Default: the first snapshot in the state file that matches `--env` and `--product`; see [Which snapshot is "latest"](#which-snapshot-is-latest). |
+| `--snapshot` | Name of the snapshot to restore, as shown in the `backup_name` column of `--list`. Default: the newest snapshot that matches `--env` and `--product`; see [Which snapshot is "latest"](#which-snapshot-is-latest). |
 | `--state-file` | Path to the rollback state file. Default `.fluid/rollback-state.json` relative to the current directory. |
 | `--dry-run` | Print the chosen snapshot and the restore statement without running it. |
 | `--yes` | Confirm the destructive restore. Required unless `--dry-run` is set. |
@@ -52,7 +41,7 @@ fluid rollback --list [--env ENV] [--product PRODUCT_ID]
 
 ## The state file
 
-`.fluid/rollback-state.json` is a JSON object with a `version` and a list of `snapshots`. An entry that `fluid apply` records has this shape:
+`.fluid/rollback-state.json` is a JSON object with a `version` and a list of `snapshots`. An entry that an earlier release recorded has this shape:
 
 ```json
 {
@@ -78,8 +67,6 @@ fluid rollback --list [--env ENV] [--product PRODUCT_ID]
 }
 ```
 
-When `fluid apply` appends a snapshot it keeps the 20 most recent per environment and product by default and drops the older entries. It also tries to delete the backup tables of the entries it drops, and logs a warning instead of failing the apply when that cleanup does not work. Set `FLUID_ROLLBACK_KEEP_LAST_N` to change the cap.
-
 The `ddl` array is stored for the record and never executed. `fluid rollback` rebuilds the restore statement from `location` after checking that each part is a valid identifier. A state file is plain data that teams commit and review in pull requests, so a crafted `ddl` entry cannot make a restore run arbitrary SQL, and a `location` value with a space, quote or semicolon is rejected.
 
 ### Per-provider restore
@@ -97,24 +84,22 @@ Any other `provider` value fails the same way, and the error lists the supported
 
 ## Which snapshot is "latest"
 
-::: warning Known issue in 0.18.1: the default snapshot can be the oldest one
-`fluid apply` writes the snapshot time as `captured_at`. `fluid rollback` reads `timestamp` (and `mode`) to order snapshots and to fill the `timestamp` and `mode` columns of `--list`. A state file written by `fluid apply` has neither key, so `--list` shows `—` in those columns, and a restore without `--snapshot` picks the **first** matching entry in the file, which is the oldest.
-:::
+*(since 0.56.0, [forge-cli #1531](https://github.com/Agenticstiger/forge-cli/pull/1531))* A restore without `--snapshot` takes the newest matching snapshot, by the `captured_at` time in the state file. Through 0.55.0 it took the oldest one, and `--list` showed no time.
 
-With two snapshots recorded for the same product, `--dry-run` selects the older one:
+With two snapshots recorded for the same product, `--dry-run` selects the newer one:
 
 ```bash
 fluid rollback --env prod --product silver.telco.subscriber360_v1 --dry-run
 ```
 
 ```text
-[rollback] env=prod product=silver.telco.subscriber360_v1 provider=snowflake snapshot=BACKUP_SUBSCRIBER360_1790000000 timestamp=None dry-run=True
+[rollback] env=prod product=silver.telco.subscriber360_v1 provider=snowflake snapshot=BACKUP_SUBSCRIBER360_1790600000 timestamp=2026-09-28T12:53:20Z dry-run=True
 [rollback] snowflake CLONE plan:
-    CREATE OR REPLACE TABLE TELCO_LAB.BRONZE.SUBSCRIBER360 CLONE TELCO_LAB.BRONZE.BACKUP_SUBSCRIBER360_1790000000;
+    CREATE OR REPLACE TABLE TELCO_LAB.BRONZE.SUBSCRIBER360 CLONE TELCO_LAB.BRONZE.BACKUP_SUBSCRIBER360_1790600000;
 [rollback] ✔ dry-run complete; no state mutated.
 ```
 
-`BACKUP_SUBSCRIBER360_1790000000` is the earlier of the two. Until this is fixed, name the snapshot you want with `--snapshot`. `--list` prints newest first (the file is appended in time order and the list reverses it), so the first row is the most recent. The number at the end of a backup name is a Unix timestamp, which gives a second check.
+`--list` prints newest first, so the first row is the one a restore takes by default.
 
 ## Examples
 
@@ -129,8 +114,8 @@ fluid rollback --list
 ```text
   #  timestamp                   env       mode                  product_id                                  backup_name
 ------------------------------------------------------------------------------------------------------------------------
-  1  —                           prod      —                     silver.telco.subscriber360_v1               BACKUP_SUBSCRIBER360_1790600000
-  2  —                           prod      —                     silver.telco.subscriber360_v1               BACKUP_SUBSCRIBER360_1790000000
+  1  2026-09-28T12:53:20Z        prod      —                     silver.telco.subscriber360_v1               BACKUP_SUBSCRIBER360_1790600000
+  2  2026-09-21T14:13:20Z        prod      —                     silver.telco.subscriber360_v1               BACKUP_SUBSCRIBER360_1790000000
 
 [rollback] 2 snapshot(s). Restore with: fluid rollback --env <ENV> --product <ID> --snapshot <BACKUP_NAME> --yes
 ```

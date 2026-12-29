@@ -114,6 +114,8 @@ exposes:
 
 `binding.properties.topic` is the typed description of the topic. The topic's name is `binding.location.topic`, else the `exposeId`: 1 to 249 characters of letters, digits, `.`, `_` and `-`, and not `.` or `..`. *(since 0.49.0, [forge-cli #1286](https://github.com/Agenticstiger/forge-cli/pull/1286))* These name rules apply only to an expose that has the block; an expose with no block validates whatever it is called.
 
+*(since 0.56.0)* The `0.7.7` schema checks this block only on `platform: kafka` with `format: kafka_topic`, so another binding may give `properties.topic` any value again, such as `topic: orders` on a Pub/Sub binding. On a Kafka topic a text value is still refused: the topic's name is `binding.location.topic`.
+
 | Field | Meaning |
 | --- | --- |
 | `partitions` | **Required, no default.** An integer of at least 1. A topic created with one partition by omission is a production surprise. Raising it updates the topic in place. Lowering it replaces the topic, which the data-loss gate stops unless you pass `--allow-data-loss`. |
@@ -218,6 +220,8 @@ exposes[0]: accessPolicy grants read access ('group:readers@library.example.com'
 - **A Confluent registry host** that is not in `FLUID_ACQUISITION_DEPLOYMENT_HOST_ALLOWLIST`, or a secret not granted in `FLUID_ACQUISITION_SECRET_REF_ALLOWLIST`, is a warning, and `--strict` fails on it.
 - `fluid doctor` no longer counts a Kafka topic that names no `binding.properties.topic` block as a cloud.
 
+*(since 0.56.0)* Where an `<account id>-fluid-data` bucket is named for a topic's data, `fluid apply` asks S3 whose it is, also on a run that applies to Confluent only. Without an AWS sign-in, a run that writes there stops, and applying a Confluent expose or creating a Tableflow topic counts as writing, with or without a build: sign in to AWS or name another bucket. See [the `<account>-fluid-data` bucket](./aws.md#default-bucket-0-56-0).
+
 ## Known limits
 
 - A topic that already exists is not adopted: `tofu apply` says so. Create it with the contract, or remove it from the broker first.
@@ -228,7 +232,7 @@ exposes[0]: accessPolicy grants read access ('group:readers@library.example.com'
 
 ## Next steps
 
-- *(from 0.55.0, [forge-cli #1498](https://github.com/Agenticstiger/forge-cli/pull/1498))* Profile the records of a topic: [Profiling a Kafka topic](../cli/profile.md#profiling-a-kafka-topic).
+- *(from 0.55.0, [forge-cli #1498](https://github.com/Agenticstiger/forge-cli/pull/1498))* Profile the records of a topic: [Profiling a Kafka topic](../cli/profile.md#profiling-a-kafka-topic). *(since 0.56.0)* The values may also be Avro or JSON records written through a schema registry, as Confluent's serializers write them. Name your registry in `SCHEMA_REGISTRY_REST_ENDPOINT`, with `SCHEMA_REGISTRY_API_KEY` and `SCHEMA_REGISTRY_API_SECRET` if it asks for a login. Protobuf is not supported yet, and in an Avro record a `float`, `double`, list, map or nested record column can't be profiled.
 
 - [Schema registry](../advanced/schema-registry.md): consumed and produced subjects, and the registry credential.
 - [Managed Flink to Iceberg](../advanced/managed-flink-iceberg.md): a job that reads a topic, which the contract's own producers write.

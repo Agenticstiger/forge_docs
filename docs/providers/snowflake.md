@@ -22,13 +22,15 @@ The Snowflake provider turns a FLUID contract into real Snowflake infrastructure
 
 - ✅ **Plan & Apply**: databases, schemas and tables (with `cluster_by`) through OpenTofu
 - ✅ **Sovereignty validation**: region constraints checked before deployment
-- ✅ **Orchestration generation**: `fluid generate schedule --scheduler airflow`
+- ✅ **Orchestration generation**: `fluid generate schedule --scheduler airflow`; *(since 0.56.0, [forge-cli #1554](https://github.com/Agenticstiger/forge-cli/pull/1554), [forge-cli #1556](https://github.com/Agenticstiger/forge-cli/pull/1556))* `generate schedule` also writes Dagster jobs and Prefect flows that run Snowflake SQL, and Prefect files are for Prefect 3 (see [Dagster jobs and Prefect flows](#dagster-jobs-and-prefect-flows))
 - ✅ **Access grants** *(since 0.51.0, [forge-cli #1345](https://github.com/Agenticstiger/forge-cli/pull/1345))*: `fluid apply` grants each role of `accessPolicy.grants` the table privileges that `fluid policy-compile` lists for its permissions, and `USAGE` on the database and schema the product creates. Through 0.50.x nothing applied them (see [Snowflake-Native Security](#snowflake-native-security))
 - ✅ **Column masks and row filters** *(since 0.51.0, [forge-cli #1345](https://github.com/Agenticstiger/forge-cli/pull/1345))*: `fluid apply` writes `policy.authz.columnRestrictions` as one masking policy per restricted column and `policy.authz.rowFilters` as one row access policy per table (see [Column restrictions, masking and row filters](#column-restrictions-masking-and-row-filters)). A Snowflake expose that declares `policy.privacy.masking` is refused, since nothing applies it. `policy.privacy.rowLevelPolicy` and `sensitivity` on a column are still not read. Through 0.50.x `fluid apply` read none of these fields, and `fluid verify` has read `columnRestrictions` and `rowFilters` back since 0.50.2
 - ✅ **Grants as written** *(since 0.52.0, [forge-cli #1378](https://github.com/Agenticstiger/forge-cli/pull/1378))*: `insert` grants `INSERT` only, `policy.authz.readers` and `writers` are granted, and a grant that would apply wider than written, or not at all, is refused (see [What each permission grants](#what-each-permission-grants))
 - ✅ **Column tags** *(since 0.52.0, [forge-cli #1397](https://github.com/Agenticstiger/forge-cli/pull/1397))*: `fluid apply` sets a column's `sensitivity`, `labels` and `tags` as Snowflake column tags, and `fluid verify` reads them back (see [Column tags](#column-tags))
+- ✅ **Column descriptions** *(since 0.56.0, [forge-cli #1537](https://github.com/Agenticstiger/forge-cli/pull/1537))*: a changed column `description` reaches a table that already exists, as the column's comment (see [Column comments](#column-comments))
 - ✅ **Certification tag** *(from 0.55.0, [forge-cli #1503](https://github.com/Agenticstiger/forge-cli/pull/1503))*: `certification: certified` and a deprecated `lifecycle.state` set the tag `FLUID_CERTIFICATION` (see [Certification](#certification))
 - ✅ **Region check** *(since 0.52.0, [forge-cli #1400](https://github.com/Agenticstiger/forge-cli/pull/1400))*: the plan stops, before any change, when the account is in another region than `binding.location.region` (see [The region is checked against the account](#the-region-is-checked-against-the-account))
+- ✅ **Account check** *(since 0.56.0, [forge-cli #1528](https://github.com/Agenticstiger/forge-cli/pull/1528))*: `fluid apply` stops when the account the settings name is not the one the binding names (see [The binding's account](#the-binding-s-account))
 - ✅ **Governance after a build** *(since 0.52.0, [forge-cli #1391](https://github.com/Agenticstiger/forge-cli/pull/1391))*: `fluid apply --mode amend-and-build` and `replace-and-build` apply the module again after a build that recreates a table (see [Governance after a build](#governance-after-a-build))
 - ✅ **Column names in upper case** *(since 0.53.0, [forge-cli #1414](https://github.com/Agenticstiger/forge-cli/pull/1414))*: the module writes a plain column name in upper case, as a build creates it, so masks, row filters and column tags keep working after a build recreates the table. A table the module created earlier with lower case columns needs one rename (see [Column names](#column-names))
 - ✅ **Roles must exist** *(since 0.53.0, [forge-cli #1404](https://github.com/Agenticstiger/forge-cli/pull/1404))*: the plan stops, before any change, when a role that a grant, a column restriction or a row filter names does not exist (see [A role the contract names must exist](#a-role-the-contract-names-must-exist))
@@ -390,6 +392,19 @@ Every Snowflake session opened through the provider carries a `QUERY_TAG` so sta
 
 *(since 0.51.0, [forge-cli #1345](https://github.com/Agenticstiger/forge-cli/pull/1345))* `fluid apply` creates the grants, masking policies and row access policy. A row now fails when something removed what apply set, such as a build that recreated the table (see [Governance after a build](#governance-after-a-build)), and the finding still carries the statement that fixes it. *(since 0.51.0, [forge-cli #1351](https://github.com/Agenticstiger/forge-cli/pull/1351))* `fluid verify` checks every tag apply sets on a table or view, not only the cost-attribution tags, and the tags row also runs on an expose that declares only labels, a classification or the like. A tag read that cannot run fails nothing. To get the new tags on a product that is already applied, run `fluid apply` once: `fluid verify` reports them as missing until then, and fails on it only under `--strict`. See [Grants, policies and tags](../cli/verify.md#grants-policies-and-tags).
 
+### What an apply no longer accepts
+
+*(since 0.56.0, [forge-cli #1522](https://github.com/Agenticstiger/forge-cli/pull/1522), [forge-cli #1583](https://github.com/Agenticstiger/forge-cli/pull/1583))* Each of these ended with success before, or ran something else than the contract says:
+
+- **A Snowflake expose beside a `local` one.** One apply uses one provider for every expose. `fluid plan` and `fluid apply` exit `1` with `apply_mixed_providers` and name the exposes on each side. Apply what is on Snowflake with `--provider snowflake`, and move the local exposes to a contract of their own. A `data_profile` expose can stay. `--mode amend-and-build` and `replace-and-build` are not refused.
+- **A build whose `properties.language` is `python`, `pyspark`, `scala` or `r`, with its code in `properties.sql`.** It is not run as SQL: an apply that would run it exits `1` and says how to declare the job.
+- **A DuckDB acquisition build bound to a Snowflake expose.** [forge-cli #1586](https://github.com/Agenticstiger/forge-cli/pull/1586) It wrote a file on this machine. It is refused before anything connects: use an engine that loads Snowflake, such as dlt.
+- **A dlt build with no `properties.dlt.destination`, on a Snowflake expose.** [forge-cli #1559](https://github.com/Agenticstiger/forge-cli/pull/1559) It filled a local DuckDB file. It now fails before it reads a row; set the destination. `fluid validate`, `fluid plan` and `fluid apply --dry-run` do not report it yet.
+
+### Preview copies for a pull request
+
+*(since 0.56.0, [forge-cli #1562](https://github.com/Agenticstiger/forge-cli/pull/1562))* `fluid preview create` clones the schemas a product owns into a private TRANSIENT database for one pull request, and lets a reviewer role read the objects it can read on the source. See [`fluid preview`](../cli/preview.md). A reviewer gets no SELECT on a copy that `create` cannot confirm to match its source as it is now: see [when a reviewer gets no SELECT](../cli/preview.md#when-a-reviewer-gets-no-select).
+
 ## RBAC Policy Compilation
 
 `fluid policy-compile` reads `accessPolicy.grants` and writes one binding per grant and expose:
@@ -430,7 +445,7 @@ The permission mapping through 0.50.1:
 | any of `write`, `insert`, `update`, `delete` | `INSERT`, `UPDATE`, `DELETE`, `SELECT` on the table |
 | otherwise (`read`, `select`, `query`) | `SELECT` on the table |
 
-No `USAGE` on the database or schema is compiled. *(since 0.51.0, [forge-cli #1345](https://github.com/Agenticstiger/forge-cli/pull/1345))* `fluid apply` adds `USAGE` on the database and schema the product creates, so a granted role can reach the table. A database or schema that the product only references keeps the grants its owner made.
+No `USAGE` on the database or schema is compiled. *(since 0.51.0, [forge-cli #1345](https://github.com/Agenticstiger/forge-cli/pull/1345))* `fluid apply` adds `USAGE` on the database and schema the product creates, and on a [schema `PUBLIC`](#schema-public) the product has as its own, so a granted role can reach the table. A database or schema that the product only references keeps the grants its owner made.
 
 *(since 0.50.2, [forge-cli #1316](https://github.com/Agenticstiger/forge-cli/pull/1316))* Each permission now adds only the privileges it names: `insert` adds `INSERT`, `update` adds `UPDATE`, `delete` adds `DELETE`, and `write` adds all three, each beside `SELECT`, which every Snowflake grant carried until 0.52.0, when `insert` stopped carrying it (see [What each permission grants](#what-each-permission-grants)). Through 0.50.1 any of them added all three, as the table above shows, so a grant to read, insert and update could also delete. A grant with an empty `resources` list now compiles to no binding and warns, where through 0.50.1 it covered every expose. *(since 0.50.2, [forge-cli #1320](https://github.com/Agenticstiger/forge-cli/pull/1320))* `fluid validate` warns on it too, and on any scope that is not `$.exposes[*]` or an expose by id, so `--strict` and `fluid ship` stop on the grant. [`fluid policy compile`](../cli/policy-compile.md#snowflake-grants) has the full table and an example.
 
@@ -466,7 +481,7 @@ A grant that would apply wider than written, or not at all, is refused by `fluid
 - A principal of `policy.authz.readers` or `writers` that the binding does not map to a role: add it to `binding.principals`, or write it `role:<NAME>`. On `fluidVersion` 0.7.5 or older, which has no `binding.principals`, write it `role:<NAME>`.
 - `policy.authz.readers` or `writers` on an Iceberg expose in a Glue or REST catalog, as its `accessPolicy` grants already are: the module creates no table for it to grant on.
 - An `insert`-only grant on a Snowflake Iceberg table, which takes `SELECT` only here: it would grant nothing. Scope it to the table exposes, or add `read`.
-- In `security.access_control.grants`, which only `fluid generate iac` reads (the contract schema has no `security` block, so `fluid validate`, `fluid plan` and `fluid apply` refuse it): a grant that names an object type without the object, or the object without its type (it became a grant on the whole account; write `object_type: ACCOUNT` for an account privilege), and a privilege that the contract's access declarations already grant the role on the same table, view, schema or database (two resources would hold it, and removing either would revoke it).
+- Through 0.55.0, in `security.access_control.grants`, which only `fluid generate iac` read (the contract schema has no `security` block, so `fluid validate`, `fluid plan`, `fluid apply` and `fluid generate iac` now [refuse it](#a-top-level-security-block)): a grant that names an object type without the object, or the object without its type (it became a grant on the whole account; write `object_type: ACCOUNT` for an account privilege), and a privilege that the contract's access declarations already grant the role on the same table, view, schema or database (two resources would hold it, and removing either would revoke it).
 
 A refusal names a permission only when it reads as a permission word. Any other value, such as a connection string, is described and never shown.
 
@@ -482,7 +497,7 @@ The module now reads each of those roles at plan time, with one `snowflake_accou
 A grant, column restriction or row filter in the contract names the Snowflake role KEEPER, and SHOW ROLES returns no role of that exact name: the role does not exist, or the role running fluid apply cannot see it. Create the role, or correct its name in the contract (an unquoted name is stored upper case; a quoted one keeps its case), and run fluid apply again.
 ```
 
-- **Which roles.** Each role of the compiled governance of a Snowflake expose: the grants of `accessPolicy`, the `policy.authz` readers and writers, the column restrictions and the row filters, as `binding.principals` maps their principals or as they are written `role:<NAME>`. `fluid generate iac` also checks each role of a `security.access_control.grants` entry, read as the provider reads it (quotes off, case kept).
+- **Which roles.** Each role of the compiled governance of a Snowflake expose: the grants of `accessPolicy`, the `policy.authz` readers and writers, the column restrictions and the row filters, as `binding.principals` maps their principals or as they are written `role:<NAME>`. Through 0.55.0, `fluid generate iac` also checked each role of a `security.access_control.grants` entry, read as the provider reads it (quotes off, case kept).
 - **The name is compared exactly.** `SHOW ROLES LIKE` ignores case and reads `%` and `_` as wildcards, so the module uses it only to narrow the read, then compares the name of each row it returns. A role that differs from the declared one only by case, or that a `%` or `_` would match, does not count. An unquoted contract name (`role:keeper`) is stored upper case by Snowflake and is `KEEPER` in the grant, in the policy bodies and in the check. A quoted one (`role:"Seed_Bank"`) keeps its case in all three.
 - **The check needs `SHOW ROLES` to list the role.** A role that does not exist and a role that the role running the plan cannot see fail the same way, and the message says both. On the test account, a role with no administrative privilege saw every account role, so what the check asks is that the role exists.
 - **The message is shown whole when the role check is the only error of the plan.** A plan that also failed for another reason, such as a refused sign-in, shows the end of the raw output with its secrets masked, so no error is hidden behind the roles.
@@ -522,6 +537,8 @@ Normalization rules:
 - strips the leading `app-` prefix from Snowsight-style browser hostnames
 
 Invalid hostnames such as `https://example.com` fail fast with a validation error instead of being silently misparsed.
+
+*(since 0.56.0, [forge-cli #1528](https://github.com/Agenticstiger/forge-cli/pull/1528))* `fluid apply` compares these settings with the account the contract names: see [The binding's account](#the-binding-s-account).
 
 ::: warning `SNOWFLAKE_ACCOUNT` on the `fluid apply` path — changed in `0.15.0`
 The generated OpenTofu module pins `snowflakedb/snowflake` (the current constraint is at the end of this note), and from the v2
@@ -681,6 +698,35 @@ When you run `fluid apply` on the contract above, the OpenTofu module creates a 
 
 *(since 0.54.0, [forge-cli #1424](https://github.com/Agenticstiger/forge-cli/pull/1424))* An isolated warehouse that the module creates (`containers.warehouse: isolated`) is written as a `STANDARD` warehouse. An account's default type can be adaptive, which ignores a warehouse's size and auto-suspend. The provider already creates a standard one, so a warehouse created earlier plans no change.
 
+### Schema `PUBLIC`
+
+*(since 0.56.0, [forge-cli #1613](https://github.com/Agenticstiger/forge-cli/pull/1613))* Snowflake creates a schema `PUBLIC` with every database. A contract may bind it, and an ordinary deploy role is enough: forge only names the schema, so the role needs no account privileges for it. Through 0.55.0 the module declared `PUBLIC` as a schema of its own, and the apply failed for a role without them.
+
+Only the exact name `PUBLIC` counts. A schema `public`, in lower case, is another schema, which forge creates and manages like any other.
+
+What forge does not do with `PUBLIC`:
+
+- It does not create, alter or drop it: the module declares no `snowflake_schema` for it. Its managed access setting and its comment stay as they are.
+- It does not bring back a `PUBLIC` that was dropped. The apply stops with Snowflake's error and says to run `CREATE SCHEMA "<database>"."PUBLIC";`, or to bind a schema with another name.
+- In a database the product only references, it takes over no tag that already exists in `PUBLIC`. The apply stops on such a tag and says how to go on. A tag already in the state stays managed.
+
+The product's objects are still created in it. When `PUBLIC` is the product's own (not `schema: shared`), the roles that read them get `USAGE` on it and it can hold the product's tags. A task or a row access policy that already exists in it is then taken over, on the [usual terms](#taking-over-an-existing-object), when the product also creates the database. A product bound to `PUBLIC` cannot be [previewed](../cli/preview.md#limits). If you have applied such a product before, read [the upgrade note](../upgrading.md#changes-in-0-56-0) before you move it or destroy it.
+
+**Moving a product out of `PUBLIC`.** Its data does not move with it. The apply destroys the tables forge holds in `PUBLIC` and creates empty ones in the new schema, and the [data-loss gate](../cli/apply.md#opentofu-data-loss-gate) stops it until you pass `--allow-data-loss`. Keep a copy of the data before you do. If the contract has a `packaging` block and the product has no other schema of its own, the apply that first binds a new schema of its own is refused once with `shared-adoption-requires-flag`. The refusal itself destroys nothing. When no other product has the new schema, run that apply once with [`--adopt-shared-container`](../cli/apply.md#packaging-modes). This is a known issue.
+
+**A second product in the same database.** The product that does not create the database declares its containers as shared, so that forge neither creates them nor takes them over:
+
+```yaml
+packaging:
+  pool: library-platform
+  containers:
+    database: shared
+    schema: shared
+    warehouse: shared
+```
+
+Give `database`, `schema` and `warehouse` an entry each, because one without an entry is isolated unless `packaging.mode` is `shared`. *(since 0.56.0, [forge-cli #1607](https://github.com/Agenticstiger/forge-cli/pull/1607))* The name of a shared database or schema may hold `$` or `-`. The database and the warehouse must already exist, and with `schema: shared` the product has no tags. forge grants no `USAGE` on a shared database or schema, so the roles that read the product's tables need that from their owner. The block needs `fluidVersion: "0.7.6"` or later: see [Packaging modes](../cli/generate-iac.md#packaging-modes).
+
 ### Tasks from `orchestration.tasks`
 
 *(since 0.54.0, [forge-cli #1424](https://github.com/Agenticstiger/forge-cli/pull/1424))* A Snowflake product's planner makes a Snowflake task of each `orchestration.tasks` entry that has a `name` and `sql`, and `fluid apply` creates it with the module.
@@ -731,13 +777,36 @@ The task is created in the database and schema of the run's Snowflake settings (
 
 A contract that was accepted before can now be refused: write the schedule in one of the forms above, keep `sql` or the operator, and set the database. *(since 0.54.0, [forge-cli #1484](https://github.com/Agenticstiger/forge-cli/pull/1484))* A task that already exists in a database and a schema the product creates is imported before the plan when it is marked for the product, or with `--adopt-tables`: see [A task or a row access policy that already exists](#a-task-or-a-row-access-policy-that-already-exists).
 
+### Dagster jobs and Prefect flows
+
+*(since 0.56.0, [forge-cli #1554](https://github.com/Agenticstiger/forge-cli/pull/1554), [forge-cli #1556](https://github.com/Agenticstiger/forge-cli/pull/1556))* `fluid generate schedule --scheduler dagster` (or `prefect`) and `fluid export --engine dagster` (or `prefect`) write a file that runs Snowflake SQL. `fluid export --engine dagster` did this before; new are `generate schedule`, which also finds the provider by itself, and Prefect 3 files. These are the `orchestration.tasks` entries of type `provider_action`, not the [Snowflake tasks](#tasks-from-orchestration-tasks) above:
+
+```yaml
+orchestration:
+  engine: airflow
+  schedule: "0 6 * * *"
+  tasks:
+    - taskId: rollup
+      type: provider_action
+      action: snowflake.sql.query
+      params:
+        sql: SELECT 1
+```
+
+- **Actions.** Three parts: `snowflake`, then `sql`, `query` or `snowflake`, then `query`, `run_query`, `execute_sql`, `execute` or `run`, with the statement in `params.sql`. A task with no code in the engine is refused by its id and action.
+- **Account.** `fluid generate schedule` takes it from `SNOWFLAKE_ACCOUNT` in your environment and writes it into the file. An expose bound to another account is refused, and so is an account from the project's own `.env` file. `fluid export` writes the account that your provider settings give and compares nothing. To run the file against another account, make it again.
+- **Database and warehouse.** From the bindings, else from the environment. The command stops and asks for one that nobody named.
+- **Sign-in.** A Dagster job reads `SNOWFLAKE_USER` and `SNOWFLAKE_PASSWORD` when it runs. A Prefect flow reads two Prefect `Secret` blocks, `snowflake-user` and `snowflake-password`, and needs Prefect 3.2 or later.
+
+Make every Prefect file again: one from an earlier release does not load in Prefect 3. Make a Dagster job for Snowflake again too, so that a failed task no longer logs its SQL.
+
 ### Names Snowflake cannot take
 
 *(since 0.54.0, [forge-cli #1422](https://github.com/Agenticstiger/forge-cli/pull/1422))* The module writes each name between double quotes. Snowflake takes any text there, up to 255 characters, but a double quote would end the name early, and a control, format, surrogate, line separator or paragraph separator character can make one name read as another. A name with one of those, or a longer one, is refused before anything is written:
 
 - the database, schema, table or view of a Snowflake expose, the warehouse the module creates and an external volume the binding names: `fluid validate` reports these, and `fluid plan`, `fluid apply` and `fluid generate iac` stop on them;
 - the name of an `orchestration.tasks` task and of the warehouse it names: `fluid plan`, `fluid apply` and `fluid generate iac` stop on them, and `fluid validate` does not read them;
-- the name of a masking or row access policy in the top-level `security.policies` block: the schema rejects that block, so `fluid plan` and `fluid apply` stop on the schema error first, `fluid validate` lists the name beside it and `fluid generate iac` stops on the name.
+- the name of a masking or row access policy in the top-level `security.policies` block: the schema rejects that block, so `fluid plan`, `fluid apply` and, *(since 0.56.0, [forge-cli #1550](https://github.com/Agenticstiger/forge-cli/pull/1550))*, `fluid generate iac` stop on the schema error first, and `fluid validate` lists the name beside it. Through 0.55.0 `fluid generate iac` stopped on the name.
 
 The message says where the name is: a part of the contract, or for a task the planned action that holds it, such as `actions[3] (sf.task.ensure).name`:
 
@@ -760,6 +829,16 @@ The format characters include the zero-width joiner and non-joiner that some scr
 
 A column name is a different case: see [Column names](#column-names).
 
+### Two objects at one OpenTofu address
+
+*(since 0.56.0, [forge-cli #1609](https://github.com/Agenticstiger/forge-cli/pull/1609))* The module names each object by joining the parts of its name with `_`, and writes every other sign as `_` too. So the tables `SHELF.LENDING.RAW_LOANS` and `SHELF.LENDING_RAW.LOANS` were one resource, as were `RAW_LOANS` and `RAW-LOANS` in one schema, and the module held only one of the two. `fluid validate`, `fluid plan`, `fluid apply` and `fluid generate iac` now name both and stop before anything is planned (`snowflake-name-collision`):
+
+```text
+The tables SHELF.LENDING.RAW_LOANS and SHELF.LENDING_RAW.LOANS both resolve to the OpenTofu address snowflake_table.library_loans_SHELF_LENDING_RAW_LOANS, so one would silently replace the other. Rename the one that is new so the joined names differ, or give it a product of its own. If the contract has had both for longer, look which of the two exists and rename the one that does not. When both exist, keep the name the OpenTofu state holds at that address (tofu state show).
+```
+
+If the contract has had both for longer, look in the warehouse first (`SHOW TABLES` in both schemas): the module created only one of them, and in one schema the table that exists can be the other expose's table under a new name, with its rows. For two databases or two schemas at one address, keep the name that exists in both exposes: any other name makes the next plan replace the tables.
+
 ### A dbt model builds the table the module declares
 
 *(since 0.54.0, [forge-cli #1428](https://github.com/Agenticstiger/forge-cli/pull/1428))* The model that `fluid generate transformation` writes for a Snowflake table takes the `database`, `schema` and `table` of `binding.location` as its dbt config: in the generated `schema.yml`, or, for the dimensional and Data Vault layouts, in `dbt_project.yml`. It is built as a table whatever its stage name reads as. Through 0.53.0 the model was not given the declared table as its config, so where its name, or the database or schema that the dbt profile builds in, differed from `binding.location`, its rows went into another table than the one that carries the grants and policies.
@@ -777,6 +856,53 @@ A column name is a different case: see [Column names](#column-names).
 
 A table without grants or policies keeps dbt's own names in these cases. `fluid plan --tofu` and `fluid apply` show a note for each name the first rule refuses, since a project generated before builds another table.
 
+#### A model without SQL
+
+*(since 0.56.0, [forge-cli #1599](https://github.com/Agenticstiger/forge-cli/pull/1599))* `fluid generate transformation` writes a placeholder for a table the contract has no SQL for. Before, dbt replaced a table that existed with rows of NULLs or with none. In a project generated with 0.56.0, the placeholder stops when its table holds a row or is no table:
+
+```text
+<relation> exists already and holds rows. This model is a placeholder: dbt would replace them. Write the model's SQL and delete the line with fluid_placeholder, or give the expose a schema of its own in binding.location and generate the project again.
+```
+
+It also asks Snowflake for its own row count, but that is no proof that a table is empty: run dbt as a role that sees the rows. The command names the models that have no SQL yet.
+
+::: warning A project generated by an earlier release has no such check
+Do not run dbt in it while a model has no SQL of its own (a line with `TODO`, `cast(null as ...)` for each column, or only `select 1`). Generate it again into an empty folder, or write the SQL first. If dbt already replaced a table, get it back before you run anything else. Snowflake keeps a replaced table in Time Travel, for 1 day unless you set another time: `SHOW TABLES HISTORY`, then `ALTER TABLE books RENAME TO books_new`, then `UNDROP TABLE books`. If the table you get back is a placeholder too, give it another name and repeat the `UNDROP`.
+:::
+
+#### A table that another build writes
+
+*(since 0.56.0, [forge-cli #1552](https://github.com/Agenticstiger/forge-cli/pull/1552), [forge-cli #1610](https://github.com/Agenticstiger/forge-cli/pull/1610))* A dbt build with `outputs` gets models only for what it writes, and a model is no longer given the name of a table that only another build writes. `fluid generate transformation` names the tables a model would still replace (another build writes it, two builds write it, or the model's own SQL reads it), and `fluid validate` gives the same as a note when the SQL stands in the contract. Nothing is refused for these, unless the table has grants or policies (see [below](#dbt-declared-table-0-56-0)):
+
+```text
+exposes[loans]: the dbt build 'model_loans' and the build 'fill_loans' write the same table, SHELF.LENDING.LOANS. dbt replaces it with its own rows at every full build.
+```
+
+Generation deletes no file. A model file an earlier release wrote for another build's table stays, and dbt builds it: delete it, as the command says.
+
+<a id="dbt-declared-table-0-56-0"></a>
+
+#### Grants and policies stay on the declared table
+
+*(since 0.56.0)* A generated model takes the `database`, `schema` and `table` of `binding.location` in more cases: also when the build's `outputs` are empty or name the table instead of the `exposeId`, and, with several dbt builds that share one `repository` and are generated into its folder, for the models of all of them, unless one uses a modelling technique.
+
+`fluid generate transformation` stops before it writes the files of a build when a model of a table with grants or policies would lose those names or not get them: a model the build writes for a table that, by the contract, it does not write; a model of another build in the folder whose names cannot be written again; a model that had the names and that no build writes any more; or a model file whose name differs from the model's only in upper and lower case. The message says what to do. For a model it cannot match with a build it prints a warning.
+
+`fluid apply` stops before a dbt build, in a project that `fluid generate` wrote, when dbt would put the rows of such a table into another table, or a view or dynamic table in its place. Where the files do not show that the model has the declared names, it asks dbt with `dbt ls`, which opens no connection; the message names both tables. When dbt gives no answer the build stops too. `FLUID_DBT_PROBE_SECONDS` above 300 gives dbt more time. A dry run starts no dbt and only warns. A name written as `{{ env.NAME }}` is compared by its value where `fluid apply` runs, so an `--env` overlay that names another database stops too. Whether it is a Snowflake run is read from the dbt profile it uses, not from the build's `engine`. It checks the tables a build names in `outputs`, or, for a build whose `outputs` name no expose, all that no other build names or writes. For a filled-in model of any other table that no build names it only warns: name the expose in the `outputs` of the build that writes it.
+
+::: warning The first apply after the upgrade can stop a dbt build that ran before
+A scheduled run too, most likely in a project generated before 0.54.0. Generate the project again also without a stop when a build's `outputs` are empty or name no `exposeId`, or when several dbt builds use one folder. Do it right after the upgrade, before the next scheduled run. Way on:
+
+1. Keep your own SQL. `--overwrite` replaces the model files.
+2. Run `fluid generate transformation --overwrite`. With several builds in one folder, or with a `repository` each, generate every one of them: the command generates the first build of the contract, `--build-index` names another (the first is 0).
+3. Put your SQL back and run the build.
+4. Look for a table with the name of the model, or of the declared table, in the database of the dbt profile, in its schema and in `<that schema>_<declared schema>`, and drop it. An earlier build may have written it there.
+
+When the command stops for a model of another build, give each of the two builds a folder of its own (`builds[].repository`, or `-o`), take the model file out of the first one, generate both again and put the SQL into the new model. With several builds and one forged model (`*.model.json`), use one build when one of its tables has grants or policies.
+:::
+
+With two builds with a `repository` each, generated into one folder with `-o` before the upgrade, `fluid` does not stop the run of the build that does not own the protected table, so the rows can land in another table. A new folder of that kind is refused at `generate`. Give each build a folder of its own.
+
 ### Taking over an existing object
 
 *(since 0.54.0, [forge-cli #1472](https://github.com/Agenticstiger/forge-cli/pull/1472), [forge-cli #1484](https://github.com/Agenticstiger/forge-cli/pull/1484))* `fluid apply` and `fluid plan --tofu` take over an object that already exists, and that the OpenTofu state does not hold, only when it is marked for the product. The mark is the first line of the object's comment:
@@ -793,7 +919,7 @@ forge writes it on every database, schema, table, Iceberg table, task and row ac
 | It has no mark, or its mark names another product | Refuses before anything is applied, unless the run passes `--adopt-tables` |
 | It does not exist | Creates it |
 
-A task or a row access policy is taken over only in a database and a schema the product creates. In one the product only references, the apply stops on it instead.
+A task or a row access policy is taken over only in a database and a schema the product creates, and the [`PUBLIC`](#schema-public) of such a database counts. In one the product only references, the apply stops on it instead.
 
 The refusal names each object, says which product its comment names when that is another one, and prints a statement that marks it:
 
@@ -979,6 +1105,8 @@ The mode decides, as it does for every other platform: `strict` refuses, `adviso
 
 #### The region is checked against the account
 
+*(since 0.56.0, [forge-cli #1528](https://github.com/Agenticstiger/forge-cli/pull/1528))* When the contract names objects that already exist, this check and the [account check](#the-binding-s-account) run before any of them is imported, so a session in the wrong region is reported as that, and not as a refusal to take over an object.
+
 *(since 0.52.0, [forge-cli #1400](https://github.com/Agenticstiger/forge-cli/pull/1400))* `binding.location.region` names the region the account is in, and the sovereignty policy is evaluated on it. Through 0.51.x nothing compared it with the account `fluid apply` signed in to, so a contract that declared an EU region applied to an account in any region. The module now reads the account's region (`CURRENT_REGION()`, through the provider's `snowflake_current_account` data source, which the module enables itself), and the plan stops before any change when the account is in another region, with one line that names both:
 
 ```text
@@ -1033,6 +1161,75 @@ A contract whose `sovereignty.jurisdiction` is `US` and whose Snowflake or Azure
 
 Move the binding to a region in the jurisdiction the contract requires, or change the jurisdiction it requires.
 :::
+
+### The binding's account
+
+*(since 0.56.0, [forge-cli #1528](https://github.com/Agenticstiger/forge-cli/pull/1528))* `binding.location.account` (or `binding.properties.account`) names the account a binding's objects live in. Through 0.55.0 the module apply did not read it (`fluid verify`, `fluid test` and an embedded SQL build sign in to it), so a contract that named one account could have its objects applied to another. `fluid apply` now checks it against the account the settings name, and stops before anything is imported or created when they differ. `fluid plan --tofu`, `fluid apply --dry-run` and an apply of a saved plan check it too. A saved plan is checked against the settings of the apply, which may not be those of the plan.
+
+How the account is compared depends on how the contract writes it:
+
+| The contract writes | Compared |
+| --- | --- |
+| an organization and account name, `cityorg-library` | before `tofu` starts, with the organization and account name of the settings: `SNOWFLAKE_ORGANIZATION_NAME` and `SNOWFLAKE_ACCOUNT_NAME`, or `SNOWFLAKE_ACCOUNT` written `<organization>-<account>`, else those of the profile the provider reads |
+| a locator: `xy12345`, `xy12345.eu-central-1` or `xy12345.us-east-2.aws` | in the plan, with the account the session is connected to (`CURRENT_ACCOUNT()`, and its region and cloud when the locator names them) |
+
+A module from `fluid generate iac` that you run with `tofu` checks a locator, and does not check an organization and account name.
+
+*(since 0.56.0, [forge-cli #1608](https://github.com/Agenticstiger/forge-cli/pull/1608))* `fluid diff` and `fluid verify --state-drift` compare an organization and account name with the settings too, before they read the apply's state. With another name they say that the state was not compared, and `fluid diff --exit-on-drift` exits `2`. A name that cannot be compared is noted, and the state is read.
+
+The profile is `SNOWFLAKE_CONFIG_PATH`, else `~/.snowflake/config`, in the section `SNOWFLAKE_PROFILE`, else `default`, with the keys `organization_name` and `account_name`. The file must be readable by you only. A variable in the environment wins over the profile, field by field.
+
+A name that differs stops the run before `tofu` starts:
+
+```text
+❌ unsupported_binding  [ERR_UNSUPPORTED_BINDING]
+  kind: snowflake-account
+  error: exposes[loans].binding.location.account names a different account from the one the Snowflake settings (SNOWFLAKE_ACCOUNT, SNOWFLAKE_ORGANIZATION_NAME and SNOWFLAKE_ACCOUNT_NAME) name. Nothing was applied.
+```
+
+A locator that differs stops the plan:
+
+```text
+❌ opentofu_plan_failed  [ERR_OPENTOFU_PLAN_FAILED]
+  kind: snowflake-account
+  error: the contract declares a binding.location.account, but the Snowflake session is connected to a different account. Nothing was applied.
+```
+
+Neither message shows an account: the declared one is at that field of the contract. Point the settings at it, or correct the contract.
+
+When the settings and the profile give no readable organization and account name, one line says so and the run goes on:
+
+```text
+  Note: exposes[loans].binding.location.account names an account that was not checked against the account the provider is given: the provider is given no organization and account name: set SNOWFLAKE_ORGANIZATION_NAME and SNOWFLAKE_ACCOUNT_NAME, or keep them in a profile only you can read.
+```
+
+The line is printed once in a run. The apply after a build leaves it out, and still refuses a name that differs.
+
+#### Which spellings are one account
+
+- Case does not matter.
+- In an organization and account name, the organization holds letters and digits, and the account name letters, digits and `_`. In the account name `_` and `-` are one, since Snowflake writes the URL form with `-`.
+- A host, an `https://` URL, an `app-` prefix and a `.privatelink` suffix in the contract name the same account as the bare identifier. A cloud or region written after an organization and account name is not read. The China domain is refused.
+- A locator is letters and digits. A cloud segment selects the cloud of its region (`west-europe.azure` is `AZURE_WESTEUROPE`, `us-central1.gcp` is `GCP_US_CENTRAL1`), and a region with no cloud segment is an AWS region. A locator with no region is compared by the locator alone.
+
+`fluid validate`, `fluid plan`, `fluid generate iac` and `fluid apply` refuse, as `snowflake-account`:
+
+- an account that is no identifier, such as a locator with `_` or a cloud with no region;
+- two different organization and account names, or two different locators (or one locator in two regions), since one product applies to one account. A name on one expose and a locator on another pass, and each is compared as above.
+
+An account written `{{ env.NAME }}` is judged once it is filled in, by `fluid plan`, `fluid generate iac` and `fluid apply`; `fluid validate` passes it. A variable whose name reads as a secret's is refused too: by `fluid validate` as `snowflake-account`, by the other three as a credential variable in a name or a location.
+
+The `location.account` of a Glue or REST Iceberg binding is the AWS account id, and is not read as a Snowflake account.
+
+::: warning Upgrading: a contract that names another account now stops
+From 0.56.0, a `binding.location.account` that names another account than the one the settings name stops the run. The provider reads an `app-` prefix in `SNOWFLAKE_ACCOUNT` as the organization name, so there it is another account than the same name without it: remove the prefix.
+:::
+
+Known limits:
+
+- `fluid apply` and `fluid plan --tofu` can move forge's own state to its new location before a locator or region check stops the run. The old copy stays, and nothing changes in Snowflake.
+- A module run by hand with `tofu plan` prints tofu's own diagnostic when the check fails, with the account the session is in.
+- The target line of `fluid plan --tofu` and forge's INFO log show the account the settings name. Other `tofu` failures still print tofu's own output, which can name the account's host.
 
 ### Column restrictions, masking and row filters
 
@@ -1230,6 +1427,33 @@ From 0.51.0 through 0.54.0, the label `certification` on a product or an expose 
 
   The assignments forge made are removed. The tag stays in Snowflake, with any that a person made.
 
+### Column comments
+
+*(since 0.56.0, [forge-cli #1537](https://github.com/Agenticstiger/forge-cli/pull/1537))* A column's `description` is its comment on the table. Through 0.55.0 the comment was written only when `fluid apply` created the table, so a changed description never reached a table that already existed. `fluid apply` now compares the comments the tables hold with the contract's descriptions and writes the ones that differ, with one `ALTER TABLE` per table (`ALTER ICEBERG TABLE` for a Snowflake-cataloged Iceberg table) that names only those columns:
+
+```text
+  column descriptions updated, 1 column of ANALYTICS.PUBLIC.LOANS: FINE
+```
+
+- `fluid plan --tofu` and `fluid apply --dry-run` name the columns an apply would update, up to ten for each table.
+- `fluid diff` shows such a table as `pending`, also when nothing else about it changed, and names up to ten of the columns. A table that already reads as `drift` stays `drift`, and its line names those columns too (see [The apply's OpenTofu state](../cli/diff.md#the-apply-s-opentofu-state)).
+- A comment edited by hand in Snowflake, on a column the contract describes, is overwritten with the description.
+- A column with no description keeps its comment, so removing a description does not remove the comment. A column the table does not have yet is skipped.
+- The apply after a build writes the descriptions too, so a table the build created again gets its comments back when the apply's role owns the new table. A build that runs as another role can leave that role as the owner. With dbt `persist_docs`, the contract's description wins, and where the two texts differ every run sets them again.
+- An apply of a saved plan writes them as well, comparing with the comments as they were when the plan was made. A comment edited after that is left until the next `fluid apply`. The statements are not in the plan file, and the apply names the columns it updated.
+
+Changing a column comment takes `OWNERSHIP` of the table. A description that cannot be written does not fail the run: it warns, names the columns and, when the statement is at most 2000 characters, prints it for a role that owns the table:
+
+```text
+  ⚠️  column descriptions NOT updated, 3 columns of ANALYTICS.PUBLIC.LOANS: LOAN_ID, STATUS, FINE. Changing a column comment takes OWNERSHIP of the table, which the apply's role may not have.
+      A role that owns the table can run: ALTER TABLE "ANALYTICS"."PUBLIC"."LOANS" ALTER (COLUMN "LOAN_ID" COMMENT 'Loan number.', COLUMN "STATUS" COMMENT 'Open or returned.', COLUMN "FINE" COMMENT 'Fine owed, in cents.');
+```
+
+Known limits:
+
+- Views are not covered: their column comments are part of the view statement. Nor are Iceberg tables in a Glue or REST catalog, which their build creates.
+- The statements run from a temporary folder that is removed afterwards. With `FLUID_STATE_ENCRYPTION` set, the plan and state in that folder are not encrypted. They hold the new descriptions and the names only, which the module already holds in plain text.
+
 ### The contract in a comment
 
 *(since 0.54.0)* The contract recorded in the comment of a table or view is the one its author wrote: `{{ env.NAME }}` placeholders stay, and a credential that forge recognises is masked. The first apply after the upgrade updates the comment of an object whose contract has either. The description, labels, tags, domain and layer of a table still show the value of a variable they use. What is and is not masked: [What forge recognises as a credential](../concepts/governance-policy.md#what-forge-recognises-as-a-credential-in-the-texts-it-publishes).
@@ -1244,6 +1468,7 @@ From 0.51.0 through 0.54.0, the label `certification` on a product or an expose 
 - **A failed build too.** A build that failed part way may already have recreated the table, so the second apply runs after it. The run's exit code is the build's when the build failed, and the second apply's otherwise.
 - **A grant waits for its masks.** On every apply, a table's grants are attached after its column masking policies and removed before them, so a mask that fails to attach leaves the grant unapplied, and a failed mask no longer leaves a reader on an unmasked column.
 - **The Time Travel retention is put back too.** *(since 0.54.0, [forge-cli #1458](https://github.com/Agenticstiger/forge-cli/pull/1458))* A table created again takes its schema's retention, so when the contract declares one, the second apply sets the declared days again, and the line printed before it names the retention (see [The apply after a build](#the-apply-after-a-build)).
+- **The storage lifecycle policy is attached again.** *(since 0.56.0, [forge-cli #1567](https://github.com/Agenticstiger/forge-cli/pull/1567))* A table created again has none, so nothing is deleted until the second apply attaches it (see [Row expiry](#row-expiry)).
 
 ::: warning What the second apply does not cover
 - **The window.** Between the build and the second apply the table is readable without what it lost, since Snowflake commits each DDL statement on its own. No build that recreates a table can close it.
@@ -1287,9 +1512,27 @@ What 0.53.0 does with each governance field on a Snowflake binding. Before the r
 
 *(since 0.50.2, [forge-cli #1313](https://github.com/Agenticstiger/forge-cli/pull/1313), [forge-cli #1324](https://github.com/Agenticstiger/forge-cli/pull/1324))* `fluid verify` reads `accessPolicy.grants`, `policy.authz.columnRestrictions` and `policy.authz.rowFilters` back from the table, and the attribution tags `fluid apply` sets. It reports a declared grant, masking policy or row access policy that is not on the table, and creates none of them: run `fluid apply` to put them there. See [Grants, policies and tags](../cli/verify.md#grants-policies-and-tags).
 
-Through 0.50.x the Snowflake module emitted `snowflake_masking_policy`, `snowflake_row_access_policy` and `snowflake_grant_privileges_to_account_role` objects only from a top-level `security:` block (`security.policies`, `security.access_control.grants`). *(since 0.51.0)* It also emits them from `accessPolicy`, `policy.authz.columnRestrictions` and `policy.authz.rowFilters`, attached to the table. The top-level `security:` block works as before: the contract schema rejects it, so a contract carrying it fails `fluid validate`, and even then the policies are created without being attached to a column or table. *([forge-cli #714](https://github.com/Agenticstiger/forge-cli/pull/714), since 0.20.0)* `fluid apply` now validates the contract before it plans and stops on that block with `apply_contract_invalid`, so only `fluid generate iac`, which does not validate, still emits these objects. See [Contract validation](../cli/apply.md#contract-validation).
+Through 0.50.x the Snowflake module emitted `snowflake_masking_policy`, `snowflake_row_access_policy` and `snowflake_grant_privileges_to_account_role` objects only from a top-level `security:` block (`security.policies`, `security.access_control.grants`). *(since 0.51.0)* It also emits them from `accessPolicy`, `policy.authz.columnRestrictions` and `policy.authz.rowFilters`, attached to the table. Through 0.55.0 the contract schema rejected the top-level `security:` block, so a contract carrying it failed `fluid validate`, and the policies it did create were attached to no column or table. *([forge-cli #714](https://github.com/Agenticstiger/forge-cli/pull/714), since 0.20.0)* `fluid apply` now validates the contract before it plans and stops on that block with `apply_contract_invalid`, so through 0.55.0 only `fluid generate iac`, which did not validate, still emitted these objects: see [A top-level security block](#a-top-level-security-block). See also [Contract validation](../cli/apply.md#contract-validation).
 
-*(since 0.54.0, [forge-cli #1460](https://github.com/Agenticstiger/forge-cli/pull/1460))* A masking or row access policy name in that block that Snowflake cannot take quoted is refused, where it used to be written into the module as it stood: a name with a double quote, a control, format, surrogate, line separator or paragraph separator character, or more than 255 characters. `fluid validate` lists it beside the error for the block itself, and `fluid generate iac` stops with the kind `snowflake-identifier-invalid` and the part of the contract, such as `security.policies.row_access[0].name`. A policy that `policy.authz.columnRestrictions` or `policy.authz.rowFilters` derives has a name that forge makes, so it is never refused. See [A policy name that cannot be quoted](../cli/validate.md#a-policy-name-that-cannot-be-quoted) and, for the rule on every name the module writes, [Names Snowflake cannot take](#names-snowflake-cannot-take).
+*(since 0.54.0, [forge-cli #1460](https://github.com/Agenticstiger/forge-cli/pull/1460))* A masking or row access policy name in that block that Snowflake cannot take quoted is refused, where it used to be written into the module as it stood: a name with a double quote, a control, format, surrogate, line separator or paragraph separator character, or more than 255 characters. `fluid validate` lists it beside the error for the block itself, with the part of the contract, such as `security.policies.row_access[0].name`. *(since 0.56.0, [forge-cli #1550](https://github.com/Agenticstiger/forge-cli/pull/1550))* `fluid generate iac` stops on the schema error. A policy that `policy.authz.columnRestrictions` or `policy.authz.rowFilters` derives has a name that forge makes, so it is never refused. See [A policy name that cannot be quoted](../cli/validate.md#a-policy-name-that-cannot-be-quoted) and, for the rule on every name the module writes, [Names Snowflake cannot take](#names-snowflake-cannot-take).
+
+### A top-level security block
+
+*(since 0.56.0, [forge-cli #1550](https://github.com/Agenticstiger/forge-cli/pull/1550))* `fluid generate iac` checks the contract against the schema first, as `fluid plan` and `fluid apply` do. It ends with exit `1`, names the field and writes nothing (`generate_iac_contract_invalid`):
+
+```text
+errors: ["root: Additional properties are not allowed ('security' was unexpected)"]
+```
+
+::: warning If you applied a module that holds objects from a refused key
+Its state holds what came from the refused keys: the grants, masking policies and row access policies of a `security` block, and views, streams, procedures and functions from other keys. Once the keys are gone from the contract, the next `tofu apply` revokes the grants and drops the rest, and can take a row filter off a table without an error. Before you apply:
+
+1. Declare what people need: grants in `accessPolicy`, readers, masks and row filters in `policy.authz`. Generate the module again.
+2. The new module holds each grant at another address. For each grant you declared again, and for the `USAGE` grants on the database and schema, remove the old address from the state (`tofu state list`, then `tofu state rm`, which changes nothing in Snowflake). Without this the apply can revoke a grant after it made it, and still end without an error. An old grant of more than you now declare, such as `ALL PRIVILEGES`, stays in the state; run `tofu apply` again until `tofu plan` shows no change.
+3. Keep what has no place in the contract (views, streams, procedures, functions, grants on the account) by removing it from the state and managing it outside forge.
+4. Put a row filter that somebody attached by hand from the block into `policy.authz.rowFilters` first (`fluid apply` stops before it takes a filter off; `tofu apply` does not). A masking policy that somebody attached stops the apply until you take it out of the state, or off the column; after you take it off, the column is readable without a mask until the apply has run, so stop its readers for that time.
+5. Read `tofu plan`: it must destroy no grant a role still needs, and take no `row_access_policy` off a `snowflake_table` (a change in place, so the count of destroyed objects does not show it).
+:::
 
 ## Semantic views
 
@@ -1383,6 +1626,8 @@ What the view does not carry is named by `fluid plan --tofu` and `fluid apply`, 
 ```
 
 For each such column, the message names the table, the column and every place in the contract that reads it. `fluid plan --tofu` says ahead that the apply will stop. No flag lets the apply go on.
+
+*(since 0.56.0, [forge-cli #1567](https://github.com/Agenticstiger/forge-cli/pull/1567))* The age column of a [row expiry](#row-expiry) counts too, also when the table has it with another type than the contract declares. The message then reads `every table, view, grant, quality rule and expiry stays as it is` and ends `Only the build adds a column or changes its type, and it runs after this apply`.
 
 To go on, do one of these:
 
@@ -1644,6 +1889,127 @@ The role `fluid apply` runs as must own the tables a build recreates, or inherit
 
 The retention, the transient handling and the verify row were checked live against a Snowflake Enterprise Edition test account, through the real `fluid` CLI. A plain table keeping 7 days, one keeping 0 and an Iceberg table in Snowflake's own catalog keeping 3 each read back as declared in `SHOW TABLES`, with a second plan that changed nothing and a passing `fluid verify`. A retention changed outside forge failed `fluid verify`, was planned as one change and was set again by the next apply. A table an earlier build left transient was left alone before the build and set to 7 days after it, in one `--mode amend-and-build` apply. A model that keeps building a transient table kept 1 day, with the plan saying why and `fluid verify` failing with the transient reason. A table that another role owned stopped the apply with `003041`, and the change applied once that role was granted to the applying role.
 
+## Row expiry
+
+*(since 0.56.0, [forge-cli #1567](https://github.com/Agenticstiger/forge-cli/pull/1567))* On a Snowflake table, `lifecycle.expire: true` makes Snowflake delete the rows older than `lifecycle.retention`. Through 0.55.0 `expire` did nothing on Snowflake.
+
+::: warning This deletes rows
+A contract that already says `lifecycle.expire: true` on a Snowflake table starts deleting rows on the first `fluid apply` that passes `--allow-data-loss`, minutes after the apply. Check your Snowflake contracts for `expire: true`, and your pipelines for `--allow-data-loss` and `ALLOW_DATA_LOSS=true`, before you upgrade. Such a contract also needs `binding.location.partitionBy`, or `fluid validate` now refuses it.
+
+To keep every row, remove both `expire` and `binding.location.partitionBy`. The `--allow-data-loss` check is `fluid apply`'s: a module that `fluid generate iac` writes attaches the policy when you apply it with `tofu`, with no check.
+:::
+
+```yaml
+exposes:
+  - exposeId: loans
+    kind: table
+    lifecycle:
+      retention: P30D
+      expire: true
+    binding:
+      platform: snowflake
+      format: snowflake_table
+      location:
+        database: LIBRARY
+        schema: LENDING
+        table: LOANS
+        partitionBy: [returned_on]
+    contract:
+      schema:
+        - name: loan_id
+          type: string
+        - name: returned_on
+          type: date
+```
+
+`fluid apply` writes a storage lifecycle policy named `FLUID_EXPIRY_<TABLE>_<COLUMN>_<hash>` and attaches it to the table. Snowflake runs it first within minutes of the apply that attaches it, then about once a day, on serverless compute billed as `STORAGE_LIFECYCLE_POLICY_EXECUTION`. A large first deletion can take several runs. While a run is active, Snowflake locks `UPDATE`, `DELETE` and `MERGE` on the table, so a build that runs then can be held up. Snowflake's [storage lifecycle policies](https://docs.snowflake.com/en/user-guide/storage-management/storage-lifecycle-policies) page lists its other limits, such as replicated copies, where the policy does not run. `fluid plan --tofu` and `fluid apply` print what each policy deletes, when and at what cost. A plain `fluid plan` does not.
+
+### Which rows are deleted
+
+- **The column.** `binding.location.partitionBy` names one `DATE` or `TIMESTAMP` column of the expose's schema (`TIMESTAMP_NTZ`, `TIMESTAMP_LTZ` or `TIMESTAMP_TZ`), in a list of one, spelled as the schema spells it.
+- **The days.** `retention` is counted in whole days as for S3 and BigQuery: a year is 365 days, a month 30, and a part of a day rounds up, so `PT1H` keeps a day and `P1Y` can be a day short of a calendar year.
+- **A `DATE` column** loses the rows dated more than that many days before today.
+- **A `TIMESTAMP` column** loses the rows older than that many days times 24 hours.
+- **A `TIMESTAMP_NTZ` value** is read in the account's time zone, and a `DATE` boundary is the account's date.
+- **A row whose column is NULL** is never deleted.
+
+Snowflake does not apply the policy to a clone of the table ([CREATE ... CLONE](https://docs.snowflake.com/en/sql-reference/sql/create-clone)), so a clone keeps the rows the table deletes.
+
+### What needs `--allow-data-loss`
+
+The first attachment, a shorter `retention` and another column delete rows that stayed before, so without the flag the apply is refused before it changes anything:
+
+```text
+❌ opentofu_data_loss_gate  [ERR_OPENTOFU_DATA_LOSS_GATE]
+  error: plan changes existing data in place ("LIBRARY"."LENDING"."LOANS": a storage lifecycle policy is attached, and it starts deleting the rows it matches on its first run, minutes after the apply); ...
+```
+
+`fluid plan --tofu` says ahead that the apply will refuse it. A longer `retention`, or removing `expire`, deletes nothing and needs no flag. To stop deleting, remove both `expire` and `binding.location.partitionBy`, and apply: the policy is taken off the table. Rows are deleted until that apply has succeeded. The apply takes the policy off only when it reads the OpenTofu state that attached it: the same state backend and `--env`, and for local state the same working folder. With another state it can succeed and leave the policy, and `fluid verify` does not look for one on a table that no longer says `expire`. As the table's owner, `ALTER TABLE <database>.<schema>.<table> DROP STORAGE LIFECYCLE POLICY` takes it off by hand. With `partitionBy` left in place `fluid validate` and `fluid apply` refuse the contract, and the policy stays on the table. One limit: a saved plan that makes `retention` longer can shorten a period that someone made longer still on Snowflake after the plan was saved.
+
+### A table built again, or a policy taken off
+
+A build that recreates the table with `CREATE OR REPLACE` drops the policy, and nothing is deleted until it is back.
+
+- The apply after the build (`--mode amend-and-build` or `replace-and-build`) attaches the same policy again without the flag, when the plan shows that the table had it and was made again since. Otherwise it is refused and says to run `fluid apply --allow-data-loss`.
+- After a build run outside `fluid apply`, the next `fluid apply` puts the policy back the same way.
+- A policy that someone detached by hand does not come back without the flag, since rows may have been kept on purpose since. The exception: when the table is also made again before that apply (a build outside fluid, a restore), the plan looks like a rebuild and the policy comes back without the flag. To keep rows, remove `expire` and `partitionBy`.
+- When the apply after a build fails part way, the next `fluid apply` may need `--allow-data-loss`.
+- When a build leaves the table without the age column, the apply after it still puts grants, masks and row filters back. Snowflake refuses the policy, no row is deleted, and the run fails naming the column.
+
+### A new age column
+
+When the age column is new, or changes type, in the same change, and the build has not made it so yet, the apply stops before `tofu apply`, with or without the flag:
+
+```text
+❌ opentofu_new_column_gate  [ERR_OPENTOFU_NEW_COLUMN_GATE]
+  error: the apply stops before tofu apply, so every table, view, grant, quality rule and expiry stays as it is: table LIBRARY.LENDING.LOANS has no column RETURNED_ON yet, read by exposes[loans] binding.location.partitionBy. Only the build adds a column or changes its type, and it runs after this apply
+```
+
+Two applies go on past this stop, as for other readers: see [A new column and what reads it](#a-new-column-and-what-reads-it). Otherwise let the build make the column first: run `fluid apply --mode amend-and-build` with `expire` and `partitionBy` left out, then add them. When the expiry moves from one column to another, they may instead keep naming the old column for that run. By default an incremental dbt model keeps a column's type until it is built in full (`--mode replace-and-build`).
+
+### Getting rows back
+
+A deleted row stays readable with `AT` and `BEFORE` for the table's Time Travel retention, which Snowflake sets to 1 day by default, back to the table's last rebuild. For rows deleted before a rebuild, bring the replaced table back first (rename the current one, then `UNDROP TABLE`), as in [What a rebuild costs and reaches](#what-a-rebuild-costs-and-reaches), and copy from it. With a retention of 0 days nothing can be read back. After Time Travel a permanent table still has Snowflake's [Fail-safe](https://docs.snowflake.com/en/user-guide/data-failsafe), which only Snowflake Support can use; getting expired rows from it was not tested.
+
+First copy the table as it was before the rows were deleted. Snowflake applies no storage lifecycle policy to the copy ([CREATE ... CLONE](https://docs.snowflake.com/en/sql-reference/sql/create-clone)), so it holds them after the retention has passed:
+
+```sql
+CREATE TRANSIENT TABLE LIBRARY.LENDING.LOANS_EARLIER
+  CLONE LIBRARY.LENDING.LOANS AT (TIMESTAMP => '2026-12-24 08:00:00 +00:00'::TIMESTAMP_TZ);
+```
+
+Then stop the policy, or its next run deletes the rows again: remove `expire` and `binding.location.partitionBy`, or set a `retention` long enough for the rows, and apply. Last, put back what is missing:
+
+```sql
+INSERT INTO LIBRARY.LENDING.LOANS
+SELECT * FROM LIBRARY.LENDING.LOANS_EARLIER AS earlier
+WHERE NOT EXISTS (SELECT 1 FROM LIBRARY.LENDING.LOANS AS kept WHERE kept.LOAN_ID = earlier.LOAN_ID);
+```
+
+- Pick a time just before a run that deleted the rows. `INFORMATION_SCHEMA.STORAGE_LIFECYCLE_POLICY_HISTORY` lists the runs of the last 14 days.
+- The copy holds only what the table had at that time. Rows that arrived later and went in a later run need a copy from just before that run.
+- When that run is older than the retention, take the earliest time still inside it.
+- Rows removed on purpose since the chosen time come back too.
+- Match on a key that is unique and never NULL, as `LOAN_ID` must be here. Otherwise a deleted row that shares its key with a kept one is left out, and rows with no key are added twice.
+- Run the statements as a role that reads the table without masks or row filters. Otherwise it copies masked values back, or leaves rows out.
+- Drop `LOANS_EARLIER` when you are done.
+
+### What `fluid verify` reports
+
+For an expose that says `expire: true`, `fluid verify` checks the table's storage lifecycle policy (`storage_lifecycle`): its name, column, body and status against the contract. A missing or different policy is a CRITICAL mismatch, and a policy that cannot be read is an error. A missing one reads `no storage lifecycle policy is attached to LOANS, so no row older than 30 days is deleted (a build that creates the table again drops it)`. Run it as a role that owns the table and holds `OWNERSHIP` or `APPLY` on the policy, such as the role that ran the apply: `POLICY_REFERENCES` does not show the policy to other roles.
+
+### The role, and failed applies
+
+The role `fluid apply` runs as needs `CREATE STORAGE LIFECYCLE POLICY` on the schema, and `OWNERSHIP` of the table or the account's `APPLY STORAGE LIFECYCLE POLICY`. A failed `tofu apply` on a policy gets a suggestion for what Snowflake refused: another policy already on the table (003549), a column of another type (003554), a temporary table (510803), a policy still in use (003531) or a missing privilege (003001).
+
+### What `fluid validate` refuses
+
+`expire: true` is refused on a view or an Iceberg table; without `retention`, or with a zero period; without `partitionBy`, or with a column that is not one `DATE` or `TIMESTAMP` column of the schema; and on a table that two exposes expire differently, or that one expires and another keeps. For example:
+
+```text
+exposes[loans].lifecycle.expire is true and exposes[loans].binding.location.partitionBy names no column, so the policy has no age to read. Name one DATE or TIMESTAMP column of the schema, for example partitionBy: [RETURNED_ON].
+```
+
 ## CI/CD Pipeline
 
 The Snowflake example uses the exact same Jenkinsfile as GCP and AWS — the [Universal Pipeline](/forge_docs/walkthrough/universal-pipeline). Key stages:
@@ -1698,6 +2064,8 @@ exposes:
         warehouse: "s3://analytics-lake/warehouse/"   # storage behind the EXTERNAL VOLUME
         iam_role_arn: "arn:aws:iam::123456789012:role/snowflake-iceberg"
 ```
+
+*(since 0.56.0, [forge-cli #1566](https://github.com/Agenticstiger/forge-cli/pull/1566))* `location.bucket` is the name of a bucket, not an address: `s3://lake`, `lake/` or `lake/raw` is refused, with the name to write. A volume that exists with a slash after its bucket would move: to leave it, also write the address the message gives in `location.warehouse`. Where the address had a folder, put it at the start of `location.path`; a bucket written as `lake/` has none.
 
 Both halves derive names through one deterministic naming helper, so the EXTERNAL VOLUME `fluid apply` creates carries **exactly** the name `catalogs.yml` references (`FLUID_<PRODUCT_ID>_VOL`, folded from the contract id). To use a volume your Snowflake admin already created, set `binding.icebergConfig.properties.external_volume` (camelCase `externalVolume` is also accepted): `catalogs.yml` then references your volume and `fluid apply` emits no `CREATE`, so apply never collides with the operator-owned object.
 

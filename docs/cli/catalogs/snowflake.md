@@ -119,16 +119,12 @@ fluid generate transformation biz_lab.fluid.yaml -o ./dbt_biz_lab --dbt-validate
 
 ## What lands where
 
-::: warning A domain stops the forge in 0.53.0
-A `domain` table tag is written to `metadata.domain`, which the contract schema refuses. The run fails validation and writes no contract.
-:::
-
 | Snowflake source | Forge output |
 |---|---|
 | Table `COMMENT` | `OSIDataset.description` |
 | Column `COMMENT` | `OSIDataset.fields[].description` |
-| Foreign key | Not used. `OSIRelationship[]` comes from `_id` column names. |
-| Table tag `domain` (also `business_domain`, `data_domain`, `subject_area`) | `metadata.domain` (see the warning above) |
+| Primary and foreign keys | *(since 0.56.0, [forge-cli #1590](https://github.com/Agenticstiger/forge-cli/pull/1590))* Read as declared. Foreign keys give `OSIRelationship[]`; the other columns are guessed from `_id` names. A key to a table outside the model is named and gives no relationship |
+| Table tag `domain` (also `business_domain`, `data_domain`, `subject_area`) | `domain` *(since 0.56.0, [forge-cli #1542](https://github.com/Agenticstiger/forge-cli/pull/1542))* |
 | Table tag `team`, `owner`, `owner_team` and similar | `metadata.owner.team` |
 | Table owner role (when no tag) | `metadata.owner.team`, except system roles |
 

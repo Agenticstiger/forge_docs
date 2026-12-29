@@ -57,7 +57,7 @@ AI mode runs on the four FLUID Agent Skills that ship with forge-cli, the same s
 
 *(since 0.50.2, [forge-cli #1314](https://github.com/Agenticstiger/forge-cli/pull/1314))* A one-call run through a coding agent starts the agent in a new private folder that forge removes afterwards, not in the workspace. See [Local agent CLIs](../advanced/llm-providers.md#supported-providers) for where the folder is and the `coding_agent_open_working_folder` warning.
 
-Every run that finishes ends with forge's own `fluid validate --offline` and a `.fluid/agents/<run-id>/cost.json` receipt that [`fluid stats`](./stats.md) reads. On the one-call path, an interactive run asks `Keep this contract at <path>? [Y/n]` before it keeps the result, and with `--refine` it first lists the changes against the contract it loaded; `--yes` or `FLUID_FORGE_NO_PREVIEW=1` keeps the result without asking. A one-call run still invalid after 3 attempts, and an agent run whose contract fails `fluid validate`, put the workspace back and keep that version as a draft, `.fluid/agents/<run-id>/contract.draft.yaml`; so does a headless Claude Code run that fails, times out or is interrupted. Declining the result, or a provider error, puts the workspace back with no draft. Ctrl-C inside an interactive agent session is not undone.
+Every run that finishes ends with forge's own `fluid validate --offline` and a `.fluid/agents/<run-id>/cost.json` receipt that [`fluid stats`](./stats.md) reads. *(since 0.56.0, [forge-cli #1564](https://github.com/Agenticstiger/forge-cli/pull/1564))* When `.fluid` or `.fluid/agents` is a link to a folder outside the project, `fluid forge` still runs but keeps no cost record and no forge receipt there, and says so on stderr; `FLUID_WORKSPACE_ROOT` moves the cost record, not the forge receipt. On the one-call path, an interactive run asks `Keep this contract at <path>? [Y/n]` before it keeps the result, and with `--refine` it first lists the changes against the contract it loaded; `--yes` or `FLUID_FORGE_NO_PREVIEW=1` keeps the result without asking. A one-call run still invalid after 3 attempts, and an agent run whose contract fails `fluid validate`, put the workspace back and keep that version as a draft, `.fluid/agents/<run-id>/contract.draft.yaml`; so does a headless Claude Code run that fails, times out or is interrupted. Declining the result, or a provider error, puts the workspace back with no draft. Ctrl-C inside an interactive agent session is not undone.
 
 AI mode does not overwrite a contract. Without `--refine`, a target directory that already holds `contract.fluid.yaml` stops the run (exit 1):
 
@@ -67,6 +67,8 @@ Next actions:
   • To change it, run: fluid forge --refine out/contract.fluid.yaml
   • To start a new product, pass another --target-dir.
 ```
+
+*(since 0.56.0, [forge-cli #1606](https://github.com/Agenticstiger/forge-cli/pull/1606))* `--template` (or `--scaffold`) and `--offline` also stop when `contract.fluid.yaml` is already there, as `--blank` does; a template stops for an existing `README.md` too. They exit `1`, write nothing and have no `--force`: move the file away or use another `--target-dir`. `--dry-run` says so.
 
 A run with no terminal needs `--context`, the product to build as text or a file path. Without it, forge stops with `AI mode needs a description of the product when nobody is at the keyboard.` (exit 1).
 
@@ -344,8 +346,11 @@ fluid forge data-model from-intent --validate intent.yaml
 | `--allow-semantic-warnings` | Write artifacts even when the industry check still warns. |
 | `--llm-timeout-seconds N` | Timeout for staged model calls. Default 120. |
 | `--review`, `--dry-run`, `--deterministic`, `--require-llm`, `--no-cache` | As on `fluid forge`. `--review` opens the logical sidecar in `$EDITOR`. |
+| `--force` | *(since 0.56.0, [forge-cli #1606](https://github.com/Agenticstiger/forge-cli/pull/1606))* Overwrite files that hold something else. Without it the command stops and writes nothing; with a model or a metadata catalog it stops before asking it. See [Running a forge again](../forge-data-model.md#running-a-forge-again). |
 | `--tiered` | Route the staged calls across models; it exists on `data-model` only, because `fluid forge` removed it. |
 | `--llm-provider`, `--llm-model`, `--llm-endpoint`, `--llm-routing-model`, `--llm-routing-endpoint` | As on `fluid forge`. |
+
+*(since 0.56.0, [forge-cli #1551](https://github.com/Agenticstiger/forge-cli/pull/1551))* The contract's `labels.provenance` and `labels.agenticStageManifest` are short text, not JSON; the full record is in the model file. *(since 0.56.0, [forge-cli #1607](https://github.com/Agenticstiger/forge-cli/pull/1607))* A data vault or dimensional model forged from a source has tables of its own, beside the source's. See [Forge Data Model](../forge-data-model.md#output-artifacts).
 
 `from-ddl` takes `--ddl FILE...` and `--source-type` (`snowflake`, `bigquery`, `postgres`, `postgresql`, `oracle`, `mysql`). `from-source` takes `--source`, `--credential-id`, `--database`, `--schema`, `--catalog`, `--tables`, `--name`, and `--uri` for the JDBC sources; `--allow-metadata-service` lets the credential resolver use cloud workload identity.
 

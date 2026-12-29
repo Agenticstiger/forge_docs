@@ -261,6 +261,8 @@ fluid forge data-model from-intent retail.intent.yaml \
   --emit-osi-sidecar
 ```
 
+*(since 0.56.0, [forge-cli #1606](https://github.com/Agenticstiger/forge-cli/pull/1606))* Both commands, and the ones further down, write `customer_orders.fluid.yaml`. A run that would change an existing file stops; add `--force`, or use another `-o`.
+
 Expected output and artifacts:
 
 ```text
@@ -295,10 +297,12 @@ fluid generate transformation customer_orders.fluid.yaml \
 For this intent, the command wrote:
 
 ```text
-Generated 7 files (dbt engine):
+Generated 8 files (dbt engine):
 
   dbt_customer_orders/dbt_project.yml
   dbt_customer_orders/profiles.yml
+  dbt_customer_orders/macros/
+    fluid_placeholder.sql
   dbt_customer_orders/models/marts/
     fact_order_line.sql
   dbt_customer_orders/models/staging/
@@ -308,7 +312,7 @@ Generated 7 files (dbt engine):
     dim_store.sql
 ```
 
-The SQL files are scaffolds. A model forged from an intent selects typed null columns with `where false` (`select cast(null as varchar) as "customer_name" where false`), so the project parses and builds empty relations until you write the SQL that reads your sources. In this run no `models/sources.yml` was written: the intent's `data_sources` entries did not produce one. A model forged from DDL (Flow 5) does get a `models/sources.yml`.
+The SQL files are scaffolds. *(since 0.56.0, [forge-cli #1599](https://github.com/Agenticstiger/forge-cli/pull/1599))* A model with no SQL yet holds a placeholder: it calls the `fluid_placeholder` macro, which stops when the table it would fill holds a row or is no table, and then selects typed null columns with `limit 0` (`select cast(null as varchar) as "customer_name" limit 0`). So the project parses and builds empty relations in a new environment until you write the SQL that reads your sources. In this run no `models/sources.yml` was written: the intent's `data_sources` entries did not produce one. A model forged from DDL (Flow 5) does get a `models/sources.yml`.
 
 `--dbt-validate` runs `dbt parse` on the output. Without a usable dbt on your `PATH` (or `$DBT_EXECUTABLE`), the command prints `--dbt-validate set but no usable dbt was found` and skips the check.
 
@@ -405,10 +409,12 @@ fluid forge data-model from-ddl \
 DDL is excellent for table and column evidence. A model forged from DDL gets a `models/sources.yml` that lists the tables and columns from the DDL under a `raw` source (its schema is read from `FLUID_SOURCE_SCHEMA`, then `SNOWFLAKE_STAGE_SCHEMA`, then the dbt target schema). With two small tables, the generated project was:
 
 ```text
-Generated 6 files (dbt engine):
+Generated 7 files (dbt engine):
 
   dbt_ddl/dbt_project.yml
   dbt_ddl/profiles.yml
+  dbt_ddl/macros/
+    fluid_placeholder.sql
   dbt_ddl/models/
     sources.yml
   dbt_ddl/models/marts/
@@ -455,9 +461,7 @@ fluid forge data-model from-source \
 
 Catalog credentials are separate from LLM provider credentials. `--credential-id` refers to the source credential created by `fluid ai setup --source ...`.
 
-::: warning A catalog that reports a `domain` tag or upstream lineage fails validation in 0.18.1
-The forge writes those two signals to `metadata.domain` and `metadata.lineage`, which no contract schema accepts, so the run exits `1` and writes nothing. See [Known issue](./catalog-forge-end-to-end.md#known-issue-catalog-domain-and-lineage-fail-validation).
-:::
+*(since 0.56.0, [forge-cli #1542](https://github.com/Agenticstiger/forge-cli/pull/1542))* A domain or upstream lineage in the catalog no longer stops the run: the domain is the contract's `domain`, and the upstream tables are the label `catalogLineageUpstream`. *(since 0.56.0, [forge-cli #1590](https://github.com/Agenticstiger/forge-cli/pull/1590))* Foreign keys that the catalog declares are used first, and a column keeps its catalog classification as `catalogClassification`. *(since 0.56.0, [forge-cli #1607](https://github.com/Agenticstiger/forge-cli/pull/1607))* With Data Vault 2.0 or dimensional, the forged tables are beside the source's, under names of their own. Details: [From a metadata source](../forge-data-model.md#from-a-metadata-source).
 
 `from-source` also reads a Postgres, MySQL or SQLite database directly, with `--uri` instead of a saved credential. That path introspects tables and columns through DuckDB (which downloads the database extension on first use) and writes a Bronze source-aligned contract; it does not run the staged modeling pipeline, so the modeling flags above do not apply:
 
@@ -594,6 +598,7 @@ Do not commit:
 | `--require-llm` fails | Check provider env var, `fluid ai status`, model name, network, and quota. |
 | Prompt asks about scheduling after you said no | Treat it as a UX bug and report the exact transcript; transformation and scheduler are separate decisions. |
 | No `.model.md` written | Ensure `--no-emit-model-doc` was not passed. The default is to emit it. |
-| dbt models select only typed nulls | Expected for a scaffold: forged models carry `where false` placeholders. Write the SQL that reads your sources. |
+| dbt models select only typed nulls | Expected for a scaffold: a model without SQL carries a placeholder that selects no row. Write the SQL that reads your sources. |
+| A model stops because its table holds rows | *(since 0.56.0, [forge-cli #1599](https://github.com/Agenticstiger/forge-cli/pull/1599))* The placeholder does not replace a table that exists. Write the model's SQL. |
 | No `models/sources.yml` | Forge from DDL (Flow 5): that path writes one. An intent's `data_sources` entries do not produce it in 0.18.1. |
 | You want CI without AI | Use deterministic checked-in artifacts: `validate`, `generate`, `plan`, `apply`. Do not require live LLM calls in production CI. |

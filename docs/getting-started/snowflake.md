@@ -21,7 +21,7 @@ The commands on this page need:
 - `tofu` 1.12.0 or newer on your `PATH` for `fluid apply`, its dry run included, or `fluid apply --ensure-opentofu`
 - the roles that your contract's grants name, already created in Snowflake
 
-To scaffold a Snowflake contract of your own instead of cloning an example, run `fluid init my-product --quickstart --provider snowflake`. It writes a Bronze starter (`fluidVersion: 0.7.4`) whose binding names placeholder values (`account: your_account`, `database: ANALYTICS_DB`, `schema: PUBLIC`); replace them before you plan. See [`fluid init`](../cli/init.md).
+To scaffold a Snowflake contract of your own instead of cloning an example, run `fluid init my-product --quickstart --provider snowflake`. It writes a Bronze starter (`fluidVersion: 0.7.4`) bound to database `ANALYTICS_DB`, schema `PUBLIC` and table `STARTER`, with a placeholder build; replace them before you plan. *(since 0.56.0)* The starter reads its account from `SNOWFLAKE_ACCOUNT`, so export it: earlier releases wrote `account: your_account`, which `fluid validate` now refuses. See [`fluid init`](../cli/init.md).
 
 Use it in two stages:
 

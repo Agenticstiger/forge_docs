@@ -54,7 +54,7 @@ fluid describe --self --json | jq '.attribution'
 
 What the keys add, and what they leave alone:
 
-- **Snowflake** gets one tag per key, in a schema the product creates itself, and tag associations on the tables, views, warehouses, tasks and streams it emits. A product on a shared schema (pooled or referenced) gets no tags, because two products would declare the same tag objects. Databases and schemas are never tagged: other products share them.
+- **Snowflake** gets one tag per key, in a schema of the product's own (one it creates, or [`PUBLIC`](./snowflake.md#schema-public), which forge only names), and tag associations on the tables, views, warehouses, tasks and streams it emits. A product on a shared schema (pooled or referenced) gets no tags, because two products would declare the same tag objects. Databases and schemas are never tagged: other products share them.
 - **Unity Catalog** tables carry the key set, a schema or a catalog does not. The keys take up to three of a table's 50 tags, so a contract with 47 or more `labels` is refused.
 - **AWS** allows 50 tags and **GCP** 64 labels on a resource. The key set and the legacy spellings take up to 7 of them.
 - **S3 objects** forge uploads carry the key set without the legacy spellings (S3 allows 10 tags per object). A Glue table holds the keys in its parameters.

@@ -13,8 +13,8 @@ They are listed in the order a data product goes through its life: build it loca
 
 | Tutorial | What you build | What you need | Time |
 | --- | --- | --- | --- |
-| [Getting Started](../getting-started/README.md) | One product that reads a CSV, with a data-quality rule that `fluid test` checks | Python 3.10+, `pip` | about 10 min |
-| [Local development](./local.md) | Two chained products in one workspace: the second reads the first through `consumes` | Python 3.10+, `pip` | 15 min |
+| [Getting Started](../getting-started/README.md) | One product that reads a CSV, with a data-quality rule that `fluid test` checks | Python 3.11+, `pip` | about 10 min |
+| [Local development](./local.md) | Two chained products in one workspace: the second reads the first through `consumes` | Python 3.11+, `pip` | 15 min |
 | [Source-aligned: Postgres → DuckDB](./source-aligned-postgres-duckdb.md) | A Bronze product that ingests a Postgres table into Parquet with no pipeline code | Docker, a clone of the forge-cli repo | — |
 
 ## Deploy to a cloud
@@ -32,17 +32,17 @@ There is no separate AWS tutorial. [One contract, two clouds](../recipes/one-con
 
 | Tutorial | What you build | What you need | Time |
 | --- | --- | --- | --- |
-| [The 11-stage pipeline](./11-stage-pipeline.md) | A generated Jenkinsfile, and each of its eleven stages run by hand so you see what every gate checks | Python 3.10+; Jenkins only to run the generated file | — |
+| [The 11-stage pipeline](./11-stage-pipeline.md) | A generated Jenkinsfile, and each of its eleven stages run by hand so you see what every gate checks | Python 3.11+; Jenkins only to run the generated file | n/a |
 | [Jenkins CI/CD](./jenkins-cicd.md) | The generated pipeline running on a Jenkins controller, with credentials and failure handling | A Jenkins controller and agent | — |
 | [Universal pipeline](./universal-pipeline.md) | One hand-written Jenkinsfile that serves several providers | Jenkins, credentials for the providers you target | — |
 | [Declarative Airflow](./airflow-declarative.md) | An Airflow DAG that runs `fluid apply` on the schedule declared in the contract | The product from [Local development](./local.md); Airflow to run the DAG | — |
-| [Orchestration export](./export-orchestration.md) | Airflow, Dagster or Prefect code exported from a contract's `orchestration.tasks`, for AWS, GCP and Snowflake | Python 3.10+; an account or project id passed with `--project` | — |
+| [Orchestration export](./export-orchestration.md) | Airflow, Dagster or Prefect code exported from a contract's `orchestration.tasks`, for AWS, GCP and Snowflake | Python 3.11+; an account or project named in the contract, by flag or in the environment | n/a |
 
 ## Serve and generate
 
 | Tutorial | What you build | What you need | Time |
 | --- | --- | --- | --- |
-| [MCP output port](./mcp-output-port.md) | A governed MCP server over one expose, with PII redaction and an `agentPolicy` deny you can watch happen | Python 3.10+, Node.js for the MCP Inspector | 10 min |
+| [MCP output port](./mcp-output-port.md) | A governed MCP server over one expose, with PII redaction and an `agentPolicy` deny you can watch happen | Python 3.11+, Node.js for the MCP Inspector | 10 min |
 | [AI forge and data models](./ai-forge-data-model.md) | Contracts and dbt projects forged from a business intent, DDL or a source catalog | An LLM provider (hosted key or Ollama) | — |
 | [Catalog → contract → transformation](./catalog-forge-end-to-end.md) | A contract, a logical-model sidecar and a dbt scaffold from a Snowflake schema | A Snowflake account with `INFORMATION_SCHEMA` access; an LLM key unless you run `--deterministic` | — |
 

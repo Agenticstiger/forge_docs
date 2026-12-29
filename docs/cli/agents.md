@@ -10,6 +10,8 @@ Inspect and clean up the `.fluid/agents/<run-id>/` artifact stack that AI-copilo
 fluid agents <list|show|prune> [options]
 ```
 
+*(since 0.56.0, [forge-cli #1546](https://github.com/Agenticstiger/forge-cli/pull/1546))* With `FLUID_WORKSPACE_ROOT` set, `fluid forge` writes these runs under that folder. Runs written before the upgrade stay where they were: `fluid agents list --root <old folder>` shows them.
+
 ## Subcommands
 
 ### `fluid agents list`
@@ -22,7 +24,7 @@ Walk `.fluid/agents/<run-id>/` and render a table of runs (`RUN_ID`, `AGE`, `STA
 | `--since <spec>` | Restrict to runs newer than this (e.g. `7d`, `24h`, `2026-04-01`). |
 | `--archived` | List runs from the prune-archive bucket (`.fluid/agents/.archived/`) instead of the live dir — mirrors `git stash list`. |
 | `--no-trunc` | Force all columns even on narrow terminals (otherwise `COST` drops below 100 cols, then `STAGES` below 80 — `gh` / `kubectl` behaviour). |
-| `--root <dir>` | Workspace root to scan (default: cwd). |
+| `--root <dir>` | Workspace root to scan (default: `$FLUID_WORKSPACE_ROOT`, else cwd). |
 | `--json` | Emit machine-readable JSON instead of a table. |
 
 ### `fluid agents show <run-id>`
@@ -31,7 +33,7 @@ Print every stage record, the cost breakdown, the judge score, and the on-disk r
 
 | Option | Description |
 | --- | --- |
-| `--root <dir>` | Workspace root to scan (default: cwd). |
+| `--root <dir>` | Workspace root to scan (default: `$FLUID_WORKSPACE_ROOT`, else cwd). |
 | `--json` | Emit machine-readable JSON instead of a table. |
 
 ### `fluid agents prune`
@@ -46,7 +48,9 @@ Archive (or permanently delete) old run directories and report the bytes reclaim
 | `--yes`, `-y` | Skip the confirmation prompt. |
 | `--archive` | *(default)* Move pruned runs to `.fluid/agents/.archived/` — reversible. |
 | `--delete` | **Permanently** delete pruned runs (irreversible). Mutually exclusive with `--archive`. |
-| `--root <dir>` | Workspace root to scan (default: cwd). |
+| `--root <dir>` | Workspace root to scan (default: `$FLUID_WORKSPACE_ROOT`, else cwd). |
+
+*(since 0.56.0, [forge-cli #1564](https://github.com/Agenticstiger/forge-cli/pull/1564))* `prune` moves or deletes nothing behind a link that leads outside the project.
 
 ## Examples
 

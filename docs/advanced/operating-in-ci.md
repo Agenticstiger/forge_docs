@@ -18,7 +18,7 @@ fluid generate ci contract.fluid.yaml --system jenkins --out Jenkinsfile
 [install-mode: pypi] Jenkinsfile written -> Jenkinsfile
   |- Jenkins installs FLUID_PACKAGE_SPEC into $WORKSPACE/.fluid-venv (stage 0)
   ...
-  |- FLUID_PACKAGE_SPEC default: data-product-forge[local]==0.55.0
+  |- FLUID_PACKAGE_SPEC default: data-product-forge[local]==0.56.0
   |- Jenkins plugins required: workflow-aggregator, git
 ```
 
@@ -158,7 +158,7 @@ Stage 1 writes `runtime/bundle.tgz` for one environment. Stages 2, 3, 5, 6, 7 an
 | 8 | Policy apply | `fluid policy-apply dist/artifacts/policy/bindings.json --mode enforce` | IAM and GRANT bindings; skipped when the file does not exist |
 | 9 | Verify | `fluid verify runtime/bundle.tgz --env "$FLUID_ENV" --out runtime/verify-report.json --strict` | Deployed state matches the bundle |
 | 10 | Publish | `fluid publish "$CONTRACT" --env "$FLUID_ENV" --format json --target=<catalog>` | Catalog registration, one `--target` per name in `PUBLISH_TARGETS`. Off by default |
-| 11 | Schedule sync | `fluid schedule-sync --scheduler "$SCHEDULER" --dags-dir dist/artifacts/schedule/ --env "$FLUID_ENV" --delete-scope product` | Generated DAGs pushed to the scheduler. Off by default; takes no contract argument |
+| 11 | Schedule sync | `fluid schedule-sync --scheduler "$SCHEDULER" --dags-dir dist/artifacts/schedule/ --env "$FLUID_ENV" --delete-scope product` | Generated DAGs pushed to the scheduler. Off by default; takes no contract argument. *(since 0.56.0)* For a product with nothing left to schedule it [retires the DAGs](./airflow.md#a-product-with-nothing-left-to-schedule) of earlier runs (Airflow-family schedulers, for a local path or a `git+ssh://` destination, which needs access to the repository; for other destinations the command prints the step left to you) |
 
 The mode is a build parameter and defaults to **`dry-run`** on Jenkins. Stage 6 plans with it and stage 7 applies with it, so the plan is for the mode that is applied. After a dry-run apply, stage 8 downgrades to `--mode check`, and stages 9, 10 and 11 print that stage 7 applied nothing and skip. To deploy, run with `APPLY_MODE` set to `amend` or `amend-and-build`.
 
@@ -192,7 +192,7 @@ Jenkins learns a job's parameters from its first build. As measured on a Jenkins
 
 ### Install
 
-Stage 0 creates `$WORKSPACE/.fluid-venv`, because agents that follow PEP 668 refuse a bare `pip install`, and installs `FLUID_PACKAGE_SPEC` into it. The default is the version that generated the file with the extras the contract's base and overlays need, for example `data-product-forge[local]==0.55.0`. Every stage then runs `fluid` from that venv, and stage 0 fails if the first `fluid` on `PATH` is another one. The agent needs `python3` with the `venv` module, and `rsync` for a `file://` or `ssh://` stage 11 destination. The workspace is removed with Jenkins's core `deleteDir()`, so the `ws-cleanup` plugin is not needed.
+Stage 0 creates `$WORKSPACE/.fluid-venv`, because agents that follow PEP 668 refuse a bare `pip install`, and installs `FLUID_PACKAGE_SPEC` into it. The default is the version that generated the file with the extras the contract's base and overlays need, for example `data-product-forge[local]==0.56.0`. Every stage then runs `fluid` from that venv, and stage 0 fails if the first `fluid` on `PATH` is another one. The agent needs `python3` with the `venv` module, and `rsync` for a `file://` or `ssh://` stage 11 destination. The workspace is removed with Jenkins's core `deleteDir()`, so the `ws-cleanup` plugin is not needed.
 
 Pin a different version at build time with `FLUID_PACKAGE_SPEC=data-product-forge==X.Y.Z`. `FLUID_PIP_INDEX_URL` (blank means PyPI), `FLUID_PIP_EXTRA_INDEX_URL` and `FLUID_ALLOW_PRERELEASE` (`true` adds `pip --pre`) cover TestPyPI pilots and private mirrors. With `--install-mode dev-source` the file installs from a `/forge-cli-src` bind mount and fails if the mount is missing; it never falls back to PyPI.
 
@@ -246,7 +246,9 @@ A bundle is built for one `--env`; see [Environments](../cli/bundle.md#environme
 - **`bundleDigest`**: SHA-256 identity of the tgz bundle the plan was generated against
 - **`planDigest`**: digest over the plan body itself
 
-`fluid apply` re-verifies both before any DDL. A mismatch raises `PlanBindingError` with a stable `kind` tag (`bundle-mismatch`, `plan-tamper`, ...) that CI log parsers can match; the full list is in [Production troubleshooting](./production-troubleshooting.md#plan-binding-rejections).
+*(since 0.56.0)* The plan also records **`contentDigest`**, which covers it without the absolute paths of the contract and the bundle, so the same contract planned in two folders has one value. To see whether two runners planned the same thing, compare `contentDigest`, not `planDigest`. Both need the same fluid version, options and environment, and plan the contract file, or both the same bundle. A plan made with `--tofu` cannot be compared so, and relative local paths land below each runner's own checkout. A contract planned again after the upgrade has another `planDigest`, so approve the new plan, or apply the old one.
+
+`fluid apply` re-verifies both digests, and `contentDigest` when the plan has one, before any DDL. A mismatch raises `PlanBindingError` with a stable `kind` tag (`bundle-mismatch`, `plan-tamper`, ...) that CI log parsers can match; the full list is in [Production troubleshooting](./production-troubleshooting.md#plan-binding-rejections).
 
 *(since 0.33.0, [forge-cli #985](https://github.com/Agenticstiger/forge-cli/pull/985))* A plan made from a bundle also records **`packetDigest`**, the sha256 of the bundle file. `bundleDigest` names the resolved contract and its files; the packet names the exact bytes, so a bundle rebuilt from the same checkout with another `SOURCE_DATE_EPOCH` is refused with `apply_plan_digest_packet_mismatch`. The apply job must receive the bundle the plan job made, as an artifact. In 0.32.0 and earlier the plan did not record it.
 
@@ -327,6 +329,38 @@ To keep a journal, edit the pipeline:
 - Do not let a run at a lower trust level write it. A CI cache that a pull request can fill is such a place.
 - Prefer a mounted volume to a cache that is saved when the job ends. A killed or timed out job may never save the cache, and that is the run the journal is for.
 - After an unknown outcome, inspect the target, then run once with `--acknowledge-inspected STAGE`. After an unknown `apply` of the same release, that is not enough: stage 6 must plan again, with the journal, before stage 7 (`--stage 6-7`; in a generated pipeline, run the plan job again, then the apply job).
+
+## Exit codes and report codes
+
+*(since 0.56.0)* What a pipeline sees differently:
+
+| Run | Result |
+|---|---|
+| `fluid policy-apply`, `fluid schedule-sync` or `fluid apply` stopped by Ctrl-C | exit `130` (some paths exited `1`). `fluid ship` records the stage as unknown, so with a journal it asks for `--acknowledge-inspected` first |
+| `fluid validate`, `test` or `contract-validation` with `--env <name> --strict`, and `fluid ship --env <name>` | fails when the contract has other environments and none of that name. `dev` and the base's own platform pass |
+| `fluid validate --probe` | exit `1`: the flag never checked anything. Leave it out |
+| `fluid validate` over a workspace, and the check of `fluid datamesh-manager publish --validation-mode strict` | run the contract rules and plugin checks, not the schema alone, and `--strict` fails a product on any warning |
+| `fluid validate <contract> --report PATH` | writes the report, which it did not before |
+| `fluid validate --quiet` on a contract that cannot be loaded | one line on stderr |
+| `fluid generate schedule`, `export`, `scaffold-composer` with a [schedule that cannot be read](./airflow.md#schedules-of-hand-declared-tasks) | exit `1`, no file |
+| `fluid generate iac` | checks the contract against the schema first, as `fluid plan` does |
+
+`fluid validate --format json` and `--format sarif` use these codes:
+
+| Code | Severity | Meaning |
+|---|---|---|
+| `ERR_CONTRACT_UNRENDERED_ORCHESTRATION_TASK` | warning | a task, or a schedule, that the scheduler cannot render |
+| `ERR_CONTRACT_UNSCHEDULED_PROVIDER_ACTION` *(since 0.56.0)* | warning | a root `providerActions` entry that no schedule holds. It had the code above |
+| `ERR_CONTRACT_OVERLAY_MISSING` *(since 0.56.0)* | warning | `--env` names none of the contract's environments |
+| `ERR_CONTRACT_CHECK_FAILED` *(since 0.56.0)* | error | a check stopped with an unexpected error, so what it covers was not checked. It was a log line, and the contract passed |
+
+`fluid test --output junit` writes a file a CI server can read when a contract or an error holds a character XML does not allow, and `fluid contract-validation` prints a traceback only with `--debug`.
+
+## Where a run keeps its files
+
+`fluid ship` takes its run id from `FLUID_RUN_ID`, else from `.fluid/run-id.txt`. *(since 0.56.0)* That file, and `.fluid/agents/`, are under the folder `FLUID_WORKSPACE_ROOT` names when you set it, which must be writable; `fluid agents` and `fluid stats` read there too. Old records stay where they were (`fluid agents list --root <old folder>`), and a pipeline half way through at the upgrade gets a new run id, so set `FLUID_RUN_ID` for it. A `.fluid` or `.fluid/agents` that is a link to a folder outside the project is refused by the `fluid forge data-model` commands that write there and by `fluid agents prune`.
+
+*(since 0.56.0)* The id in `.fluid/run-id.txt` is one name, never a path: it starts with a letter or a digit and holds at most 128 letters, digits and `. _ : + @ = -`. Other text counts as no id: a warning names the file, a new id is kept there and `fluid ship --stage` starts a new report. A job that writes an id of its own with a space, `/` or `%` should set `FLUID_RUN_ID` instead, which takes any text.
 
 ## Non-interactive operation
 
@@ -473,11 +507,12 @@ If a pipeline runs an LLM-driven command, cap spend explicitly:
 Cloud applies go through the OpenTofu engine, which runs the `tofu` binary:
 
 - **Version floor.** `tofu` must be 1.6.0 or newer; an older one fails before any state is touched. *(since 0.31.0, [forge-cli #899](https://github.com/Agenticstiger/forge-cli/pull/899))* The floor is 1.12.0, and the module declares `required_version = ">= 1.12"`. On OpenTofu 1.11, adding retention to a live GCP table plans an in-place update that BigQuery refuses at apply, and the data-loss gate sees no removal. From 1.12 the plan replaces the table, which the gate sees.
-- **Provision on demand.** `fluid apply --ensure-opentofu` downloads a pinned OpenTofu build when `tofu` is missing, with no root or gpg needed, and checks it against the release's `SHA256SUMS` (integrity, not a signature). The generated apply stage passes it. For production, install OpenTofu on the runner image with a cosign- or gpg-verified install instead.
+- **Provision on demand.** `fluid apply --ensure-opentofu` downloads a pinned OpenTofu build when `tofu` is missing, with no root or gpg needed, and checks it against the release's `SHA256SUMS` (integrity, not a signature). The generated apply stage passes it. *(since 0.56.0)* The verified archive is kept in `~/.cache/fluid/opentofu/archives` and checked again before each use, so cache that folder to download it once. For production, install OpenTofu on the runner image with a cosign- or gpg-verified install instead.
 - **State.** CI wipes the workspace after every run, and a wiped local state re-plans every resource as new. Set `FLUID_STATE_BACKEND=s3://<bucket>` or `gcs://<bucket>` once for the pipeline: each contract and provider then gets its own key. See [Environment variables](./environment-variables.md#apply-state-and-opentofu).
 - **Environments.** *(since 0.47.0, [forge-cli #1248](https://github.com/Agenticstiger/forge-cli/pull/1248))* A pipeline that passes `--env` keeps [one state per environment](../concepts/state.md#one-state-per-environment). A pipeline that applied with `--env` before the upgrade stops at its first run with `state_env_owner_unknown`. Answer [once, from a terminal](../concepts/state.md#state-kept-without-an-environment), with `fluid plan <contract> --tofu --env <env> --state-owner-env <answer>` (and the same `--state-backend`, if the pipeline passes one), and never put `--state-owner-env` in the pipeline. Upgrade every runner that applies the contract before that first run, because an older version keeps using the old location. *(since 0.47.0, [forge-cli #1252](https://github.com/Agenticstiger/forge-cli/pull/1252))* A bucket-only `--state-backend` on a contract without a `packaging` block takes the environment too. The shared `fluid/terraform.tfstate` it used before holds every such contract's state, so the answer `default` is the usual one for a contract that never wrote there, and a copy from it is refused when it would destroy anything: see [The shared key](../concepts/state.md#the-shared-key).
 - **S3 state lock.** *(since 0.27.0, [forge-cli #787](https://github.com/Agenticstiger/forge-cli/pull/787))* With OpenTofu 1.10 or newer, S3 state is locked through a `<key>.tflock` object, and `tofu plan` takes the lock too. Every role in the pipeline that plans or applies, a plan-only job and a drift check (`fluid diff`, `fluid verify --state-drift`) included, needs `s3:GetObject`, `s3:PutObject` and `s3:DeleteObject` on that object, or `FLUID_TOFU_S3_LOCKFILE=0` in the job's environment (a project `.env` cannot set it). A job that is killed hard can leave the lock behind; `tofu force-unlock <ID>` in the contract's workdir clears it. See [Locking](../concepts/state.md#locking).
 - **Timeouts.** Each `tofu` call is capped at 1800 s by default; raise it for a large first apply with `FLUID_TOFU_TIMEOUT_SECONDS`. *(since 0.27.0, [forge-cli #787](https://github.com/Agenticstiger/forge-cli/pull/787))* A call that runs past the cap is interrupted first, so `tofu` releases its state lock, and killed only if it is still running 30 seconds later.
+- **Cancelled jobs.** *(since 0.56.0)* On a timeout, Ctrl-C, SIGTERM or SIGHUP, forge interrupts `tofu`, waits up to 30 seconds for it to release the state lock, then ends it and its providers. Give a container or pod at least that long between SIGTERM and SIGKILL. `tofu` runs without the terminal, so sign in before the command if a credential helper asks on `/dev/tty`. forge can only pass on a signal that reaches it: a runner may signal the step's shell and not the command in it. On Windows `tofu` is stopped as before.
 - **Databricks job runs.** *(since 0.30.0, [forge-cli #861](https://github.com/Agenticstiger/forge-cli/pull/861))* Under `--mode amend-and-build`, a dbt build that runs as a Databricks job holds the CI job until its run ends, up to `FLUID_DATABRICKS_RUN_TIMEOUT_SECONDS`. A cancelled CI job that stops the apply with SIGINT, SIGTERM or SIGHUP cancels the run too. See [Running the job from `fluid apply`](../providers/databricks.md#running-the-job-from-fluid-apply). *(since 0.30.0, [forge-cli #872](https://github.com/Agenticstiger/forge-cli/pull/872))* A triggered build with `engine: lakeflow` holds the CI job the same way until its pipeline update ends, and a cancelled CI job stops the pipeline. A continuous one starts no update, so it holds nothing. See [Running it from `fluid apply`](../providers/databricks.md#running-it-from-fluid-apply).
 - **Review before apply.** `fluid generate iac <contract>` emits a deterministic, credential-free `main.tf.json` you can archive or review in a pull request; see [`fluid generate iac`](../cli/generate-iac.md).
 

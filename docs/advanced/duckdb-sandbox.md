@@ -160,13 +160,13 @@ A declared path that goes up from a folder link, such as `alias/../b.csv` where 
 
 *(since 0.51.0, [forge-cli #1349](https://github.com/Agenticstiger/forge-cli/pull/1349))* The DuckDB 2.0 releases (2.0.0 and 2.0.1 so far) check a path against the allowed folders with `..` folded before the links in the path are followed. A path built while a query runs can then pass through a link and name a file outside the allowed folders. [duckdb/duckdb#29765](https://github.com/duckdb/duckdb/pull/29765) changes this, and no DuckDB release carries it yet.
 
-On those releases, a connection that grants local folders or files logs this warning once per run:
+On those releases, a connection that grants local folders or files logs this warning once per run *(its text since 0.56.0)*:
 
 ```text
-duckdb_path_check_folds_dotdot: DuckDB 2.0.1 checks a file path against the allowed folders with '..' folded before the links in the path are followed, so a path through a link can name a file outside them (DuckDB #29765 changes this; no release carries it yet). Pin duckdb<2 (pip install 'duckdb<2') until a release carries the change, or set FLUID_DUCKDB_PATH_CHECK=strict to refuse forge's DuckDB connections to local files on this DuckDB.
+duckdb_path_check_folds_dotdot: DuckDB 2.0.1 checks a file path by its text and can open another one, so its check alone does not hold contract SQL in the allowed folders. forge refuses the links and the names that are known to use this; only DuckDB 1.5 or the strict setting is certain. Pin duckdb<2 (pip install 'duckdb<2'), or set FLUID_DUCKDB_PATH_CHECK=strict to refuse forge's DuckDB connections to local files on this DuckDB.
 ```
 
-If you run contracts that other people wrote, use one of the two.
+If you run contracts that other people wrote, use one of the two. Run each of them in a container or a virtual machine of its own as well, with every version: the makers of DuckDB advise this for any SQL that you do not trust.
 
 `FLUID_DUCKDB_PATH_CHECK` says what happens:
 
@@ -181,6 +181,18 @@ Case and surrounding spaces are ignored, and an empty value counts as unset.
 The setting is read only for a connection that grants local folders or files. A connection that grants none, such as pure in-memory work, is not checked. A project `.env` cannot set it. A dbt build opens DuckDB through dbt-duckdb, not through these connections.
 
 To clear the warning, install a 1.5 release with `pip install 'duckdb<2'`.
+
+*(since 0.56.0)* **Names with a backslash.** On macOS and Linux with DuckDB 2, `fluid` gives DuckDB no local path with a backslash, and it runs no contract SQL where the repository holds a folder or a link with one. Rename the folder, or install `duckdb<2`. DuckDB 1.5 and Windows are not affected. Keep contracts in a repository, so that `fluid` can look at all that came with one.
+
+A contract that declares a local path with a backslash, such as `out\orders.csv`, stops on macOS and Linux with every DuckDB version: write it with `/`, which works on Windows too. So does a contract, or a dbt project with a DuckDB database, in a folder with a backslash in its own name, and `fluid mask`, `fluid profile`, `fluid privacy-audit`, `fluid init --discover` and `fluid forge data-model from-source` for a local file or SQLite database in such a folder.
+
+With DuckDB 2, contract SQL and the opening of a DuckDB file that is there stop where there are more than 400,000 files and folders to look at, counted over the repository, the folders opened to the SQL, the folder of a DuckDB database and those of `FLUID_UPSTREAM_CONTRACTS`. Raise `FLUID_DUCKDB_LINK_WALK_MAX_ENTRIES`, for example with the line below, which a project `.env` cannot set, or install `duckdb<2`. They also stop where a folder there can be entered but not listed. With a home folder that is kept in git, run `git init` in a project or database folder that is no repository of its own. After each build and each orchestration step, `fluid` checks the folders again for links that lead out of them, so a large project takes a little longer per step. Where a DuckDB database lies in a large folder that is no repository, such as Documents, a folder of its own for the database helps too.
+
+```bash
+export FLUID_DUCKDB_LINK_WALK_MAX_ENTRIES=2000000
+```
+
+`fluid test` does not show this reason: it reports a rule as not executed because the engine failed (`DuckDBSandboxError`). Set the variable in your shell and run it again, or run `fluid apply`, which names the limit.
 
 ## Statements contract SQL may run
 

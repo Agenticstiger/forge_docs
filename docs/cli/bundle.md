@@ -52,7 +52,7 @@ fluid bundle contract.fluid.yaml --env prod --format tgz --out runtime/bundle.tg
 
 | Option | Description |
 | --- | --- |
-| `--sign` | Sigstore cosign sign the emitted tgz. Default is keyless OIDC (GitHub / GitLab / CircleCI / GCP WIF are detected by cosign). Writes one Sigstore bundle, `<bundle>.sigstore.json`, next to the tgz. Needs `cosign` on `PATH`. What signing records publicly is in [Signing and attestation](#signing-and-attestation). |
+| `--sign` | Sigstore cosign sign the emitted tgz. Default is keyless OIDC (GitHub / GitLab / CircleCI / GCP WIF are detected by cosign). Writes one Sigstore bundle, `<bundle>.sigstore.json`, next to the tgz. Needs `cosign` on `PATH`. *(since 0.56.0, [forge-cli #1547](https://github.com/Agenticstiger/forge-cli/pull/1547))* cosign gets no settings of forge (`FLUID_*`) and none of the model, data platform or catalog credentials that forge knows. What signing records publicly is in [Signing and attestation](#signing-and-attestation). |
 | `--sign-key PATH_OR_KMS_URI` | Use keyed cosign signing instead of keyless. Accepts a key file path or a KMS URI (`awskms://`, `gcpkms://`, `azurekms://`, `hashivault://`, `k8s://`, `pkcs11://`, `file://`). Needs `COSIGN_PASSWORD` for an encrypted local key. Ignored without `--sign`. For Bitbucket Pipelines, air-gapped and regulated environments without OIDC. |
 | `--attest` | Write an in-toto v1 Statement with a SLSA Provenance v1 predicate next to the bundle as `<bundle>.intoto.jsonl`. Records the git commit SHA, CI run URL, bundle digest and builder identity. *(since 0.33.0, [forge-cli #985](https://github.com/Agenticstiger/forge-cli/pull/985))* The statement's subject is the sha256 of the bundle file; see [Signing and attestation](#signing-and-attestation). Works offline with a localhost builder and a random run id; full SLSA Level 2 needs a trusted build service. |
 
@@ -163,13 +163,17 @@ contract.resolved.yaml   the resolved contract, keys sorted
 contract.resolved.json   the same, as JSON
 sources/                 extracted inline sources, when there are any (see below)
 sources/dbt/<build id>/  the dbt project of each dbt build (see below)
+sources/compute/         the compute policy of a Snowflake contract (see below)
 ```
 
 The archive holds the resolved document only. Your fragment files, their
 names and boundaries are not kept: a flat contract and its split layout give
-the same files and the same digest. The one thing it carries beyond the
-resolved contract is the dbt project of each dbt build, described under
-[The dbt project of a dbt build](#the-dbt-project-of-a-dbt-build).
+the same files and the same digest. Beyond the resolved contract it carries
+the dbt project of each dbt build, described under
+[The dbt project of a dbt build](#the-dbt-project-of-a-dbt-build), and,
+*(since 0.56.0, [forge-cli #1574](https://github.com/Agenticstiger/forge-cli/pull/1574))*
+for a contract that targets Snowflake, `fluid.compute.yaml` as it is written:
+see [Bundles and saved plans](./compute.md#bundles-and-saved-plans).
 
 **Extracted sources.** Inline SQL and OpenAPI are moved into `sources/` and
 replaced by a `{"$source": "sources/..."}` pointer:
@@ -184,8 +188,8 @@ The expose segment comes from the expose's `id` or `name`, else
 `expose<N>`; FLUID exposes carry `exposeId`, so in practice it is
 `expose<N>`. As of 0.18.1, these three fields are not allowed by the 0.7.5
 or 0.7.6 schema (embedded SQL lives in `builds[].properties.sql`, which is
-not extracted). For a contract that passes `fluid validate`, `sources/` is
-therefore absent and the tgz holds the three files above.
+not extracted). For a contract that passes `fluid validate`, these extracted
+files are therefore absent.
 
 When `fluid validate` checks a bundle, OpenAPI documents in `sources/openapi/`
 may only use same-document refs; see
@@ -385,7 +389,7 @@ The file itself is compact JSON with sorted keys.
 | `source.contract` | 0.32.0 and earlier: the source contract, relative to the directory the bundle was written to. *(since 0.33.0, [forge-cli #985](https://github.com/Agenticstiger/forge-cli/pull/985))* The MANIFEST does not hold it: see [The provenance file](#the-provenance-file). Paths inside the MANIFEST of an older bundle are not read. |
 | `source.env` | The `--env` the bundle was built with, or `null`. |
 | `source.overlay` | 0.32.0 and earlier: the overlay file that was merged, relative to the contract's directory, or `null`. *Since 0.33.0,* it moved to the provenance file with `source.contract`. |
-| `source.overlayWarnings` | *(since 0.22.0, [forge-cli #735](https://github.com/Agenticstiger/forge-cli/pull/735))* The overlay merge warnings `fluid validate --strict` fails on, one message each: a patch that landed on another entry. Present only when the merge raised one. |
+| `source.overlayWarnings` | *(since 0.22.0, [forge-cli #735](https://github.com/Agenticstiger/forge-cli/pull/735))* The overlay merge warnings `fluid validate --strict` fails on, one message each: a patch that landed on another entry, or *(since 0.56.0)* an `--env` that is none of the contract's environments. Present only when the merge raised one. |
 
 The `source` block is outside the digest, so the digest names the resolved
 contract alone: the same contract bundled into two directories keeps one
@@ -512,6 +516,7 @@ so the BASE contract is used unchanged (it binds to local, not to 'staging'). Ov
 exist: prod. Add an overlay for it under overlays/ or pass one of the existing environments.
 ...
    env: staging (overlay: none (base contract))
+   overlay warnings: 1 recorded in the bundle; `fluid validate --strict` fails on it
 
 $ fluid bundle contract.fluid.yaml --env dev --format tgz --out runtime/dev.tgz
 overlay_base_env: --env 'dev' has no overlay for /work/customer-360/contract.fluid.yaml;
@@ -519,6 +524,8 @@ using the base contract (dev is the base by convention)
 ...
    env: dev (overlay: none (base contract))
 ```
+
+*(since 0.56.0, [forge-cli #1523](https://github.com/Agenticstiger/forge-cli/pull/1523))* When the contract has overlay files, or names environments in its `environments` block, and the name is not among them (`dev` and the platform the base binds to excepted), the missing overlay is a warning (`ERR_CONTRACT_OVERLAY_MISSING`) that the bundle records, so `fluid validate --strict` on the bundle fails. A contract with no environments passes as before.
 
 **A tgz is bound to its environment.** It is never re-overlaid, so a later
 stage given a bundle and a different `--env` refuses it with

@@ -36,7 +36,7 @@ fluid ship: 9 stage(s) selected (env=dev, mode=amend, contract=contract.fluid.ya
   11 schedule-sync       not run  (opt-in: pass --schedule-sync or set RUN_STAGE_11_SCHEDULE_SYNC=true)
 ```
 
-Stages 10 and 11 run only when asked for, with `--publish` and `--schedule-sync` or their [switches](#stage-switches-and-knobs). A stage with nothing to do is skipped with its reason: stage 3 for a reference-only contract (through 0.32.0; see [Reference-only contracts](#reference-only-contracts)) or with `--no-generate-artifacts`, stage 4 when stage 3 generates no `dist/artifacts/`, stage 8 without `dist/artifacts/policy/bindings.json`, stages 9 to 11 after a dry-run apply, and stage 11 without a scheduler or without DAGs in `dist/artifacts/schedule/`. After a dry-run apply in the same pipeline, stage 8 checks the policy bindings instead of enforcing them.
+Stages 10 and 11 run only when asked for, with `--publish` and `--schedule-sync` or their [switches](#stage-switches-and-knobs). A stage with nothing to do is skipped with its reason: stage 3 for a reference-only contract (through 0.32.0; see [Reference-only contracts](#reference-only-contracts)) or with `--no-generate-artifacts`, stage 4 when stage 3 generates no `dist/artifacts/`, stage 8 without `dist/artifacts/policy/bindings.json`, stages 9 to 11 after a dry-run apply, and stage 11 without a scheduler or without DAGs in `dist/artifacts/schedule/` (but see [a product with nothing to schedule](#a-product-with-nothing-to-schedule)). After a dry-run apply in the same pipeline, stage 8 checks the policy bindings instead of enforcing them.
 
 ### Select stages
 
@@ -47,6 +47,15 @@ fluid ship --stage 6-9 --skip-stage policy-apply --yes
 ```
 
 Stage names and numbers both work, and a range can use names (`--stage plan-verify`). `--publish` and `--schedule-sync` add their stage under `--stage` too. A stage whose input is missing is refused before any stage runs: `--stage apply` without `runtime/plan.json` exits 2 and names stage 6. After `--until`, ship prints the `--stage` value that goes on from there. After a failure it says to run the same command again, or to go on from the failed stage with the same bundle, for example `--stage 5-10` when `--publish` is set, so plan and apply run again before publish.
+
+### A product with nothing to schedule
+
+*(since 0.56.0, [forge-cli #1536](https://github.com/Agenticstiger/forge-cli/pull/1536))* A product can stop having anything to schedule: its last scheduled build becomes continuous, manual or a Flink job. Through 0.55.0 stage 11 was then skipped, and the DAG of an earlier run stayed in the scheduler and kept starting runs. Now stage 11 runs when `SCHEDULER` is an Airflow one and stage 3 has run, and passes `--nothing-scheduled <product-id>` to [`fluid schedule-sync`](./schedule-sync.md), which retires the DAGs of that product and `--env`. It deletes them on a local path and on `git+ssh://`, where forge can read the files. For S3, GCS, SSH, Azure, MWAA, Composer and Astronomer it prints the folder and how to know the files.
+
+- With `SCHEDULER=airflow` and a blank `SCHEDULER_DESTINATION` the stage is still skipped.
+- With a `git+ssh://` destination it clones the repository, so it needs access to it.
+- Only files that carry forge's mark for the product and environment are deleted. DAGs made from hand-declared `orchestration.tasks` carry none: remove them by hand. The first run with stage 11 after the upgrade can delete DAGs on a local path or `git+ssh://`.
+- With `orchestration.engine: none`, nothing is deleted. On a local path the DAGs that stay are named; elsewhere the stage is skipped.
 
 ### What stage 2 stops on
 
@@ -65,7 +74,11 @@ ERROR: stage 2 validate failed (exit 1)
 Ship aborted at stage 2 validate (exit 1). After the fix, run the same command again; to go on from that stage with this bundle, use --stage 2.
 ```
 
+*(since 0.56.0, [forge-cli #1523](https://github.com/Agenticstiger/forge-cli/pull/1523))* Under `--strict`, stage 2 also stops on an `--env` that is none of the contract's environments, when the contract has overlay files or names environments in its `environments` block. `dev` and the name of a platform the base contract binds to still pass. Pass an environment the contract has, or add `overlays/<name>.yaml`; see [`--env` and environment overlays](./validate.md#env-and-environment-overlays).
+
 An error stops the run with or without `--strict`. A managed Flink build that runs its own SQL is a warning while [`FLUID_FLINK_CONTRACT_SQL_ALLOWLIST`](../advanced/managed-flink-iceberg.md#a-build-s-own-sql) does not approve that SQL: set the variable for the validate stage as well as for apply, or run without `--strict`.
+
+*(since 0.56.0)* `fluid validate` warns when a description holds a value that reads as a credential, and names the field. `fluid ship` passes `--strict`, so it stops at stage 2 for it unless you pass `--no-strict`. Take the value out of the description, and change it at its source.
 
 ### Options
 
@@ -232,6 +245,8 @@ Ship checks what it can before stage 1 and exits `2` for: `--sign-key` or `--sig
 Check the signature with [`fluid apply DIR --require-signed`](./apply.md#applying-from-a-sealed-release), which reads `release.json` and its signature once, before it reads anything else of the release. Sign and verify with the same cosign major version, since 2.x and 3.x write different bundle formats.
 
 *(since 0.54.0, [forge-cli #1480](https://github.com/Agenticstiger/forge-cli/pull/1480))* `--require-signed` also needs the digest of the release you mean, the one `fluid ship` prints when it publishes: see [Naming the release to apply](./apply.md#naming-the-release-to-apply).
+
+*(since 0.56.0)* When a signed release cannot be put in place after keyless signing, `fluid ship --sign` says so and says that the public log holds an entry that cannot be removed.
 
 ### Sealing external files
 
@@ -416,6 +431,8 @@ A receipt has a similar gate, [`--require-locked-days`](./runs.md#fluid-runs-rec
 
 **Credentials.** The default AWS credential chain, as for every AWS command. The publish needs `s3:PutObject` and `s3:GetObject` on the prefix (`s3:ListBucket` is not needed), `s3:GetObjectRetention` to read the lock back, `kms:GenerateDataKey` and `kms:Decrypt` for an SSE-KMS bucket, and `s3:GetBucketVersioning` or `s3:GetBucketObjectLockConfiguration` for the checks.
 
+*(since 0.56.0)* With `--release-to-require object-lock`, the report and the log name the lock the objects have: the weaker mode and the earliest end among the objects read back, as `GOVERNANCE, until <time>`. Whether a lock has run out is told by the store's own time. A store whose answers carry no `Date` header is refused, and `object-lock:N` refuses one that gives no `LastModified`.
+
 ### The code digest
 
 *(since 0.42.0, [forge-cli #1116](https://github.com/Agenticstiger/forge-cli/pull/1116))*
@@ -499,7 +516,7 @@ Each stage option takes the flag, then the variable the Jenkins pipeline already
 | 8 | `--policy-mode <mode>` | `POLICY_APPLY_MODE` | `enforce` | `enforce` or `check`. After a dry-run apply in the same pipeline, `enforce` becomes `check`. Another value exits 2 before stage 1. |
 | 9 | `--verify-strict`, `--no-verify-strict` | `VERIFY_STRICT` | on, unless the variable is `false` | `--strict` for `verify`. With `--release-dir`, `verify` also gets `--require-every-port`. |
 
-Stages 2 and 4 also write `runtime/validate-report.json` and `runtime/validate-artifacts-report.json`. *(since 0.31.0, [forge-cli #942](https://github.com/Agenticstiger/forge-cli/pull/942))* When stage 11 runs (a scheduler is set, stage 3 wrote DAGs, and apply was not a dry run), it passes `--report runtime/schedule-sync-report.json` to `fluid schedule-sync`.
+Stages 2 and 4 also write `runtime/validate-report.json` and `runtime/validate-artifacts-report.json`. *(since 0.31.0, [forge-cli #942](https://github.com/Agenticstiger/forge-cli/pull/942))* When stage 11 runs (a scheduler is set, stage 3 wrote DAGs or [the product has nothing to schedule](#a-product-with-nothing-to-schedule), and apply was not a dry run), it passes `--report runtime/schedule-sync-report.json` to `fluid schedule-sync`.
 
 ### Standard versions
 
@@ -570,6 +587,10 @@ The store resolver reads this token before any other, a project `.env` token inc
 
 The failing stage's own exit code is in the report and in the line ship prints when it stops, for example `Ship aborted at stage 5 diff (exit 2)`. The first Ctrl-C does not stop ship at once: it waits for the running stage to end, then stops the run (exit 130). From a terminal the stage gets the same Ctrl-C and may stop on its own. A second Ctrl-C stops the stage.
 
+*(since 0.56.0, [forge-cli #1547](https://github.com/Agenticstiger/forge-cli/pull/1547))* Except on Windows, a stage that runs OpenTofu can take up to 30 seconds to end after Ctrl-C or SIGTERM, while OpenTofu gives back its state lock. Give a container or a pod at least that long between SIGTERM and SIGKILL. SIGTERM sent to `fluid ship` alone ends `fluid ship`, and the stage it had started runs on to its end, as before. A CI runner may signal the shell of the step and not the command in it.
+
+*(since 0.56.0, [forge-cli #1539](https://github.com/Agenticstiger/forge-cli/pull/1539))* `fluid policy-apply` and `fluid schedule-sync` now exit `130` on Ctrl-C, where they exited `1`. The [stage journal](#the-stage-journal) records such a stage as unknown, so ship asks for `--acknowledge-inspected` before it runs it again, as it does for `apply`. A script that tests for exit code `1` after Ctrl-C has to expect `130`.
+
 ### Reports
 
 Every run that starts a stage writes `runtime/ship-report.json` and `runtime/ship-junit.xml`. The JSON holds the run id, env, mode, contract and the run's exit status, and for each stage its status, the reason it was skipped or failed, its argv, exit code and duration. The JUnit file has one test case per stage.
@@ -587,7 +608,7 @@ Every run that starts a stage writes `runtime/ship-report.json` and `runtime/shi
 
 Each stage also has one `reason`, which replaces `skip_reason` and `failure_reason`, and `started_at` and `finished_at` in UTC. The report gains `written_at`, a `journal` block when a [stage journal](#the-stage-journal) is kept, and a `release` block under `--release-dir` with the directory, a `status` (`published` or `not-published`), the `identity_digest` and the `reason` (with `--release-to`, also `remote`: see [Publishing to S3](#publishing-to-s3)). In one-step-per-stage CI, an earlier step's report that is the run's but cannot be read leaves the stages before this step `unknown`, and the run's `exit_code` is not 0. A version 1 record still merges, with `skipped` read as `skipped-by-policy`. JUnit counts `unknown` as a failure and both kinds of skip as skipped.
 
-A CI job that calls `fluid ship --stage N` once per step gets one report: calls with the same run id, env, mode and contract merge, and each call keeps its own records for the stages it selected. The run id is `FLUID_RUN_ID`, else the one in `.fluid/run-id.txt`. A call that includes stage 1 starts a new report.
+A CI job that calls `fluid ship --stage N` once per step gets one report: calls with the same run id, env, mode and contract merge, and each call keeps its own records for the stages it selected. The run id is `FLUID_RUN_ID`, else the one in `.fluid/run-id.txt`. *(since 0.56.0, [forge-cli #1546](https://github.com/Agenticstiger/forge-cli/pull/1546))* When `FLUID_WORKSPACE_ROOT` is set, that file is under the folder it names; a pipeline that is half way through at the upgrade gets a new run id, so set `FLUID_RUN_ID` for it. A call that includes stage 1 starts a new report.
 
 ### Output in CI
 

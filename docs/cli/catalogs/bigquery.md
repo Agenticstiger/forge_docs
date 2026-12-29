@@ -3,12 +3,13 @@
 Source-side catalog adapter for **Google BigQuery**. Reads base tables
 from `INFORMATION_SCHEMA.TABLES`, table and column metadata
 (description, labels, schema) through the BigQuery client, and primary
-keys from the constraint views. Views and materialized views are not
+and foreign keys from the constraint views. Views and materialized views are not
 read.
 
 `from-source` does not read lineage, glossaries or tags from a lineage
-or catalog service. Declared foreign keys are not used: relationships
-are guessed from column names that end in `_id`.
+or catalog service. *(since 0.56.0, [forge-cli #1590](https://github.com/Agenticstiger/forge-cli/pull/1590))* Declared foreign keys are used first,
+with all their columns. Relationships of the other columns are guessed
+from names that end in `_id`.
 
 ## Install
 
@@ -93,17 +94,13 @@ defaults to the credential's project.
 
 ## What lands where
 
-::: warning A domain stops the forge in 0.53.0
-A `domain` table label is written to `metadata.domain`, which the contract schema refuses. The run fails validation and writes no contract.
-:::
-
 | BigQuery source | Forge output |
 |---|---|
 | Table description | `OSIDataset.description` |
 | Column description | `OSIDataset.fields[].description` |
 | Primary key | `OSIDataset.primary_key[]` |
-| Foreign key | Not used. `OSIRelationship[]` comes from `_id` column names. |
-| Table labels (`domain`, `team`, `owner` etc.) | `metadata.domain`, `metadata.owner.team` (see the warning above) |
+| Foreign key | `OSIRelationship[]`, before the guesses from `_id` column names. A key to a table outside the model is named and gives no relationship *(since 0.56.0, [forge-cli #1590](https://github.com/Agenticstiger/forge-cli/pull/1590))* |
+| Table labels (`domain`, `team`, `owner` etc.) | `domain` *(since 0.56.0, [forge-cli #1542](https://github.com/Agenticstiger/forge-cli/pull/1542))*, `metadata.owner.team` |
 | Partition and clustering columns | Not carried into dbt config |
 
 ## Project IDs with hyphens are honored
@@ -135,6 +132,6 @@ location you configured.
 ## See also
 
 - [Catalog index](README.md)
-- [Dataplex catalog](dataplex.md): fails in 0.53.0, see its warning
+- [Dataplex catalog](dataplex.md)
 - [GCP provider page](../../providers/gcp.md): for the publish-target
   side.

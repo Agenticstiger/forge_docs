@@ -7,13 +7,9 @@ Take a Snowflake schema and end with a Fluid contract, a logical-model sidecar a
 > for the catalog-specific privilege grant, env-var setup, and auth options. This
 > walkthrough uses Snowflake.
 
-::: warning Read this before you point it at a catalog that has domain tags or lineage
-As of 0.18.1, when the catalog reports a `domain` tag on its tables, or upstream lineage, the forge writes `metadata.domain` and `metadata.lineage` into the contract, and the contract schema rejects both. The forge's own validation then fails, the command exits `1`, and **no files are written**. See [Known issue](#known-issue-catalog-domain-and-lineage-fail-validation) below for the output and what to do about it.
-:::
-
 ## Prerequisites
 
-- Python 3.10+
+- Python 3.11 or newer *(since 0.56.0, [forge-cli #1614](https://github.com/Agenticstiger/forge-cli/pull/1614))*
 - A Snowflake account with `INFORMATION_SCHEMA` read access on at
   least one schema
 - For an AI-assisted run: an LLM API key (`ANTHROPIC_API_KEY`, `OPENAI_API_KEY`,
@@ -125,7 +121,10 @@ metadata:
 | `labels.sensitivityTags`, `labels.catalogClassifications` | Comma-joined sensitivity tags and classifications the catalog reported. |
 | `labels.sourceCatalog`, `labels.dataQualityScore` | The catalog name, and the lowest quality score across the tables. |
 | `labels.freshnessSla` | Set when every table reports the same SLA. |
-| `domain` | `analytics` unless you name one. The catalog's `domain` tag is **not** written here (see the known issue below). |
+| `domain` | *(since 0.56.0, [forge-cli #1542](https://github.com/Agenticstiger/forge-cli/pull/1542))* The catalog's domain when it reports one, else `analytics`. |
+| `labels.catalogLineageUpstream`, `labels.freshnessSlaSet` | *(since 0.56.0, [forge-cli #1542](https://github.com/Agenticstiger/forge-cli/pull/1542))* The upstream tables, and the freshness targets when the tables report several. A long list ends in "and N more"; the model file has all of it under `source_summary`. |
+| `labels.provenance` | *(since 0.56.0, [forge-cli #1551](https://github.com/Agenticstiger/forge-cli/pull/1551))* A few words such as `12 claims, 3 of low confidence`. The full record is in the model file under `source_summary.forge_record`. |
+| A column's `labels.catalogClassification` | *(since 0.56.0, [forge-cli #1590](https://github.com/Agenticstiger/forge-cli/pull/1590))* The classification the catalog holds for the column. It restricts nothing. |
 
 Each satellite, hub and link becomes an `exposes[]` entry with its own `binding`, `contract.schema` and a generated `semantics` block. To look at the model graphically:
 
@@ -133,21 +132,9 @@ Each satellite, hub and link becomes an `exposes[]` entry with its own `binding`
 fluid viz-graph biz_lab.fluid.yaml
 ```
 
+*(since 0.56.0, [forge-cli #1590](https://github.com/Agenticstiger/forge-cli/pull/1590))* Foreign keys that the catalog declares are used first. *(since 0.56.0, [forge-cli #1607](https://github.com/Agenticstiger/forge-cli/pull/1607))* Each hub, link and satellite is bound to a table of its own beside the source's, and the source's database and schema are marked `shared` under `packaging`, so `fluid apply` never creates or changes them.
+
 `fluid viz-graph` renders the contract's graph with Graphviz when it is installed. Without Graphviz, it writes `runtime/graph/contract.dot` and says so.
-
-### Known issue: catalog `domain` and lineage fail validation
-
-The forge writes the catalog's dominant `domain` tag to `metadata.domain` and the tables' upstream lineage to `metadata.lineage`. Neither key is in any contract schema version, so the forge's validation rejects its own output:
-
-```text
-Detected industry: telecommunications (from catalog tags). Pack loaded for skeleton + lint.
-Validation failed (score=0)
-  ...
-  ERROR: metadata: Additional properties are not allowed ('domain', 'lineage' 
-were unexpected)
-```
-
-The command exits `1` and writes no contract, sidecar or model document. Reproduced in 0.18.1 with a stand-in adapter that returns a `domain` tag on its tables, and again with upstream lineage on its own; the Snowflake adapter reads tags from `OBJECT_TAGS` and lineage from `OBJECT_DEPENDENCIES`. Until the emitter is fixed, forge a schema whose tables carry no `domain` tag and no recorded upstream lineage; with neither, the same command passes validation.
 
 ## Step 5: Generate a dbt scaffold
 
@@ -158,10 +145,12 @@ fluid generate transformation biz_lab.fluid.yaml -o ./dbt_biz_lab --dbt-validate
 For the stand-in catalog (two tables, Data Vault 2.0), the command wrote:
 
 ```text
-Generated 9 files (dbt engine):
+Generated 10 files (dbt engine):
 
   dbt_biz_lab/dbt_project.yml
   dbt_biz_lab/profiles.yml
+  dbt_biz_lab/macros/
+    fluid_placeholder.sql
   dbt_biz_lab/models/
     metricflow_time_spine.sql
     semantic_models.yml
@@ -175,7 +164,7 @@ Generated 9 files (dbt engine):
     hub_orders.sql
 ```
 
-The model files are **scaffolds**. Each one selects typed null columns from nowhere (`select cast(null as varchar) as "CUSTOMER_ID" where false`) under a `-- Source hint:` comment, so the project parses and builds an empty relation. Write the SQL that reads your real source tables before you rely on `dbt run`. As of 0.18.1 the forged models carry no dbt `meta:` tags, tests or `partition_by` settings; the catalog's classifications are in the contract's `labels` only.
+The model files are **scaffolds**. *(since 0.56.0, [forge-cli #1599](https://github.com/Agenticstiger/forge-cli/pull/1599))* A model with no SQL yet holds a placeholder that selects no row, through the macro in `macros/fluid_placeholder.sql`. Write the SQL that reads your real source tables before you rely on `dbt run`. The placeholder stops with one sentence when its table holds a row or is no table, so it does not replace a table that exists. A project that an earlier version generated does not have this check. As of 0.18.1 the forged models carry no dbt `meta:` tags, tests or `partition_by` settings; the catalog's classifications are in the contract's `labels` only.
 
 `--dbt-validate` runs `dbt parse` on the output. If no usable dbt is on your `PATH` (or at `$DBT_EXECUTABLE`), the command says `--dbt-validate set but no usable dbt was found` and skips the check; install `dbt-core` and an adapter to enable it.
 
@@ -184,6 +173,8 @@ The model files are **scaffolds**. Each one selects typed null columns from nowh
 If the modeled output isn't quite right, you have three options:
 
 ### Option 1: Re-forge with different scope or technique
+
+*(since 0.56.0, [forge-cli #1606](https://github.com/Agenticstiger/forge-cli/pull/1606))* The command stops when `biz_lab.fluid.yaml` or a file beside it is there. Use another `-o`, or add `--force` to overwrite.
 
 ```bash
 # Try Dimensional instead of Data Vault 2.0:

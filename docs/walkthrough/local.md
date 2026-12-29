@@ -1,12 +1,12 @@
 # Walkthrough: Local Development
 
-**Time:** 15 minutes | **Difficulty:** Beginner | **Prerequisites:** Python 3.10+, pip
+**Time:** 15 minutes | **Difficulty:** Beginner | **Prerequisites:** Python 3.11+, pip
 
 > **Why it matters**
 > Build, check and chain data products on your laptop with no cloud account and no credentials.
 > The contract you write here runs on DuckDB; the same kind of file is what a cloud run reads, with the binding swapped in an overlay (see [Next steps](#next-steps)).
 
-This walkthrough was run end to end on CLI `0.54.0`. The output blocks have absolute paths shortened to `...`. With DuckDB 2.x, a command that reads a local file also logs a `duckdb_path_check_folds_dotdot` warning, which the blocks leave out: see [the path check on DuckDB 2.x](../advanced/duckdb-sandbox.md#the-path-check-on-duckdb-2-0).
+This walkthrough was run end to end on CLI `0.54.0`. The output blocks have absolute paths shortened to `...`. With a DuckDB 2.0 release, a command that reads a local file also logs a `duckdb_path_check_folds_dotdot` warning, which the blocks leave out: see [the path check on DuckDB 2.0](../advanced/duckdb-sandbox.md#the-path-check-on-duckdb-2-0).
 
 ## What you build
 
@@ -44,7 +44,7 @@ The `local` extra installs DuckDB (`duckdb>=1.5.0,<3`) and pandas. The bare pack
 ```text
 ╭───────────────────────────────────── 📦 Version Information ─────────────────────────────────────╮
 │ FLUID CLI                                                                                        │
-│ Version: 0.55.0                                                                                  │
+│ Version: 0.56.0                                                                                  │
 │ API: v1                                                                                          │
 │                                                                                                  │
 │ Supported Specifications:                                                                        │

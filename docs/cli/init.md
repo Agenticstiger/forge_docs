@@ -34,6 +34,8 @@ fluid init --list-templates
 fluid init shop --discover file:///data/csvs
 ```
 
+*(since 0.56.0, [forge-cli #1523](https://github.com/Agenticstiger/forge-cli/pull/1523))* The Snowflake starter reads its account from `SNOWFLAKE_ACCOUNT`; set it before you validate. Before, it wrote the placeholder `your_account`, which `fluid validate` refuses.
+
 After `--quickstart` the CLI prints (trimmed):
 
 ```text
@@ -78,6 +80,8 @@ Commit `fluid.workspace.yaml`, `.gitignore`, `.fluid/team-memory.yaml` and every
 
 `--blank`, `--blueprint` and the provider starters write the same workspace files, and a product directory that holds `contract.fluid.yaml` and `.fluid/forge-receipt.json` only. Directory templates add their `README.md` and sample data.
 
+*(since 0.56.0, [forge-cli #1539](https://github.com/Agenticstiger/forge-cli/pull/1539))* `--template`, `--quickstart` and `--yes` without an LLM refuse a product folder that is not empty, as `--blank` and `--blueprint` do; before, they wrote over the files in it. A folder that holds only `.git` is fine for all of them and for `fluid demo`.
+
 ## Options
 
 | Option | Description |
@@ -96,7 +100,8 @@ Commit `fluid.workspace.yaml`, `.gitignore`, `.fluid/team-memory.yaml` and every
 | `--show-work` | *(since 0.31.0, [forge-cli #881](https://github.com/Agenticstiger/forge-cli/pull/881))* Removed. Stream the agent's reasoning and tool calls during the init-to-forge handoff. Also saved under `.fluid/agents/<run-id>/`. |
 | `--agent NAME` | *(since 0.31.0, [forge-cli #881](https://github.com/Agenticstiger/forge-cli/pull/881))* Removed. Scaffold a custom domain agent spec in `.fluid/agents/`. See [Custom domain agents](./agents.md#custom-domain-agents). |
 | `--yes`, `-y` | Skip confirmation prompts. |
-| `--dry-run` | Preview what would be created. See the [known issues](#known-issues-as-of-0-29-0). |
+| `--dry-run` | Preview what would be created. *(since 0.56.0, [forge-cli #1539](https://github.com/Agenticstiger/forge-cli/pull/1539))* It writes nothing, whatever the mode. |
+| `--force` | *(since 0.56.0, [forge-cli #1606](https://github.com/Agenticstiger/forge-cli/pull/1606))* With `--discover` only: overwrite a contract file that holds something else. Refused with the other modes, which start a new project. |
 | `--dir`, `-C` | Directory to initialize, or, with `--discover`, where the contracts are written. |
 | `--quiet`, `-q` | Suppress the next-steps panel. |
 
@@ -144,6 +149,8 @@ A blueprint writes the version its own file declares. The GCP starter's placehol
 | `starter` | A minimal template for a quick setup. |
 | `streaming` | Real-time processing with an event-driven design. |
 
+*(since 0.56.0, [forge-cli #1522](https://github.com/Agenticstiger/forge-cli/pull/1522))* `etl_pipeline` and `ml_pipeline` declare a Python build whose script is `src/main.py`, which you write. Until the script is there, `--mode amend-and-build` exits `1` and names the path. In a project made from either template before, the build is `language: python` beside SQL text, and an apply that would run it now exits `1`: change it to `pattern: hybrid-reference`, `repository: ./src` and `properties: {model: main}`, and write `src/main.py`. If the text in `properties.sql` is SQL, remove `properties.language` instead.
+
 An unknown name fails and lists the names the code templates know. The `--template ml-features` example in `fluid init --help` is such a name: as of 0.18.1 it fails with `Available templates: ...`.
 
 ## Run what you scaffolded
@@ -179,26 +186,30 @@ What it does:
 
 - Writes the contracts to the current directory, or to `--dir`. It does not create a `NAME/` directory.
 - Names each file `contract.<stream>.fluid.yaml` and each product `bronze.<NAME>.<stream>` (`bronze.shop.orders` above). Without `NAME`, the name is derived from the URI path, which gives long ids for deep paths.
+- *(since 0.56.0, [forge-cli #1606](https://github.com/Agenticstiger/forge-cli/pull/1606))* When a contract file already exists and holds something else, the command stops, exits `1` and writes nothing. `--force` overwrites it, and `--dir` names another folder. A file that already holds the same content stops nothing and is marked `[unchanged]`.
+- *(since 0.56.0, [forge-cli #1539](https://github.com/Agenticstiger/forge-cli/pull/1539))* When two table names give the same file name, the second gets a number. A table or column whose name holds a `{{ ... }}` placeholder is left out and named.
 - Sets `metadata.layer: Bronze` and `metadata.productType: SDP` (both vocabularies; see [Product Types](/forge_docs/data-products/product-type.html)).
 - Picks `engine: duckdb` for embedded ingestion, with no Airbyte cluster.
-- Writes `fluidVersion: 0.7.3`. The file validates; bump it by hand if you need a later version's fields.
+- Writes `fluidVersion: 0.7.6`. The file validates; bump it by hand if you need a later version's fields.
 - Takes `--domain`, `--owner-team` and `--owner-email` for the contract's `domain` and `metadata.owner`. Without them it writes `data` and `data-platform`, and on 0.31.0 ([forge-cli #928](https://github.com/Agenticstiger/forge-cli/pull/928)) leaves the email out. Releases up to 0.30.1 write `data-platform@example.com` instead, which `fluid validate --strict` refuses: replace it with the team's real address or delete it.
 
-The CLI registers discoverers for the file schemes `file`, `http`, `https`, `s3`, `gs` and `gcs`, and for the database schemes `postgres`, `postgresql`, `mysql` and `mariadb`. Any other scheme fails with `unsupported source scheme`. A discovered source is read again by the build that `apply` runs, and that build runs inside the [DuckDB sandbox](../advanced/duckdb-sandbox.md), which does not read `http(s)://` or `gs://` URLs from contract SQL. This page did not run an apply against a discovered `https://`, `gs://` or `gcs://` source.
+The CLI registers discoverers for the file schemes `file`, `http`, `https`, `s3`, `gs` and `gcs`, and for the database schemes `postgres`, `postgresql`, `mysql`, `mariadb` and `sqlite`. *(since 0.56.0, [forge-cli #1539](https://github.com/Agenticstiger/forge-cli/pull/1539))* `sqlite` works, with the file opened read-only and never created, and a table whose name is no plain identifier is left out and named, because `fluid apply` cannot read it. Postgres and MySQL discovery connect again; before, it stopped with `Unknown secret storage found: 'local_file'`. Any other scheme fails with `unsupported source scheme`. A discovered source is read again by the build that `apply` runs, and that build runs inside the [DuckDB sandbox](../advanced/duckdb-sandbox.md), which does not read `http(s)://` or `gs://` URLs from contract SQL. This page did not run an apply against a discovered `https://`, `gs://` or `gcs://` source.
 
-::: danger A credential in the URI is written into the contract
-For `postgres://` and `mysql://` URIs, the password in the URI is copied verbatim into `builds[].properties.source.connection.password`. Nothing is redacted, so the emitted file is not safe to commit. The command also prints the URI, password included, on its first line. A URI typed on the command line also lands in your shell history, and in the process list (`ps`) while the command runs. To keep the password out of both, leave it out of the URI. This page did not test discovery against a live server, so check that your setup authenticates without it.
-
-Before you commit, delete the `password:` line and name the secret with a `secretRef`, the form [`fluid secrets`](./secrets.md#how-contracts-consume-secrets) documents for credentials:
+::: warning A password in the URI is not written into the contract
+For `postgres://` and `mysql://` URIs, the contract holds no password. A URI with a password becomes a `secretRef` that names the variable the database's own client reads, `env://PGPASSWORD` for Postgres and `env://MYSQL_PWD` for MySQL, and the command says so. Export that variable before `fluid apply`:
 
 ```yaml
 connection:
   host: db.example.com
+  port: 5432
+  database: shop
   user: ingest
   secretRef: env://PGPASSWORD
 ```
 
-The build resolves the `secretRef` when it runs. *(since 0.31.0, [forge-cli #893](https://github.com/Agenticstiger/forge-cli/pull/893))* `db.example.com` is a remote host, so `fluid validate` refuses this block on the default policy until the operator sets `FLUID_ACQUISITION_SECRET_REF_ALLOWLIST=PGPASSWORD@db.example.com`; see [the allowlist](./secrets.md#fluid-acquisition-secret-ref-allowlist). Delete the `password:` line first, because when both are present the literal `password` wins and the `secretRef` is ignored. A `{{ env.PGPASSWORD }}` placeholder is also resolved when the build runs, but `fluid apply` and `fluid publish` leave a placeholder whose name looks like a credential unresolved, so use `secretRef` for passwords. A literal `${VAR}` stays a literal string. Importers behave differently: [`fluid import`](./import.md) redacts secrets for the tools that carry them.
+The command masks the password where it prints the URI. A URI typed on the command line still lands in your shell history, and in the process list (`ps`) while the command runs. To keep the password out of both, leave it out of the URI. This page did not test discovery against a live server.
+
+The build resolves the `secretRef` when it runs. *(since 0.31.0, [forge-cli #893](https://github.com/Agenticstiger/forge-cli/pull/893))* `db.example.com` is a remote host, so `fluid validate` refuses this block on the default policy until the operator sets `FLUID_ACQUISITION_SECRET_REF_ALLOWLIST=PGPASSWORD@db.example.com`; see [the allowlist](./secrets.md#fluid-acquisition-secret-ref-allowlist). Importers behave differently: [`fluid import`](./import.md) writes `{{ env.<NAME> }}` placeholders for the secrets of the tools that carry them.
 :::
 
 ### Run a discovered contract
@@ -218,9 +229,6 @@ See [Source-Aligned Acquisition](/forge_docs/advanced/source-aligned-acquisition
 
 ## Known issues (as of 0.29.0)
 
-- `--dry-run` writes nothing with `--blank`. With `--blueprint` it previews the project but the workspace files (`fluid.workspace.yaml`) are still written first. `--quickstart` and `--template` ignore it and write the workspace files and the project.
-- `fluid init --discover sqlite://...` fails with `unsupported source scheme`, although the error message lists `sqlite` as supported.
-- `fluid init --discover postgres://...` against an unreachable host (`127.0.0.1:1`) failed with `Unknown secret storage found: 'local_file'` instead of a connection error. No live Postgres or MySQL server was available for this page, so those two schemes are untested end to end on 0.18.1; the `file://` example above is the measured one. (Seen on 0.18.1; not re-checked on 0.29.0.)
 - `--provider azure` is rejected with `Unknown provider 'azure'`, and the run exits 2. The built-in providers in 0.29.0 are `aws`, `databricks`, `gcp`, `local` and `snowflake`; `redshift` and `datamesh_manager` are retired and name their replacement when you pass them.
 - Any `--provider gcp` run logs `Provider 'gcp' requires --project to be specified` unless the global `--project` is set. The scaffold is still written.
 - *(since 0.31.0, [forge-cli #881](https://github.com/Agenticstiger/forge-cli/pull/881))* `fluid init --agent` is removed. In 0.29.0, `fluid init --agent NAME` still looks for `custom.yaml.template` in the package, and the package-data globs ship only the `*.yaml` files of `cli/agent_specs`, so the template is likely missing from the installed wheel (read from source; the wheel was not run). The workaround is in [Custom domain agents](./agents.md#custom-domain-agents).

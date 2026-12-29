@@ -120,7 +120,7 @@ A gate that skips every expose checks nothing. Relax it only while the skip is e
 | `--strict` | Exit non-zero on CRITICAL drift (see [Severity](#severity)). Non-critical drift (nullable-vs-required constraints, extra columns in a warehouse table) is reported and downgraded to a warning. Verification errors fail with or without `--strict`. *(since 0.31.0, [forge-cli #890](https://github.com/Agenticstiger/forge-cli/pull/890))* It also fails a run that verified nothing: see [When nothing was checked](#when-nothing-was-checked). *(since 0.46.0)* It also fails an expose that carries a `scale`, `shift` or `permute` masking rule, which the data cannot show was applied; see [Masking rules that cannot be checked](#masking-rules-that-cannot-be-checked). *(since 0.48.0, [forge-cli #1275](https://github.com/Agenticstiger/forge-cli/pull/1275))* It passes one that a run record written on this machine vouches for. |
 | `--fail-on-warning` | Exit non-zero on any mismatch, including the non-critical drift `--strict` downgrades. Use it for a CI gate that must not let a required-to-nullable change through. Works with or without `--strict`. *(since 0.46.0)* It fails an expose with a `scale`, `shift` or `permute` rule the same way. |
 | `--out` | Write the JSON verification report to this path. No default: omit it and no report file is written. |
-| `--release SRC` | *(since 0.42.0, [forge-cli #1122](https://github.com/Agenticstiger/forge-cli/pull/1122))* The sealed release this run checks: a release directory or its `s3://` prefix. It is verified first and must be a release of the contract's product. *(since 0.42.0, [forge-cli #1128](https://github.com/Agenticstiger/forge-cli/pull/1128))* It must also be the release this run checks: verify rebuilds the contract's bundle digest the way `fluid bundle --format tgz` builds it, under `--env`, and refuses before any check (exit `2`, `verify_release_refused`) when `--env` is not the release's environment (no `--env` against a release that has one included) or the digest is not the one the release sealed (a contract edited since the seal, or another overlay). A stage-1 bundle given as the contract is compared by its own MANIFEST digest, and a bundle built for another `--env` is refused the same way (exit `2`, `verify_release_refused`), not with the loader's `bundle_env_mismatch` (exit `1`). The `--out` report (required with it) gains `release: {source, product, environment, identity_digest, code_digest, contract_digest, expose}`, where `environment` and `contract_digest` are what this run used, which [`fluid runs receipt record`](./runs.md#fluid-runs-receipt-record) requires. Not for a managed Flink contract. |
+| `--release SRC` | *(since 0.42.0, [forge-cli #1122](https://github.com/Agenticstiger/forge-cli/pull/1122))* The sealed release this run checks: a release directory or its `s3://` prefix. It is verified first and must be a release of the contract's product. *(since 0.42.0, [forge-cli #1128](https://github.com/Agenticstiger/forge-cli/pull/1128))* It must also be the release this run checks: verify rebuilds the contract's bundle digest the way `fluid bundle --format tgz` builds it, under `--env`, and refuses before any check (exit `2`, `verify_release_refused`) when `--env` is not the release's environment (no `--env` against a release that has one included) or the digest is not the one the release sealed (a contract edited since the seal, or another overlay). A stage-1 bundle given as the contract is compared by its own MANIFEST digest, and a bundle built for another `--env` is refused the same way (exit `2`, `verify_release_refused`), not with the loader's `bundle_env_mismatch` (exit `1`). The `--out` report (required with it) gains `release: {source, product, environment, identity_digest, code_digest, contract_digest, expose}`, where `environment` and `contract_digest` are what this run used, which [`fluid runs receipt record`](./runs.md#fluid-runs-receipt-record) requires. Not for a managed Flink contract. *(since 0.56.0, [forge-cli #1574](https://github.com/Agenticstiger/forge-cli/pull/1574))* It compares `fluid.compute.yaml` too: see [Bundles and saved plans](./compute.md#bundles-and-saved-plans). |
 | `--show-diffs` | Show field-by-field differences |
 | `--reconcile-dbt` | Cross-check the contract schema against the build's dbt project (`models/**/schema.yml`) and flag drift. Static, warehouse-free. |
 | `--reconcile-lineage` | Cross-check declared lineage against local run evidence and the catalog publish payload. Local-only, no network. |
@@ -149,7 +149,7 @@ Flink <build>: <status>; snapshot <snapshot id>; checkpoint <checkpoint id>; row
 *(from 0.55.0, [forge-cli #1517](https://github.com/Agenticstiger/forge-cli/pull/1517))*
 
 - `--strict` exits `1` when the last run of an acquisition build failed or was cancelled, passed its dead-letter limit or row budget, or when the probes did not run. `--warn-only` downgrades it to a warning.
-- Each expose is judged on its own. One that no build writes, or that reference builds alone write, is reference-only: a missing table is an INFO line and an empty one is not gated. Every other expose is held to its table.
+- Each expose is judged on its own. One that no build writes, or that reference builds alone write, is reference-only: a missing table is an INFO line. An empty BigQuery or Glue one is not gated only where the reference pattern is written down. Every other expose is held to its table.
 - A check that could not look (a failed login, a BigQuery table that cannot be read, an unset variable, a missing path, a failed Iceberg publish) is an error on a reference-only expose too.
 - A Databricks table that `fluid apply` refuses is an error, with or without `--strict`.
 
@@ -206,6 +206,7 @@ This table lists the dimensions each verifier reports. A blank cell means the di
 | `data_metric_functions` *(since 0.54.0, [forge-cli #1454](https://github.com/Agenticstiger/forge-cli/pull/1454))* | | | | when a rule is measured by one |
 | `time_travel` *(since 0.54.0, [forge-cli #1458](https://github.com/Agenticstiger/forge-cli/pull/1458))* | | | | when declared |
 | `semantic_view` *(since 0.54.0, [forge-cli #1462](https://github.com/Agenticstiger/forge-cli/pull/1462))* | | | | when the `semantics` build one |
+| `storage_lifecycle` *(since 0.56.0, [forge-cli #1567](https://github.com/Agenticstiger/forge-cli/pull/1567))* | | | | when `lifecycle.expire: true` |
 
 `retention`, `encryption` and `columnRestrictions` run only when the expose declares the matching field. Each one reads the live platform, so a check that cannot run is an error: it fails `fluid verify` with or without `--strict`. *(since 0.50.2, [forge-cli #1313](https://github.com/Agenticstiger/forge-cli/pull/1313), [forge-cli #1324](https://github.com/Agenticstiger/forge-cli/pull/1324))* The Snowflake dimensions follow the same rule, except `tags` and `data_metric_functions`: a tag read that cannot run leaves that row not checked and fails nothing, and *(since 0.54.0)* a data metric function read that cannot run is a warning.
 
@@ -217,7 +218,7 @@ Each mismatch is scored:
 | --- | --- | --- |
 | CRITICAL | A missing column, a type mismatch, a region or location mismatch, an empty table, a row count that breaks the build's rule, a cleartext value in a masked column, a retention, encryption or column-restriction mismatch. *(since 0.50.2, [forge-cli #1313](https://github.com/Agenticstiger/forge-cli/pull/1313), [forge-cli #1324](https://github.com/Agenticstiger/forge-cli/pull/1324))* On Snowflake, also a declared grant, masking policy or row access policy that is missing, and, on an expose that declares one of those, a missing or different attribution tag. *(since 0.54.0)* Also a data metric function that is missing, suspended or changed, a Time Travel retention other than the declared one, and a failed `semantic_view` row. For a local file, any column mismatch, extra columns included. | Manual intervention (table recreation, migration, or a rebuild of the output). |
 | WARNING | `nullable` vs `required` mismatch (BigQuery and Snowflake). | Manual recommended; non-breaking but worth addressing. |
-| INFO | A column in a warehouse or Glue table that the contract does not declare. An empty table in a reference-only contract with no run of its own. | Update the contract if the column is intentional. |
+| INFO | A column in a warehouse or Glue table that the contract does not declare. An empty table with no run of its own, where the contract writes down a reference pattern. | Update the contract if the column is intentional. |
 | SUCCESS | Everything matches. | No action. |
 
 `--strict` fails on CRITICAL. `--fail-on-warning` also fails on WARNING and INFO. The JSON report carries the severity under `results.<expose>.severity.level`, so CI dashboards can key off it for red, amber and green.
@@ -333,7 +334,7 @@ One GoogleSQL query then adds two dimensions:
 
 | Dimension | What it checks | Fails as |
 | --- | --- | --- |
-| `row_count` | `COUNT(*)` held to the run records of the build that loads the expose (see [Row counts](#row-counts-and-run-records)). | An empty table is CRITICAL, except in a reference-only contract with no run of its own, where it is INFO. A count that breaks the build's rule is CRITICAL. |
+| `row_count` | `COUNT(*)` held to the run records of the build that loads the expose (see [Row counts](#row-counts-and-run-records)). | An empty table is CRITICAL, except with a written reference pattern and no run of its own, where it is INFO. A count that breaks the build's rule is CRITICAL. |
 | `masking` | For each `policy.privacy.masking` rule, the non-null values that do not have the strategy's shape. Only counts leave the query. | One such value is CRITICAL. |
 
 The query needs `bigquery.jobs.create` on the project (`roles/bigquery.jobUser`) as well as read access to the table. A query that cannot run is an error. With `BIGQUERY_EMULATOR_HOST` set, the client talks to that host with anonymous credentials.
@@ -364,7 +365,7 @@ A `platform: aws` binding with a `bucket`, `path`, `database` and `table` is pro
 | Columns match the contract | Glue columns and partition keys against `contract.schema`, types folded through the Hive type map `fluid apply` declares them with | A missing column or changed type is CRITICAL; an extra column is INFO. |
 | The table reads the binding's prefix | The Glue storage location against `s3://<bucket>/<path>` | CRITICAL. |
 | Athena can read it | `SELECT COUNT(*)` through Athena, polled until it finishes or `--athena-timeout` passes | A failed, cancelled or timed-out query is an error. |
-| It serves what the build landed | The count against the build's run records (see [Row counts](#row-counts-and-run-records)) | CRITICAL. An empty table is CRITICAL, except in a reference-only contract with no run of its own. |
+| It serves what the build landed | The count against the build's run records (see [Row counts](#row-counts-and-run-records)) | CRITICAL. An empty table is CRITICAL, except with a written reference pattern and no run of its own. |
 | Masked columns landed treated | The same query counts non-null values of each masked column that lack the strategy's shape | One such value is CRITICAL. A masked column the Glue table lacks, or `k_anonymity`, fails too. |
 | Retention (with `lifecycle {retention, expire: true}`) | `s3:GetLifecycleConfiguration`: the earliest `Expiration.Days` among the enabled prefix rules covering the binding's prefix must equal the retention in days. A rule that expires some of the objects sooner also fails. | CRITICAL. A configuration that cannot be read is an error. |
 | Encryption (with `binding.encryption.kms` other than `none`) | `kms:DescribeKey` must answer `Enabled`, then `s3:HeadObject` on up to 1000 objects under the prefix must show `aws:kms` with that key | A disabled key or a wrong object is CRITICAL. No object yet is INFO. A call that fails is an error. |
@@ -395,6 +396,8 @@ boto3 comes from the `aws` extra. Without it, the check is an error that names t
 
 - `TABLE_NOT_FOUND` on `$snapshots` means the table is not an Iceberg table, or is not cataloged in Glue.
 - `AccessDenied` means Lake Formation row or cell filters, a principal that cannot see every column, or missing Glue or S3 access.
+
+*(since 0.56.0, [forge-cli #1570](https://github.com/Agenticstiger/forge-cli/pull/1570))* `fluid verify` also warns about partition folders that a projected table never reads, and about projection parameters on a table with no partition keys.
 
 ### Freshness of an Iceberg table
 
@@ -436,7 +439,7 @@ exposes:
 | --- | --- |
 | The age is within the objective, the limit included | `pass` |
 | The age is over the objective | `fail`, CRITICAL: `--strict` fails; `--warn-only` grades it WARNING; `--fail-on-warning` still fails on it |
-| No snapshot counts as a write | `fail`, with the reason. In a reference-only contract the check is skipped. |
+| No snapshot counts as a write | `fail`, with the reason. With a written reference pattern the check is skipped. |
 | An objective with no fixed length (`P1M`, `P1Y`), or one that is not a duration | `skip`, reported as not checked |
 | The expose declares `freshnessSLO` and the table is Parquet | Not read: no `freshness` dimension |
 | The Glue table is not an Iceberg table (its `table_type` is not `ICEBERG`) | `error` for the expose, before any freshness query |
@@ -466,6 +469,8 @@ The count is reported, and only an empty table fails, in cases such as: there is
 
 A Snowflake table is checked for structure, types and constraints. The count of rows is reported in the metadata and is not compared with the build. *(since 0.50.2, [forge-cli #1313](https://github.com/Agenticstiger/forge-cli/pull/1313), [forge-cli #1324](https://github.com/Agenticstiger/forge-cli/pull/1324))* When the contract declares grants, masking rules or row filters, those are checked too, with the attribution tags: see [Grants, policies and tags](#grants-policies-and-tags). *(since 0.52.0, [forge-cli #1397](https://github.com/Agenticstiger/forge-cli/pull/1397), [forge-cli #1400](https://github.com/Agenticstiger/forge-cli/pull/1400))* An expose that declares `binding.location.region` also gets a `region` dimension, and the tags row reads column tags: see [The `region` row](#the-region-row) and [The `tags` row](#the-tags-row). *(since 0.53.0, [forge-cli #1404](https://github.com/Agenticstiger/forge-cli/pull/1404))* An expose whose masks or row filters name a role also gets a `covered_roles` row, a notice that never fails the run: see [The `covered_roles` row](#the-covered-roles-row). *(since 0.54.0, [forge-cli #1454](https://github.com/Agenticstiger/forge-cli/pull/1454))* A plain table whose quality rules `fluid apply` attaches as Snowflake data metric functions also gets a `data_metric_functions` row: see [The `data_metric_functions` row](#the-data-metric-functions-row). *(since 0.54.0, [forge-cli #1458](https://github.com/Agenticstiger/forge-cli/pull/1458))* An expose that declares `binding.properties.data_retention_time_in_days` also gets a `time_travel` row: see [The `time_travel` row](#the-time-travel-row).
 
+*(since 0.56.0, [forge-cli #1595](https://github.com/Agenticstiger/forge-cli/pull/1595))* `fluid verify` does not choose a warehouse from `fluid.compute.yaml`, so it may run on another warehouse than the build did.
+
 #### Grants, policies and tags
 
 *(since 0.50.2, [forge-cli #1313](https://github.com/Agenticstiger/forge-cli/pull/1313), [forge-cli #1324](https://github.com/Agenticstiger/forge-cli/pull/1324))* A contract can say who may read a table, which columns are masked and which rows a reader sees. `fluid verify` reads the live table's grants, policies and tags and adds one dimension for each thing the expose declares. An expose that declares none of them gets none of these dimensions.
@@ -481,6 +486,7 @@ A Snowflake table is checked for structure, types and constraints. The count of 
 | `data_metric_functions` | A plain Snowflake table whose `contract.dq.rules` include a rule that a data metric function measures | *(since 0.54.0, [forge-cli #1454](https://github.com/Agenticstiger/forge-cli/pull/1454))* Each data metric function the rules ask for is attached to the table and not suspended, with the values and the expectation conditions the contract gives. It fails on a missing or suspended association or one with other values or conditions, and warns on an expectation the data violates now. See [The `data_metric_functions` row](#the-data-metric-functions-row). |
 | `time_travel` | `binding.properties.data_retention_time_in_days` | *(since 0.54.0, [forge-cli #1458](https://github.com/Agenticstiger/forge-cli/pull/1458))* The `retention_time` that `SHOW TABLES` gives the table is the declared number of days. It fails when the table keeps another number, and says why when the table is transient. See [The `time_travel` row](#the-time-travel-row). |
 | `semantic_view` | A Snowflake table whose `semantics` build a semantic view | *(since 0.54.0, [forge-cli #1462](https://github.com/Agenticstiger/forge-cli/pull/1462))* The view exists, matches the contract, answers, and the readers of every table it names, and no one else, can query it. See [The `semantic_view` row](#the-semantic-view-row). |
+| `storage_lifecycle` | A Snowflake table whose expose says `lifecycle.expire: true` | *(since 0.56.0, [forge-cli #1567](https://github.com/Agenticstiger/forge-cli/pull/1567))* The table carries the storage lifecycle policy the contract declares, with its column and body, and the policy is active. See [Row expiry](../providers/snowflake.md#what-fluid-verify-reports). |
 
 *(since 0.54.0, [forge-cli #1425](https://github.com/Agenticstiger/forge-cli/pull/1425))* A `columnRestrictions` entry with a `tag` is checked on the columns it selects, and a tag that no column of the expose carries fails `masking_policies`. An entry with both `columns` and `tag`, which `fluid apply` refuses, is checked on the columns of both (see [Columns selected by tag](../providers/snowflake.md#columns-selected-by-tag)).
 
@@ -820,7 +826,9 @@ A contract with a [managed Flink](../advanced/managed-flink-iceberg.md) build is
 
 For contracts where `builds[].pattern` is `hybrid-reference`, `reference`, or `external-reference`, the target tables are materialised by an externally-owned dbt or Airflow project, not by `fluid apply`. On the first pipeline run the external DAG has not run yet, so a missing table is expected state, not a verification failure.
 
-`fluid verify` detects this mode from `builds[].pattern` and downgrades a missing target to `INFO`:
+`fluid verify` detects this mode from `builds[].pattern` and downgrades a missing target to `INFO`. *(since 0.56.0, [forge-cli #1558](https://github.com/Agenticstiger/forge-cli/pull/1558))* A build with no `pattern` counts as `hybrid-reference`, the schema's default, unless its `engine` is `sql`. So a table that only such a build writes no longer fails verify while it is missing. If forge-cli runs that build, write its pattern, or use `--require-every-port`.
+
+That holds for a missing table only. A BigQuery or Glue table that is there and empty, and an Iceberg table on Glue whose `qos.freshnessSLO` cannot be shown because no write is recorded, are excused only when the build has a reference pattern written down, since forge-cli may have run it. If a pipeline outside forge-cli fills such a table later, write `pattern: hybrid-reference`.
 
 ```text
 (contract is reference-only — missing tables will be reported as INFO,
@@ -834,7 +842,7 @@ not treated as verification failures)
 
 The downgrade is narrow:
 
-- Only a target that does not exist (`result["exists"] is False`) is downgraded, along with an empty table that has no run of its own to compare with.
+- Only a target that does not exist (`result["exists"] is False`) is downgraded. So is an empty table that has no run of its own to compare with, where a reference pattern is written down.
 - Authentication, configuration and connection errors still fail the run, whether or not `--strict` is set.
 - *(since 0.31.0, [forge-cli #890](https://github.com/Agenticstiger/forge-cli/pull/890))* Under `--strict` or `--fail-on-warning`, a run whose every expose is such a missing table fails, because nothing was checked. A missing table beside an expose that was checked still passes. See [When nothing was checked](#when-nothing-was-checked).
 - Contracts with another pattern (imperative, declarative) keep the original behaviour: a missing table is an error.
@@ -847,7 +855,7 @@ A **static, warehouse-free** cross-check that the contract's promised columns (`
 - a dbt column the contract never exposes,
 - a declared type that disagrees (compared conservatively through coarse type families, so `NUMBER(38,0)` vs `integer` is not flagged across adapters).
 
-Drift exits non-zero unless `--warn-only` is set, independent of `--strict`: you asked for the check, so its drift gates on its own. The JSON report (`--out`) carries the detail under `report["reconcile"]`.
+Drift exits non-zero unless `--warn-only` is set, independent of `--strict`: you asked for the check, so its drift gates on its own. *(since 0.56.0, [forge-cli #1552](https://github.com/Agenticstiger/forge-cli/pull/1552))* A dbt build is asked only for the models of what it writes. The JSON report (`--out`) carries the detail under `report["reconcile"]`.
 
 ## Reconcile: contract and published lineage (`--reconcile-lineage`)
 
@@ -866,7 +874,7 @@ Critical drift fails the run under `--strict` unless `--warn-only` is set; soft 
 
 ## Apply state drift (`--state-drift`)
 
-`--state-drift` runs the pass [`fluid diff`](./diff.md) runs over the state `fluid apply` keeps ([which key, which backend](../concepts/state.md#which-commands-read-the-state)): it refreshes the OpenTofu state and reports resources changed outside the apply. *(since 0.55.0, [forge-cli #1499](https://github.com/Agenticstiger/forge-cli/pull/1499))* It follows Lake Formation resources to their [new addresses](./apply.md#lake-formation-resources-with-a-new-address) as the apply does. *(since 0.55.0, [forge-cli #1520](https://github.com/Agenticstiger/forge-cli/pull/1520))* For state that is [another contract's](../concepts/state.md#two-contracts-one-state-location) it reports an error instead of drift. Run it from the directory `fluid apply` ran in, or pass `--workspace-dir`; for remote state, name the backend with `--state-backend` or `FLUID_STATE_BACKEND`. With no state in reach, the section prints a note and the run's drift comes from the live checks alone:
+`--state-drift` runs the pass [`fluid diff`](./diff.md) runs over the state `fluid apply` keeps ([which key, which backend](../concepts/state.md#which-commands-read-the-state)): it refreshes the OpenTofu state and reports resources changed outside the apply. *(since 0.55.0, [forge-cli #1499](https://github.com/Agenticstiger/forge-cli/pull/1499))* It follows Lake Formation resources to their [new addresses](./apply.md#lake-formation-resources-with-a-new-address) as the apply does. *(since 0.55.0, [forge-cli #1520](https://github.com/Agenticstiger/forge-cli/pull/1520))* For state that is [another contract's](../concepts/state.md#two-contracts-one-state-location) it reports an error instead of drift. Run it from the directory `fluid apply` ran in, or pass `--workspace-dir`; for remote state, name the backend with `--state-backend` or `FLUID_STATE_BACKEND`. *(since 0.56.0, [forge-cli #1608](https://github.com/Agenticstiger/forge-cli/pull/1608))* On Snowflake, when the settings name another account than the contract, the pass says that the state was not compared. *(since 0.56.0, [forge-cli #1541](https://github.com/Agenticstiger/forge-cli/pull/1541))* A state file or data directory in the project that is a link leading outside it stops the run with `output_path_leads_outside`. With no state in reach, the section prints a note and the run's drift comes from the live checks alone:
 
 ```text
 ================================================================================
@@ -880,6 +888,10 @@ State drift check: not run (no apply state for this contract at .fluid/iac/gcp/g
 ## dbt test results (transformation checks)
 
 When the product's build ran via dbt (`fluid apply --mode amend-and-build`), the runner parses `target/run_results.json` into run records, and `fluid verify` adds transformation-side checks next to the acquisition probes: **`dbt_tests_passed`** and **`no_error_severity_failures`**. Both are critical, so a failing contract-derived dbt test gates the exit code under `--strict`. See [`fluid runs status`](./runs.md) for the run-record view of the same data.
+
+## PII scan results
+
+*(since 0.56.0, [forge-cli #1583](https://github.com/Agenticstiger/forge-cli/pull/1583))* For an acquisition build that names `dlp_scan` or `tokenize_pii` in `preLand`, `fluid verify` lists the landed columns that look like PII, the streams that could not be scanned, and whether the last run scanned at all. These are notes. The scan reads a sample and goes by patterns, so they change no exit code and no report. The scan changes no value: to land a column masked, declare `policy.privacy.masking`.
 
 ## Notes
 

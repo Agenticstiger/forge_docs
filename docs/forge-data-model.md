@@ -128,6 +128,16 @@ fluid forge data-model from-intent intent.yaml \
 
 The `.model.json` machine sidecar is still written.
 
+*(since 0.56.0, [forge-cli #1551](https://github.com/Agenticstiger/forge-cli/pull/1551))* The contract's `labels.provenance` and `labels.agenticStageManifest` say it in a few words, such as `12 claims, 3 of low confidence`, so that they fit a tag on Snowflake and Databricks. They are no longer JSON. The full record is in the `.model.json` file under `source_summary.forge_record`: `provenance`, `stages`, `fallbacks` and `repairs`. The MCP tool `read_logical_model` leaves it out.
+
+### Running a forge again
+
+*(since 0.56.0, [forge-cli #1606](https://github.com/Agenticstiger/forge-cli/pull/1606))* `from-intent`, `from-ddl` and `from-source` no longer write over a contract, or a file beside it, that holds something else. They stop, exit `1`, name the files and write nothing. `--force` overwrites them. Without a model or a metadata catalog, files that already hold what the command would write stop nothing and are reported `Unchanged`. With one (`--llm-provider`, `--llm-model`, `--llm-endpoint`, `--require-llm` or a catalog source), any existing contract or file beside it stops the run, also an identical one.
+
+The examples on this page reuse `-o customer_orders.fluid.yaml`. To try more than one, give each its own `--output` name, or add `--force`. After you edit the `.model.json` and make the contract from it again into the same file, add `--force`. With a model or a metadata catalog, the command stops before it asks when the contract or a file beside it is there. A file in the way in the folder of `--emit-ddl-dir` or `--emit-dimensional-variants` is found only after the answer. A directory as `--output` is refused before anything is written, and so is a symbolic link where the command writes, with `--force` too.
+
+*(since 0.56.0, [forge-cli #1564](https://github.com/Agenticstiger/forge-cli/pull/1564))* `from-ddl`, `from-intent` and `from-source` with a catalog stop with `output_path_leads_outside` before they start when `.fluid` or `.fluid/agents` is a link to a folder outside the project. Remove the link and move the runs into the project's own `.fluid/agents`, point the link at a folder inside the project, or set `FLUID_WORKSPACE_ROOT` to the folder whose `.fluid` should hold them.
+
 ## From DDL
 
 ```bash
@@ -149,6 +159,8 @@ fluid forge data-model dump-ddl \
 
 Then feed the dump to `from-ddl`. Snowflake `GET_DDL` output such as `create or replace TABLE` is parsed by the current DDL path.
 
+*(since 0.56.0, [forge-cli #1539](https://github.com/Agenticstiger/forge-cli/pull/1539))* `from-ddl` and `from-source` leave out a table or column whose name holds a `{{ ... }}` placeholder, and name it. A logical model of your own (`--technique custom`) is used as it is.
+
 ## From a metadata source
 
 ```bash
@@ -165,6 +177,16 @@ fluid forge data-model from-source \
 
 See [Source catalogs](./cli/catalogs/README.md) for the full Snowflake, Unity, BigQuery, Dataplex, Glue, DataHub, and Data Mesh Manager setup.
 
+What changes in 0.56.0:
+
+- *(since 0.56.0, [forge-cli #1590](https://github.com/Agenticstiger/forge-cli/pull/1590))* The foreign keys a catalog declares are used first, also on a column of another name and with all their columns. Only the other columns are still guessed, and the run names those. A column keeps its catalog classification as the label `catalogClassification`, which describes the column and restricts nothing. A contract forged again from BigQuery or Snowflake can have other relationships and primary key columns. To keep a relationship that was guessed before, write it under `semantics.relationships` of the expose.
+- *(since 0.56.0, [forge-cli #1542](https://github.com/Agenticstiger/forge-cli/pull/1542))* A domain, upstream tables or several freshness targets no longer stop the run. The domain is the contract's `domain`; the upstream tables and freshness targets are the labels `catalogLineageUpstream` and `freshnessSlaSet`.
+- *(since 0.56.0, [forge-cli #1542](https://github.com/Agenticstiger/forge-cli/pull/1542))* `--source dataplex` starts. When the catalog lists no columns for a table, the command stops and names the table; name the other tables with `--tables`, or add the schema in the catalog. Before, it wrote a model without columns.
+- *(since 0.56.0, [forge-cli #1607](https://github.com/Agenticstiger/forge-cli/pull/1607))* With `data_vault_2` or `dimensional`, each expose names a table of its own (`hub_...`, `lnk_...`, `sat_...`, or the model's name), which gets another name when the source holds a table of that name already, and the forge says which. The source's database, schema or dataset is marked `shared` under `packaging`, so `fluid apply` looks it up and never creates or changes it; on Databricks, the tables go into a schema of the product's own. For BigQuery the contract names the project and the dataset. A contract you already have does not change.
+- *(since 0.56.0, [forge-cli #1606](https://github.com/Agenticstiger/forge-cli/pull/1606))* `from-source --dry-run` writes nothing, also when the source is a database.
+
+If you forged such a model before 0.56.0 and the source's schema or dataset held a table of one of those names, do not run dbt in the generated project: forge the model again and generate the project into an empty folder. See the [upgrade notes](./upgrading.md).
+
 ## Generate dbt after forging
 
 ::: warning Write the SQL of a model before you run dbt
@@ -179,9 +201,13 @@ fluid generate transformation customer_orders.fluid.yaml \
   --dbt-validate
 ```
 
+*(since 0.56.0, [forge-cli #1599](https://github.com/Agenticstiger/forge-cli/pull/1599))* In a project generated with 0.56.0, a model that has no SQL yet no longer replaces a table that exists. Its placeholder stops with one sentence when its table holds a row or is no table. A project generated by an earlier version does not have this check: generate it again into an empty folder, or write the SQL, before you run dbt. After a `flat` forge from a warehouse, do not run the project at all. `fluid generate transformation` also refuses a model that would build the table it was forged from, as for a `flat` contract of `from-source`: give the exposes a schema of the product's own in `binding.location`.
+
 For dbt output, the generator fails clearly if it produces zero `models/**/*.sql` files. A normal dbt project includes `dbt_project.yml`, `profiles.yml`, `models/sources.yml` when applicable, and non-empty SQL model files under `models/`.
 
 `fluid generate speed-transformation` and `fluid generate dbt` remain aliases, but docs lead with `fluid generate transformation`.
+
+*(since 0.56.0)* `--emit-ddl-dir` writes a name that is not plain in double quotes, such as a column `plant name`. Snowflake, Postgres, Redshift and DuckDB read it; for BigQuery and Databricks change the quotes to backticks. A table is left out when one of its names cannot be quoted, when a data type is more than a type (such as `INT DEFAULT 0`), or when the model already has a table of that name. The command names each at the end, writes everything else and exits 1.
 
 ## AI provider runs
 

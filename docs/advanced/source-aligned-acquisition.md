@@ -121,9 +121,23 @@ Each runner declares which capabilities and deployment modes it supports. These 
 | `kafka-connect` | `streaming`, `cdc`, `schema_discovery`, `at_least_once`, `exactly_once` | `bring-your-own`, `managed` |
 | `debezium` | `streaming`, `cdc`, `schema_discovery`, `at_least_once` | `embedded`, `bring-your-own`, `managed` |
 
-::: warning forge-cli 0.55.0: incremental modes with `duckdb` or `meltano` can lose rows
-With `duckdb` this concerns `incremental_append` into BigQuery or one object in a bucket, and `incremental_dedup` and `incremental_merge` into one file or object. With `meltano` it concerns `incremental_append` and `incremental_dedup` into a local DuckDB file. A run can lose rows and still end with success. Read [who is affected and what to do](../cli/apply.md#apply-mode).
+::: warning Incremental modes with `duckdb` or `meltano` can lose rows
+`incremental_dedup` and `incremental_merge` into one file or object keep only the rows of the last run, in 0.56.0 too. So do `incremental_append` and `incremental_dedup` with `meltano` into a local DuckDB file. Through 0.55.0, `incremental_append` into BigQuery or one object in a bucket could also lose rows and still end with success. 0.56.0 repairs that, but rows that are already lost do not come back by themselves. Read [who is affected and what to do](../cli/apply.md#apply-mode).
 :::
+
+*(since 0.56.0, [forge-cli #1616](https://github.com/Agenticstiger/forge-cli/pull/1616))* A DuckDB `incremental_append` build into BigQuery moves its position after the load, so a failed load is read again. Into one object in a bucket the mode cannot add rows: a run that would replace the object of an earlier run is refused before it reads anything. Use `full_refresh`, `binding.location.partitionBy` for a Glue table in Parquet or CSV, or without a Glue table a path of its own for each run. See [Incremental builds](../upgrading.md#incremental-append-0-56-0).
+
+*(since 0.56.0)* Each `dlt`, `meltano` and `airbyte` build runs with its own `properties`. Through 0.55.0, in a contract with several builds, these engines read `properties.dlt`, `properties.meltano`, `properties.airbyte`, and for Meltano `properties.delivery` and `properties.quality`, from the first build, whichever build ran. Copy shared settings to each build. A run warns when the first build has such a block and the build of the same engine that runs has none. Each `dlt` build also has a working folder of its own.
+
+### Build ids and outputs
+
+*(since 0.56.0)* Give each build an `id` and name its `outputs`. These are refused now:
+
+- two builds of one of the `duckdb`, `dlt`, `meltano` or `airbyte` engines, both without an `id`;
+- an ingest build without an `id` whose `outputs` name no expose, as for one with an `id`;
+- a `duckdb`, `dlt`, `meltano` or `airbyte` build with neither an `id` nor `outputs`, beside another build, in a contract with several exposes. The only build of a contract still writes to the first expose.
+
+Two builds of different engines, both without an `id`, landed in the first one's expose; each lands in the expose its `outputs` name now. If you had two DuckDB builds without an `id`, or an SQL build on DuckDB before one, one build wrote over the other's output: give each an `id` and run both again. A DuckDB build without an `id` is also held to its own quality gates now, so a run can fail on rows that passed before.
 
 ### Asking for a capability
 
@@ -192,18 +206,34 @@ When `deployment.mode` is not set, the Airbyte runner uses `bring-your-own`, not
 
 ## Where the build lands data
 
-The expose binding that the build lists in `outputs` decides where a DuckDB build writes. `sink` only decides the file format. There is no `location` key under `sink`, and a contract that sets one fails validation.
+The expose binding that the build lists in `outputs` decides where the build writes. This table is for the DuckDB engine; [the other engines](#dlt-meltano-and-airbyte) are below. `sink` only decides the file format. There is no `location` key under `sink`, and a contract that sets one fails validation.
 
 The destination is chosen in this order:
 
 | Binding | The build writes |
 |---|---|
 | A BigQuery table | A staging file, which a load job then loads into the table. |
-| `platform` of `aws`, `gcp` or `azure`, with `location.bucket` | `<s3, gs or azure>://<bucket>/<path>/<table>.<ext>`. `path` is relative to the bucket and is always treated as a prefix. `<table>` is `location.table`, or the stream name when the binding has none. |
-| `location.path` and no bucket | A local file at that path, relative to the contract's directory. |
-| Neither | `out/<stream>.<ext>` in the contract's directory. |
+| A Databricks table | The rows of one stream, loaded into the table. |
+| `aws`, `gcp` or `azure`, with `location.bucket` and `location.path` | `<s3, gs or azure>://<bucket>/<path>/<table>.<ext>`. `path` is relative to the bucket and is always treated as a prefix. `<table>` is `location.table`, or the stream name when the binding has none. |
+| `local`, `duckdb` or no platform, with `location.path` (also `aws` with a local path and no bucket) | A local file at that path, relative to the contract's directory. |
+| `local`, `duckdb` or no platform (or `aws`), naming no place | `out/<stream>.<ext>` in the contract's directory. |
 
-A `path` that is already a full URI (`s3://...`) is used as written. When the build reads more than one stream, `location.path` is not used and each stream lands at `out/<stream>.<ext>`.
+A `path` that is already a full URI (`s3://...`) is used as written. When the build reads more than one stream into local exposes, `location.path` is not used and each stream lands at `out/<stream>.<ext>`.
+
+*(since 0.56.0)* A DuckDB build no longer reports success for rows it left on this machine. The following are refused before anything connects, with what to change:
+
+- `aws` with a bucket, a database or a table, or `gcp` or `azure` with a bucket, and no `location.path`;
+- several streams with an `s3://`, `gs://` or `azure://` location, or a bucket, and several streams when an output is a BigQuery or Databricks table. Write one build per stream;
+- a `location.bucket` from a variable that is not set;
+- a platform that DuckDB does not write, such as `snowflake`, `kafka`, `confluent`, `postgres`, `pgvector`, `kubernetes` or `other`. Bind the expose as `local` to keep a file here;
+- `gcp` or `azure` with no bucket and no full address such as `gs://` in `location.path` (a Pub/Sub topic, for example), and a Kinesis stream or Redshift on `aws` without a `location.path`;
+- more outputs than streams. The build writes one output per stream. Two exposes with the same path or table count as one, and a further output on `pgvector`, `kafka` or `confluent`, which another stage delivers, is a warning.
+
+`platform: s3`, `glue`, `athena`, `redshift`, `gcs` or `google` with a bucket and a path lands in the bucket, as `aws` and `gcp` do.
+
+If an earlier release ran such a build, its rows are in `out/` beside the contract and the table or bucket it names is empty: fix the binding and run it again. A build that wrote `out/` on purpose needs `platform: local`. With more outputs than streams, the first output holds the rows and only the later ones are empty.
+
+*(since 0.56.0)* A DuckDB build does not load into BigQuery when neither the binding's `location.project` nor `GOOGLE_PROJECT`, `GOOGLE_CLOUD_PROJECT`, `GCLOUD_PROJECT` or `CLOUDSDK_CORE_PROJECT` names a project. It stops before it reads the source.
 
 ```yaml
 exposes:
@@ -222,9 +252,30 @@ exposes:
 
 With this binding the build writes `s3://acme-lake/bronze/orders/orders.parquet`. The Glue table that `fluid generate iac` emits for the same binding points at `s3://acme-lake/bronze/orders`, so the catalog and the data share one prefix. The destination's DuckDB extensions and credentials come from the destination, not from the source. The AWS-side view of the same landing is in [Where a build lands data](../providers/aws.md#where-a-build-lands-data).
 
-A binding that names no bucket stays on local disk. The build does not invent the `{account}-fluid-data` bucket that the IaC path falls back to, because moving data off the machine on the strength of a default would be a decision the CLI should not make for you.
-
 `sink.format` takes `iceberg`, `delta`, `parquet`, `csv`, `json`, `snowflake_table`, `bigquery_table`, `redshift_table` or `duckdb_table`, with optional `catalog` and `partitionBy`. The DuckDB runner writes `parquet`, `csv` and `json` files. A streaming build's `sink.catalog` must name the same Iceberg catalog as the expose it writes *(forge-cli [#707](https://github.com/Agenticstiger/forge-cli/pull/707), since 0.20.0)*; see [Iceberg catalogs](#iceberg-catalogs-location-catalog).
+
+### dlt, Meltano and Airbyte
+
+*(since 0.56.0)* A `dlt`, `meltano` or `airbyte` build no longer reports success when its rows would go to a local store instead of where its expose is bound. It fails before it reads a row, names the binding and says what to set. An expose is on this machine when its platform is `local` or `duckdb`, or it has none, and its path is no address such as `s3://`. For any other expose, these fail:
+
+| Build | Fails | What to do |
+|---|---|---|
+| `dlt` | Without `properties.dlt.destination`, or with `destination: filesystem`, which writes a local folder. `destination: duckdb` still runs and warns that the bound table is not filled. | Set the destination where the rows belong. |
+| `meltano` | Unless the platform is `snowflake`, `bigquery`, `redshift` or `postgres`, or the format starts with one of these names and `_`. | Use another engine, or bind the expose as `local`. |
+| `airbyte`, `embedded` | When forge finds no PyAirbyte cache for the platform. BigQuery is such a case for now. | Run it on an Airbyte server, use another engine, or bind as `local`. |
+| `airbyte`, on a server | Without `properties.airbyte.destination_definition_id`, unless the platform is `snowflake` or `gcp`, or the format names Snowflake, BigQuery or Postgres. | Set the destination. |
+
+One build of these engines writes all its rows to one place, so outputs bound to different platforms fail too (a `dlt` build with a destination and an Airbyte build with a `destination_definition_id` are not checked). `fluid validate`, `fluid plan` and `fluid apply --dry-run` do not report these builds yet.
+
+If a `dlt` build loads incrementally and you now give it another destination, set a new `properties.dlt.pipeline_name` too, or only newer rows arrive. If you set `DLT_DATA_DIR` yourself, all dlt builds share that folder.
+
+*(since 0.56.0)* For BigQuery:
+
+- A `dlt` or `meltano` build makes a missing dataset in the region of the binding (`binding.location.region`). For Meltano, `location` in `properties.meltano.target_config` wins. For dlt, `DESTINATION__BIGQUERY__LOCATION` wins.
+- A `dlt` build writes into the project of its binding, then into the one named by `GOOGLE_PROJECT`, `GOOGLE_CLOUD_PROJECT`, `GCLOUD_PROJECT`, `CLOUDSDK_CORE_PROJECT`, `GCP_PROJECT`, `BIGQUERY_PROJECT` or `PROJECT_ID`, in that order. With none, it stops before it opens the source. `DESTINATION__BIGQUERY__PROJECT_ID` or dlt's own config files win.
+- BigQuery outputs of one build in different projects or regions are refused.
+
+BigQuery cannot move a dataset, and runs a load only where the dataset is. If a dataset an earlier release made is in another region than the binding, load into a new dataset. Check the project and region of your datasets after the upgrade if your data must stay in a region.
 
 ### What the DuckDB sandbox allows
 
@@ -241,6 +292,14 @@ For the DuckDB engine, each connection runs in DuckDB's own sandbox ([DuckDB san
 
 - Name a file or a glob as the source `uri`. As of 0.18.1, a `uri` that names a directory outside the contract's directory is refused even when `FLUID_DUCKDB_ALLOWED_DIRS` lists it; `<dir>/orders.csv` or `<dir>/*.csv` works.
 - A `source.kind: http` source is read from the URL you declare, and a declared `s3://` location is reachable. These are acquisition builds; SQL written inside a contract cannot read an `http(s)` URL.
+
+*(since 0.56.0)* A DuckDB source that cannot be set up (a sqlite source without a path, a file outside the allowed directories, a refused `connection.s3` or `connection.azure` block) fails its own build with a run record, instead of stopping the whole apply. A sqlite source is attached read-only, and a path with no database fails instead of creating an empty one. When the source's columns cannot be read, the schema check gives the warning `schema_gate_skipped`.
+
+## Connector names
+
+*(since 0.56.0)* `fluid validate`, `fluid plan` and `fluid apply` refuse two `kafka-connect` or `debezium` builds that lead to one connector name on one Kafka Connect cluster, and two Debezium builds with one `server_name` there. Before, the build that ran last replaced the other's connector without a word. A value written as `{{ env.X }}` is compared as what it stands for where the variable is set.
+
+Leave the build that ran last as it is, so its connector keeps its name. Set `connector_name` on the other build, and for Debezium also `server_name`. Two `debezium` builds that read one database also need a reader each there: `source.connection.slot_name` (PostgreSQL) or `source.connection.server_id` (MySQL).
 
 ## Iceberg catalogs (`location.catalog`)
 
@@ -653,6 +712,8 @@ With `region: "eu-west-1.evil.example"`:
 ```text
  1. iceberg sink (build 'stream_orders'): binding.location.region is not a region name such as eu-central-1 (the value is not shown: at run it may have come from a {{ env.* }} template). The derived sink config passes it to Iceberg's AWS client as client.region, which builds the S3 and Glue endpoint hosts from it, so it must be one host label: letters, digits and inner hyphens, at most 63 characters
 ```
+
+*(since 0.56.0)* The hosts of a JDBC Iceberg catalog are on this list too, with fixed address forms and settings. See [Allowlists for outbound integrations](./network-safety.md#allowlists-for-outbound-integrations).
 
 #### Where to set the variable
 
@@ -1320,7 +1381,7 @@ amount           **.9
 |---|---|---|
 | `hash` | Lowercase hex SHA-256 of the salt followed by the value. The same value hashes the same, so joins across products that share the salt still work. | Salt from the variable `params.saltEnv` names, default `FLUID_PII_HASH_SECRET`. At least 16 bytes. |
 | `mask` | Every character replaced by `*` except the first `keepFirst` (default 0) and last `keepLast` (default 4). Length is kept. A value no longer than `keepFirst + keepLast` is masked entirely. | `keepFirst`, `keepLast`. No secret. |
-| `tokenize` | 32 hex characters of an HMAC-SHA256 of the value. The same token the `tokenize_pii` pre-land hook produces. | Key from the variable `params.keyEnv` names, default `FLUID_PII_TOKENIZATION_KEY`. At least 32 bytes. |
+| `tokenize` | 32 hex characters of an HMAC-SHA256 of the value. | Key from the variable `params.keyEnv` names, default `FLUID_PII_TOKENIZATION_KEY`. At least 32 bytes. |
 | `encrypt` | `aesgcm:v1:` followed by AES-GCM output. Reversible with the key, not deterministic, so joins on it do not work. | Key from the variable `params.keyEnv` names, default `FLUID_PII_ENCRYPTION_SECRET_KEY`: base64 of 16, 24 or 32 bytes (`openssl rand -base64 32`). |
 
 *(since 0.49.0, [forge-cli #1279](https://github.com/Agenticstiger/forge-cli/pull/1279))* `params.saltEnv` and `params.keyEnv` must name a variable that matches `^FLUID_PII_[A-Z0-9_]{1,118}$` (for example `FLUID_PII_MEMBERS_SALT`), and a project `.env` cannot set any `FLUID_PII_*` variable: export it in the shell or CI environment. Through 0.48.0 a rule could name any upper-case variable.
@@ -1349,6 +1410,14 @@ Masking is the DuckDB runner's. A build on another engine, or a Python `hybrid-r
 ```
 
 Platform-native dynamic masking, such as a BigQuery policy tag that masks at query time, is a different mechanism and is not emitted from this block. See [Governance](./governance.md).
+
+*(since 0.56.0)* **Several outputs.** A `duckdb` build treats all its rows with the `policy.privacy.masking` rules of its first output. An output with a rule that the first one does not have in the same form is refused by `fluid validate`, `plan`, `apply` and `generate iac`, before anything is read, and so is a later output with a `scale`, `shift` or `permute` rule. Give each masked output a build of its own.
+
+**Local outputs of `dlt`, `meltano` and `airbyte`.** These engines land the rows as the source has them, so a build that writes a local output with masking is refused: land it with a `duckdb` build. A build that may treat the columns itself (a dlt `source_module`, `stream_maps`, dbt, Spark, a job that runs elsewhere, or a sink) gets a note.
+
+On a target that `fluid` does not mask for (Kafka, Confluent, pgvector, Postgres, Azure, Kubernetes or `other`), `validate` and `plan` note that whatever delivers the rows has to treat the columns. `fluid verify` says when it cannot check the masking of a local output, and `--strict` fails then.
+
+**What is there already.** `fluid verify --strict` checks a column under `mask`, `hash`, `tokenize` or `encrypt` in a local CSV or Parquet file. For anything else, such as a `.duckdb` file of a dlt or Meltano build, open it and read the column. A new run does not change rows that earlier `incremental_append` runs landed, nor files under `.fluid/dlq`: look at both, and land the output again from the start where they hold such rows.
 
 ## Delivery guarantees
 
@@ -1381,7 +1450,7 @@ exposes:
         - { name: customer_email, type: varchar }
 ```
 
-At the start of a run, the engine compares the columns it reads with the expose's declared `contract.schema`. The first expose in `exposes` is the one compared. `builds[].outputs` decides which expose the DuckDB build writes, but as of 0.18.1 it does not change which expose the drift check reads: a second build whose expose is not `exposes[0]` is compared against `exposes[0]`, so when its source columns differ from the schema declared on `exposes[0]` and `exposes[0]` sets `schemaPolicy: discover_and_freeze`, that build fails with `source schema drift detected`. With an empty `schema: []` there is nothing to compare and the check does not run. When `schemaPolicy` is not set, the check runs as `evolve_safe`, which is not the schema's own default of `strict`.
+At the start of a run, the engine compares the columns it reads with the declared `contract.schema` of the expose the build writes, the one its `outputs` name *(since 0.41.0)*. With an empty `schema: []` there is nothing to compare and the check does not run. When `schemaPolicy` is not set, the check runs as `evolve_safe`, which is not the schema's own default of `strict`.
 
 | Change in the source | `strict` | `discover_and_freeze` | `evolve_safe` | `evolve_all` |
 |---|---|---|---|---|
@@ -1451,7 +1520,14 @@ What the DuckDB runner evaluates, as of 0.18.1:
       preLand: [dlp_scan, quality_gate]
 ```
 
-On the `duckdb` engine, `quality_gate` selects the gate logic above and needs no hook of its own, and `emit_lineage_input` is skipped. `dlp_scan` and `tokenize_pii` run after the file has landed, on a sample of up to 1000 rows. They report which columns look like PII (in the run record's `facets.pii_findings`) and do not change what was written. To change landed values, use [masking at landing](#masking-at-landing).
+On the `duckdb` engine, `quality_gate` selects the gate logic above and needs no hook of its own. `dlp_scan` and `tokenize_pii` run after the file has landed, on a sample of up to 1000 rows. They report which columns look like PII (in the run record's `facets.pii_findings`) and do not change what was written: `tokenize_pii` does not replace values. To change landed values, use [masking at landing](#masking-at-landing).
+
+*(since 0.56.0)*
+
+- `fluid verify` shows what the scan found for a build that names `dlp_scan` or `tokenize_pii`: the landed columns that look like PII, the streams that could not be scanned, and whether the last run scanned at all. These are notes and change no exit code.
+- `tokenize_pii` scans on its own. Through 0.55.0 a build that named only `tokenize_pii` named no column, so look once at what it landed.
+- `emit_lineage_input` does nothing, and a build that names it gets a warning.
+- The scan no longer names a date as a phone number, or a hash or token as a card number.
 
 ## Cost tracking and budget gates
 
@@ -1490,20 +1566,21 @@ Emitting needs the `lineage` extra: `pip install 'data-product-forge[lineage]'`.
 
 The schema's `lineage` block has one key, `emit`, and no runner reads it. A build with `lineage: { emit: false }` still emits when `OPENLINEAGE_URL` is set. Out-of-tree emitters subclass `LineageEmitter` from `fluid_build.api.lineage`.
 
-## Image signature verification (Cosign)
+## Image signatures
 
-`properties.airbyte.image_signature` and `properties.kafka-connect.image_signature` accept a verifier (`cosign`), a `publicKey`, and `slsaProvenance` (`required`, `optional` or `disabled`):
+*(since 0.56.0)* A contract that declares `image_signature` in `properties.airbyte`, `properties.kafka-connect` or `properties.debezium` is refused: `fluid validate`, `fluid plan` and `fluid apply` report an error before anything is applied. forge does not check the signature, because it does not pick what runs. An Airbyte server, a Kafka Connect cluster or PyAirbyte does, and Debezium Server runs as it is installed on your machine. For an Airbyte build on a server:
 
-```yaml
-      airbyte:
-        connector_image: airbyte/source-postgres
-        image_signature:
-          verifier: cosign
-          publicKey: ${COSIGN_PUBLIC_KEY}
-          slsaProvenance: required
+```text
+ 1. builds[0] 'ingest_loans': properties.airbyte.image_signature asks for a signed connector image, and forge does not check it: the Airbyte server picks the image that runs. Signatures can be enforced where the images are pulled: in the registry, or by an admission policy of the cluster that runs them. Remove image_signature from the build once that is in place, or once you have decided that you do not need it.
 ```
 
-As of 0.18.1, `fluid apply` does not run this check. The Airbyte runner verifies an image only when a verifier object is passed to it, and the build dispatcher that `fluid apply` goes through does not pass one. No runner reads the Kafka Connect block. A contract with `image_signature` validates and applies without a Cosign check, so do not rely on it as a gate yet. When a check does run and fails, the build raises `SupplyChainViolationError`, whose `doc` link prints [`fluid verify-signature`](../cli/verify-signature.md); that page covers signing `fluid bundle` archives and not connector images.
+Remove `image_signature` and enforce signatures where they can be checked:
+
+- **Airbyte server:** in the registry, or by an admission policy of the cluster that runs its connectors. PyAirbyte offers neither, so run the build on a server.
+- **Kafka Connect, also with Debezium:** the same for the image of the workers. It covers only the plugins built into that image; check any other plugin when you install it.
+- **Debezium Server on your own machine:** check its signature when you install it.
+
+`fluid diff --baseline` accepts a baseline that still has the block. Through 0.55.0 the block had no effect. `fluid verify-signature` checks a `fluid bundle` archive, not a connector image.
 
 ## Catalog registration
 
@@ -1571,9 +1648,16 @@ fluid init demo --discover "postgres://user@host:5432/dbname"
 ✓ Emitted 1 contract(s). Next: `fluid validate <file>`.
 ```
 
-Discovery reads the database's `information_schema` for Postgres and MySQL, and walks the directory for a file source. As of 0.18.1, a Postgres URI whose server cannot be reached fails with `Unknown secret storage found: 'local_file'` under the heading `connectivity probe failed`, which hides the real connection error. A `file://` URI that points inside the contract's directory works. For `postgres://` and `mysql://` URIs, nothing in the connection is redacted: the password in the URI is written verbatim into `builds[].properties.source.connection.password`, so delete that `password:` line and add `secretRef: env://<NAME>` before you commit the file (see [`fluid init --discover`](../cli/init.md#discover-—-introspect-a-source-into-a-bronze-contract)). The emitted contract uses `fluidVersion: 0.7.3`, and it validates as is.
+Discovery reads the database's `information_schema` for Postgres and MySQL, and walks the directory for a file source. A password in a `postgres://` or `mysql://` URI is not written to the contract, which reads it from a `secretRef` instead (see [`fluid init --discover`](../cli/init.md#discover-—-introspect-a-source-into-a-bronze-contract)). The emitted contract uses the newest stable `fluidVersion`, `0.7.6`, and it validates as is.
 
 A discovered contract that points at a file source outside its own directory is subject to the sandbox rules above. A `file://` URI that is outside the contract's directory fails with DuckDB's own `Permission Error ... file system operations are disabled by configuration`, without the `FLUID_DUCKDB_ALLOWED_DIRS` hint that a plain path gets. Move the contract next to the data, or write the source as a plain path and allow its directory.
+
+*(since 0.56.0)*
+
+- `fluid init --discover` connects to Postgres and MySQL again, and `sqlite:///library.db` works. A sqlite file is opened read-only and never created.
+- It no longer writes over a file that holds something else: it stops and names the file, and `--force` replaces it. Two table names that give one file name get a number.
+- A table or column whose name holds `{{ ... }}` is left out and named.
+- `fluid init --dry-run` writes nothing.
 
 To migrate existing tooling, [`fluid import`](../cli/import.md) converts Meltano projects, Airbyte workspaces, dlt pipelines and Singer tap configs into acquisition contracts.
 

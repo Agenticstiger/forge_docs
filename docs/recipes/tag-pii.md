@@ -218,7 +218,7 @@ exposes:
 - **Snowflake.** *(since 0.51.0)* `fluid apply` writes a masking policy for each restricted column, and refuses `policy.privacy.masking`. See [Snowflake-native security](../providers/snowflake.md#snowflake-native-security).
 - **Dynamic masking on BigQuery.** *(since 0.19.0, `fluidVersion: "0.7.6"`)* A column restriction with `access: mask` creates a BigQuery data policy, and a masked principal reads the column masked. `policy.privacy.masking` creates none. See [Data masking](../providers/gcp.md#data-masking).
 
-`fluid policy compile` turns `accessPolicy` into provider bindings. With the expose bound to a BigQuery table (`platform: gcp`, `format: bigquery_table`):
+`fluid policy compile` turns `accessPolicy` into provider bindings. *(since 0.56.0, [forge-cli #1538](https://github.com/Agenticstiger/forge-cli/pull/1538))* On Google Cloud the command lists what `fluid apply` deploys, restricted-column readers included, and a contract that apply refuses has no entry, with a warning. With the expose bound to a BigQuery table (`platform: gcp`, `format: bigquery_table`):
 
 ```bash
 fluid policy compile contract.fluid.yaml --out runtime/policy/bindings.json

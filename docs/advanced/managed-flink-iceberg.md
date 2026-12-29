@@ -362,6 +362,7 @@ This sample shows the `parameters.flink` keys that are new for a session build, 
 - `fluid generate flink` writes one file per statement, a `submit.sql` script for `sql-client.sh -f` and a manifest entry with `target: session`. `fluid plan` lists a `flink.submit` action.
 - `fluid apply` submits all statements in one session, finds the job again by its name and writes a run record under `.fluid/runs`. The same plan already running posts nothing. Two jobs under one build's name are refused with nothing stopped. A column-rule build submits as one `EXECUTE STATEMENT SET` statement and gets one job id.
 - A changed plan of a running build is stopped with a savepoint (`STOP JOB ... WITH SAVEPOINT`) and the new job restores from it. The path is written to the run record the moment the cluster names it, so a new job that never starts is restored from it on the next apply, and a stop that returns no savepoint starts nothing. A job that cannot start from the savepoint names it and how to leave it.
+- *(since 0.56.0)* When the job ended by itself (it failed, was cancelled or finished) and a new one starts, `fluid apply` says so: it names the job and how it ended, what starts empty, where the new job reads the topic from, and how to go back to a checkpoint or savepoint by hand. forge does not restore such a job by itself. Flink keeps a checkpoint of a job that failed or was cancelled only when the cluster is set to (`execution.checkpointing.externalized-checkpoint-retention`), and none of a job that finished.
 - The restore key follows the cluster's Flink. 1.18, 1.19 and 1.20 are supported, and any other version is refused before anything is stopped.
 - Before a job starts, the table it writes to is read with `DESCRIBE` and compared with the contract. A table whose columns, types or nullability differ is refused, naming the first differences, and a changed plan's running job is left alone.
 - `fluid verify` checks that the plan's job is RUNNING under its name and that the table is committing. It reports the checkpoint as not checked, because the gateway offers none, and the evidence has `checkpointId: null`.
@@ -412,6 +413,10 @@ export FLUID_ACQUISITION_DEPLOYMENT_HOST_ALLOWLIST=catalog.example.com,svc.clust
   - `fluid verify` also checks the catalog and the token endpoint, because it sends the credential from its own environment; a loopback host needs no pairing there.
 
 All of these are read from the operator's environment, a shell or a CI variable. A project's `.env` cannot set them: see [What a project's `.env` may set](./project-dotenv-trust.md). Checkpoint, savepoint, HA and warehouse locations are not on these lists; scope them with the permissions of the credentials in the allowed Secrets.
+
+## Objects that would share an OpenTofu address
+
+*(since 0.56.0)* Two objects of one contract whose names differ only in punctuation, or in where an `_` falls, can lead to one OpenTofu address. `fluid validate`, `fluid plan`, `fluid apply`, `fluid generate iac` and `fluid generate flink` name both and stop, and so does `fluid diff` for a contract with managed Flink builds.
 
 ## Workflow
 
