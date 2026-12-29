@@ -83,7 +83,7 @@ The examples read three `cost.json` receipts under `.fluid/agents/`. Without `--
 | --- | --- |
 | `--by {provider\|type\|engine\|run\|mode}` | Group the results. `provider` is the LLM provider recorded in each receipt, `type` the product's `metadata.productType` (SDP, ADP, CDP), `engine` the first build's engine, `run` the run directory, and `mode` splits `deterministic` runs from `llm` runs. Default: the total only. |
 | `--since SPEC` | Only runs that started on or after this point. Accepts `30d`, `24h` (days and hours back from now) or an ISO date such as `2026-04-01`. Default `30d`. Anything else exits `2` with `error: --since must look like '30d', '24h', or an ISO date`. |
-| `--root PATH` | The directory to scan. Default: the current directory. A path with no receipts gives an empty total, not an error. |
+| `--root PATH` | The directory to scan. Default: `$FLUID_WORKSPACE_ROOT`, else the current directory. *(since 0.56.0, [forge-cli #1546](https://github.com/Agenticstiger/forge-cli/pull/1546))* The runs are written under that variable too. A path with no receipts gives an empty total, not an error. |
 | `--json` | Emit JSON instead of the table. |
 | `--judge` | *(since 0.31.0, [forge-cli #881](https://github.com/Agenticstiger/forge-cli/pull/881))* Removed. Aggregate `judge.json` receipts (scores from an out-of-loop LLM judge) instead of `cost.json`. Not combinable with `--by`: that exits `2`, and the message says to group from the `--json` output. |
 

@@ -26,8 +26,8 @@ fluid verify-signature BUNDLE_TGZ [options]
 
 Keyless verification names its signer: an identity and an issuer, each exactly or as a regexp. There is no default, since anyone can get a Sigstore certificate for their own identity, so a check that names none proves nothing about who signed. A missing or empty value (an unset CI variable) exits `2` with `signing_identity_not_pinned` before cosign runs. Through 0.41.0 both regexps defaulted to `.*`. `--signature` and `--certificate` exit `2` with `verify_signature_sig_pem_gone`, naming `--bundle`.
 
-::: tip Got `SupplyChainViolationError` instead?
-That error is not raised by this command. It comes from an Airbyte acquisition build whose connector image failed its Cosign check. The check is configured on the build, under `builds[].properties.airbyte.image_signature` (`verifier: cosign`, `publicKey`, `slsaProvenance`), and the failing image is named in the error. Its fix text also mentions `sovereignty.allowedSigners`; as of 0.18.1 no bundled contract schema defines that field, so pin the signer with `publicKey`. See [typed CLI errors](../advanced/typed-cli-errors.md#governance) and [Source-Aligned Acquisition](../advanced/source-aligned-acquisition.md). `fluid verify-signature` checks a `fluid bundle` tarball, not a container image.
+::: tip Looking for connector image signatures?
+`fluid verify-signature` checks a `fluid bundle` tarball, not a container image. forge does not check the signature of a connector image either. *(since 0.56.0, [forge-cli #1568](https://github.com/Agenticstiger/forge-cli/pull/1568))* A contract that declares `image_signature` under `properties.airbyte`, `properties.kafka-connect` or `properties.debezium` is refused by `fluid validate`, `fluid plan` and `fluid apply`; earlier releases accepted the block and it had no effect. Remove it, and enforce signatures where they can be checked. For an Airbyte server, that is the registry or an admission policy of the cluster that runs its connectors; PyAirbyte offers neither. For Kafka Connect, a policy on the worker image covers only the plugins built into it. For Debezium Server on your own machine, check the signature when you install it. See [Upgrading](../upgrading.md).
 :::
 
 ## Exit codes
@@ -118,6 +118,7 @@ fluid publish ... --target ...
 
 ## Notes
 
+- *(since 0.56.0, [forge-cli #1547](https://github.com/Agenticstiger/forge-cli/pull/1547))* The commands that run cosign no longer hand it forge's own settings (`FLUID_*`) or the credentials of model providers, data platforms and data catalogs that forge knows. What a key service, a registry or a CI identity needs still reaches it.
 - Cosign must be on `PATH`. Install from https://docs.sigstore.dev/cosign/installation/ or via `brew install cosign`. `fluid doctor --scope infra` checks that it is on `PATH`.
 - The Sigstore bundle must be next to the tgz as `<BUNDLE_TGZ>.sigstore.json`, or named with `--bundle PATH`. `fluid bundle --sign` writes it there.
 - A failed check prints cosign's last line of error output, after any warnings it gave.

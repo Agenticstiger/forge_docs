@@ -139,6 +139,8 @@ the operator's call, never a checkout's: set it in the environment of the job th
 `fluid apply`.
 :::
 
+*(since 0.56.0)* A project `.env` file also cannot set `REGISTRY_AUTH_FILE` (set it in your own environment), `AWS_LAMBDA_FUNCTION_NAME`, `BOTO_CONFIG`, `FLUID_LOG_WIRE` or `FLUID_AIRFLOW_SNOWFLAKE_CONNECTION`.
+
 ### More names since `0.54.0`
 
 *(since 0.54.0)* A project's dotenv file sets fewer of the settings that steer other tools. Each is ignored with a warning; set it in the shell or CI.

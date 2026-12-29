@@ -39,6 +39,10 @@ Since `0.20.0`, a project's `.env`, `.env.<environment>` and `.env.local` may ho
 | `DO_NOT_TRACK` | When set, all telemetry is off, whatever else is configured. *(since 0.31.0, [forge-cli #888](https://github.com/Agenticstiger/forge-cli/pull/888))* Removed. Forge no longer reads it, and `fluid doctor --env` no longer lists it. `telemetry.enabled` in `~/.fluid/config.yaml` does nothing either. |
 | `FLUID_SHOW_REGISTRATION` | `1`, `true` or `yes` prints the provider and extension registration lines that `--log-level DEBUG` also prints. |
 
+*(since 0.56.0)* A log holds the lines of `fluid`, and those of a library only from `WARNING` up, also at `DEBUG`. `FLUID_LOG_WIRE=1`, set in the shell, adds the lines of the libraries, with the logins masked that `fluid` recognises. Such a log can still hold one, so do not pass it on. These lines are among them: where an AWS login was found (`Found credentials in ...`), the text of each query of Snowflake's connector 5, and the profile and sign-in that the Databricks SDK uses. A provider plugin that logs under a name of its own is shown from `WARNING` up; use the `logger` that the CLI gives it.
+
+A log written with `--log-level DEBUG` by an earlier version may hold a login. Delete it, or change the login if somebody else has read it.
+
 ## Project, region and paths
 
 | Variable | Effect |
@@ -65,7 +69,7 @@ Since `0.20.0`, a project's `.env`, `.env.<environment>` and `.env.local` may ho
 | `FLUID_OBJECT_STORE_ALLOWLIST` | *(since 0.48.0, [forge-cli #1275](https://github.com/Agenticstiger/forge-cli/pull/1275))* Object-store buckets a contract may open with your credentials, as `s3://bucket,gs://bucket`. Operator-only. `fluid apply` and `fluid verify` refuse any other bucket by name. Unset, the contract chooses the bucket and the first object store a run opens prints one warning. An entry is a whole bucket, never a key prefix. See [Object stores](./duckdb-sandbox.md#object-stores). |
 | `FLUID_QUALITY_REFERENCE_ALLOWLIST` | *(since 0.50.2, [forge-cli #1314](https://github.com/Agenticstiger/forge-cli/pull/1314))* Comma-separated product ids. `fluid test` may follow a column's `labels.references` into these products even when the contract's `consumes[]` does not list them. Spaces around an id and empty items are ignored, and an id matches exactly. Default unset: a rule reads only the contract's own product and the products its `consumes[]` lists. Set it in the shell or CI, because a project `.env` cannot. See [Reference rules on the local provider](../cli/test.md#reference-rules-on-the-local-provider). |
 | `FLUID_DUCKDB_PATH_CHECK` | *(since 0.51.0, [forge-cli #1349](https://github.com/Agenticstiger/forge-cli/pull/1349))* `warn` (the default) or `strict`: what a connection to local files does on a DuckDB 2.0 release. Any other value refuses the connection. A project `.env` cannot set it. See [The path check on DuckDB 2.0](./duckdb-sandbox.md#the-path-check-on-duckdb-2-0). |
-| `FLUID_DUCKDB_LINK_WALK_MAX_ENTRIES` | *(since 0.48.0, [forge-cli #1275](https://github.com/Agenticstiger/forge-cli/pull/1275))* The most directory entries the sandbox's link check reads in all. Default `250000`. A project `.env` cannot set it. Going over refuses the connection. See [Links inside an allowed folder](./duckdb-sandbox.md#links-inside-an-allowed-folder). |
+| `FLUID_DUCKDB_LINK_WALK_MAX_ENTRIES` | *(since 0.48.0, [forge-cli #1275](https://github.com/Agenticstiger/forge-cli/pull/1275))* The most directory entries the sandbox's link check reads in all. Default `250000`. A project `.env` cannot set it. Going over refuses the connection. *(since 0.56.0)* It also limits the look for names with a backslash on DuckDB 2, where the default is `400000`. One value set by hand holds for both, so a value set earlier may be too low now. See [Links inside an allowed folder](./duckdb-sandbox.md#links-inside-an-allowed-folder). |
 
 ## Apply, state and OpenTofu
 
@@ -186,7 +190,7 @@ The CLI itself does not read these; the generated pipeline and the generated DAG
 
 | Variable | Read by | Effect |
 |---|---|---|
-| `FLUID_PACKAGE_SPEC` | the generated Jenkins stage 0 | Package spec installed into the workspace venv. Defaults to the generating CLI version with the extras the contract needs, for example `data-product-forge[local]==0.55.0`. |
+| `FLUID_PACKAGE_SPEC` | the generated Jenkins stage 0 | Package spec installed into the workspace venv. Defaults to the generating CLI version with the extras the contract needs, for example `data-product-forge[local]==0.56.0`. |
 | `FLUID_PIP_INDEX_URL`, `FLUID_PIP_EXTRA_INDEX_URL` | the generated install step | Primary and extra pip index. Blank means PyPI. pip takes the highest version across both, so for private packages use one mirror that proxies PyPI in `FLUID_PIP_INDEX_URL` and leave the extra index empty; see [Operating in CI](./operating-in-ci.md#install). |
 | `FLUID_ALLOW_PRERELEASE` | the generated install step | `true` adds `pip --pre`. |
 | `FLUID_CONFIG_PATH` | set by generated pipelines | `./fluid_config`. Nothing in the CLI reads it. |
@@ -214,6 +218,9 @@ See [Airflow](./airflow.md) for which variables reach `fluid apply` on the worke
 | `FLUID_RUNNER_HOST_OVERRIDE` | Host the runners use to reach containers they start. Wins over `TESTCONTAINERS_HOST_OVERRIDE`. |
 | `FLUID_DBT_FORWARD_ENV` | Extra environment variable names or prefixes the dbt runner forwards. |
 | `DBT_EXECUTABLE` | The dbt command the runner and the `--dbt-validate` and `--dbt-tests-key auto` probes resolve first: an absolute path, a bare name on `PATH`, or a multi-token wrapper. Falls back to `dbt` on `PATH`, then the active venv. |
+| `FLUID_DBT_PROBE_SECONDS` | *(since 0.56.0)* How long forge waits for `dbt --version` to list its adapters, in seconds. Default `60`. A local dbt that takes longer now stops the build instead of handing it to Docker. |
+| `FLUID_DBT_PROJECT`, `FLUID_DBT_LOCATION` | *(since 0.56.0)* The BigQuery project and location a generated `profiles.yml` reads first. `fluid apply` sets them for dbt where the contract or the environment names them. Set them yourself when you run dbt on its own for another environment. |
+| `DLT_DATA_DIR` | dlt's own variable for its working folder. Set it and all dlt builds share that folder; without it each build has its own *(since 0.56.0)*. |
 | `DBT_PROFILES_DIR`, `DBT_PROFILE`, `DBT_TARGET`, `DBT_PROJECT_DIR` | *(since 0.45.0, [forge-cli #1190](https://github.com/Agenticstiger/forge-cli/pull/1190))* dbt's profile directory, profile name, target and project directory, and their `DBT_ENGINE_` forms. Set them in your shell or CI environment: a project `.env` cannot. `fluid apply` uses your `DBT_PROFILES_DIR` wherever it points; a `profiles.yml` the project supplies must sit inside the project, see [Where the dbt profile comes from](../cli/generate.md#where-the-dbt-profile-comes-from). |
 | `DBT_UPLOAD_TO_ARTIFACTS_INGEST_API` | *(since 0.45.0, [forge-cli #1190](https://github.com/Agenticstiger/forge-cli/pull/1190))* Turns on dbt's artifact upload, with its `DBT_ENGINE_` form. Set it in your shell or CI environment: a project `.env` cannot. |
 | `FLUID_DBT_TESTS_KEY` | `auto` (default), `tests` or `data_tests`: which YAML key generated dbt tests attach under. The `--dbt-tests-key` flag wins. |
@@ -239,7 +246,8 @@ Masking is applied only on the DuckDB acquisition landing path. See [Production 
 | `FLUID_ATHENA_WORKGROUP` | Default of the Athena workgroup for the row-count query. Default `primary`. |
 | `FLUID_ATHENA_TIMEOUT_SECONDS` | Query timeout. Default `300`. |
 | `FLUID_IMPORT_AIRBYTE_URL` | Airbyte API base URL for `fluid import airbyte`. The importer has no default endpoint: without `--server-url` or this variable it refuses before building a client. |
-| `GOOGLE_PROJECT`, `GOOGLE_CLOUD_PROJECT`, `GCLOUD_PROJECT`, `CLOUDSDK_CORE_PROJECT` | Read in this order for the BigQuery load project when the binding names none. |
+| `GOOGLE_PROJECT`, `GOOGLE_CLOUD_PROJECT`, `GCLOUD_PROJECT`, `CLOUDSDK_CORE_PROJECT` | Read in this order for the BigQuery load project when the binding names none. *(since 0.56.0)* With none, a DuckDB or inline-SQL build stops instead of using the project of the credentials. dbt and dlt read them too, see [Source-aligned acquisition](./source-aligned-acquisition.md#dlt-meltano-and-airbyte). |
+| `GCP_PROJECT`, `FLUID_PROJECT` | *(since 0.56.0)* The dbt profile for BigQuery reads them after the four variables above, `FLUID_PROJECT` first. Before, `GCP_PROJECT` came first, and the bindings were not read. |
 | `BIGQUERY_EMULATOR_HOST` | Points the BigQuery client at an emulator. fluid then uses anonymous credentials, so no token reaches the emulator. |
 | `AWS_ENDPOINT_URL_S3`, `AWS_ENDPOINT_URL` | Point DuckDB's S3 access at a non-AWS endpoint, such as a local object-store emulator; `AWS_ENDPOINT_URL_S3` wins when both are set, and `AWS_IGNORE_CONFIGURED_ENDPOINT_URLS=true` turns the override off. A value that is not an `http(s)` URL naming a host, or that carries a user and password, is ignored with a warning. When DuckDB cannot be pointed at a valid override the build fails with `ObjectStoreEndpointError` rather than write to AWS. *(since 0.46.0, [forge-cli #1238](https://github.com/Agenticstiger/forge-cli/pull/1238))* They also name the store that holds OpenTofu state for `--state-backend s3://...`: see [State on an S3-compatible store](../concepts/state.md#state-on-an-s3-compatible-store). |
 | `FLUID_GCP_PROJECT` | Counted by the `fluid forge` welcome scan as a sign that GCP is configured. |

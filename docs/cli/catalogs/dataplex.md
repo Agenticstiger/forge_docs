@@ -3,14 +3,11 @@
 Source-side catalog adapter for **Google Dataplex**, Google Cloud's
 universal metadata catalog.
 
-::: warning This source fails in 0.53.0
-With the `google-cloud-dataplex` package that the `gcp` extra installs,
-the source fails while it creates its SDK clients: it asks for lineage
-and glossary clients that the package does not export. For BigQuery
-tables, use the [BigQuery source](bigquery.md).
-:::
-
-The rest of this page describes what the adapter code is written to do.
+*(since 0.56.0, [forge-cli #1542](https://github.com/Agenticstiger/forge-cli/pull/1542))* The source reads tables and views with their columns, dataset and
+description. Earlier releases failed while they created the SDK clients.
+`fluid forge data-model from-source` stops when the catalog lists no columns
+for a table, and names the table: name the other tables with `--tables`, or
+add the schema in the catalog.
 
 ## Install
 
@@ -56,39 +53,38 @@ fluid ai setup --source dataplex --name dataplex-prod
 With the service account method it also asks for
 `Path to service account JSON`.
 
-## Three-client construction
+## SDK clients
 
-When the adapter constructs SDK clients, it creates catalog, lineage
-and glossary clients together. This is the step that fails in 0.53.0.
+The lineage and glossary clients are made only by the calls that need them.
+Lineage needs the package `google-cloud-datacatalog-lineage`.
 
 ## End-to-end demo
 
-No demo: the command stops with a `CatalogConnectionError`
-(`Dataplex client construction failed`). The invocation form is:
+No demo output is shown. The invocation form is:
 
 ```bash
 fluid forge data-model from-source \
   --source dataplex \
   --credential-id dataplex-prod \
-  --catalog '@custom-entry-group' \
+  --schema analytics \
+  --tables orders customers \
   --technique data-vault-2 \
-  -o custom.fluid.yaml
+  -o analytics.fluid.yaml
 ```
 
-`--catalog` names the entry group (default `@bigquery`). The adapter
-ignores `--database`, `--schema` and `--tables` and lists the whole
-entry group.
+`--catalog` names the entry group (default `@bigquery`). `--schema` (the
+dataset) and `--tables` choose among its tables. The adapter ignores
+`--database`.
 
 ## What lands where
-
-What the adapter code maps, once the clients can be created:
 
 | Dataplex source | Forge output |
 |---|---|
 | Entry description | `OSIDataset.description` |
 | Data-quality score aspect | `labels.dataQualityScore` |
 | Freshness aspect | `labels.freshnessSla` |
-| Entry `displayName`, columns | Not read |
+| Columns of the schema aspect | `OSIDataset.fields[]` |
+| Entry `displayName` | Not read |
 | Glossary terms, lineage links, classifications | Not read by `from-source` |
 
 ## Soft-fail on optional reads
@@ -102,10 +98,11 @@ or glossary role is needed for it.
 Run `pip install "data-product-forge[gcp]"`.
 
 ### `CatalogConnectionError: Dataplex client construction failed`
-The known limit above. Use the [BigQuery source](bigquery.md).
+Check the Application Default Credentials or the service account file, and
+that the Dataplex API is enabled.
 
 ## See also
 
 - [Catalog index](README.md)
-- [BigQuery catalog](bigquery.md): use this for BigQuery tables
+- [BigQuery catalog](bigquery.md): reads BigQuery tables and their declared keys
 - [GCP provider page](../../providers/gcp.md)

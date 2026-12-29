@@ -280,6 +280,8 @@ Seen at `fluid validate` for a produced Confluent subject with neither entry:
 
 The plan-time read of a consumed Confluent subject sends no credential, and judges the address each request is pinned to.
 
+*(since 0.56.0)* A registry named in `NO_PROXY` is reached without the proxy, whether you name its host or its address. A request for a loopback address never goes to a proxy. An https registry at a public address is reached through a proxy; one at a private address still needs its host in `NO_PROXY`.
+
 ## Seed a consumer contract from a subject
 
 [`fluid import schema-registry`](../cli/import.md#importing-a-schema-registry-subject) reads one subject and writes a `0.7.7` contract whose build has `properties.stream` (topic, format, schema, registry) from it.

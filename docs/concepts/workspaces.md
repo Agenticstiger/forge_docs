@@ -100,6 +100,18 @@ A file you write yourself needs only the keys you use. The `workspace:` wrapper
 is optional for the `workspace.*` keys below: written at the top level they are
 read the same way. `expected-environments` is read only at the top level.
 
+*(since 0.56.0, [forge-cli #1523](https://github.com/Agenticstiger/forge-cli/pull/1523))* A `ref_root` or `refRoot` at the top level is read also beside a
+`workspace:` mapping. Before, it was ignored there, so remove the line if you do
+not want it. If both places set it to different values, the one in the mapping
+is used and a warning says so.
+
+::: tip Outside a project
+`fluid validate` can take minutes for a contract with `consumes` and a product
+type or layer that lies in no project: it reads every `*.fluid.yaml` under the
+contract's folder and up to three folders above it. A `.git` folder or an empty
+`.fluid` folder beside the contract stops that.
+:::
+
 ## Keys
 
 | Key | Read by | What it does |

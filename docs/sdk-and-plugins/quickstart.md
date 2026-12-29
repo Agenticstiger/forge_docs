@@ -10,7 +10,7 @@ By the end you'll have:
 
 ## Prerequisites
 
-- Python `>=3.10` (`python --version` confirms)
+- Python `>=3.11` (`python --version` confirms) *(since 0.56.0, [forge-cli #1614](https://github.com/Agenticstiger/forge-cli/pull/1614))*: `data-product-forge` needs it
 - `pip` on `PATH`
 - A directory you can `cd` into
 

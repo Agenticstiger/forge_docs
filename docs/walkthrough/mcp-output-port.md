@@ -1,6 +1,6 @@
 # Walkthrough: MCP Output Port
 
-**Time:** 10 minutes | **Difficulty:** Beginner | **Prerequisites:** Python 3.10+, pip, Node.js (for the MCP Inspector CLI), and the `local` and `mcp` extras (Step 1)
+**Time:** 10 minutes | **Difficulty:** Beginner | **Prerequisites:** Python 3.11+, pip, Node.js (for the MCP Inspector CLI), and the `local` and `mcp` extras (Step 1)
 
 > **Why it matters**
 > Give an AI agent safe, read-only access to a published data product — governed by the same contract that governs people.
@@ -64,7 +64,7 @@ cd forge-cli/examples/mcp-output-port
 ```
 
 ::: warning Run from the contract's directory
-The contract's `location.path: ./customers.csv` is documented as resolved against the contract's directory. As of 0.18.1 the driver resolves it against the **working directory** of the process that starts the server. From any other directory the CSV is not found, and every tool call fails with `UnsupportedBindingError`. `fluid mcp output-port doctor` does not catch this: it only runs `SELECT 1`, and reports `OK`. Start the server from the contract's directory, or put the absolute path of the CSV in `location.path`.
+The contract's `location.path: ./customers.csv` is documented as resolved against the contract's directory. As of 0.18.1 the driver resolves it against the **working directory** of the process that starts the server. From any other directory the CSV is not found, and every tool call fails with `UnsupportedBindingError`. `fluid mcp output-port doctor` does not catch this: it checks the contract against its schema, loads the driver and runs `SELECT 1`, and reports `OK`. Start the server from the contract's directory, or put the absolute path of the CSV in `location.path`.
 :::
 
 The CSV has eight customers:
@@ -82,6 +82,11 @@ The contract (`examples/mcp-output-port/contract.fluid.yaml`) binds that CSV to 
 fluidVersion: "0.7.4"
 kind: DataProduct
 id: silver.demo.customer_segments_v1
+name: Customer Segments (MCP demo)
+metadata:
+  layer: Silver
+  owner:
+    team: data-platform
 exposes:
   - exposeId: customer_segments
     title: Customer Segments
@@ -140,16 +145,19 @@ Exposes in contract.fluid.yaml (1 total):
 fluid mcp output-port doctor contract.fluid.yaml
 ```
 
-The doctor loads the DuckDB driver and runs a `SELECT 1` health check. It does not open the CSV. Green checks mean the driver loads and DuckDB runs:
+The doctor checks the contract against its schema, loads the DuckDB driver and runs a `SELECT 1` health check. It does not open the CSV. Green checks mean the contract passes its schema, the driver loads and DuckDB runs:
 
 ```text
 ✅ fluid mcp output-port doctor: expose='customer_segments' (OK)
   contract: .../contract.fluid.yaml
   binding:  local/csv → customer_segments
   tools:    describe, sample, query
+  ✓ contract_valid: passes its schema
   ✓ driver_load: duckdb
   ✓ engine_health: duckdb-ok
 ```
+
+*(since 0.56.0, [forge-cli #1605](https://github.com/Agenticstiger/forge-cli/pull/1605))* `doctor` checks the contract against its schema first, and so does `serve` before it starts. A contract that fails is refused. See [`fluid mcp`](../cli/mcp.md#serve-syntax).
 
 ---
 

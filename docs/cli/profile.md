@@ -122,7 +122,7 @@ pip install 'data-product-forge[profile]'
 | a `.csv` file | Through DuckDB, every column as text, so a decimal arrives as the digits the file holds. |
 | a `.parquet` file | Through DuckDB, with the file's own types. |
 | `postgres://`, `postgresql://`, `mysql://` or `sqlite:///` | Attached read-only, the way `fluid init --discover` attaches a database. Name the table with `--table`. A sqlite path that does not exist is refused, not created. The URI's password is never printed. |
-| `kafka:<topic>` | A range of offsets of a Kafka topic whose values are JSON objects. Needs the `kafka` extra. See [Profiling a Kafka topic](#profiling-a-kafka-topic). |
+| `kafka:<topic>` | A range of offsets of a Kafka topic whose values are JSON objects, or Avro or JSON records written through a schema registry (since 0.56.0). Needs the `kafka` extra. See [Profiling a Kafka topic](#profiling-a-kafka-topic). |
 
 ### Numbers in a JSON-lines source
 
@@ -210,11 +210,12 @@ If no record arrives for 60 seconds before the range is complete, the command st
 
 ### What a record must look like
 
-Each value is one JSON object that holds every column the profile reads. Numbers follow the same rules as in a [JSON-lines source](#numbers-in-a-json-lines-source).
+Each value is one JSON object, or an Avro or JSON record with a schema registry's id in front, and holds every column the profile reads. Numbers follow the same rules as in a [JSON-lines source](#numbers-in-a-json-lines-source).
 
 - **The record key is not read.** If the key holds a column you want to profile, the value must hold it too.
 - **Headers and the record timestamp are not read.**
-- **Avro, Protobuf and values written through a schema registry are not supported yet.**
+- **Schema registry.** *(since 0.56.0, [forge-cli #1527](https://github.com/Agenticstiger/forge-cli/pull/1527))* Avro and JSON values with a schema id in front, as Confluent's serializers write them, are read. An Avro record is read with its writer's schema, and the profile is the one the same rows give in a Parquet file. A `float` or `double` column of an Avro record can't be profiled, nor can a list, a map or a nested record.
+- **Not supported yet:** Protobuf, Avro schemas that refer to other schemas or to themselves, schemas with rules, and Avro records with the schema id in a header.
 - **A topic with deletes can't be profiled yet.** Kafka marks a deleted key with a record that has no value, and the read stops at the first one. Your data is not damaged. Compacted topics often hold such records, including the entity streams that `fluxsim run --sink kafka` writes.
 - **A compacted topic** keeps only the latest records of each key, so its profile describes what the topic still holds and not everything that was ever sent. The command says when offsets of the range hold no record.
 - **A value of more than 16 MiB** is refused.
@@ -253,6 +254,8 @@ The connection comes from the environment, with the same variables as `fluid app
 | `KAFKA_SASL_USERNAME`, `KAFKA_SASL_PASSWORD` | The credential. Sent over TLS only. For a broker on your own machine, `FLUID_KAFKA_ALLOW_PLAINTEXT_LOOPBACK=1` allows it without TLS. |
 | `KAFKA_CA_CERT` | The certificate authority that signed the brokers' certificates: a file's path or the PEM text. |
 | `KAFKA_CLIENT_CERT`, `KAFKA_CLIENT_KEY` | A client certificate, when the brokers ask for one. |
+| `SCHEMA_REGISTRY_REST_ENDPOINT` | The schema registry, for records written through one (since 0.56.0). A read asks it once for each schema, for up to 100. |
+| `SCHEMA_REGISTRY_API_KEY`, `SCHEMA_REGISTRY_API_SECRET` | The registry's login, when it wants one. |
 
 - A broker address in the contract is never contacted, and `--source` takes the topic's name alone.
 - Certificate checks can't be turned off: `KAFKA_SKIP_VERIFY` is refused.

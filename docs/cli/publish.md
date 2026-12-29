@@ -144,6 +144,8 @@ The post is skipped, with status `unchanged`, when the product's stored `contrac
 
 `fluid publish` sends the fully resolved contract, one flattened document: the `$ref` fragments of a [fragment layout](../concepts/contract-refs.md) are composed first and are not published as separate files ([sharing a contract outside the CLI](../concepts/fragments.md#sharing-a-contract-outside-the-cli)). Run `fluid bundle` before handing a fragment root to anything that reads a single file, such as a Command Center upload. `{{ env.NAME }}` placeholders are resolved before sending, except those whose name looks like a credential (`..._PASSWORD`, `..._TOKEN`, `..._SECRET`, `..._API_KEY`), which stay literal.
 
+*(since 0.56.0)* A login that comes from a variable is sent as the variable's name, not as its value. See [What `fluid publish` sends](../concepts/command-center.md#what-fluid-publish-sends).
+
 ### Dry-run preview
 
 `--dry-run` prints the asset body, the contract-sync body and the lineage edges, with credentials replaced by `***REDACTED***`, and makes no network call. This is the `details` object of the `--format json` result for a contract published with `--env aws`, with some keys left out and long values trimmed with `...`:
@@ -201,11 +203,14 @@ With no organization configured, `organization_id` is `null` and the header read
 - `kind` (`read` or `write`), `method`, `path`, `params` (the query), `headers` and `body` of each request, numbered by `step`;
 - `assumes`, which says how the reads were answered, `notes`, and the `lineage` edges the publish writes.
 
+The OpenMetadata dry run needs `FLUID_CATALOG_OPENMETADATA_DATABASE_SCHEMA` (or `catalogs.openmetadata.database_schema`), as a publish does *(since 0.56.0, [forge-cli #1542](https://github.com/Agenticstiger/forge-cli/pull/1542))*:
+
 ```bash
+export FLUID_CATALOG_OPENMETADATA_DATABASE_SCHEMA=warehouse.LIBRARY.LENDING
 fluid publish contract.fluid.yaml --target openmetadata --dry-run --format json
 ```
 
-The dry run is the publish itself, run against a recording client, so what it prints is what a publish sends, and it opens no connection. Headers other than `Content-Type` and `Accept` are masked: a header whose name looks like a credential (`Authorization`, `x-api-key`) reads `***REDACTED***` in the JSON, and any other header that is not shown reads `<redacted>`. The default table shows no headers. A value a request takes from an earlier response shows as `<id from step N>`, and the request lists `takes_from_steps`. Reads are answered as an empty catalog answers them, so the requests are those of a first publish; `assumes` says so, and a publish against a catalog that already holds the product leaves out a write a read shows is not needed. This is the `details` object for the OpenMetadata target, with the bodies left out (measured on 0.52.0, against a scratch contract and an endpoint that is never contacted):
+The dry run is the publish itself, run against a recording client, so what it prints is what a publish sends, and it opens no connection. Headers other than `Content-Type` and `Accept` are masked: a header whose name looks like a credential (`Authorization`, `x-api-key`) reads `***REDACTED***` in the JSON, and any other header that is not shown reads `<redacted>`. The default table shows no headers. A value a request takes from an earlier response shows as `<id from step N>`, and the request lists `takes_from_steps`. Reads are answered as an empty catalog answers them, so the requests are those of a first publish; `assumes` says so, and a publish against a catalog that already holds the product leaves out a write a read shows is not needed. This is the `details` object for the OpenMetadata target, abbreviated, with the bodies left out (measured on 0.56.0, against a scratch contract and an endpoint that is never contacted):
 
 ```json
 {
@@ -213,22 +218,21 @@ The dry run is the publish itself, run against a recording client, so what it pr
   "valid": true,
   "endpoint": "http://localhost:8585",
   "requests": [
-    {"step": 1, "kind": "write", "method": "PUT", "path": "/api/v1/tables",
-     "headers": {"Accept": "*/*", "Content-Type": "application/json"}, "body": "..."},
+    {"step": 1, "kind": "read", "method": "GET", "path": "/api/v1/metadata/types/name/table",
+     "params": {"fields": "customProperties"}},
     {"step": 2, "kind": "read", "method": "GET",
-     "path": "/api/v1/tables/name/forge.gold.library_loans_v1.loans_table"},
-    {"step": 3, "kind": "write", "method": "PUT", "path": "/api/v1/dataContracts/odcs/yaml",
-     "params": {"entityId": "<id from step 2>", "entityType": "table", "mode": "merge"},
-     "headers": {"Accept": "*/*", "Content-Type": "application/yaml"}, "body": "...",
-     "takes_from_steps": [2]}
+     "path": "/api/v1/tables/name/warehouse.LIBRARY.LENDING.LOANS"},
+    {"step": 5, "kind": "write", "method": "PUT", "path": "/api/v1/tables", "body": "..."},
+    {"step": 8, "kind": "write", "method": "PUT", "path": "/api/v1/dataContracts/odcs/yaml",
+     "params": {"entityId": "<id from step 6>", "entityType": "table", "mode": "merge"},
+     "body": "...", "takes_from_steps": [6]}
   ],
   "assumes": "Reads are answered as an empty catalog answers them, so the requests are those of a first publish. ...",
-  "notes": [],
-  "summary": "dry run: 2 write(s) and 1 read(s) to openmetadata, reads answered as an empty catalog answers them; 1 upstream lineage edge(s); --format json lists each request"
+  "summary": "dry run: 3 write(s) and 6 read(s) to openmetadata, reads answered as an empty catalog answers them; 1 upstream lineage edge(s); --format json lists each request"
 }
 ```
 
-The sample is abbreviated: the bodies, the top-level `headers` and `lineage`, and the headers of step 2 are left out.
+The sample is abbreviated: some steps, the bodies, the headers, `notes` and `lineage` are left out.
 
 The default table output shows the counts and says that `--format json` lists each request:
 
@@ -280,7 +284,7 @@ fluid datamesh-manager publish CONTRACT   # or: fluid dmm publish CONTRACT
 | `--odps-lineage-mode {contract,source-system}` | Choose ODPS lineage behavior. `contract` is the default. |
 | `--auto-approve-access` | Approve generated Access agreements immediately. Intended for local sandboxes, not review-based production flows. |
 | `--no-auto-approve-access` | Keep Access agreements pending even when `DMM_AUTO_APPROVE_ACCESS=true`. |
-| `--validation-mode {warn,strict}` | Gate on pre-publish schema validation. `warn` (default) logs and continues; `strict` aborts on any violation. Both modes validate against the contract's **own** declared `fluidVersion`, so a 0.5.7 contract is validated against `fluid-schema-0.5.7.json`, a 0.7.2 contract against `fluid-schema-0.7.2.json`, and so on. Upgrading the CLI never invalidates a contract that was valid against its own version. |
+| `--validation-mode {warn,strict}` | Gate on pre-publish schema validation. `warn` (default) logs and continues; `strict` aborts on any violation. Both modes validate against the contract's **own** declared `fluidVersion`, so a 0.5.7 contract is validated against `fluid-schema-0.5.7.json`, a 0.7.2 contract against `fluid-schema-0.7.2.json`, and so on. *(since 0.56.0, [forge-cli #1523](https://github.com/Agenticstiger/forge-cli/pull/1523))* The contract rules and plugin checks of `fluid validate <contract>` run too, so `strict` fails for a contract that command refuses. |
 
 ### Examples
 
@@ -349,8 +353,10 @@ What a catalog is sent, in detail:
 
 Known limits:
 
-- Publishing to OpenMetadata 2.1.x fails on the first table request (HTTP 400), as it did before 0.52.0: the table body names no database schema, carries a fully qualified name, and writes custom properties the server does not know. The dry run lists these requests as the publish sends them.
+- *(since 0.56.0, [forge-cli #1542](https://github.com/Agenticstiger/forge-cli/pull/1542))* Publishing to OpenMetadata works, and needs the database schema: see [OpenMetadata](./catalogs/openmetadata.md). Before, the first table request was refused (HTTP 400).
 - A value that holds no credential can be left out with one that does: a URL with a user and no password, a label or metadata key whose name holds a word such as `auth`, `pass`, `token` or `sig` and does not end in a word that only describes a secret (`auth_type`, `pass_rate`), and the other cases listed under [Limits to know](./odcs.md#what-an-export-carries). A path segment such as `token=web` makes the ODCS server location fall back to its bucket. The bundle keeps all of them.
+
+*(since 0.56.0)* The FLUID document sent to DataHub and OpenMetadata, the standards documents sent to Entropy Data and the ODCS and ODPS exports leave out a credential that its surroundings name, in what they write from the contract's own fields: a parameter or a token user name in a URL, a `Cookie` or `...-Key` or `...-Token` header, and a pair or a flag such as `--password ...`. The exports say how many they left out. A product description that is one text goes whole. The descriptions of exposes and columns are not read for such a value in the ODCS and Bitol ODPS exports, in a generated dbt project or in what `fluid publish` sends to DataHub, OpenMetadata and Entropy Data: keep credentials out of them. A table comment or parameter that `fluid apply` writes, on Snowflake, AWS, Google Cloud or Databricks, holds `***REDACTED***` in such a place, so the next `fluid plan` can show a change.
 
 ## Notes
 

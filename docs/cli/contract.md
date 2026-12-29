@@ -134,6 +134,8 @@ AI-mode guardrail violations:
   sovereignty.jurisdiction: AI provenance is not allowed on safety-critical fields (connection details, secrets, sovereignty, image signatures, cost budgets). Source this from introspection or a human-authored template.
 ```
 
+*(since 0.56.0, [forge-cli #1568](https://github.com/Agenticstiger/forge-cli/pull/1568))* A contract that declares `image_signature` is refused by `fluid validate`, `fluid plan` and `fluid apply`, whoever wrote it. See [`fluid validate`](./validate.md#declarations-refused-since-0-56-0).
+
 The check is on the field's declared provenance. The same path with `introspection`, `template` or `user` provenance is applied. `metadata.classification` and `policy.*` are not on the list, so an `ai` field can change them; review those in the diff.
 
 The guardrail check runs on every field in the file before `--accept-provenance` filters anything, so an `ai` field on a blocked path fails the merge even if you accept only `user`. The closing `Merged N field(s)` line counts every field in the file, including the ones the filter skipped.

@@ -106,6 +106,10 @@ fluid verify contract.fluid.yaml
 
 On the local provider a plain `fluid apply` runs the build's SQL; no `--mode amend-and-build` is needed. The result lands at `runtime/out/customers.parquet`. `--provider local` is optional: the provider comes from `binding.platform`.
 
+*(since 0.56.0)* `fluid apply --mode create-only` fails when the target file exists, with `local_target_exists`, and names every existing file before anything is written. Files that build runners land are not checked. Through 0.55.0 it wrote over a CSV or Parquet file and exited 0. Use `--mode amend` to write the files again.
+
+*(since 0.56.0)* A build with `properties.sql` whose `properties.language` is `python`, `pyspark`, `scala` or `r` is no longer run as SQL. Builds that run on the Spark, Flink or Lakeflow runner are not concerned. A `fluid apply` that would run it exits 1, names the build and the language and says how to declare the job, and `fluid plan` does the same for a build that writes a local expose.
+
 *(since 0.50.2, [forge-cli #1315](https://github.com/Agenticstiger/forge-cli/pull/1315))* The session time zone of the connections that land a build's output and of the local provider's connection is UTC. `fluid verify` reads a landed file with a connection that is not pinned. A `TIMESTAMPTZ` column reaches a CSV as text with a `+00` offset on every machine: `2026-06-01 09:30:00+00`. `CURRENT_DATE` and a cast of a `TIMESTAMPTZ` to a `DATE` or a `TIMESTAMP` give UTC values too: `TIMESTAMPTZ '2026-12-15 23:30:00+00'` cast to a `DATE` is `2026-12-15` on every machine, where it was `2026-12-16` on a machine in UTC+14. Through 0.50.1 the offset followed the machine's zone, so the same build wrote `2026-06-01 05:30:00-04` under `TZ=America/New_York`.
 
 ---
@@ -607,6 +611,8 @@ duckdb -c "SELECT * FROM 'runtime/out/customers.parquet' LIMIT 10"
 
 For a local output, `fluid verify` checks column names and the shape of masked columns, and reports the row count without judging it. Data types, constraints and location are not checked. A missing or unreadable file is an error and fails the run.
 
+*(since 0.56.0)* `fluid test` judges a `required` column of a local file by its data. A required column without a null is no finding, and one with nulls is an error that names the column and how many. Fill the column in the build, or declare it with `required: false`.
+
 *(since 0.48.0, [forge-cli #1275](https://github.com/Agenticstiger/forge-cli/pull/1275))* The quickstart (`fluid init --quickstart`) passes `fluid verify --strict` as generated: its `high_value_customers` expose declares the four columns (`country`, `industry`, `rfm_score`, `engagement_level`) that the stage filling it already wrote. A test runs `validate`, `apply` and `verify --strict` on every bundled template and on the quickstart.
 
 *(since 0.47.0, [forge-cli #1255](https://github.com/Agenticstiger/forge-cli/pull/1255))* The shape of a masked column is the one the default `fluid apply` checks before it puts the file in place, so a file the apply wrote passes this check. It is a shape: `fluid verify` cannot tell how a value was made. See [Masked columns the local apply writes](#masked-columns-the-local-apply-writes).
@@ -665,6 +671,8 @@ Changing only `platform` is not enough. `fluid validate` then warns: `platform=g
 ::: warning `--provider` does not retarget a contract *(since 0.15.0)*
 `fluid apply contract.yaml --provider gcp` on a `platform: local` contract is rejected before anything is written, on both `fluid apply` and `fluid generate iac`. The flag disambiguates a contract that spans clouds or declares none; retargeting is done by editing `binding`.
 :::
+
+*(since 0.56.0)* One contract cannot have a cloud expose beside a `local` one: outside the two build modes (`amend-and-build`, `replace-and-build`), `fluid plan` and `fluid apply` refuse it with `apply_mixed_providers`, name the exposes on each side and say how to apply each part. Through 0.55.0 the local provider could write a BigQuery, Glue or Snowflake table as a file on your machine and exit 0. Apply the cloud part with `--provider <cloud>` and move the local exposes to a contract of their own. A `data_profile` expose can stay.
 
 ---
 

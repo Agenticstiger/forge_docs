@@ -210,6 +210,7 @@ over, and the part gets the next free name (`-2`, `-3`).
   `FLUID_REF_ROOT=../.. fluid split contract.fluid.yaml`, or declare `ref_root`
   in `fluid.workspace.yaml`; see
   [the ref root](../concepts/contract-refs.md#widening-the-root-for-a-monorepo).
+- **Each environment is checked too.** *(since 0.56.0, [forge-cli #1573](https://github.com/Agenticstiger/forge-cli/pull/1573))* For every environment with an overlay beside the contract that is written, the split is taken back when that environment would compose to another document. An environment that did not compose before is named, and does not stop the split.
 - **A refused split leaves the tree as it was.** Before it ends, split composes
   the result and compares it with the original. If the two differ, or a write
   fails, it takes back every file it wrote, restores the root's old text, and

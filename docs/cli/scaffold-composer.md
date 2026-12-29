@@ -7,7 +7,7 @@ For a DAG that runs a scheduled build through `fluid apply` with its env and con
 ## Syntax
 
 ```bash
-fluid scaffold-composer CONTRACT [--env ENV] [--out-dir DIR]
+fluid scaffold-composer CONTRACT [--env ENV] [--out-dir DIR] [--force]
 ```
 
 ## Key options
@@ -17,6 +17,7 @@ fluid scaffold-composer CONTRACT [--env ENV] [--out-dir DIR]
 | `CONTRACT` | Path to `contract.fluid.yaml` (positional, required). |
 | `--env` | Overlay env to apply before reading the contract. |
 | `--out-dir` | DAGs output directory (default `runtime/composer/dags`). |
+| `--force` | *(since 0.56.0, [forge-cli #1540](https://github.com/Agenticstiger/forge-cli/pull/1540))* Replace a file at the DAG's name that this command did not write. |
 
 ## Examples
 
@@ -56,10 +57,12 @@ with DAG(
 
 ## Notes
 
-- Writes one `<dag_id>.py` file per contract, where `dag_id` comes from `id` (or `name`) with `.` replaced by `_`. *(since 0.47.0, [forge-cli #1254](https://github.com/Agenticstiger/forge-cli/pull/1254))* The path of that file is checked as the file system resolves it, and a file that resolves outside `--out-dir` is refused and not written (`scaffold_composer_failed`, with `refusing to write DAG outside out_dir`).
+- Writes one `<dag_id>.py` file per contract, where `dag_id` comes from `id` (or `name`) with `.` replaced by `_`. *(since 0.56.0, [forge-cli #1565](https://github.com/Agenticstiger/forge-cli/pull/1565))* An id that starts with a digit keeps the digit, with `task_` in front: `1orders` is `task_1orders.py`, where earlier releases wrote `orders.py`. Delete the old file, or Airflow runs the tasks twice. *(since 0.47.0, [forge-cli #1254](https://github.com/Agenticstiger/forge-cli/pull/1254))* The path of that file is checked as the file system resolves it, and a file that resolves outside `--out-dir` is refused and not written (`scaffold_composer_failed`, with `refusing to write DAG outside out_dir`).
 - The generated DAG has three sequential `BashOperator` tasks: `validate`, `plan`, `apply`. The `plan` and `apply` steps run against the GCP provider, and `apply` passes `--yes`.
 - The tasks call `python -m fluid_build.cli` with the contract path as you gave it to `scaffold-composer`, relative to the Composer worker's working directory, so the contract has to be at that path on the worker. `--env` selects the overlay used to read the contract when the DAG is generated; the commands inside the DAG carry no `--env`.
-- Schedule is read from `builds[].execution.trigger.cron` in the contract; if missing, defaults to `0 2 * * *` (daily at 02:00). *(since 0.50.2, [forge-cli #1315](https://github.com/Agenticstiger/forge-cli/pull/1315))* A build with a `manual`, `event` or `timetable` trigger is skipped like the other builds this note names, so a cron it carries does not schedule the DAG, and the default applies only to a build that declares no such trigger. *(since 0.22.0, [forge-cli #737](https://github.com/Agenticstiger/forge-cli/pull/737))* It is the cron of the first build a scheduler starts: a build that runs outside forge-cli (`engine: flink`, `properties.language: flink_sql`) or whose trigger is `continuous` is skipped, so a Flink job's own cron does not schedule the DAG. `trigger.schedule`, the key [`generate schedule`](./generate.md#fluid-generate-schedule) reads, is not read here: a contract with `schedule: "15 3 * * *"` and no `cron` still gets `0 2 * * *`.
+- *(since 0.56.0, [forge-cli #1540](https://github.com/Agenticstiger/forge-cli/pull/1540) and [forge-cli #1560](https://github.com/Agenticstiger/forge-cli/pull/1560))* The schedule is read from `builds[].execution.trigger`: `schedule` first, then `cron`, with presets such as `@hourly` and the trigger's `timezone`. `orchestration.schedule` and `orchestration.timezone` count when no build names a schedule, or when the section has a schedule and declares the tasks. In that last case the builds' schedules are not compared. If nothing names one, the schedule is `0 2 * * *` (daily at 02:00). `manual` or `none` in the `orchestration` section means no schedule, but when the section declares no tasks and a build has a schedule, the build's schedule wins. A build that runs outside forge-cli or continuously, or has a `manual`, `event` or `timetable` trigger, does not set the schedule.
+- *(since 0.56.0, [forge-cli #1540](https://github.com/Agenticstiger/forge-cli/pull/1540) and [forge-cli #1560](https://github.com/Agenticstiger/forge-cli/pull/1560))* The command exits 1 and writes nothing for builds that run on different schedules (when their schedules set the time), for a build that runs when a dataset updates, and for a schedule or timezone that cannot be read. [`fluid generate schedule`](./generate.md#fluid-generate-schedule) writes a DAG for each schedule. Earlier releases read `trigger.cron` only, so generate the DAG again for a contract that uses `schedule`, `timezone` or `orchestration.schedule`.
+- *(since 0.56.0, [forge-cli #1540](https://github.com/Agenticstiger/forge-cli/pull/1540) and [forge-cli #1565](https://github.com/Agenticstiger/forge-cli/pull/1565))* A file at the DAG's name that this command did not write is left as it is, and the command exits 1. So is a DAG of another contract with the same name or DAG id. `--force` replaces it.
 - *(since 0.22.0, [forge-cli #737](https://github.com/Agenticstiger/forge-cli/pull/737))* A contract whose every build runs outside forge-cli or continuously gets no DAG unless it declares `orchestration.tasks`, the test [`fluid generate schedule`](./generate.md#fluid-generate-schedule) applies before it writes no files. The command exits `0`:
 
   ```text

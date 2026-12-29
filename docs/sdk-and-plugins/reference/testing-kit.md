@@ -62,7 +62,7 @@ The package registers it under the `fluid_build.apply_hooks` group, as [Entry po
 [project]
 name = "acme-gate"
 version = "0.1.0"
-requires-python = ">=3.10"
+requires-python = ">=3.11"
 dependencies = ["data-product-forge>=0.32.0"]
 
 [project.entry-points."fluid_build.apply_hooks"]

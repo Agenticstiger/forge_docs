@@ -51,6 +51,7 @@ No registry configured; showing bundled blueprints. Set FLUID_API_URL or FLUID_P
 - It needs `--params` or `--interactive`. With neither, it prints `No parameters provided. Use --params or --interactive.` and exits `1`.
 - A bundled blueprint renders locally. Any other id is fetched from the blueprint registry, which `FLUID_API_URL` or `FLUID_PUBLIC_REGISTRY` names, so without a registry it fails with `no_blueprint_marketplace`. The bundled ids are listed in [Blueprints](../advanced/blueprints.md#the-bundled-blueprints).
 - The contract is printed to the console. It is written to a file only with `-O`/`--output`, and that file is JSON whatever its extension is. JSON is valid YAML, so `fluid validate` reads it.
+- *(since 0.56.0, [forge-cli #1606](https://github.com/Agenticstiger/forge-cli/pull/1606))* When the `--output` file holds something else, the command stops, exits `1` and writes nothing. `--force` overwrites it.
 - The `fluid.starter` blueprint renders a contract with `fluidVersion: 0.7.4`.
 
 ## Options
@@ -86,7 +87,7 @@ No registry configured; showing bundled blueprints. Set FLUID_API_URL or FLUID_P
 | `--limit` | Maximum results per catalog. Default `50`. |
 | `--offset` | Pagination offset. Default `0`. |
 
-*(since 0.52.0, [forge-cli #1374](https://github.com/Agenticstiger/forge-cli/pull/1374))* The file `--output` names, and the file of a blueprint it instantiates, is written where it is named: a symbolic link at its name is replaced unless it leads to a file in the same folder or below, a folder link below the working folder that leads outside it is refused with `output_path_leads_outside`, and a missing folder is made. See [Where a command writes a file](./README.md#where-a-command-writes-a-file).
+*(since 0.52.0, [forge-cli #1374](https://github.com/Agenticstiger/forge-cli/pull/1374))* The file `--output` names, and the file of a blueprint it instantiates, is written where it is named: a symbolic link at its name is replaced unless it leads to a file in the same folder or below, a folder link below the working folder that leads outside it is refused with `output_path_leads_outside`, and a missing folder is made. See [Where a command writes a file](./README.md#where-a-command-writes-a-file). *(since 0.56.0, [forge-cli #1606](https://github.com/Agenticstiger/forge-cli/pull/1606))* A symbolic link at the name of an instantiated blueprint's file is now refused, with `--force` too.
 
 ### Details and statistics
 
@@ -106,6 +107,7 @@ No registry configured; showing bundled blueprints. Set FLUID_API_URL or FLUID_P
 | `--instantiate` | Render the blueprint named by `--blueprint-id` into a contract. Requires `--params` or `--interactive`. |
 | `--params` | Blueprint parameters, as a JSON string or the path to a JSON file. Used with `--instantiate`. |
 | `--interactive` | Fill the parameters through a wizard. Used with `--instantiate`. |
+| `--force` | *(since 0.56.0, [forge-cli #1606](https://github.com/Agenticstiger/forge-cli/pull/1606))* With `--instantiate`: overwrite an `--output` file that holds something else. |
 | `--show-template` | With `--blueprint-id`, print the blueprint's Jinja2 contract template. |
 
 ## Command Center integration

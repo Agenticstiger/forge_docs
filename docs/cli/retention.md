@@ -222,7 +222,7 @@ Through 0.50.1 the command returned `0` whenever it completed. A CI step cannot 
 Three things carry the word retention:
 
 - **Top-level `retention:`** (schema 0.7.3): `runState`, `runLogs`, `lineage` and `dlq`, each an ISO-8601 duration. The values must be ISO-8601 (`P90D`, not `90d`) to pass `fluid validate`. *(since 0.50.2, [forge-cli #1315](https://github.com/Agenticstiger/forge-cli/pull/1315))* `fluid retention sweep` reads this block, as [described above](#where-retention-is-declared). Through 0.50.1 it did not consult it.
-- **`exposes[].lifecycle.retention`**: how long the data itself is kept. It is a declaration unless the expose also sets `lifecycle.expire: true` (contract schema 0.7.6 or later, selected with `fluidVersion: "0.7.6"`), which turns it into deletion of data in the bucket or table. The sweeper does not read it, and it is unrelated to the state-root sweep.
+- **`exposes[].lifecycle.retention`**: how long the data itself is kept. It is a declaration unless the expose also sets `lifecycle.expire: true` (contract schema 0.7.6 or later, selected with `fluidVersion: "0.7.6"`), which turns it into deletion of data in the bucket or table (on Snowflake since 0.56.0, see [Row expiry](../providers/snowflake.md#row-expiry)). The sweeper does not read it, and it is unrelated to the state-root sweep.
 - **`exposes[].lifecycle.state` and `deprecationPolicy`**: the lifecycle state of a product (`preview`, `active`, `deprecated`, `retired`) and how it is retired. The sweeper does not read these either.
 
 ## Scheduling the sweeper

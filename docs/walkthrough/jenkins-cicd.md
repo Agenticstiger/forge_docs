@@ -20,7 +20,7 @@ fluid generate ci contract.fluid.yaml --system jenkins --out Jenkinsfile
   |    FLUID_PIP_INDEX_URL       = 'https://test.pypi.org/simple/'  (TestPyPI)
   |    FLUID_PIP_EXTRA_INDEX_URL = 'https://pypi.org/simple/'   (fallback)
   |    FLUID_ALLOW_PRERELEASE    = true  (pip --pre, alpha/rc releases)
-  |- FLUID_PACKAGE_SPEC default: data-product-forge[local]==0.55.0
+  |- FLUID_PACKAGE_SPEC default: data-product-forge[local]==0.56.0
   |- Jenkins plugins required: workflow-aggregator, git
 ```
 
@@ -28,14 +28,14 @@ fluid generate ci contract.fluid.yaml --system jenkins --out Jenkinsfile
 pip picks the highest version of a package across every index it is given. With `FLUID_PIP_INDEX_URL` set to TestPyPI and `FLUID_PIP_EXTRA_INDEX_URL` set to PyPI, as the output above suggests, whichever index holds the higher version wins, for `data-product-forge` and for each of its dependencies. Anyone can register a name on TestPyPI, so a pilot build can install a package you did not choose. Run TestPyPI pilots only on an agent that holds no deploy credentials. For private packages, set `FLUID_PIP_INDEX_URL` to one mirror that proxies PyPI and leave `FLUID_PIP_EXTRA_INDEX_URL` empty.
 :::
 
-Commit the `Jenkinsfile` beside the contract. The file is generated once and then belongs to you: after you upgrade the CLI, regenerate it and review the diff to pick up changes. The `CONTRACT` parameter defaults to the path you generated from, and `FLUID_PACKAGE_SPEC` to the CLI version that generated the file with the extras the contract and its overlays need. A contract that has an `overlays/gcp.yaml` binding to BigQuery generates `data-product-forge[gcp,local]==0.55.0`; `--fluid-package-spec` overrides it.
+Commit the `Jenkinsfile` beside the contract. The file is generated once and then belongs to you: after you upgrade the CLI, regenerate it and review the diff to pick up changes. The `CONTRACT` parameter defaults to the path you generated from, and `FLUID_PACKAGE_SPEC` to the CLI version that generated the file with the extras the contract and its overlays need. A contract that has an `overlays/gcp.yaml` binding to BigQuery generates `data-product-forge[gcp,local]==0.56.0`; `--fluid-package-spec` overrides it.
 
 ## Set up Jenkins
 
 | Where | What it needs |
 | --- | --- |
 | Controller | the plugins `workflow-aggregator` (Pipeline) and `git`; `copyartifact` only if you generate with `--diff-last-applied`. *(since 0.31.0, [forge-cli #942](https://github.com/Agenticstiger/forge-cli/pull/942))* Also `lockable-resources` and `junit`. *(since 0.46.0, [forge-cli #1237](https://github.com/Agenticstiger/forge-cli/pull/1237))* `workflow-aggregator` and `git` bring none of `lockable-resources`, `junit` and `copyartifact`, and a bare `jenkins/jenkins` image has no plugins at all: install each plugin the header of the Jenkinsfile lists before the first build |
-| Agent | `python3` with the `venv` module, and `rsync` when the stage-11 destination is a `file://` or `ssh://` path |
+| Agent | `python3` with the `venv` module, 3.11 or later *(since 0.56.0, [forge-cli #1614](https://github.com/Agenticstiger/forge-cli/pull/1614))*, and `rsync` when the stage-11 destination is a `file://` or `ssh://` path |
 | Workspace cleanup | nothing: the Jenkinsfile removes the workspace with the core `deleteDir()` step, so the `ws-cleanup` plugin is not needed |
 
 Stage 0 creates a virtual environment at `$WORKSPACE/.fluid-venv` and installs `FLUID_PACKAGE_SPEC` into it, because agents that follow PEP 668 refuse a bare `pip install`. Every later stage runs the `fluid` from that environment. A private package index goes in the `FLUID_PIP_INDEX_URL` parameter, as one mirror that also proxies PyPI. Leave `FLUID_PIP_EXTRA_INDEX_URL` empty, for the reason in the warning under [Generate the Jenkinsfile](#generate-the-jenkinsfile). `FLUID_ALLOW_PRERELEASE` adds `pip --pre`.

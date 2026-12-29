@@ -22,6 +22,7 @@ fluid import --yes
 | `--provider` | Provider for the generated contracts. The value must be a registered provider; `azure` is rejected as `Unknown provider 'azure'` in 0.18.1. `gcp` logs `Provider 'gcp' requires --project to be specified` unless the global `--project` or `FLUID_PROJECT` is set. |
 | `--dir`, `-C` | Directory to scan |
 | `--yes`, `-y` | Skip the confirmation prompt |
+| `--force` | *(since 0.56.0, [forge-cli #1606](https://github.com/Agenticstiger/forge-cli/pull/1606))* Overwrite a contract file that holds something else (see [Writing files](#writing-files)). |
 
 This is the promoted migration path for existing Terraform or SQL projects. A dbt project that has a `target/manifest.json` is routed to the [dbt manifest importer](#importing-a-dbt-project) automatically.
 
@@ -44,13 +45,13 @@ fluid import airflow <dags-dir>                           # Airflow DAG files (s
 | --- | --- |
 | `<engine> <source>` | Importer mode + source identifier |
 | `--server-url URL` | Airbyte API base URL, for `fluid import airbyte`. There is no default. Falls back to `FLUID_IMPORT_AIRBYTE_URL`. |
-| `--out PATH` | Output contract path (default: one `contract.<id>.fluid.yaml` in the current directory); with `--split-by` producing multiple products, `--out` is the output **directory** |
+| `--out PATH` | Output contract path (default: one `contract.<id>.fluid.yaml` in the current directory); with `--split-by` producing multiple products, `--out` is the output **directory**. *(since 0.56.0, [forge-cli #1606](https://github.com/Agenticstiger/forge-cli/pull/1606))* With a directory that exists, a single contract is written into it. |
 | `--split-by {project\|folder\|group\|table\|job\|dag\|task}` | Product boundary. dbt: `project` (the default), `folder` or `group`, as described [below](#splitting-one-project-into-multiple-products-split-by-since-0-13-1). *(since `0.13.1`)* `pyspark` and `airflow`: see [the PySpark and Airflow section](#importing-pyspark-jobs-and-airflow-dags). There is no default in the parser: each importer picks its own. |
 | `--dags DIR` | *(since 0.37.0)* `fluid import pyspark` only: the DAGs directory, so each task is joined to the script it submits. |
 | `--conventions FILE` | *(since 0.37.0)* `fluid import pyspark` and `airflow`: your layout as data. See [the conventions file](../advanced/importing-existing-pipelines.md#the-conventions-file). |
 | `--registry {confluent\|glue}`, `--url`, `--registry-name`, `--version` | `fluid import schema-registry`, and, *(since 0.37.0)* `fluid import pyspark` with `--registry`: read a written topic's columns from a registry (see [below](#importing-pyspark-jobs-and-airflow-dags)). |
 | `--dry-run` | *(since 0.37.0)* For every importer: print the proposal and the report, and write nothing. |
-| `--force` | *(since 0.37.0)* Replace a contract file that already exists and differs from what the import writes. Only `pyspark` and `airflow` need it (see [Writing files](#writing-files)). |
+| `--force` | Overwrite a file that already exists and differs from what the import writes. `pyspark` and `airflow` have needed it since 0.37.0. *(since 0.56.0, [forge-cli #1606](https://github.com/Agenticstiger/forge-cli/pull/1606))* Every importer needs it, plugins included (see [Writing files](#writing-files)). |
 | `--provider NAME` | Infrastructure provider for generated contracts. Default `local`. Same rules as in Mode 1. |
 | `--yes`, `-y` | Skip the confirmation prompt |
 
@@ -66,7 +67,9 @@ What each importer reads and writes:
 | `pyspark` | *(since 0.37.0)* PySpark job files under `<jobs-dir>`, and DAG files under `--dags` | One product per output table or topic. See [below](#importing-pyspark-jobs-and-airflow-dags). |
 | `airflow` | *(since 0.37.0)* DAG files under `<dags-dir>`, and the scripts they submit through `script_roots` | One product per output table or topic. |
 
-The ingestion importers set `mode: full_refresh` and `fluidVersion: 0.7.3`, and use `owner.team: imported` as a placeholder. The dbt importer also writes `0.7.3`. A `0.7.3` contract validates; change the version line to `0.7.5` when you want a later version's fields.
+The ingestion importers set `mode: full_refresh` and `fluidVersion: 0.7.6`, and use `owner.team: imported` as a placeholder. The dbt importer also writes `0.7.6`, or `0.7.7` when the project carries relationships or a validity window.
+
+*(since 0.56.0, [forge-cli #1559](https://github.com/Agenticstiger/forge-cli/pull/1559))* A dlt, Meltano or Airbyte build no longer reports success when its rows went to a local store instead of where its expose is bound: it fails before it reads a row, and says what to set. This applies to an expose that is not on this machine, for example one you import with `--provider` other than `local`. See the [upgrade notes](../upgrading.md) for the cases.
 
 ### Importing a schema registry subject
 
@@ -186,7 +189,13 @@ connection:
   password: '{{ env.PASSWORD }}'
 ```
 
-In a contract, `{{ env.NAME }}` is the form the loader substitutes; a literal `${NAME}` would stay a literal string. Export the variable before `fluid apply`. Review the file anyway: the match is on the key name, so a secret under a key named something else is copied as written. The `dlt` importer writes an empty `connection`, and the `dbt` importer carries no connection. This is different from [`fluid init --discover`](./init.md#discover-—-introspect-a-source-into-a-bronze-contract), which does not redact.
+In a contract, `{{ env.NAME }}` is the form the loader substitutes; a literal `${NAME}` would stay a literal string. Export the variable before `fluid apply`. Review the file anyway: the match is on the key name, so a secret under a key named something else is copied as written. The `dlt` importer writes an empty `connection`, and the `dbt` importer carries no connection. [`fluid init --discover`](./init.md#discover-—-introspect-a-source-into-a-bronze-contract) does not write a password either: the contract references it with a `secretRef`.
+
+*(since 0.56.0, [forge-cli #1539](https://github.com/Agenticstiger/forge-cli/pull/1539))* `fluid import dbt` leaves out a table or column whose name holds a `{{ ... }}` placeholder, and names it, as `fluid init --discover` and `fluid forge data-model from-ddl` and `from-source` do. In the names and texts that any `fluid import <tool>` takes from a source, importer plugins included, the braces are written apart, so nothing fills them in. SQL, connection settings and task arguments keep theirs, but for a `{{ env.NAME }}` in the SQL of a dbt metric.
+
+*(since 0.56.0)* Nested settings are replaced too: a setting in a block, an entry of a list and the password of a URL become `{{ env.NAME }}`, named after the setting's path (`tunnel.password` is `TUNNEL_PASSWORD`). The import says which variables to set, and where `fluid apply` fills no credential in, such as inside a URL: give that one a setting of its own. A value under a key that says nothing of a credential, in no known form, stays, so read the settings before you commit the contract. A first-level setting whose name holds `auth` becomes a variable too; put the value back if it is no secret. A key that can itself be a credential gets a neutral name such as `entry_1`. `fluid import airbyte` writes the server's URL without sign-in or parameters. Keys that name a column, such as `primary_key`, keep their value when it reads as a column name.
+
+A contract imported before is not changed: look through its `source.connection` and replace a credential that was committed.
 
 ### Example — migrating from Meltano
 
@@ -208,7 +217,7 @@ fluid validate contract.bronze.dev_postgres.fluid.yaml
 ```
 
 ```text
-✅ Valid FLUID contract (schema v0.7.3)
+✅ Valid FLUID contract (schema v0.7.6)
 ```
 
 The file name and id come from the project's `default_environment` and the tap (`dev` and `tap-postgres` give `bronze.dev_postgres`). Run [`fluid apply`](./apply.md) once the connection values resolve. See [Source-Aligned Acquisition](/forge_docs/advanced/source-aligned-acquisition.html) for engine-specific properties.
@@ -295,6 +304,8 @@ from the contract — test mappings are shared, so the round-trip stays symmetri
 
 *(from 0.55.0, [forge-cli #1505](https://github.com/Agenticstiger/forge-cli/pull/1505))* A partial dbt test, or one with severity `warn`, is no longer read as a rule that fails on every row, so a contract imported again can hold fewer required columns, keys and rules. The import report lists each partial test.
 
+*(since 0.56.0, [forge-cli #1576](https://github.com/Agenticstiger/forge-cli/pull/1576))* The import leaves out a metric that has an `offset_window`, `offset_to_grain`, `filter` or alias on one of its inputs, which was dropped before and changed the meaning. The report names each such metric, the reason, and each metric that reads one of them. It also notes `join_to_timespine`, `fill_nulls_with` and `time_granularity`. Import the project again when its metrics use an offset, a filter or an alias on an input, and run [`fluid generate dbt-tests`](./generate.md) again for a contract with a primary key of several columns: it is now tested as one key.
+
 ## Importing PySpark jobs and Airflow DAGs
 
 *(since 0.37.0)* `fluid import pyspark` and `fluid import airflow` propose contracts from code that already runs. The files are parsed and never run, and Airflow is never loaded. The [guide](../advanced/importing-existing-pipelines.md) says what is read, how products are proposed, and what the conventions file holds.
@@ -335,7 +346,16 @@ All importers follow these rules *(since 0.37.0)*:
 - `--out` naming an existing file is refused when several products are written. With several products, `--out` is a directory.
 - `--split-by table`, `job`, `dag` and `task` are refused for `dbt`, `meltano`, `airbyte`, `dlt`, `singer`, `schema-registry` and the legacy scan.
 
-`pyspark` and `airflow` also never replace a file that differs from what they would write, unless you give `--force`. The other importers always overwrite. An existing file is compared only as far as it could equal the proposal, so a different line-ending style still counts as unchanged. Importer plugins can ask for the same guard (see [the plugin guide](../advanced/importing-existing-pipelines.md#importer-plugins)).
+*(since 0.56.0, [forge-cli #1606](https://github.com/Agenticstiger/forge-cli/pull/1606))* No import writes over a file that holds something else: `meltano`, `airbyte`, `dlt`, `singer`, `dbt`, `schema-registry`, `pyspark`, `airflow`, importer plugins and the directory scan stop, exit `1`, name the file and write nothing. `--force` overwrites and prints `Replaced`. A file that already holds what the import would write stops nothing and prints `Unchanged`. An existing file is compared only as far as it could equal the proposal, so a different line-ending style still counts as unchanged. A pipeline that imports into the same file again and again needs `--force`, or it stops as soon as the source has changed. Through 0.55.0 only `pyspark`, `airflow` and plugins that asked for it were guarded.
+
+Seen on 0.56.0, on a second `fluid import meltano proj --provider local --yes` after the contract was edited:
+
+```text
+✗ refusing to overwrite 1 existing file(s)
+  why  contract.bronze.dev_postgres.fluid.yaml: what is there is not what this command would write. Nothing was written.
+  fix  Name another place with --out, or pass --force to overwrite. `--dry-run` shows what would be written.
+  doc  https://agenticstiger.github.io/forge_docs/cli/import.html
+```
 
 `--dry-run` labels each file `new`, `unchanged`, `replaces the existing file (--force)` or `refused`, and counts them.
 
@@ -344,7 +364,7 @@ All importers follow these rules *(since 0.37.0)*:
 | Message | What to do |
 | --- | --- |
 | ``--split-by group does not apply to `fluid import pyspark` `` | Use `table`, `job`, `dag`, `task`, `folder` or `project`. |
-| `refusing to overwrite N existing file(s) that differ from this import` | Review the differences, then run with `--force`, or choose another `--out`. |
+| `refusing to overwrite N existing file(s)` | Review the differences, then run with `--force`, or choose another `--out`. For the directory scan, which has no `--out`, move the file away. |
 | `refusing to write over N path(s) that are not regular files` | A link, directory or device is at an output path. Remove it or choose another `--out`. |
 | `too much to propose from ...` | Point at a smaller directory, or add `ignore.files` to the conventions. `--split-by job` also lowers what one proposal holds. |
 | ``... it has more than 50,000 '{' characters`` | A generated file. Add it to `ignore.files`. |

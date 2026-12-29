@@ -128,8 +128,8 @@ not name the file.
 
 | `--env` | No overlay found | Result |
 |---|---|---|
-| `dev` | `overlay_base_env` at INFO | The base contract. `dev` is the base by convention. |
-| any other name | `overlay_not_found` at WARNING | The base contract, unchanged. The command continues (exit 0). |
+| `dev`, or a platform the base binds to | `overlay_base_env` at INFO | The base contract. |
+| any other name | `overlay_not_found` at WARNING | The base contract, unchanged. The command continues (exit 0), except in the strict runs and for the reserved names below. |
 | a name listed in the workspace's `expected-environments` | refused | Exit 1, nothing runs. |
 
 The warning names the env, the platforms the base binds to, and the overlays
@@ -142,7 +142,20 @@ overlay_not_found: --env 'staging' matched no overlay for /.../customer-events/c
 ...
 ```
 
-A warning does not stop a CI job. To make a missing overlay an error, declare
+*(since 0.56.0, [forge-cli #1523](https://github.com/Agenticstiger/forge-cli/pull/1523))* With `--strict`, `fluid validate`, `fluid test` and
+`fluid contract-validation` fail on such a name when the contract has overlay
+files or an `environments` block (`ERR_CONTRACT_OVERLAY_MISSING` in
+`validate`). `fluid ship --env` stops too while its strict mode is on, which is
+the default: not with `--no-strict` or `VALIDATE_STRICT=false`. A name that the
+`environments` block lists stays a warning. `dev` and the base's own platform
+pass.
+
+*(since 0.56.0, [forge-cli #1562](https://github.com/Agenticstiger/forge-cli/pull/1562))* Names of the form `pr-<number>` are reserved for
+[previews](../cli/preview.md). A command that reads a contract for such an
+environment refuses it with `contract_env_reserved`, with or without an overlay.
+
+A warning does not stop a CI job. To make a missing overlay an error without
+`--strict`, declare
 the product's environments in the workspace's
 [`fluid.workspace.yaml`](./workspaces.md#expected-environments):
 
@@ -167,9 +180,10 @@ $ fluid validate contract.fluid.yaml --env gcp
 ```
 
 Two names are never refused: `dev`, and an env equal to a platform the base
-contract already binds to (`--env local` for a local base). As of 0.18.1 the
-second still prints the `overlay_not_found` warning, worded "it binds to local,
-not to 'local'".
+contract already binds to (`--env local` for a local base). *(since 0.56.0,
+[forge-cli #1523](https://github.com/Agenticstiger/forge-cli/pull/1523))* The
+second logs `overlay_base_env` at INFO, as `dev` does. Before, it printed the
+`overlay_not_found` warning.
 
 ## The `environments:` block applies nothing
 
@@ -177,8 +191,9 @@ The contract schema defines a top-level `environments:` map, and a contract
 that carries one validates. forge-cli applies nothing from it: no command reads
 a value out of it. It is mentioned only in the missing-overlay warning ("The
 contract's environments block names 'staging', but forge-cli applies nothing
-from that block; an overlay is what changes a binding"), and it does not make a
-missing overlay an error. Use overlay files for values and
+from that block; an overlay is what changes a binding"). A name that only this
+block lists does not make a missing overlay an error. With `--strict`, a name
+that is neither in the block nor an overlay fails, as above. Use overlay files for values and
 `expected-environments` for the list of environments.
 
 ## `{{ env.NAME }}` placeholders

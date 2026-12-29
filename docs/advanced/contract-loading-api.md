@@ -71,7 +71,9 @@ except ContractLoadError as err:
 ```
 
 Refused: `""` (not read as `None`), `.`, `..`, anything holding `/`, `\` or a
-NUL byte, and a drive-qualified name (`C:prod`, on every platform). Every other
+NUL byte, and a drive-qualified name (`C:prod`, on every platform). *(since 0.56.0, [forge-cli #1562](https://github.com/Agenticstiger/forge-cli/pull/1562))*
+Also refused: `pr-<number>`, in any case, which is kept for
+[previews](../cli/preview.md#reserved-environment-names). Every other
 string loads exactly as `fluid plan --env` loads it. Pass `None` for no env.
 
 A `fluid bundle` archive loads the same way, and is refused for an env it was
@@ -296,6 +298,7 @@ except ContractLoadError as err:
 | `contract_not_a_mapping` | The document (or overlay) root is not an object. |
 | `contract_ref_unresolved` | A `$ref` target is missing, cyclic, outside the ref root, or its pointer does not resolve. |
 | `contract_env_invalid` | `env` is not a single path component. |
+| `contract_env_reserved` | *(since 0.56.0, [forge-cli #1562](https://github.com/Agenticstiger/forge-cli/pull/1562))* `env` is `pr-<number>`, in any case: those names are [kept for previews](../cli/preview.md#reserved-environment-names). |
 | `contract_overlay_needs_base_dir` | In-memory form: `overlay` given for a document with file `$ref` values but no `base_dir`. |
 | `contract_not_serialisable` | Raised by `.digest`: the contract holds a value JSON cannot represent (an unquoted YAML date, a set, binary, a self-referencing alias). `fluid plan` cannot write it either; quote the value. |
 | `contract_load_failed` | Any other loader failure. |

@@ -7,13 +7,9 @@ DataHubGraph client.
 `from-source` does not read lineage, business glossary, domains or
 business attributes, and it does not carry tags into the contract.
 
-::: warning Dataset names in 0.53.0
-Each dataset is named after the last part of its URN, which is the
-environment (for example `PROD`), not the table. Models forged from
-DataHub have wrong table names, and tables of one name become one, so with more than
-one dataset the model is wrong. Forge one table per run with `--tables`, then check
-its name in the output and correct it.
-:::
+*(since 0.56.0, [forge-cli #1542](https://github.com/Agenticstiger/forge-cli/pull/1542))* Each dataset is named after its table. Earlier releases named
+every dataset after the environment in its URN (for example `PROD`), so
+forge such a model again.
 
 > **Recommended for:** teams running their own DataHub instance, or
 > Acryl Cloud customers.

@@ -79,16 +79,12 @@ A product whose `tags` are a list makes the command fail with a `ValueError` in 
 
 ## What lands where
 
-::: warning A domain stops the forge in 0.53.0
-A data product's `domain` is written to `metadata.domain`, which the contract schema refuses. The run fails validation and writes no contract.
-:::
-
 | DMM source | Forge output |
 |---|---|
 | Data product `name` / `description` | `OSIDataset` name / description |
 | First output port schema | `OSIDataset.fields[]` |
 | Data product `owner` | `metadata.owner.team` |
-| Data product `domain` | `metadata.domain` (see the warning above) |
+| Data product `domain` | `domain` *(since 0.56.0, [forge-cli #1542](https://github.com/Agenticstiger/forge-cli/pull/1542))* |
 | Status, data contract, lineage, certifications | Not used |
 
 The exposed table's binding is the local parquet default.

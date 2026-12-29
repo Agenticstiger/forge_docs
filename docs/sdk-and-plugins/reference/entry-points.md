@@ -62,7 +62,7 @@ The value is `module:callable`, pointing at a callable that takes the subparsers
 
 ### Command names are new ones
 
-*(since 0.39.0, [forge-cli #1065](https://github.com/Agenticstiger/forge-cli/pull/1065))* A plugin may add **new command names only**. The callable gets the subparsers with an `add_parser` that refuses the name of a core command or one of its aliases, the name of another plugin's command, and a name it already added once. The core names stay reserved when the build profile leaves a command out. Refusal is a typed `PluginCommandShadowError`, the same on every Python from 3.10 to 3.14.
+*(since 0.39.0, [forge-cli #1065](https://github.com/Agenticstiger/forge-cli/pull/1065))* A plugin may add **new command names only**. The callable gets the subparsers with an `add_parser` that refuses the name of a core command or one of its aliases, the name of another plugin's command, and a name it already added once. The core names stay reserved when the build profile leaves a command out. Refusal is a typed `PluginCommandShadowError`, the same on every Python from 3.11 to 3.14.
 
 The plugin is skipped whole: the commands it had added before the refusal are taken back, the other plugins still load, and one warning names the plugin and the command, never the exception:
 

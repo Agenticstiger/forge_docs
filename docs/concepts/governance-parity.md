@@ -77,17 +77,19 @@ An `aws` binding whose contract carries `accessPolicy.grants` but no
 `governance.lakeFormation.grants` gets a validate warning: "accessPolicy.grants
 are not enforced on aws binding(s) ...".
 
-::: warning `local` applies none of these fields, and Snowflake does not apply retention
+::: warning `local` applies none of these fields
 The refusals above cover `aws` and `gcp` bindings. On a `local` binding `fluid apply` applies none of them.
 *(since 0.52.0, [forge-cli #1375](https://github.com/Agenticstiger/forge-cli/pull/1375))*
 `fluid validate` prints a note for `accessPolicy.grants`, `columnRestrictions` and
 `lifecycle.expire` there; it passes `encryption.kms` with no note.
 
 On a `snowflake` binding, grants and column restrictions are applied *(since 0.51.0)*
-and `encryption.kms` is refused. `lifecycle.expire` is not read: `fluid validate`
-passes it with no note, and nothing deletes the data. See
-[Snowflake](../providers/snowflake.md#snowflake-native-security). *(since 0.50.2,
-[forge-cli #1313](https://github.com/Agenticstiger/forge-cli/pull/1313))*
+and `encryption.kms` is refused. *(since 0.56.0, [forge-cli #1567](https://github.com/Agenticstiger/forge-cli/pull/1567))* `lifecycle.expire: true` makes
+Snowflake delete the rows older than `lifecycle.retention`, on a table that names
+one date or timestamp column in `binding.location.partitionBy`. The first apply
+that attaches the policy needs `--allow-data-loss`. Through 0.55.0 `expire` did
+nothing on Snowflake. See [Row expiry](../providers/snowflake.md#row-expiry).
+*(since 0.50.2, [forge-cli #1313](https://github.com/Agenticstiger/forge-cli/pull/1313))*
 `fluid verify` reads a Snowflake table's grants, masking policies and row access
 policy back, for what the contract declares:
 [Grants, policies and tags](../cli/verify.md#grants-policies-and-tags).

@@ -509,6 +509,7 @@ export default defineUserConfig({
                 '/cli/publish.md',
                 '/cli/ship.md',
                 '/cli/rollback.md',
+                '/cli/preview.md',
                 '/cli/schedule-sync.md'
               ]
             },

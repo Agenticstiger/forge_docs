@@ -6,7 +6,7 @@ Convert between FLUID contracts and the Open Data Contract Standard (ODCS) from 
 
 ```bash
 fluid odcs export CONTRACT [--output PATH] [--format FMT] [--no-quality] [--no-sla] [--odcs-version VERSION]
-fluid odcs import ODCS_FILE [--output PATH] [--format FMT]
+fluid odcs import ODCS_FILE [--output PATH] [--format FMT] [--force]
 fluid odcs validate ODCS_FILE [--report PATH] [--roundtrip] [--no-vowl]
 fluid odcs info
 ```
@@ -35,8 +35,11 @@ The export carries what a published document may carry: see [What an export carr
 | `ODCS_FILE` | Path to ODCS contract file. |
 | `--output`, `-o` | Output file path. Default: the input file's name without its last extension, plus `-fluid` and the format. `contract.fluid-odcs.yaml` writes `contract.fluid-odcs-fluid.yaml`. |
 | `--format`, `-f` | Output format: `yaml` or `json`. Default `yaml`. |
+| `--force` | *(since 0.56.0, [forge-cli #1606](https://github.com/Agenticstiger/forge-cli/pull/1606))* Overwrite an output file that holds something else. |
 
-*(since 0.52.0, [forge-cli #1374](https://github.com/Agenticstiger/forge-cli/pull/1374))* The contract `--output` names is written where it is named: a symbolic link at its name is replaced unless it leads to a file in the same folder or below, a folder link below the working folder that leads outside it is refused with `output_path_leads_outside`, and a missing folder is made. See [Where a command writes a file](../cli/README.md#where-a-command-writes-a-file).
+*(since 0.56.0, [forge-cli #1606](https://github.com/Agenticstiger/forge-cli/pull/1606))* When the output file exists and holds something else than the import would write, the command stops, exits `1` and writes nothing, so a contract you worked on stays. A file that already holds the same content is reported `Unchanged`. A directory as `--output` is refused. A script that imports into the same file again and again needs `--force`.
+
+*(since 0.52.0, [forge-cli #1374](https://github.com/Agenticstiger/forge-cli/pull/1374))* The contract `--output` names is written where it is named: a folder link below the working folder that leads outside it is refused with `output_path_leads_outside`, and a missing folder is made. See [Where a command writes a file](../cli/README.md#where-a-command-writes-a-file). *(since 0.56.0, [forge-cli #1606](https://github.com/Agenticstiger/forge-cli/pull/1606))* A symbolic link at its name is refused, with `--force` too; before, it was replaced or followed.
 
 What the import reads from an ODCS document's own fields is in [Reading a document back](#reading-a-document-back).
 
@@ -158,6 +161,8 @@ Two fields are read back only from a document that `fluid` wrote, which is a doc
 - A `context.instructions` becomes the expose's `ai-instructions` semantics label.
 
 What FLUID wrote is named in the `nativeFromFluid` list of `fluidExtras`. A document that a third party wrote, or one that was imported from a third party and published again, never lists it, so the `roles` of a third party's document stay inert: importing one grants nothing.
+
+*(since 0.56.0, [forge-cli #1553](https://github.com/Agenticstiger/forge-cli/pull/1553))* The import no longer reads ODCS `latency` or `frequency` as FLUID promises: `latency` is the delay until data is available, not the response time `qos.latencyP95` states, and `frequency` is how often data is updated, not the time since the last write that `qos.freshnessSLO` limits. Both are kept as they came, under `qos.labels` and in the verbatim copy, so a round trip writes them unchanged. The export writes `qos.latencyP95` as the property `latencyP95`, not as `latency`, and the import reads it back. A contract imported from ODCS before 0.56.0 can hold a `qos.latencyP95` or `qos.freshnessSLO` that came from `latency` or `frequency`: check those values.
 
 `fluid odcs import` of a contract exported by 0.52.0 or later restores each build in its reduced form, not whole (see below). Keep the bundle or the source contract for the full builds.
 

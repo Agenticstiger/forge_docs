@@ -36,7 +36,7 @@ A failed registration prints `⚠️` with the reason in brackets and does not c
 | Backend | Reference | Notes |
 |---|---|---|
 | `datahub` | [Publishing to DataHub](./datahub.md#publishing-to-datahub) | DataHub GMS REST + MCP. Emits `DataProduct` + `Domain` + `Datasets` + `DataContract` with full schema, ownership, tags, descriptions. The `fluid.layer` and `fluid.productType` structured properties, and the `fluid_layer`, `fluid_product_type`, `fluid_domain` and `fluid_version` custom properties, surface the medallion classification. |
-| `openmetadata` | [Publishing to OpenMetadata](./openmetadata.md) | OpenMetadata REST (Tables, extension fields and Data Contracts). Fails against 2.1.x in 0.53.0, see the page. |
+| `openmetadata` | [Publishing to OpenMetadata](./openmetadata.md) | OpenMetadata REST (Tables, extension fields and Data Contracts). Needs `database_schema`, see the page. |
 | `datamesh_manager` | [Publishing to Data Mesh Manager](./datamesh-manager.md#publishing-to-data-mesh-manager) | `PUT /api/dataproducts/{id}` in ODPS + `PUT /api/datacontracts/{product_id}.{expose_id}` (or the contract's pinned id) in ODCS per asset. Emits proper `SourceSystem` lineage links (Phase 1 of the DMM flow); per-port `contractId` resolves to a sibling ODCS contract. |
 
 ## How dispatch works

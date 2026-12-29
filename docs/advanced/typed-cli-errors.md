@@ -47,7 +47,7 @@ When the running command has a `--json` flag and the error reaches the top-level
 
 ### Contract text in an error
 
-*(since 0.52.0, [forge-cli #1390](https://github.com/Agenticstiger/forge-cli/pull/1390))* An error can quote text from the contract, such as an expose id or a region in a sovereignty or residency refusal, and `fluid generate iac` runs no schema check first. The panel, its plain-text form and the one-line detail now spell each character that is not printable, `\x1b` for an escape or `\u202e` for a bidi control, so it cannot reach the terminal as written. A line break inside a field is kept, and the lines after it are indented under their label, so quoted text cannot start a line at the margin or pose as the next label. Text with such a character is masked for secrets before it is spelled. The panel title is shown as text and never read as markup: a title that quotes `[link=...]` no longer writes a terminal hyperlink, and one that quotes `[/]` no longer stops the error from printing. Plain text prints as before, and the JSON from `as_json()` and `--json` keeps every value as data.
+*(since 0.52.0, [forge-cli #1390](https://github.com/Agenticstiger/forge-cli/pull/1390))* An error can quote text from the contract, such as an expose id or a region in a sovereignty or residency refusal, and that refusal can come before any schema check. Through 0.55.0 `fluid generate iac` ran none. *(since 0.56.0, [forge-cli #1550](https://github.com/Agenticstiger/forge-cli/pull/1550))* It checks the contract against its schema first, and ends with `generate_iac_contract_invalid`, or `contract_version_unsupported` for a version before 0.7. On Google Cloud, a top-level `execution` block alone is passed with a warning. The panel, its plain-text form and the one-line detail now spell each character that is not printable, `\x1b` for an escape or `\u202e` for a bidi control, so it cannot reach the terminal as written. A line break inside a field is kept, and the lines after it are indented under their label, so quoted text cannot start a line at the margin or pose as the next label. Text with such a character is masked for secrets before it is spelled. The panel title is shown as text and never read as markup: a title that quotes `[link=...]` no longer writes a terminal hyperlink, and one that quotes `[/]` no longer stops the error from printing. Plain text prints as before, and the JSON from `as_json()` and `--json` keeps every value as data.
 
 ## Two kinds of error
 
@@ -144,7 +144,7 @@ These classes arrived after the original catalog. Inside a build they print as t
 | `0` | Success |
 | `1` | A typed error reached the top-level handler, whichever class it is. Catalogued errors exit with the code their raise site chose, usually `1` |
 | `2` | An uncaught Python exception (`❌ Unexpected error`; re-run with `--debug` for the traceback), or a catalogued error whose raise site chose 2 |
-| `130` | `fluid apply` interrupted |
+| `130` | `fluid apply` interrupted; *(since 0.56.0, [forge-cli #1539](https://github.com/Agenticstiger/forge-cli/pull/1539))* `fluid policy-apply` and `fluid schedule-sync` too |
 
 No class of this page carries its own exit code. A command that uses other codes says so on its own page: `fluid verify-signature` uses 2 for a configuration error, and `fluid mcp output-port serve` exits 2 on a jurisdiction refusal. *(since 0.31.0, [forge-cli #887](https://github.com/Agenticstiger/forge-cli/pull/887))* It also exits 2 on an `--allow-tools` or `--deny-tools` name that is not an output-port tool.
 

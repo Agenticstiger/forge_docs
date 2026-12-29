@@ -69,11 +69,13 @@ The **workspace root** is the nearest directory, walking up from where a command
 | --- | --- | --- |
 | `workspace.name` | `fluid status` | The `Workspace` line, with the root directory. |
 | `workspace.provider`, `workspace.domain`, `workspace.owner` (`team`, `email`) | `fluid init`, `fluid forge` | Shared defaults pre-filled into new product metadata, so they are not asked again. |
-| `workspace.products_dir` | `fluid init` | Where new products are created, relative to the root. Default `.`. A value that resolves outside the root falls back to the root. |
+| `workspace.products_dir` | `fluid init` | Where new products are created, relative to the root. Default `.`. A value that resolves outside the root falls back to the root. *(since 0.56.0)* A value that is no folder gets a warning. |
 | `workspace.data_product_type_lock` | `fluid forge` | Set with `fluid init --workspace-lock SDP\|ADP\|CDP`. `fluid forge` then rejects a conflicting `--data-product-type`. |
 | `expected-environments` | commands that load a contract with `--env` (shown below with `fluid validate`) | See below. |
 
 The `workspace:` block is optional in the file: the loader also accepts these keys at the top level.
+
+*(since 0.56.0, [forge-cli #1523](https://github.com/Agenticstiger/forge-cli/pull/1523))* A malformed file no longer stops a command: a file, a `workspace` or an `owner` that is not a mapping is no setting, and a warning names a file that is a list or a plain text. A `ref_root` beside the `workspace:` mapping is now read, so it takes effect. When both places set it to different values, the one in the mapping is used and a warning says so.
 
 Three more behaviours depend on the root, not on a key:
 

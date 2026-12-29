@@ -7,7 +7,7 @@ Added in `0.8.0`.
 ## Syntax
 
 ```bash
-fluid schedule-sync --scheduler NAME --dags-dir PATH [--destination URL] [options]
+fluid schedule-sync --scheduler NAME (--dags-dir PATH | --nothing-scheduled PRODUCT_ID) [--destination URL] [options]
 ```
 
 ## Example
@@ -51,7 +51,8 @@ Airflow keys run history on the `dag_id`, so a DAG that moves to an environment-
 | Option | Description |
 | --- | --- |
 | `--scheduler` | One of `airflow`, `mwaa`, `composer`, `astronomer`, `prefect`, `dagster`. Required. |
-| `--dags-dir` | Directory of DAG files to push (typically `dist/artifacts/schedule/`). Required. |
+| `--dags-dir` | Directory of DAG files to push (typically `dist/artifacts/schedule/`). Required, unless `--nothing-scheduled` is given. |
+| `--nothing-scheduled PRODUCT_ID` | *(since 0.56.0, [forge-cli #1536](https://github.com/Agenticstiger/forge-cli/pull/1536))* Push nothing and retire the DAGs of this product and `--env`. See [A product with nothing to schedule](#a-product-with-nothing-to-schedule). |
 
 ### Per-scheduler transport
 
@@ -231,6 +232,21 @@ Before `0.17.0`, an environment's DAGs were written to `<product-id>/` with `dag
 
 With `--delete-scope destination` on a transport that deletes, the whole-destination mirror removes the old directory.
 
+## A product with nothing to schedule
+
+*(since 0.56.0, [forge-cli #1536](https://github.com/Agenticstiger/forge-cli/pull/1536))* When a contract's last scheduled build becomes continuous, manual or a Flink job, the DAG of an earlier run would stay in the scheduler and keep starting runs. `--nothing-scheduled <product-id>` retires it. `fluid ship` passes it at stage 11 for such a contract.
+
+```bash
+fluid schedule-sync --scheduler airflow --nothing-scheduled gold.orders_v1 \
+  --env prod --destination file:///opt/airflow/dags
+```
+
+- It works with `airflow`, `mwaa`, `composer` and `astronomer`, and is refused for `prefect` and `dagster`. `--verify-signature` and the `--airflow-*` flags are refused beside it.
+- `--env` chooses whose DAGs go, so pass it: without it the value is `$FLUID_ENV`, else `dev`.
+- It deletes only with `--scheduler airflow`, on a local path and on `git+ssh://`, where forge can read the files. Only files that carry forge's own mark for that product and environment go. A hand-written file in the same folder stays. A copy of a forge DAG that you edited and that still carries the mark counts as forge's.
+- For any other destination, and for `mwaa`, `composer` and `astronomer`, it prints the step that is left and how to know the files, and you remove them.
+- `--delete-scope none` deletes nothing, and on a local path names the DAGs that stay.
+
 ## The report
 
 *(since 0.31.0, [forge-cli #942](https://github.com/Agenticstiger/forge-cli/pull/942))* When stage 11 of [`fluid ship`](./ship.md) runs, it passes `--report runtime/schedule-sync-report.json`, so a generated pipeline keeps this report there.
@@ -272,6 +288,8 @@ The Jenkins and 7-system templates from `fluid generate ci` self-gate stage 11 o
 1. **Reference-only contract**: stage 3 auto-skipped the schedule emitter.
 2. **Stage 3 was toggled off**: there is no `dist/artifacts/` tree at all.
 3. **Nothing to schedule**: the contract has no `orchestration.engine` and no build with a schedule trigger, so stage 3 emitted no DAG. *(since 0.34.0, [forge-cli #1018](https://github.com/Agenticstiger/forge-cli/pull/1018))* A Spark stream that declares `execution.retries` counts as a build with a schedule.
+
+*(since 0.56.0, [forge-cli #1536](https://github.com/Agenticstiger/forge-cli/pull/1536))* In the third case `fluid ship` now runs stage 11 to retire the product's DAGs, when `SCHEDULER` is an Airflow one and stage 3 has run. With a `git+ssh://` destination it needs access to the repository. It still skips when `SCHEDULER=airflow` has a blank `SCHEDULER_DESTINATION`. With `orchestration.engine: none` it deletes no DAG: on a local path it names those of forge's that stay, and elsewhere it is skipped.
 
 Direct callers of `fluid schedule-sync` still get the strict hard-fail (`schedule_sync_dags_dir_missing`, exit `2`), so typos surface loudly.
 
@@ -360,5 +378,6 @@ fluid schedule-sync \
 
 - Each dispatch needs its tool on `PATH`: `aws` (`s3://` destinations and `mwaa`), `gsutil` (`gs://`), `az` (`az://`), `rsync` (`file://`, `ssh://`, `git+ssh://`), `scp` (`scp://`), `git` (`git+ssh://`), `gcloud` (`composer`), `astro`, `prefect` or `dagster-cloud`. [`fluid doctor`](./doctor.md) does not check for `astro`, `prefect` or `dagster-cloud`. A missing tool fails `schedule-sync` with `schedule_sync_binary_not_on_path` (exit `2`) before anything is pushed, `--dry-run` included.
 - `--dry-run` short-circuits before the subprocess runs and emits the (redacted) planned argv. Nothing about the destination changes.
+- *(since 0.56.0, [forge-cli #1539](https://github.com/Agenticstiger/forge-cli/pull/1539))* A run that Ctrl-C stops exits `130`.
 - Exit codes: `0` = pushed (or dry run complete); `1` = push failure (a subprocess exited non-zero, or the bundle signature did not verify); `2` = config error: a missing or empty `--dags-dir`, a `--dags-dir` that is not product-scoped, an invalid identifier, a bad scheduler choice or destination, or a scheduler binary missing from `PATH`.
 - Path-B schedulers (EventBridge, Snowflake Tasks) apply their schedules inside stage-7 apply via `SchedulePlanner`. Stage 11 is a no-op for those contracts. *([forge-cli #715](https://github.com/Agenticstiger/forge-cli/pull/715), since 0.20.0)* MWAA is not one of them. On `aws`, `fluid apply` refuses a contract that asks it for an MWAA environment (`orchestration.engine: airflow` with an `orchestration.schedule`) with `unsupported_binding`, kind `mwaa-environment-not-emitted`; it used to report success and create none. Run the DAGs on an environment you own and push them with `--scheduler mwaa`; see [MWAA on AWS](../advanced/airflow.md#mwaa-on-aws).

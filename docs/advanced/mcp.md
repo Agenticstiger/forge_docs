@@ -32,8 +32,8 @@ The authoring server advertises these tools. With `--read-only`, the tools marke
 
 | Tool | Mode | What it does |
 | --- | --- | --- |
-| `read_logical_model` | read | Load a `.model.json` sidecar and return the typed logical model |
-| `validate_contract` | read | Validate a Fluid contract or forged model sidecar |
+| `read_logical_model` | read | Load a `.model.json` sidecar and return the typed logical model. *(since 0.56.0, [forge-cli #1551](https://github.com/Agenticstiger/forge-cli/pull/1551))* It leaves out `source_summary.forge_record` |
+| `validate_contract` | read | Validate a Fluid contract or forged model sidecar. *(since 0.56.0, [forge-cli #1523](https://github.com/Agenticstiger/forge-cli/pull/1523))* It runs the contract rules and plugin checks of `fluid validate` too, reads no other file of the workspace and looks up no host name, and a warning names what that leaves unchecked |
 | `diff_models` | read | Compare two logical model sidecars |
 | `search_semantic_memory` | read | *(since 0.31.0, [forge-cli #881](https://github.com/Agenticstiger/forge-cli/pull/881))* Removed. Search the semantic memory namespace for similar prior models |
 | `score_contract_quality` | read | *(since 0.31.0, [forge-cli #881](https://github.com/Agenticstiger/forge-cli/pull/881))* Removed. Score a contract against the forge quality rubric |
@@ -190,6 +190,8 @@ fluid ai setup --source snowflake --name snowflake-prod
 Then an MCP client can call `forge_from_source` with `source: "snowflake"` and `credentials.credential_id: "snowflake-prod"` without receiving raw secrets.
 
 *(since 0.31.0, [forge-cli #881](https://github.com/Agenticstiger/forge-cli/pull/881))* `forge_from_source` is removed, and the catalog read tools take the same `source` and `credentials.credential_id`. *(since 0.31.0, [forge-cli #884](https://github.com/Agenticstiger/forge-cli/pull/884))* The catalog read tools are now one tool, `source_catalog`, which needs both for every `kind` but `adapters`.
+
+*(since 0.56.0)* Inline logins do not lead into the server's own network without a listing. See [Access controls](../cli/mcp.md#access-controls).
 
 ### Certification
 
@@ -626,7 +628,7 @@ To move a filter, write one `policy.authz.rowFilters` entry per principal, with 
 - **Functions that read past the projection are refused on every expose.** `query_sql`, the `query` expressions and the drivers' statement guard refuse the Postgres functions that run a query given as text, the statistics functions (`pg_stat*`, `pgstat*`), and the other functions listed under [Postgres functions that read past the projection](#postgres-functions-that-read-past-the-projection), beside the XML functions. A name or a string written with Unicode escapes is refused too.
 - **The whole statement is checked.** The keyword and character checks and the drivers' statement guard read everything after the leading `SELECT`, including text written directly against the keyword.
 - **On Postgres the filtered projection is a step of its own.** The statement ends the projection with `OFFSET 0`. Postgres can otherwise merge the projection into the caller's statement and evaluate the caller's conditions on rows the filter removes, where a failing cast or a division by zero would tell the caller that such a row exists.
-- **Each Postgres request runs in its own read-only transaction, rolled back at the end.** The shared connection runs in autocommit, where its read-only flag applies to no statement and a session setting that one request changed would stay for the next. The per-request query timeout (`SET LOCAL statement_timeout`) takes effect in that transaction too.
+- **Each Postgres request runs in its own read-only transaction, rolled back at the end.** A connection runs in autocommit, where its read-only flag applies to no statement and a session setting that one request changed would stay for the next. The per-request query timeout (`SET LOCAL statement_timeout`) takes effect in that transaction too.
 - **`query` parenthesises every term of its `WHERE`**, so an `OR` inside a metric-filter or a dimension expression stays inside its own term and the row filter is still ANDed to the result.
 
 #### What a caller a row filter narrows may write in `query_sql`
@@ -816,7 +818,9 @@ All three are in-process (single-replica) and tunable by environment variable. S
 - **Not counted:** a refused input, a missing identity, and an error or a timeout of what is the caller's own (a statement or values in `query` and `query_sql`, a row filter in `sample`), because every client of the port shares the breaker. An engine that only hangs on those calls does not trip it.
 - While it is open, every tool answers `CircuitOpen`, `describe` included.
 
-On PostgreSQL the calls of a port share one connection, and each waits for the one before it. After the connection is lost, the call that finds out still fails and the next one connects again. A PostgreSQL port connects for one call at a time, so when each attempt takes longer than 15 seconds, give the breaker a longer window.
+*(since 0.56.0, [forge-cli #1605](https://github.com/Agenticstiger/forge-cli/pull/1605))* `fluid mcp output-port serve` checks the contract against its schema before it starts, and refuses one that fails it: see [`fluid mcp`](../cli/mcp.md).
+
+*(since 0.56.0, [forge-cli #1569](https://github.com/Agenticstiger/forge-cli/pull/1569))* On PostgreSQL a port opens up to eight connections and keeps two of them. A call that finds none free within ten seconds is told that the database is busy, which does not count as a failure. After a connection is lost, the call that finds out still fails and a later one connects again.
 
 On graceful shutdown (SIGTERM / SIGINT) the gateway drains in-flight calls (up to 5s) before tearing down driver connections.
 

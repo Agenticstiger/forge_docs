@@ -362,7 +362,7 @@ DMM_ODPS_LINEAGE_MODE is not used by fluid publish: lineage comes from the contr
 ## Notes
 
 - The short alias `fluid dmm` is equivalent to `fluid datamesh-manager`.
-- Before any publish, the loaded FLUID contract is validated against the schema matching its declared `fluidVersion`. `--validation-mode strict` aborts on errors; `--validation-mode warn` (the default) logs and proceeds.
+- Before any publish, the loaded FLUID contract is validated against the schema matching its declared `fluidVersion`. *(since 0.56.0, [forge-cli #1523](https://github.com/Agenticstiger/forge-cli/pull/1523))* The contract rules and plugin checks of `fluid validate <contract>` run too. A few findings depend on environment variables where the publish runs. `--validation-mode strict` aborts on errors; `--validation-mode warn` (the default) logs and proceeds.
 - `--validate-generated-contracts` validates generated ODCS companion contracts before PUT. Use it with `--validation-mode strict` when generated catalog contracts should block publish.
 - The `dcs` contract format is marked deprecated; prefer the default `odcs`.
 - For local-only export to ODCS (no publish), see [`fluid odcs`](./odcs.md). For ODPS exports, see [`fluid odps`](./odps.md) and [`fluid odps-bitol`](./odps-bitol.md).

@@ -1,6 +1,6 @@
 # Airflow Integration
 
-Generate Apache Airflow DAGs from a contract. `fluid generate schedule` writes one DAG per scheduled build; each run of the DAG executes `fluid apply` for that build on the Airflow worker. *(since 0.33.0, [forge-cli #966](https://github.com/Agenticstiger/forge-cli/pull/966))* Builds that `builds[].dependencies` link run in one DAG, one task for each build, and a build can run on a dataset trigger: see [Build graphs and dataset triggers](#build-graphs-and-dataset-triggers). The older `fluid generate-airflow` command is deprecated and is described [below](#fluid-generate-airflow-deprecated).
+Generate Apache Airflow DAGs from a contract. `fluid generate schedule` writes one DAG per scheduled build; each run of the DAG executes `fluid apply` for that build on the Airflow worker. *(since 0.33.0, [forge-cli #966](https://github.com/Agenticstiger/forge-cli/pull/966))* Builds that `builds[].dependencies` link run in one DAG, one task for each build, and a build can run on a dataset trigger: see [Build graphs and dataset triggers](#build-graphs-and-dataset-triggers). The older `fluid generate-airflow` command is deprecated and is described [below](#fluid-generate-airflow-deprecated). For the tasks of an `orchestration` section, and for Dagster and Prefect, see [Schedules of hand-declared tasks](#schedules-of-hand-declared-tasks) and [Dagster and Prefect](#dagster-and-prefect).
 
 ## Quick start
 
@@ -36,7 +36,7 @@ Tip: To regenerate after editing the contract: fluid generate schedule
 
 *(since 0.50.2, [forge-cli #1315](https://github.com/Agenticstiger/forge-cli/pull/1315))* A contract whose builds all have such a trigger, or run outside a scheduler, writes no DAG. `fluid generate schedule` prints `No build needs a DAG, so there is nothing to schedule` with the reason for each build, writes no file and exits `0`, also when `--scheduler` is omitted or `orchestration` names only an engine. Through 0.50.1 a `manual`, `event` or `timetable` build got a synthesized nightly task when it was the only kind of build in the contract. With a scheduled build beside it, 0.50.1 already left that build out, without a note. When other builds do get a DAG, the command prints a `Note:` for each build it leaves out. See [`fluid generate schedule`](../cli/generate.md#fluid-generate-schedule) for the output.
 
-*(since 0.50.2, [forge-cli #1315](https://github.com/Agenticstiger/forge-cli/pull/1315))* The renderer makes operators of `provider_action` tasks only. A contract that hand-declares an `orchestration.tasks` entry of another type, such as `bash` or `python`, stops with exit `1`, and the message names the task id and its type. Through 0.50.1 the renderer left such a task out of a DAG that had other tasks, and the command still exited `0`. `fluid validate` passes such a contract, so you see the refusal when you generate the DAG.
+*(since 0.50.2, [forge-cli #1315](https://github.com/Agenticstiger/forge-cli/pull/1315))* The renderer makes operators of `provider_action` tasks only. A contract that hand-declares an `orchestration.tasks` entry of another type, such as `bash` or `python`, stops with exit `1`, and the message names the task id and its type. Through 0.50.1 the renderer left such a task out of a DAG that had other tasks, and the command still exited `0`. `fluid validate` warns about such a task (`ERR_CONTRACT_UNRENDERED_ORCHESTRATION_TASK`), and `--strict` fails on it.
 
 ## What the DAG does
 
@@ -398,6 +398,77 @@ Only a `.py` file that opens with the generated DAG's docstring and sets the sam
 
 `fluid validate` warns about an Airflow task's `buildStepRef` under `orchestration`: it names a `transformations[]` step, and no generated DAG runs one. To run a build after another, list it in `builds[].dependencies`.
 
+## Schedules of hand-declared tasks
+
+A contract with `orchestration.tasks` gets one DAG, `<contract id>_dag.py` (each character other than a letter, digit or `_` becomes `_`), on `orchestration.schedule`, or else on `orchestration.dagConfig.schedule`, in `orchestration.timezone`. *(since 0.56.0)* Airflow reads `dagConfig.schedule` too; through 0.55.0 that DAG ran at 02:00.
+
+| You write | The tasks run |
+|---|---|
+| A cron of five fields, or `hourly`, `daily`, `midnight`, `weekly`, `monthly`, `yearly`, with or without `@` | on it. `@midnight` is 00:00 on every engine |
+| `manual` or `none` *(since 0.56.0)* | only when somebody starts them |
+| `@once` | once, on Airflow only |
+| nothing | every night at 02:00 in the timezone, and the command says so |
+
+*(since 0.56.0)* A schedule or a timezone that cannot be read stops `fluid generate schedule`, `fluid export` and `fluid scaffold-composer` with exit `1`, and no file is written. That includes `fortnightly`, `rate(1 day)`, a cron with six fields or in the AWS form `cron(...)`, and `timezone: Zurich` (write `Europe/Zurich`):
+
+```text
+Error generating schedule artifacts: orchestration.schedule 'fortnightly' is not a five-field cron expression (minute hour day-of-month month day-of-week) or an Airflow preset such as @daily. For tasks that no schedule starts, write manual.
+```
+
+`fluid validate` warns about it, and `--strict` fails. `fluid generate iac` refuses it too for a DAG that it deploys to Cloud Composer. Through 0.55.0 such a value could end up in the file as a nightly run, or as a cron the scheduler could not load.
+
+*(since 0.56.0)* **Make your files again** if the contract says `manual` or `none` (the tasks ran every night until now), sets `dagConfig.schedule` (the Airflow DAG ran at 02:00), or uses `@midnight` with Dagster or Prefect (it ran at 02:00).
+
+The DAG of these tasks has the same DAG id in every environment. To keep two in one Airflow, give each its own:
+
+```bash
+fluid generate schedule contract.fluid.yaml --env dev --dag-id orders_dev --overwrite
+```
+
+*(since 0.56.0)* A contract does not choose the Airflow connection. `fluid generate schedule` refuses `metadata.snowflake_connection_id`: remove the key. Set `FLUID_AIRFLOW_SNOWFLAKE_CONNECTION` where you generate the DAG, for `fluid generate schedule`, `fluid generate artifacts` and `fluid export`; without it the tasks use `snowflake_default`.
+
+## Names of files and DAGs
+
+*(since 0.56.0)* **An id that starts with a digit keeps it.** The file and the DAG id of `orchestration.tasks` for the contract `1orders` are `task_1orders`, as the Dagster job and Prefect flow already were, and not `orders`, which a contract `orders` has too. The DAG of `fluid scaffold-composer`, and a `--dag-id` that starts with a digit, keep it in the same way. `fluid export` keeps `1orders_dag.py`. For a contract with scheduled builds, `fluid generate schedule` refuses such an id, as before: rename the contract. When you make the schedule again, delete the old file (`orders_dag.py`, or `orders.py` from `scaffold-composer`), or Airflow runs the tasks twice. The new DAG starts without the history of the old one.
+
+*(since 0.56.0)* **One contract's schedule does not take another's place.** `gold.garden` and `gold-garden` give the same file name, and so do two contracts with a scheduled build of the same id. Into one folder, `fluid generate schedule --overwrite` now exits `1` for the second, names both contracts and changes nothing, as `fluid export`, and `fluid generate-airflow` and `fluid scaffold-composer` without `--force`, do. They also refuse a DAG whose DAG id another contract's DAG in the folder already has. For Dagster and Prefect, `fluid export` keeps `.` and `-` in the file name, so `gold.garden` and `gold-garden` give two files and nothing is refused.
+
+```text
+Error generating schedule artifacts: shared/load_beds_dag.py is the schedule of the contract 'gold.garden', and the contract 'gold-garden' would be written to the same file. Nothing was changed. If the first one is gone, or is the old name of the second, delete the file. Otherwise write to another folder with -o, or give one of the two builds another id.
+```
+
+If you renamed a contract, delete the file it had under its old id.
+
+**Files forge did not write.** *(since 0.56.0)* `fluid export`, `fluid scaffold-composer` and `fluid generate-airflow` leave such a file, for example a DAG you wrote by hand, and exit `1`. Move it, or write elsewhere; `scaffold-composer` and `generate-airflow` also take `--force`. A DAG that an earlier release of `scaffold-composer` wrote does not name its contract, and is replaced as before. `fluid generate schedule --overwrite` replaces a file that does not say which contract it is for, so give it a folder of its own.
+
+## Dagster and Prefect
+
+`orchestration.engine: dagster` or `prefect` (or `--scheduler`) renders the `provider_action` tasks of `orchestration.tasks` as a Dagster job (`<contract id>_pipeline.py`) or a Prefect flow (`<contract id>_flow.py`). *(since 0.56.0)* `fluid generate schedule` and `fluid export --engine dagster|prefect` write the same job or flow. `export` names the file after the contract id as written (`library.loans_pipeline.py`).
+
+Neither engine starts builds. A contract with scheduled builds and no `orchestration` section is refused:
+
+```text
+Error generating schedule artifacts: The dagster scheduler starts no builds, so these would not run: load_beds. Generate for Airflow (--scheduler airflow), whose DAG runs `fluid apply` on their trigger, or have dagster run `fluid apply --mode amend-and-build --build-id <build>` for each.
+```
+
+*(since 0.56.0)* Both have code for these operations, and each checks its result, so a failed query or function fails its task:
+
+| Cloud | Operations |
+|---|---|
+| AWS | `aws.s3.create_bucket`, `aws.s3.ensure_bucket`, `aws.glue.create_database`, `aws.glue.ensure_database`, `aws.athena.query`, `run_query` and `execute_query` (each with `params.output_location`), `aws.lambda.invoke`; Prefect also `aws.redshift.execute_sql` (with `params.sql`, `params.cluster` and `params.database`) |
+| GCP | `gcp.bigquery.create_dataset`, `query` and `run_query`, `create_bucket` and `ensure_bucket` of `gcp.gcs` or `gcp.storage`, `gcp.pubsub.create_topic` |
+| Snowflake | `query`, `run_query`, `execute_sql`, `execute` and `run` of `snowflake.sql`, `snowflake.query` or `snowflake.snowflake`, with their SQL |
+
+Every other task is refused by its id and its action. `fluid validate` warns about it when the contract names that engine. `fluid export` used to leave such a task out, or write one that did nothing and reported success.
+
+With `engine: dagster` or `prefect` and no tasks, the message says that the orchestration section names no tasks and which builds would not run. The files that start an ingest build are the ones under `.fluid/artifacts/<id>/schedule/`.
+
+**Where the tasks run.** The cloud, project and region come from `exposes[].binding`, then from your environment (`GOOGLE_CLOUD_PROJECT`, `AWS_REGION`, `SNOWFLAKE_DATABASE` and the like). Exposes bound to two clouds, projects or regions are refused by name. For Airflow tasks too, `fluid generate schedule` reads the bindings since 0.56.0; through 0.55.0 it asked for a top-level `provider` that no contract schema has, and refused every task. A Snowflake job or flow logs in with your own user. `fluid generate schedule` writes your `SNOWFLAKE_ACCOUNT` into the file and refuses a contract bound to another account. `fluid export` writes the account that your provider settings give and does not compare it with the binding. To run against another account, make the file again. A dataset or bucket made on GCP is in the region of the job; set `params.location: US` to keep it in `US`.
+
+**Running a Prefect flow.** It needs Prefect 3.2 or later. Connect to a Prefect server and run `python <file>`: it serves the flow on the contract's schedule and timezone. With a work pool, call `.deploy()` instead of `.serve()`. The deployment is named after the contract id, or `<contract id>__<env>` with `--env`. A Snowflake flow reads its user and password from the Prefect `Secret` blocks `snowflake-user` and `snowflake-password`, and the file says how to make them. A task that waits for a failed one does not start; the others finish.
+
+*(since 0.56.0)* **Make your files again.** A Prefect file from an earlier release imports a class that Prefect 3 does not have, and does not start. A Dagster job for Snowflake printed the failing SQL into the run log. A deployment that an earlier Prefect file made stays in Prefect until you delete it. The Dagster and Prefect files of an ingest build, those under `.fluid/artifacts/<id>/schedule/`, passed `--build` to `fluid apply`, which refuses it, so every run failed; the new ones pass `--build-id`.
+
 ## Pushing DAGs to the scheduler
 
 `fluid generate artifacts` writes the schedule artifacts under `schedule/<product-id>/`, and stage 11 of a [generated Jenkins pipeline](./operating-in-ci.md) hands that directory to `fluid schedule-sync`:
@@ -415,6 +486,20 @@ fluid schedule-sync --scheduler airflow --dags-dir dist/artifacts/schedule --des
 `--dags-dir` must contain one directory per product. With the default `--delete-scope product`, a loose file in `--dags-dir` is refused with `schedule_sync_dags_dir_not_product_scoped` and exit code 2, so one product's sync cannot delete another's DAGs. If you generated with `fluid generate schedule`, write into `-o <dags-dir>/<product-id>/` as in the quick start. `schedule-sync` takes no contract argument: it needs `--scheduler` and `--dags-dir`, plus `--destination` for `airflow` and `mwaa`.
 
 *(since 0.37.0)* Add `--airflow-url` and the push waits until Airflow (2 or 3) has parsed every pushed file, and fails the stage on an import error. See [Waiting for Airflow to parse the files](../cli/schedule-sync.md#waiting-for-airflow-to-parse-the-files-since-0-37-0).
+
+### A product with nothing left to schedule
+
+*(since 0.56.0)* When a product's last scheduled build becomes continuous, manual or a Flink job, stage 11 of [`fluid ship`](../cli/ship.md) runs `fluid schedule-sync --nothing-scheduled <product id>`, which pushes nothing and retires the DAGs that forge deployed for that product and `--env`. Only files with forge's own mark for both are deleted; a hand-written file in the folder stays. A DAG made from hand-declared `orchestration.tasks` has no such mark: delete it yourself.
+
+It deletes on a local path and on `git+ssh://`. For the other destinations (S3, GCS, SSH, Azure, MWAA, Composer and Astronomer) it prints the folder and how to know the files. `--delete-scope none` deletes nothing, and on a local path names the DAGs that stay.
+
+```text
+[schedule-sync] DAGs to retire: gold.garden__dev/load_beds_dag.py
+```
+A dry run, or a run that fails, prints `DAGs to retire:`. A real run that succeeds prints `DAGs retired:`.
+
+
+With `orchestration.engine: none` stage 11 deletes nothing: on a local path it names the DAGs that stay, and elsewhere it is skipped. On a local path or `git+ssh://`, the first `fluid ship` with stage 11 after the upgrade to 0.56.0 deletes such DAGs that earlier runs left.
 
 ## Running each build in a container or a pod
 
@@ -510,7 +595,7 @@ See [`fluid apply RELEASE_DIR`](../cli/apply.md#applying-from-a-sealed-release) 
 
 ```dockerfile
 FROM python:3.12-slim
-RUN pip install --no-cache-dir "data-product-forge[local]==0.55.0"
+RUN pip install --no-cache-dir "data-product-forge[local]==0.56.0"
 WORKDIR /workspace
 ```
 
@@ -663,7 +748,7 @@ An `aws` contract that keeps `orchestration.schedule` with `orchestration.engine
 
 *(since 0.31.0, [forge-cli #923](https://github.com/Agenticstiger/forge-cli/pull/923))* `fluid generate-airflow` is an alias of `fluid generate schedule --scheduler airflow`, and one renderer writes both. What changed is on [its page](../cli/generate-airflow.md#what-it-writes). The notes below describe 0.30.1 and earlier.
 
-`fluid generate-airflow` still runs, and prints a warning that points at its replacement:
+`fluid generate-airflow` still runs, and prints a warning that points at its replacement. *(since 0.56.0)* It leaves a file forge did not write, unless you pass `--force`:
 
 ```bash
 fluid generate-airflow contract.yaml -o dag.py --dag-id my_pipeline --schedule "0 * * * *"
@@ -798,6 +883,12 @@ gsutil cp customer_360_pipeline_dag.py $BUCKET/dags/
 ```
 
 Create the environment with the image version your organisation supports (`gcloud composer environments create my-env --location us-central1 --image-version <composer-image-version>`). The worker also needs `FLUID_PROJECT_DIR`, the `fluid` CLI and the product checkout; see [What the DAG does](#what-the-dag-does).
+
+### `fluid scaffold-composer`
+
+[`fluid scaffold-composer`](../cli/scaffold-composer.md) writes one Composer DAG into `--out-dir`. *(since 0.56.0)* It runs when the contract says: a build's `trigger.schedule`, else `trigger.cron`, with presets, day names and the timezone. `orchestration.schedule` and its timezone count when no build names a schedule, or when that section also declares the tasks. Through 0.55.0 it read `cron` only, so a contract with `schedule` ran at 02:00.
+
+It refuses builds on different schedules and a build that runs when a dataset updates (`fluid generate schedule` writes a DAG for each), and what `generate schedule` refuses, such as `daily` without the `@` in a build's trigger (`orchestration.schedule: daily` is accepted). Six-field crons and Quartz day forms (`15W`, `L-3`, `5L`) are refused too. Run it again for a contract that uses `schedule`, `timezone` or `orchestration.schedule`.
 
 ## Local Airflow testing
 

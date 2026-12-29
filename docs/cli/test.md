@@ -29,18 +29,20 @@ fluid test contract.fluid.yaml
 │ 2    │ ✅     │ Provider connection    │ OK                                  │
 │ 3    │ ✅     │ Binding configuration  │ OK                                  │
 │ 4    │ ✅     │ Resource exists        │ 1 exposed resource(s) found         │
-│ 5    │ ⚠️     │ Schema fields          │ 1 warning(s)                        │
+│ 5    │ ✅     │ Schema fields          │ All fields match                    │
 │ 6    │ ✅     │ Row count / SLA        │ OK                                  │
 │ 7    │ ⚠️     │ Quality tests          │ amount_not_negative — min value of  │
 │      │        │                        │ 'amount' is -45.25                  │
 │ 8    │ ⚠️     │ Metadata / governance  │ 1 info/warning(s)                   │
 └──────┴────────┴────────────────────────┴─────────────────────────────────────┘
 
-✅ 5 passed  |  3 warned  |  0 error(s)  |  2 warning(s)  |  0.23s
+✅ 6 passed  |  2 warned  |  0 error(s)  |  1 warning(s)  |  0.23s
 Data-quality rules: 1/2 passed
 ```
 
 The exit code is `0`: the one failing rule has severity `warn`. Change that rule's severity to `error` and the same run exits `1`. [Add quality rules](./tasks/add-quality-rules.md) walks through how each severity and rule type behaves.
+
+**Required columns of a local file.** *(since 0.56.0, [forge-cli #1531](https://github.com/Agenticstiger/forge-cli/pull/1531))* `fluid test` judges a required column of a local expose by its data. A column without a null is no finding. A column with nulls is an error that names the column and how many. A CSV or JSON file cannot say that a column holds no null, and forge reads no such rule from a Parquet file, so up to 0.55.0 every required column of a local expose drew a warning that it "has incorrect mode", and a null in one drew nothing more. Fill the column in the build, or declare it with `required: false`.
 
 The local provider reads the data with DuckDB. If the `duckdb` package is missing (`pip install 'data-product-forge[local]'` installs it), check 3 fails with `duckdb package is required for local validation`.
 
@@ -52,7 +54,7 @@ The local provider reads the data with DuckDB. If the `duckdb` package is missin
 | `--provider` | Override the provider (`gcp`, `snowflake`, `aws`, `local`). Like every provider name, it must be registered in your install. |
 | `--project`, `--region` | Override the project / account ID or region from the contract. |
 | `--server` | Provider connection string or identifier, such as a Snowflake account locator. |
-| `--strict` | Exit `1` on any warning. In the example above `--strict` exits `1`. *(since 0.22.0, [forge-cli #734](https://github.com/Agenticstiger/forge-cli/pull/734))* With `--env`, an overlay patch that lands on another entry is such a warning, shown as an "Environment overlay" row; see [`fluid validate`](./validate.md#env-and-environment-overlays). `--engine soda` does not read `--strict`. |
+| `--strict` | Exit `1` on any warning. In the example above `--strict` exits `1`. *(since 0.22.0, [forge-cli #734](https://github.com/Agenticstiger/forge-cli/pull/734))* With `--env`, an overlay patch that lands on another entry is such a warning, shown as an "Environment overlay" row; see [`fluid validate`](./validate.md#env-and-environment-overlays). `--engine soda` does not read `--strict`. *(since 0.56.0, [forge-cli #1523](https://github.com/Agenticstiger/forge-cli/pull/1523))* With `--env`, an environment that is none of the contract's environments is such a warning too, when the contract has overlay files or an `environments` block. `dev` and the name of a platform the base contract binds to pass. |
 | `--no-data` | Skip live data validation: structure-only checks. Checks 4 to 7 print `not checked (--no-data)`. |
 | `--output` | `text` (default), `json`, or `junit`. |
 | `--output-file` | Write the report to a file instead of stdout. |
@@ -256,6 +258,8 @@ A rule declared with no band is never counted as passed. An engine's own error t
 `fluid validate` adds one note per `contract.quality[]` rule (event `contract_quality_expression`) saying where `fluid test` runs it, and a warning, not a note, when an error-severity rule can never run on its platform. `fluid validate --strict` therefore fails for a Snowflake, AWS or other contract with an error-severity `quality[]` rule, and for a reference `fluid test` cannot resolve in the workspace.
 
 A product whose rules fail, or cannot run, now exits `1` at `error` or `critical`. Through 0.47.0 such a rule was read as passed and left out of the checks, so a contract whose `quality[]` rules all failed still exited `0`.
+
+*(since 0.56.0)* A rule is judged on the declared file when that file is there, also when its name holds `*`, `?` or `[`, which DuckDB reads as a pattern. DuckDB reads such a file through a link with a plain name in a private temporary folder. Such a name can still fail the check of the binding, and `fluid test` then ends with exit 1: give the file a plain name. Where no link can be made, or the name also holds a backslash, the rules of a check that reads other files too are not executed.
 
 ### Condition rules
 
@@ -486,7 +490,7 @@ fluid test contract.fluid.yaml --engine soda --datasource warehouse --output jun
 - Forge renders the contract's quality rules to **SodaCL**, then shells out to the `soda` binary.
 - The binary is resolved from `$SODA_EXECUTABLE`, then `PATH` — if neither resolves, the command fails with an install hint instead of a stack trace.
 - `--datasource` names the Soda data source and is required in this mode. Without it the command exits with `--datasource is required when --engine soda is set`.
-- `--output junit` writes JUnit XML that drops straight into a CI test report. A failing rule becomes a `<failure>` with `type="DataQualityFailure[warn]"` (or the rule's own severity), and the `expected` and `actual` values in its body.
+- `--output junit` writes JUnit XML that drops straight into a CI test report. *(since 0.56.0, [forge-cli #1561](https://github.com/Agenticstiger/forge-cli/pull/1561))* A character in a contract, an error or Soda's output that XML does not allow is spelled out, so a CI server can read the file. A failing rule becomes a `<failure>` with `type="DataQualityFailure[warn]"` (or the rule's own severity), and the `expected` and `actual` values in its body.
 - Soda's `stderr` is secret-redacted before it is printed or embedded in a JUnit failure body.
 - A rule with no SodaCL equivalent is listed and not checked, and the command exits `1`. *(since 0.47.0, [forge-cli #1244](https://github.com/Agenticstiger/forge-cli/pull/1244))* More rules have none: an `anomaly_detection` rule over several columns, which 0.46.0 lowered to `min(<column>) >= <threshold>` for each column, text and timestamp columns included, and an `accuracy` rule, or an `anomaly_detection` rule over one column, over a column the schema declares as text, date, time, timestamp, boolean or binary. An `accuracy` list over numeric columns is still lowered, one check per column. With every rule unmapped, no scan runs:
 

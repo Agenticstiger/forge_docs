@@ -62,7 +62,7 @@ exposes:
 | `fluid policy-check` | Lints sensitivity, access control, data quality, lifecycle and schema evolution. A column tagged `pii` or `phi` with no `policy.privacy.masking` entry is a critical finding, and the command exits 1 | No |
 | `fluid generate iac` / `fluid apply` | Emit (and, for `apply`, provision) the native resources in the [per-cloud table](#what-gets-emitted-per-cloud). On AWS, GCP and Snowflake they also refuse an out-of-policy region | `apply` only |
 | `fluid verify` | Checks the live platform against what apply derived: column restrictions, and on 0.7.6 retention and encryption; masked columns hold treated values | Reads only |
-| `fluid policy-compile` | Writes `accessPolicy.grants` as provider-shaped bindings JSON, for review | No |
+| `fluid policy-compile` | Writes `accessPolicy.grants` as provider-shaped bindings JSON, for review. On Google Cloud *(since 0.56.0, [forge-cli #1538](https://github.com/Agenticstiger/forge-cli/pull/1538))* it lists what `fluid apply` deploys, restricted-column readers included | No |
 | `fluid policy-apply` | Enforces nothing on any provider as of 0.18.1 (see [below](#fluid-policy-apply-enforces-nothing)) | No |
 
 ## `accessPolicy.grants[]`
@@ -112,7 +112,7 @@ The field is in fluid-schema 0.7.5, and `fluid apply` enforces it at 0.7.5:
 
 - A column named in any restriction is restricted. `deny` keeps the named principal off those columns; `allow` makes them readable only by the principals an `allow` names.
 - A deny beats an allow, and a restriction never grants access. The readers are the expose's readers: on GCP the `accessPolicy` read grantees plus the expose's `policy.authz.readers`, on AWS the Lake Formation `SELECT` grantees.
-- A restriction on an expose with no reader is refused: on GCP as `column-restriction-no-readers`, on AWS when the binding has no Lake Formation grants (`column-restriction-unenforceable`). A policy tag with no reader would lock the columns for everyone.
+- A restriction on an expose with no reader is refused: on GCP as `column-restriction-no-readers`, on AWS when the binding has no Lake Formation grants (`column-restriction-unenforceable`). A policy tag with no reader would lock the columns for everyone. *(since 0.56.0, [forge-cli #1529](https://github.com/Agenticstiger/forge-cli/pull/1529))* On BigQuery, two tables whose names would give restricted columns one policy tag are refused by `fluid validate`, `fluid plan` and `fluid apply`. Rename one of them.
 
 On AWS, `fluid validate` refuses the restriction when the binding declares no Lake Formation grants:
 
@@ -233,7 +233,7 @@ What `fluid apply` and `fluid generate iac` write for each field. The AWS and GC
 | `policy.authz.columnRestrictions` | Each Lake Formation `SELECT` grant excludes the restricted columns its principal may not read | Data Catalog taxonomy per product and dataset, a policy tag per set of restricted columns, `categoryFineGrainedReader` for exactly the allowed readers; with `access: mask`, a BigQuery data policy and masked readers *(since 0.19.0, `fluidVersion: "0.7.6"`)* | A masking policy per restricted column; `deny` reads as `NULL` *(since 0.51.0)* |
 | `policy.privacy.masking` | Applied at landing by the DuckDB runner; no Lake Formation object | Applied at landing by the DuckDB runner; no BigQuery data policy | Refused by `fluid validate`, `fluid plan`, `fluid generate iac` and `fluid apply`; use `columnRestrictions` with `access: mask` *(since 0.51.0)* |
 | Row-level security | `binding.governance.lakeFormation` data cells filters | BigQuery row access policies from `policy.authz.rowFilters` *(since 0.19.0, `fluidVersion: "0.7.6"`)* | One row access policy per table, from `policy.authz.rowFilters` *(since 0.51.0)* |
-| `lifecycle {retention, expire: true}` (0.7.6) | S3 lifecycle rule on the binding's prefix | Daily partitions that expire `retention` after their day | Not read; `fluid validate` passes it with no note |
+| `lifecycle {retention, expire: true}` (0.7.6) | S3 lifecycle rule on the binding's prefix | Daily partitions that expire `retention` after their day | A storage lifecycle policy that deletes rows older than `retention`. It needs `binding.location.partitionBy`, and `--allow-data-loss` on the first apply that attaches it *(since 0.56.0, [forge-cli #1567](https://github.com/Agenticstiger/forge-cli/pull/1567))* |
 | `binding.encryption.kms` (0.7.6) | SSE-KMS with a product key, an alias or an ARN | Cloud KMS key ring and key per dataset, 90-day rotation | Refused by `fluid validate`, `fluid plan`, `fluid generate iac` and `fluid apply`: a customer's own key is set up for the whole account, not on a table *(since 0.51.0)* |
 
 `fluid verify` checks column restrictions, retention and encryption on the live platform for AWS and GCP. As of 0.18.1 it does not check dataset grants. *(since 0.50.2, [forge-cli #1313](https://github.com/Agenticstiger/forge-cli/pull/1313), [forge-cli #1324](https://github.com/Agenticstiger/forge-cli/pull/1324))* On Snowflake it reads back a table's grants, masking policies and row access policy, for what the contract declares, and its attribution tags when the contract declares one of those: [Grants, policies and tags](../cli/verify.md#grants-policies-and-tags). [Governance parity](./governance-parity.md) sets the two clouds side by side, with what `fluid verify` checks on each and what has been measured against a real account. Per-cloud detail: [GCP](../providers/gcp.md#column-restrictions-policy-tags), [AWS](../providers/aws.md#accesspolicy-on-aws) and [Snowflake](../providers/snowflake.md#snowflake-native-security). To tag columns and see masking land, follow [tag PII](../recipes/tag-pii.md).
@@ -282,7 +282,7 @@ fluid policy-apply runtime/policy/bindings.json --mode enforce
 
 *(since 0.33.0, [forge-cli #993](https://github.com/Agenticstiger/forge-cli/pull/993))* A table that Lakekeeper catalogs is the exception: `fluid policy-apply` reads its grants in Lakekeeper and, with `--mode enforce`, changes them. See [Lakekeeper tables](../cli/policy-apply.md#lakekeeper-tables).
 
-For acquisition contracts it still registers retention, alerting and cost policies under `.fluid/policies/<contract-id>/` for the acquisition runtime. `fluid policy-compile` maps `write` to `roles/bigquery.dataOwner` in its GCP bindings JSON, while `fluid apply` grants `roles/bigquery.dataEditor`; the table above is what apply provisions.
+For acquisition contracts it still registers retention, alerting and cost policies under `.fluid/policies/<contract-id>/` for the acquisition runtime. *(since 0.56.0, [forge-cli #1538](https://github.com/Agenticstiger/forge-cli/pull/1538))* The GCP entries of `fluid policy-compile` come from the module `fluid apply` deploys: `write` on a table is `roles/bigquery.dataEditor`, and principals read as `user:ana@example.com`. A contract that apply refuses there has no GCP entry, and a warning says why. Earlier releases listed `write` as `roles/bigquery.dataOwner`.
 
 ### When `policy-compile` or `policy-apply` fails
 

@@ -22,9 +22,11 @@ end-to-end demo, and error reference.
 For the seven catalogs, `from-source` reads tables and their columns. It does not read
 lineage, business glossaries or column tags (on Snowflake a column tag is read as a tag of its
 table), and it writes no
-sensitivity policy (`agentPolicy`). Relationships are guessed from
-column names that end in `_id`; declared foreign keys are not used.
-Views are not read from Snowflake or BigQuery. A table or product that carries a domain fails the run, see each page. Database sources (`--uri`) are different: they keep declared foreign keys, ignore `--technique` and write no audit event.
+sensitivity policy (`agentPolicy`). *(since 0.56.0, [forge-cli #1590](https://github.com/Agenticstiger/forge-cli/pull/1590))* The declared foreign keys of Snowflake and
+BigQuery are used first. Other relationships are guessed from column names that end in `_id`,
+and the run names those. A column classification that the source reads is kept as the label
+`catalogClassification`. *(since 0.56.0, [forge-cli #1542](https://github.com/Agenticstiger/forge-cli/pull/1542))* A domain that the source reads is the contract's `domain`.
+Views are not read from Snowflake or BigQuery. Database sources (`--uri`) are different: they keep declared foreign keys, ignore `--technique` and write no audit event.
 
 ## Supported catalogs
 
@@ -32,10 +34,10 @@ Views are not read from Snowflake or BigQuery. A table or product that carries a
 |---|---|---|
 | [Snowflake Horizon](snowflake.md) | Base tables, columns, comments, table owner, object tags on tables | `pip install "data-product-forge[snowflake]"` |
 | [Databricks Unity](unity.md) | Tables, columns, comments, table owner, column classifications | `pip install "data-product-forge[databricks]"` |
-| [BigQuery](bigquery.md) | Base tables, columns, descriptions, table labels, primary keys | `pip install "data-product-forge[gcp]"` |
-| [Dataplex](dataplex.md) | Fails in 0.53.0, see the page. Use BigQuery for BigQuery tables. | `pip install "data-product-forge[gcp]"` |
+| [BigQuery](bigquery.md) | Base tables, columns, descriptions, table labels, primary and foreign keys | `pip install "data-product-forge[gcp]"` |
+| [Dataplex](dataplex.md) | Tables, columns, dataset, description | `pip install "data-product-forge[gcp]"` |
 | [AWS Glue](glue.md) | Tables, columns, partition columns, comments, table parameters, Lake Formation tags | `pip install "data-product-forge[aws]"` |
-| [DataHub](datahub.md) | Dataset properties, schema, ownership, tags. See the naming limit on the page. | `pip install "data-product-forge[datahub]"` |
+| [DataHub](datahub.md) | Dataset properties, schema, ownership, tags | `pip install "data-product-forge[datahub]"` |
 | [Data Mesh Manager](datamesh-manager.md) | Data products, owner, domain, columns of the first output port | already in core deps (REST over `httpx`) |
 
 Combined: `pip install "data-product-forge[catalogs]"` installs every
@@ -127,6 +129,18 @@ the file. `from-source` needs the same variable to read them from there.
    writes one audit event, and so does each successful catalog read by
    `source_catalog`, under `~/.fluid/store/audit/`. The events carry no
    password or token fields. *(since 0.31.0, [forge-cli #881](https://github.com/Agenticstiger/forge-cli/pull/881))* `fluid memory` is removed; read the audit files in that directory.
+
+::: warning A saved source signs in as it was saved
+*(since 0.56.0)* With `--credential-id`, a command signs in as the source was saved, or it stops and names what is in its way:
+
+- **Databricks Unity:** `DATABRICKS_AUTH_TYPE` no longer replaces a saved token, and `google_id` with a key file signs in with that file. `DATABRICKS_GROUP_ID` or `DATABRICKS_DISCOVERY_URL` stops a saved OAuth client. A source that names an account (`...gserviceaccount.com`) still impersonates it with this machine's Google login.
+- **AWS Glue:** any other login that boto3 would find first stops a source with `instance_profile`, `sso` or `iam_role`; `iam_key` is not affected, and Lambda, ECS and EKS roles work as before. A source with `iam_role` and no profile stops where AWS keys or another `AWS_PROFILE` are set, and `instance_profile` stops there too and where the default profile has a login. Save the source with `iam_role` and a `profile_name`, unset the variable, or name no source. A source whose named profile holds no login of its own no longer reads with the role of the machine: save it with `instance_profile`.
+- **DataHub:** a netrc login for the server stops it, a `default` entry too, and so does a `server` that is no `http(s)` address, such as `__from_env__`. A source with `none` also stops where `DATAHUB_AUTH_TYPE` or `DATAHUB_CLIENT_CERT_PATH` is set.
+- **Data Mesh Manager:** an `auth_method` other than `api_key` stops it.
+- A field in `~/.fluid/sources.yaml` that is not known, that the `auth_method` does not use, or that stands beside `config` is named and stops it. `description` may hold a note.
+
+`adc`, `oidc`, `azure_ad` and Snowflake's `sso` use a login of this machine by definition. That does not change.
+:::
 
 ## Auto-detection: `fluid ai status` lists what you have
 

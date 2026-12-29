@@ -85,6 +85,12 @@ The flags take `source_catalog` whole: they cannot allow one `kind` and deny ano
 
 Each tool carries an MCP `inputSchema`, so clients can offer typed autocomplete and validate arguments before dispatch. The tool catalog is in the [Advanced MCP server guide](../advanced/mcp.md#authoring-tools).
 
+*(since 0.56.0, [forge-cli #1523](https://github.com/Agenticstiger/forge-cli/pull/1523))* `validate_contract` checks what `fluid validate <contract>` checks: the schema, the contract rules and the plugin checks. Up to 0.55.0 it ran the schema check only. It reads no other file of the workspace and looks up no host name, and a warning names what that leaves unchecked.
+
+*(since 0.56.0, [forge-cli #1551](https://github.com/Agenticstiger/forge-cli/pull/1551))* `read_logical_model` leaves out `source_summary.forge_record`, the full record of a forge.
+
+*(since 0.56.0)* With `--allow-inline-credentials`, an address that is not public, this machine included, is refused unless the operator lists the host in `FLUID_ACQUISITION_DEPLOYMENT_HOST_ALLOWLIST` in the environment of the server, such as `catalog.example.com`, or its parent domain; for this machine list `localhost` or `127.0.0.1` as the caller writes it, without a port. The address of a cloud's metadata service is refused, listed or not, and the rule holds for a redirect. The server looks the name up itself, also behind a proxy; if it uses one, a listed `https` address of a Data Mesh Manager belongs in `NO_PROXY` too. An inline Snowflake login names its `account` as a plain identifier, such as `myorg-myaccount`. Saved sources, and servers without the option, work as before.
+
 ### Serve over HTTP
 
 *(since 0.31.0, [forge-cli #879](https://github.com/Agenticstiger/forge-cli/pull/879))*
@@ -204,9 +210,12 @@ Loads the engine driver for one expose and runs its `health_check` (a cheap `SEL
   contract: /work/demo/contract.fluid.yaml
   binding:  local/csv → customer_segments
   tools:    describe, sample, query
+  ✓ contract_valid: passes its schema
   ✓ driver_load: duckdb
   ✓ engine_health: duckdb-ok
 ```
+
+*(since 0.56.0, [forge-cli #1605](https://github.com/Agenticstiger/forge-cli/pull/1605))* `doctor` checks the contract against its schema first (`contract_valid`). A contract that fails it shows `✗ contract_valid:` with the errors, and `doctor` exits `1`. `list` shows the exposes as before.
 
 With several exposes and no `--expose-id`, the check fails with `Contract has 2 exposes; pass --expose-id to pick one` and lists the available ids.
 
@@ -214,6 +223,46 @@ With several exposes and no `--expose-id`, the check fails with `Contract has 2 
 
 ```bash
 fluid mcp output-port serve <contract> [options]
+```
+
+*(since 0.56.0, [forge-cli #1605](https://github.com/Agenticstiger/forge-cli/pull/1605))* `serve` checks the contract against its schema before it starts, with its `--env` overlay, offline, for both transports. A contract that fails stops the start, before a port, an engine or an audit file is opened. So does an `exposeId` that the contract uses twice. What stops only a build or an apply, such as a bucket written as an address or two builds with one connector name, does not stop the port. It exits `1` and prints each error on stderr:
+
+```text
+fluid mcp output-port: refusing to serve: this contract does not pass the schema check:
+  - exposes[0].binding.location: Additional properties are not allowed ('dbFile' was unexpected)
+  Name dbFile in binding.properties.
+  Run `fluid validate` for the full report.
+```
+
+A contract that uses a key its `fluidVersion` does not know is refused. Raise `fluidVersion` and run `fluid validate` with the `--env` you serve with, before you upgrade a gateway that starts by itself.
+
+| `fluidVersion` | First knows |
+| --- | --- |
+| `0.7.7` (preview) | `relationships` in `semantics`, `audience` and `clearance` of a consumer |
+| `0.7.6` | `policy.authz.rowFilters` |
+| `0.7.5` | `workgroup`, `namespace` and `warehouse` in `binding.location` |
+| `0.7.4` | `mcp` in an expose, and the formats `postgres_table`, `athena_table` and `glue_table`. On Postgres, the format `table` passes in no version: write `postgres_table`. |
+| `0.7.2` | `semantics` in an expose |
+
+A DuckDB database file has another place in the contract. `dbFile` and `attach` are now read from `binding.properties`, not `binding.location`. Move them together with the upgrade, because an earlier version does not read them there. A relative path counts from the folder the server is started in. `attach` files are checked against `--readable-paths` and not used yet. `binding.location.outputLocation` is refused too: set the variable `ATHENA_OUTPUT_LOCATION`.
+
+```yaml
+# Before
+binding:
+  platform: local
+  format: other
+  location:
+    table: loans
+    dbFile: library.duckdb
+
+# After
+binding:
+  platform: local
+  format: other
+  location:
+    table: loans
+  properties:
+    dbFile: library.duckdb
 ```
 
 The only positional argument is the **path to a FLUID contract YAML**: a flat contract, or the root file of a contract composed with [`$ref`](../concepts/contract-refs.md), whose references are resolved (see [fragment-first contracts](../advanced/mcp.md#fragment-first-contracts) for the authoring tools that take a `contract_path`). An individual fragment file is not a contract: `fluid mcp output-port list fragments/exposes/<id>.yaml` printed `No exposes in ...` and exited `0`.
@@ -245,10 +294,10 @@ fluid mcp output-port serve ./contract.fluid.yaml \
 | `--env ENVIRONMENT` | none | Environment overlay name passed to the contract loader so per-environment overrides apply (matches `fluid plan` / `fluid apply`). |
 | `--allow-tools TOOL[,TOOL...]` | all | Allowlist of tool names. Tools outside the list are blocked **and hidden** from `tools/list`. |
 | `--deny-tools TOOL[,TOOL...]` | none | Blocklist of tool names. Evaluated **before** `--allow-tools` so denial wins. |
-| `--readable-paths PATH[,PATH...]` | contract dir | Filesystem roots the server may read from. Every filesystem reference in the served binding (`location.path`, `location.attach`, `location.dbFile`) must resolve, after symlinks are followed, under one of the roots, or the tool call fails with `UnsupportedBindingError`. Passing the flag replaces the default root; it does not add to it. Defaults to the directory of the contract argument. See [Data outside the contract directory](#data-outside-the-contract-directory). |
+| `--readable-paths PATH[,PATH...]` | contract dir | Filesystem roots the server may read from. Every filesystem reference in the served binding (`location.path`, and `properties.dbFile` and `properties.attach`, which were in `location` up to 0.55.0) must resolve, after symlinks are followed, under one of the roots, or the tool call fails with `UnsupportedBindingError`. Passing the flag replaces the default root; it does not add to it. Defaults to the directory of the contract argument. See [Data outside the contract directory](#data-outside-the-contract-directory). |
 | `--allow-sql` | OFF | Enable the free-form `query_sql` tool. Even when on, every statement passes through the SQL-safety allowlist. Use only with trusted internal copilots. |
 | `--max-sample-rows N` | `100` | Hard cap on rows returned by `sample`. Asking for more silently returns the cap. |
-| `--query-timeout-seconds SEC` | `60` | Statement timeout passed to the engine driver where supported (Snowflake, BigQuery). |
+| `--query-timeout-seconds SEC` | `60` | Statement timeout passed to the engine driver where supported (Snowflake, BigQuery, PostgreSQL, Athena). |
 | `--transport {stdio,http}` | `stdio` | MCP transport. `stdio` for desktop tool integrations; `http` for MCP over HTTP on `--host:--port` (see the note below this table). *(since 0.15.0)* A contract that pins `sovereignty.jurisdiction` without `crossBorderTransfer: true` **refuses to serve over `stdio`** and exits 2: a pipe carries no headers, so no credential can supply the verified caller jurisdiction the gate needs. Serve it over HTTP with JWT auth, the one mode whose verified claims can carry a jurisdiction: [caller-jurisdiction enforcement](../advanced/mcp.md#caller-jurisdiction-enforcement-since-0-15-0). |
 | `--host HOST` | `127.0.0.1` | Bind host for `--transport http`. |
 | `--port PORT` | `8765` | Bind port for `--transport http`. |
@@ -268,6 +317,8 @@ fluid mcp output-port serve: --deny-tools names no such tool: sampel.
 Correct the spelling, or drop the name.
 
 *(since 0.31.0, [forge-cli #879](https://github.com/Agenticstiger/forge-cli/pull/879))* `--transport http` serves MCP Streamable HTTP at `http://<host>:<port>/mcp`. Up to 0.30.1 it served HTTP+SSE, and clients connected at `/sse`. A `--host` other than loopback now needs auth, and `--port` takes `1` to `65535`. See [The HTTP transport](#the-http-transport).
+
+*(since 0.56.0, [forge-cli #1569](https://github.com/Agenticstiger/forge-cli/pull/1569))* Calls on a PostgreSQL output port run side by side. A port opens up to eight connections and keeps two of them. A call that finds none free within ten seconds is told that the database is busy, and that does not count as a failure of the database. A role with a lower `CONNECTION LIMIT` works too: its calls wait for each other, ten seconds at most. `sample` and the read of column types stop at the port's statement timeout. The first calls on a DuckDB, Snowflake, BigQuery or Athena port can also arrive together, and `query` reads a column named like a reserved word, such as `order`. A question that names a column called like a statement, such as `show` or `update`, is still refused, and no longer stops questions about the other columns.
 
 ### Serving a consumer: `--consumer`
 

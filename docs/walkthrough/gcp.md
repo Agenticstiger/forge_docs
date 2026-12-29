@@ -2,7 +2,7 @@
 
 **Time:** 20 minutes  
 **Difficulty:** Intermediate  
-**Prerequisites:** GCP account, gcloud CLI, Python 3.10+, [OpenTofu](https://opentofu.org/docs/intro/install/) (`tofu`) on your `PATH` (or pass `--ensure-opentofu` to `fluid apply`)
+**Prerequisites:** GCP account, gcloud CLI, Python 3.11+, [OpenTofu](https://opentofu.org/docs/intro/install/) (`tofu`) on your `PATH` (or pass `--ensure-opentofu` to `fluid apply`)
 
 <CliCast
   src="/forge_docs/demos/gcp-quickstart.svg"
@@ -702,7 +702,7 @@ The function runs as `ingestion@...`, the account named in the contract's `acces
 
 ### Option 2: Apache Airflow
 
-`fluid generate schedule` generates Airflow, Dagster and Prefect artifacts from a contract's `builds[]` and `orchestration` block. *(since 0.55.0, [forge-cli #1504](https://github.com/Agenticstiger/forge-cli/pull/1504))* The Dagster and Prefect artifacts cover BigQuery datasets and queries only. The contract on this page has neither: the ingestion is outside the contract, and `fluid generate schedule contract.fluid.yaml` asks for `orchestration.engine` or `--scheduler`; with `--scheduler airflow` it stops with `Contract missing 'orchestration' section`. When your contract declares builds, follow [Declarative Airflow integration](./airflow-declarative.md). The older `fluid generate-airflow` command still runs; it prints `Note: 'generate-airflow' is deprecated. Use 'fluid generate schedule --scheduler airflow' instead.`
+`fluid generate schedule` generates Airflow, Dagster and Prefect artifacts from a contract's `builds[]` and `orchestration` block. *(since 0.56.0, [forge-cli #1554](https://github.com/Agenticstiger/forge-cli/pull/1554) and [forge-cli #1556](https://github.com/Agenticstiger/forge-cli/pull/1556))* The Dagster and Prefect artifacts run a fixed set of `provider_action` operations on GCP (BigQuery datasets and queries, Cloud Storage buckets, Pub/Sub topics), AWS and Snowflake. The contract on this page has none: the ingestion is outside the contract, and `fluid generate schedule contract.fluid.yaml` asks for `orchestration.engine` or `--scheduler`; with `--scheduler airflow` it stops with `Contract missing 'orchestration' section`. When your contract declares builds, follow [Declarative Airflow integration](./airflow-declarative.md). The older `fluid generate-airflow` command still runs; it prints `Note: 'generate-airflow' is deprecated. Use 'fluid generate schedule --scheduler airflow' instead.`
 
 ---
 
