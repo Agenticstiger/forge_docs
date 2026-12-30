@@ -2509,6 +2509,12 @@ holds each of them with its way out.
   `fluid validate --list-versions` prints, such as `fluidVersion: "0.7.6"`, or upgrade
   `data-product-forge`. Take a `requiredExtensions` entry out only if whoever wrote the contract
   agrees that the part may be ignored. See [Schema versions](./cli/validate.md#a-version-this-cli-does-not-know).
+- **An acquisition build that masks nothing, although its output declares `policy.privacy.masking`.**
+  This holds for `dlt`, `meltano`, `airbyte`, `debezium` and `kafka-connect` on every target.
+  Before, a note was printed and the column was stored in clear. Way out: do what the last sentence
+  of the refusal says. Then look at what such a build has filled already, because those columns are
+  there as the source has them. See
+  [masking at landing](./advanced/source-aligned-acquisition.md#masking-at-landing).
 - **A DuckDB build with `quality.onError: abort_run`,** when a record fails a gate of severity
   `error`. The run fails before the table is written, the position does not move and no dead-letter
   file is made. Before, the record went to that file and the run exited `0`. Way out: set

@@ -1415,7 +1415,9 @@ Platform-native dynamic masking, such as a BigQuery policy tag that masks at que
 
 *(since 0.56.0)* **Several outputs.** A `duckdb` build treats all its rows with the `policy.privacy.masking` rules of its first output. An output with a rule that the first one does not have in the same form is refused by `fluid validate`, `plan`, `apply` and `generate iac`, before anything is read, and so is a later output with a `scale`, `shift` or `permute` rule. Give each masked output a build of its own.
 
-**Local outputs of `dlt`, `meltano` and `airbyte`.** These engines land the rows as the source has them, so a build that writes a local output with masking is refused: land it with a `duckdb` build. A build that may treat the columns itself (a dlt `source_module`, `stream_maps`, dbt, Spark, a job that runs elsewhere, or a sink) gets a note.
+**Outputs of `dlt`, `meltano`, `airbyte`, `debezium` and `kafka-connect`.** These engines land the rows as the source has them. *(since 0.57.0)* A build of one of them is refused, on every target, when an output declares `policy.privacy.masking` and nothing in the build can treat the column. Earlier releases refused only a local output of the first three, printed a note elsewhere, and the column was stored in clear. The refusal names what works for that build: an acquisition build on `duckdb`, or the place where this engine takes a mask.
+
+A build that may treat the columns itself gets a note: a dlt `source_module` or destination of your own, Singer `stream_maps`, on Kafka Connect a setting such as `column.mask...`, `column.truncate...`, a column list or `transforms`, or a connector class of your own, and dbt, Spark or a job that runs elsewhere. forge-cli does not check that the setting covers the declared columns: `fluid verify` checks the landed values.
 
 On a target that `fluid` does not mask for (Kafka, Confluent, pgvector, Postgres, Azure, Kubernetes or `other`), `validate` and `plan` note that whatever delivers the rows has to treat the columns. `fluid verify` says when it cannot check the masking of a local output, and `--strict` fails then.
 
