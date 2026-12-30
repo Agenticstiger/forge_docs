@@ -1557,6 +1557,8 @@ A rule has no field for its allowed values, so a `valid_values` test reads them 
 - the first `range` validationRule, written `>= 0`, `>= 0 and <= 100` or `between 0 and 100`: a bounds test;
 - `labels.references: <product id>[.<expose id>].<column>`: dbt's `relationships` against the dbt source table the project declares for that product. *(since 0.48.0)* The reference may name the expose.
 
+*(since 0.57.0)* A column with no `enum`, `regex` or `range` rule and no `labels.references` gives the levels of its type, such as `enum('bike','car')`, as `accepted_values`.
+
 A `custom` validationRule declares no allowed values. A rule that lists none, on a column that declares none, is refused. A null never fails these tests: `completeness` is the rule for nulls.
 
 A reference is found through `consumes[]`. List the product there with the `exposeId` of its table, and declare exactly one dbt source table of that name in the project:

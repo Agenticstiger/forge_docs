@@ -43,6 +43,7 @@ More invocations:
 ```bash
 fluid validate contract.fluid.yaml --env prod             # validate the prod overlay applied to the base
 fluid validate contract.fluid.yaml --strict               # warnings become errors
+fluid validate contract.fluid.yaml --spec-only            # only the rules of FLUID
 fluid validate contract.fluid.yaml --schema-version 0.7.2 # validate against a specific schema
 fluid validate contract.fluid.yaml --format json          # machine-readable result
 fluid validate runtime/bundle.tgz                         # validate a bundle
@@ -52,6 +53,16 @@ fluid validate --fragment expose fragments/exposes/orders.yaml  # one fragment o
 For a single contract, `--format json` prints `valid`, `schema_version`, `errors`, `warnings` and `validation_time`, and `notes` when the run has one (see [Validation notes](#validation-notes)). A [fragment run](#validating-one-fragment) adds a `fragment` field after `valid`, naming the kind (`"fragment": "expose"`); the JSON of a whole-contract run has no such field. For a `.tgz` bundle it prints the same report `--report` writes (`bundleDigest`, `input`, `strict`, `status`, `summary`, `issues`).
 
 *(since 0.30.1, [forge-cli #876](https://github.com/Agenticstiger/forge-cli/pull/876))* A run with a note, a finding that does not fail the run even under `--strict`, also prints `notes`, after `warnings`. *(since 0.31.0, [forge-cli #880](https://github.com/Agenticstiger/forge-cli/pull/880))* A contract run with any finding also prints `issues`, before `validation_time`: each finding again, with a stable `ERR_*` code, a JSON pointer, a fix and an example. [Finding codes and `issues`](#finding-codes-and-issues) explains each code, and is where the `docs_url` of most of them leads.
+
+## Only the rules of FLUID
+
+*(since 0.57.0)* `fluid validate --spec-only` checks the contract against the schema of the version it names, and against nothing else: no forge-cli rule about platforms or governance, no lint, no installed plugin, no dbt project beside the contract, no environment variable that a platform check reads, and no network. It exits `0` or `1`, and `--strict` changes nothing.
+
+```text
+✅ Valid FLUID contract, only the rules of FLUID checked (schema v0.7.6)
+```
+
+Use it to ask whether a contract is right by FLUID. To build or apply a contract, run `fluid validate` without it, which still refuses what a platform cannot do. A `.tgz` bundle is refused with `ERR_VALIDATE_SPEC_ONLY_SCOPE`.
 
 ## Validation notes
 
@@ -70,6 +81,13 @@ Validation Notes:
 
 - A note is not a warning. The `⚠️  N warning(s)` line does not count it, and `--strict` ignores it: the run above exits `0` under `--strict`, where a warning would exit `1`.
 - `--quiet` prints errors only, so it prints no notes.
+- *(since 0.57.0)* A DuckDB build gets a note for each quality gate it does not check (`ERR_CONTRACT_QUALITY_GATE_UNCHECKED`), and a Meltano build whose incremental mode reads the whole source gets one too. A DuckDB build in `incremental_dedup` or `incremental_merge` is an error (`ERR_CONTRACT_WRITE_MODE`).
+- *(since 0.57.0)* A `dq` rule that `fluid test` will report as [not checked](./test.md#rules-that-are-not-checked) gets a note:
+
+  ```text
+  exposes[0].contract.dq.rules[0]: rule 'fresh' names no window, which leaves the age of the data without a limit, so fluid test reports it as not checked. State a window, such as PT24H.
+  ```
+- *(since 0.57.0)* YAML reads `NO`, `yes`, `on` and `off` as true or false. Where the schema wants a text, the error says so: `metadata.owner.team: False is not of type 'string'. Write it in quotes, such as "NO"`.
 - `--format json` lists the notes under `notes`, after `warnings`. A run with no note has no `notes` key.
 - *(since 0.47.0, [forge-cli #1244](https://github.com/Agenticstiger/forge-cli/pull/1244))* A data quality rule that `fluid validate` can tell from the contract will not be executed (`ERR_CONTRACT_DQ_RULE_NOT_EXECUTED`) is a note when its severity is `warn` or `info`, and a warning when it is `error` or `critical`, so `--strict` fails only for a rule that was meant to block. Through 0.46.0 every such finding was a warning whatever the severity, so `--strict` failed on a `warn` rule too (checked on 0.46.0 with a `warn` uniqueness rule that lists a column twice). A tool that reads only the `warnings` of `--format json` reads `notes` as well. The `issues` entry of either carries `ERR_CONTRACT_DQ_RULE_NOT_EXECUTED`, with `severity` `warning` or `note`. See [Rules that are not executed](./test.md#rules-that-are-not-executed).
 
@@ -256,6 +274,7 @@ A failure prints a stable `[ERR_<EVENT>]` slug, such as `[ERR_VERSION_BELOW_MINI
 | `--min-version CONSTRAINT` | Fail with exit `2` when the schema version does not satisfy the constraint, for example `'>=0.7.5'`. A value that is not a constraint stops the run with `invalid_min_version` (exit `1`). |
 | `--max-version CONSTRAINT` | Fail with exit `2` when the schema version does not satisfy the constraint, for example `'<0.7.7'`. A value that is not a constraint stops the run with `invalid_max_version` (exit `1`). |
 | `--strict` | Treat warnings as errors. |
+| `--spec-only` | *(since 0.57.0)* Check only the rules of FLUID. See [Only the rules of FLUID](#only-the-rules-of-fluid). |
 | `--offline` | Use only cached or bundled schemas. |
 | `--force-refresh` | Refresh cached schemas. |
 | `--clear-cache` | Clear the schema cache first. |
@@ -507,6 +526,40 @@ The fields that need `0.7.6` include `lifecycle.expire`, `binding.encryption.kms
 *([forge-cli #711](https://github.com/Agenticstiger/forge-cli/pull/711), since 0.20.0)* So do the values `lakekeeper` and `polaris` in `builds[].properties.sink.catalog`. On `0.7.5` they fail with `builds[0].properties.sink.catalog: 'lakekeeper' is not one of ['rest', 'glue', 'nessie', 'unity', 'snowflake-managed', 'hive']`; leave `sink.catalog` unset there, and the sink uses the expose's `location.catalog`. See [How a value is read](../advanced/source-aligned-acquisition.md#how-a-value-is-read).
 
 *([forge-cli #712](https://github.com/Agenticstiger/forge-cli/pull/712), since 0.20.0)* So does `builds[].properties.sink.catalogAuth`, which authenticates a streaming sink to an Iceberg REST catalog. On `0.7.5` it fails with `builds[0].properties.sink: Additional properties are not allowed ('catalogAuth' was unexpected)`. See [Authenticate a sink to a REST catalog](../advanced/source-aligned-acquisition.md#authenticate-a-sink-to-a-rest-catalog).
+
+### A version this CLI does not know
+
+*(since 0.57.0)* A `fluidVersion` of 0.7 or later that has no bundled schema, such as `"0.7"`, `"0.7.0"` or `0.8.0-preview.1`, and any `requiredExtensions` entry, stop every command that would act on the contract with `ERR_CONTRACT_VERSION_UNKNOWN` or `ERR_CONTRACT_REQUIRED_EXTENSION_UNKNOWN` and exit `1`. Nothing is built, published, served, granted or deleted. That holds for `verify`, `test`, `contract-tests`, `contract-validation`, `privacy-audit` and `policy check` too; `fluid diff --baseline` exits `2`. A downloaded schema of that version does not change it.
+
+`validate`, `docs`, `viz-graph`, `split` and `datamesh-manager status` still read the contract, and `validate` adds a note:
+
+```text
+The contract says fluidVersion '0.7', which this data-product-forge does not know. It knows 0.7.1, 0.7.2, 0.7.3, 0.7.4, 0.7.5, 0.7.6, 0.7.7. This is a report on it: no command of this data-product-forge will act on it.
+```
+
+Upgrade `data-product-forge`, or write a version from the list: `0.7.6`, not `"0.7"`. A version below 0.7, and a contract with no `fluidVersion`, are read as before. A build that reads another product's contract through `consumes[]` is not stopped by that product's newer version; it warns once and names the file.
+
+### Experimental parts of 0.7.7
+
+*(since 0.57.0)* A contract of 0.7.7 that uses an experimental part, such as upkeep of Iceberg tables, gets one note that names them. The part works in 0.7.7, and the promise that later versions accept it does not cover it. It is a note, so `--strict` ignores it:
+
+```text
+this contract uses an experimental part of FLUID 0.7.7: Upkeep of Iceberg tables. It works in 0.7.7. The promise that later versions accept it does not cover it: it can change or move in FLUID 0.8.0.
+```
+
+`--verbose` adds where each part is used. With `--format json` the entry in `issues` has `parts`: the `name` of each part, the `pointer` of its first place and `further_places`.
+
+An editor schema for 0.7.7, `fluid-authoring-schema-0.7.7.json`, ships beside the one for 0.7.6 (see [fragments](../concepts/fragments.md)).
+
+### Old forms that 0.7.7 accepts
+
+*(since 0.57.0)* What is valid as 0.7.6 stays valid as 0.7.7 for an Airflow id, an `enum(...)` column type and a version. `fluid validate` warns in each place (`ERR_CONTRACT_OLD_FORM`), and `--strict` fails on the warning:
+
+```text
+expose 'loans', column 'status': the levels of its enum type cannot be read, so rules on them are not checked.
+builds[0].execution.orchestration.airflow.dagId: this dagId has 260 characters. Airflow takes at most 250, so it refuses the DAG.
+exposes[0].version: this version has 306 characters. Tools built on the npm semver package read at most 256.
+```
 
 ### Schema version flags
 

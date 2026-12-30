@@ -339,3 +339,7 @@ Output on this page was produced by running the snippets against the 0.18.0
 code (forge-cli #687, #688 and #689 together). Long temporary paths are
 shortened to `/work`.
 :::
+
+## A contract this CLI does not know
+
+*(since 0.57.0)* `load_contract_with_overlay` refuses a contract whose `fluidVersion` or `requiredExtensions` this CLI does not know, as the commands do. A plugin that only reads a contract passes `acts=False`. `fluid_build.api.changelog.compare_contracts` refuses such a contract too. See [Schema versions](../cli/validate.md#a-version-this-cli-does-not-know).

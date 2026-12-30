@@ -163,6 +163,20 @@ As of 0.18.1 the second suggestion named `azure`, which no provider serves, and 
 - Migrate the contract to the current 0.7.x schema
 - Pre-0.7 contracts (0.4.0 / 0.5.x) are no longer supported
 
+### contract_version_unknown
+
+*(since 0.57.0)* `ERR_CONTRACT_VERSION_UNKNOWN`. The documentation link lands on [Typed CLI errors, Validation & schema](./typed-cli-errors.md#validation-schema).
+
+- Upgrade data-product-forge to a version that knows the contract's fluidVersion
+- Run 'fluid validate --list-versions' to see the versions this CLI has
+
+### contract_required_extension_unknown
+
+*(since 0.57.0)* `ERR_CONTRACT_REQUIRED_EXTENSION_UNKNOWN`. The documentation link lands on [Typed CLI errors, Validation & schema](./typed-cli-errors.md#validation-schema).
+
+- Upgrade data-product-forge to a version that knows the extension
+- Ask whoever wrote the contract before you take a requiredExtensions entry out
+
 ### invalid_min_version
 
 `ERR_INVALID_MIN_VERSION`. The documentation link lands on [Typed CLI errors, Validation & schema](./typed-cli-errors.md#validation-schema).
@@ -267,6 +281,13 @@ The state refusals (`state_shared_with_another_provider`, `state_migration_ambig
 - If something outside forge-cli (a source system, a connector, a simulator) writes that expose's records, add `producer: {kind: external}` to the expose (kind topic or stream): forge-cli then applies the rest and leaves the expose to its producer
 - If a job outside forge-cli (a Flink job, say) writes that expose or is that build, declare the build with `engine: flink` (or `properties.language: flink_sql`) and `outputs` naming what it writes: forge-cli then leaves both to the job
 - `--provider <name>` (or `FLUID_PROVIDER`) applies the whole contract with the provider you name; the local provider writes no file for a binding it does not serve: an expose that none of the builds writes is refused (`local_plan_invalid`), and a contract with no builds lands nothing
+
+### apply_dbt_unwritten_model
+
+*(since 0.57.0)* `ERR_APPLY_DBT_UNWRITTEN_MODEL`. The documentation link lands on [Production troubleshooting](./production-troubleshooting.md).
+
+- Write the SQL of the model the message names and delete its TODO lines
+- Or generate the project again into an empty folder, then apply again
 
 ### planner_failed
 

@@ -105,7 +105,7 @@ Review and apply with OpenTofu:
 The four resources are the dataset (`location: europe-west3`, `project: my-project-id`), the table with its schema (`INTEGER` becomes `INT64`), one `google_bigquery_dataset_iam_member` granting `roles/bigquery.dataViewer` to the group, and the contract's [decimal marker](#decimal-precision-and-scale), a `terraform_data`. `--provider gcp` is optional: the provider is read from `binding.platform`.
 
 ::: tip A starter contract
-`fluid init <name> --quickstart --provider gcp` writes a GCP starter from the bundled `fluid.starter-gcp` blueprint, offline. It declares `fluidVersion: 0.7.4`, a placeholder `project: your-gcp-project` and no region; set both before you apply.
+`fluid init <name> --quickstart --provider gcp` writes a GCP starter from the bundled `fluid.starter-gcp` blueprint, offline. It declares `fluidVersion: 0.7.6`, a placeholder `project: your-gcp-project` and no region; set both before you apply.
 :::
 
 ---

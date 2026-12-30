@@ -1,6 +1,6 @@
 ---
 title: Upgrading
-description: How to upgrade and pin data-product-forge, the checklist for each step from 0.15.x to 0.56.0, and what moving the local engine from DuckDB 1.x to 2.x changes, including what breaks, what to do, and how to check it.
+description: How to upgrade and pin data-product-forge, the checklist for each step from 0.15.x to 0.57.0, and what moving the local engine from DuckDB 1.x to 2.x changes, including what breaks, what to do, and how to check it.
 ---
 
 # Upgrading
@@ -19,7 +19,7 @@ fluid version
 $ fluid version
 ╭─────────────────────────── 📦 Version Information ───────────────────────────╮
 │ FLUID CLI                                                                    │
-│ Version: 0.56.0                                                              │
+│ Version: 0.57.0                                                              │
 │ API: v1                                                                      │
 │                                                                              │
 │ Supported Specifications:                                                    │
@@ -40,7 +40,7 @@ DuckDB.
 **Pin an exact version in CI and production:**
 
 ```bash
-pip install "data-product-forge[local]==0.56.0"
+pip install "data-product-forge[local]==0.57.0"
 ```
 
 A range such as `>=0.16,<0.17` is not safe for CLI behaviour. Patch releases have changed
@@ -56,7 +56,7 @@ through the checklist below.
 ```console
 $ fluid generate ci contract.fluid.yaml --system jenkins
 ...
-  |- FLUID_PACKAGE_SPEC default: data-product-forge[local]==0.56.0
+  |- FLUID_PACKAGE_SPEC default: data-product-forge[local]==0.57.0
 ```
 
 Upgrading the CLI on your machine does not upgrade that pipeline. Regenerate it, or set
@@ -77,6 +77,9 @@ Some fields exist only in `0.7.6`: `lifecycle.expire`, `binding.encryption`,
 contract to `0.7.6`, give each entry of an overlay's `builds`, `exposes` and `consumes` an
 `id` (see [Changes in 0.25.0 and 0.26.0](#changes-in-0-25-0-and-0-26-0)). To try what lands
 next, declare `fluidVersion: "0.7.7"`.
+
+*(since 0.57.0)* A `fluidVersion` of 0.7 or later that your CLI does not know stops every command
+that would act on the contract. See [Changes in 0.57.0](#changes-in-0-57-0).
 
 ## A safe order for any upgrade
 
@@ -153,6 +156,9 @@ when they apply.
 | `0.51.x` | [Changes in 0.52.0](#changes-in-0-52-0) |
 | `0.52.x` | [Changes in 0.53.0](#changes-in-0-53-0) |
 | `0.53.x` | [Changes in 0.54.0](#changes-in-0-54-0) |
+| `0.54.x` | [Changes in 0.55.0](#changes-in-0-55-0) |
+| `0.55.x` | [Changes in 0.56.0](#changes-in-0-56-0) |
+| `0.56.x` | [Changes in 0.57.0](#changes-in-0-57-0) |
 | Anything before `0.24.0`, if you read forge's ODCS or ODPS output | [Read this first if you consume the exported artifacts](#read-this-first-if-you-consume-the-exported-artifacts) (`0.23.0` and `0.24.0`) |
 | Anything before `0.23.0`, and any DuckDB upgrade | [DuckDB 1.x to 2.x](#duckdb-1-x-to-2-x) (`0.22.0` and `0.23.0`) |
 
@@ -1326,7 +1332,7 @@ These changes are in 0.32.0. Two change what a contract or a generated file look
 
 *(since 0.32.0, [forge-cli #952](https://github.com/Agenticstiger/forge-cli/pull/952))*
 
-- **In the 0.7.7 preview, an `enum` level may hold any character, and an empty item or an unescaped quote is now refused.** A level is a quoted string with its own quote doubled, as SQL writes a string literal, so `enum('Dr.', '>10000', 'O''Brien', 'a, b')` is valid. An unquoted word list such as `enum(IE, United Kingdom)` reads as before. An empty item, such as `enum(a,,b)`, and a level with an unescaped quote, such as `enum('it's')`, now fail `fluid validate` on a contract that declares `fluidVersion: "0.7.7"`. Fix them before you upgrade. The schemas for 0.7.6 and earlier are unchanged.
+- **In the 0.7.7 preview, an `enum` level may hold any character, and an empty item or an unescaped quote is now refused.** A level is a quoted string with its own quote doubled, as SQL writes a string literal, so `enum('Dr.', '>10000', 'O''Brien', 'a, b')` is valid. An unquoted word list such as `enum(IE, United Kingdom)` reads as before. An empty item, such as `enum(a,,b)`, and a level with an unescaped quote, such as `enum('it's')`, now fail `fluid validate` on a contract that declares `fluidVersion: "0.7.7"`. Fix them before you upgrade. *(since 0.57.0)* Such a type is a warning again: see [old forms](./cli/validate.md#old-forms-that-0-7-7-accepts). The schemas for 0.7.6 and earlier are unchanged.
 - **The 0.7.7 schema file changed, and 0.7.1 to 0.7.6 keep their bytes.** If you copy schema files out of the package, copy 0.7.7 again.
 - **Generated files stop carrying an enum's levels.** dbt model contracts and casts wrote `varchar('a','b')` for an enum column, and the ODCS `physicalType` wrote `VARCHAR('a','b')`. Each now gives the plain string type, and ODCS no longer reads `enum(10)` as a `maxLength` of 10. Regenerate what you commit and expect that one diff.
 
@@ -1642,7 +1648,7 @@ These changes are in 0.38.0. Four need an action before you upgrade a pipeline: 
 - **Generated Airflow DAGs can alert on failure, retry, success and a missed SLA.** A contract with no `alerts` block renders the same file as before. `fluid plan` and `fluid apply` now run the same alert-route checks as `fluid validate`, and a schema error under `alerts` no longer quotes the field's value. See [Alerts](./advanced/airflow.md#alerts). *(since 0.38.0, [forge-cli #1056](https://github.com/Agenticstiger/forge-cli/pull/1056))*
 - **Generated Airflow DAGs can serialize the writers of a table.** With `orchestration.airflow.poolPerOutputTable: true` (0.7.7), each task that writes an output table runs in a one-slot pool named after the table. It is off by default. A build that writes more than one table is refused, so declare one output per build. `fluid schedule-sync --airflow-url` creates the pools Airflow lacks and never changes one that exists; without `--airflow-url`, `fluid generate schedule` and `fluid schedule-sync` print the `airflow pools set` lines. See [Writer pools](./advanced/airflow.md#writer-pools). *(since 0.38.0, [forge-cli #1062](https://github.com/Agenticstiger/forge-cli/pull/1062))*
 - **The DAGs `fluid generate schedule` writes for AWS, GCP and Snowflake set `max_active_runs=1`**, as the `fluid apply` DAGs already did, so two runs of one DAG never write the same tables at the same time. A DAG that relied on overlapping runs now queues the second run. *(since 0.38.0, [forge-cli #1062](https://github.com/Agenticstiger/forge-cli/pull/1062))*
-- **In the 0.7.7 preview, `airflowOrchestration.dagId` is optional and takes Airflow's own spelling.** `dagId` and `airflowTask.taskId` follow Airflow's rule for these ids (ASCII letters of either case, digits, underscore, dot and dash, at most 250 characters), so every id the lowercase rule took is still taken. `fluid validate` refuses an empty id, a space, a slash and an id over 250 characters. The schemas for 0.7.6 and older are unchanged: a contract written for them keeps lowercase ids. *(since 0.38.0, [forge-cli #1059](https://github.com/Agenticstiger/forge-cli/pull/1059))*
+- **In the 0.7.7 preview, `airflowOrchestration.dagId` is optional and takes Airflow's own spelling.** `dagId` and `airflowTask.taskId` follow Airflow's rule for these ids (ASCII letters of either case, digits, underscore, dot and dash, at most 250 characters), so every id the lowercase rule took is still taken. `fluid validate` refuses an empty id, a space, a slash and an id over 250 characters. *(since 0.57.0 an id over 250 characters is a warning.)* The schemas for 0.7.6 and older are unchanged: a contract written for them keeps lowercase ids. *(since 0.38.0, [forge-cli #1059](https://github.com/Agenticstiger/forge-cli/pull/1059))*
 - **`fluid import airflow` follows Python tasks.** A `PythonOperator` or `@task` function is read for the Spark jobs it submits, and the conventions file gains `submit_helpers`. A dict key written before a `**` spread that does not fold is no longer taken as known, so what it names is reported as not read. A DAG or task id with capitals is now kept, recorded under the importer's identifier of it. See [Importing existing pipelines](./advanced/importing-existing-pipelines.md). *(since 0.38.0, [forge-cli #1055](https://github.com/Agenticstiger/forge-cli/pull/1055), [forge-cli #1058](https://github.com/Agenticstiger/forge-cli/pull/1058))*
 - **`fluid profile` answers a FLUX profile request, profiles boolean columns and can release a table under differential privacy.** `--request FILE` measures what a request lists and nothing else, and names each item it cannot answer as `Not measured`, with the reason. `--privacy-unit` with `--rho` and `--release-record` releases a table under zero-concentrated differential privacy (profile format 1-2-0); it needs the `[privacy]` extra only when a selection runs. A column typed `boolean`, `bool` or `bit` is read as the category `false` or `true`. A histogram over a declared range now ends at the column's maximum, so a bundle written from the profile no longer reads a maximum the contract never declared. The `[profile]` extra takes flux-stats `>=0.9,<1`; a flux-stats below 0.9 is replaced when the extra is installed. See [fluid profile](./cli/profile.md). *(since 0.38.0, [forge-cli #1040](https://github.com/Agenticstiger/forge-cli/pull/1040))*
 - **`fluid datamesh-manager publish|promote|status --format json` print a typed error on stderr**, so stdout stays one JSON document.
@@ -2473,6 +2479,131 @@ Each of the other changes of this release carries an upgrade note in forge-cli's
 - **`fluid privacy-audit` states an interval and a verdict and joins the privacy unit across related tables.** See [`fluid privacy-audit`](./cli/privacy-audit.md).
 - **OpenTofu keeps its data directory outside the project, and a local apply keeps its state beside the contract.** See [Environment variables](./advanced/environment-variables.md) and [Local provider](./providers/local.md#where-paths-resolve).
 - **Printed text masks a short credential value only at 6 characters or more.** See [Production troubleshooting](./advanced/production-troubleshooting.md).
+
+## Changes in 0.57.0
+
+`0.57.0` does what a quality gate says, stops before it would lose rows or replace a table, and
+acts on no contract that it does not know. Some runs that passed on 0.56.0 stop now. The first list
+holds each of them with its way out.
+
+<a id="upgrade-notes-0-57-0"></a>
+
+### Upgrade notes
+
+#### What stops
+
+- **A dbt build whose `profiles.yml` names a server that you have not chosen.** 0.56.0 warned. Now
+  the run stops before dbt starts. The same holds for `dbt-cloud.tenant_hostname` when dbt's
+  artifact upload is on, and for a `profiles.yml` that cannot be read. Way out, if the server is
+  yours, do one of two things in the shell or CI environment that runs the build:
+  - write the whole value as one variable in `profiles.yml`, such as
+    `host: "{{ env_var('WAREHOUSE_HOST') }}"`, and set `WAREHOUSE_HOST` there (not in a `.env`
+    file of the project), or
+  - add the server to the list: `export FLUID_ACQUISITION_DEPLOYMENT_HOST_ALLOWLIST="db.garden.example.com"`.
+    The message gives the entry. See [a dbt project that names its own server](./concepts/builds-exposes-bindings.md#a-dbt-project-that-names-its-own-server).
+- **A contract that this release does not know.** A `fluidVersion` of 0.7 or later with no bundled
+  schema (`"0.7"`, `"0.7.0"`, `0.8.0-preview.1`) and any `requiredExtensions` entry stop the run
+  with exit `1` (`fluid diff --baseline` exits `2`). Way out: write a version that
+  `fluid validate --list-versions` prints, such as `fluidVersion: "0.7.6"`, or upgrade
+  `data-product-forge`. Take a `requiredExtensions` entry out only if whoever wrote the contract
+  agrees that the part may be ignored. See [Schema versions](./cli/validate.md#a-version-this-cli-does-not-know).
+- **A DuckDB build with `quality.onError: abort_run`,** when a record fails a gate of severity
+  `error`. The run fails before the table is written, the position does not move and no dead-letter
+  file is made. Before, the record went to that file and the run exited `0`. Way out: set
+  `onError: route_to_dlq`. A partitioned table and an object store are different: a failing record
+  that arrives during the write fails the run after the other records are written. In
+  `incremental_append`, delete the files of the failed run before the next one.
+- **A DuckDB build with `delivery.dlq.enabled: false`,** when a record fails a gate of severity
+  `error`. The setting was not read before. Way out: remove it to keep the dead-letter file, or set
+  `onError: best_effort` to drop the failing records. The run says how many it dropped.
+- **A DuckDB build in `incremental_dedup` or `incremental_merge`.** `fluid validate` refuses it,
+  and so does `fluid apply` before it reads anything. It wrote the rows of one run over the file.
+  Way out: use `incremental_append` with a `cursor_field`, or `full_refresh`. Before you change to
+  `incremental_append`, move `.fluid/runs/<product>/<build>/` away and delete the file, so that the
+  build loads everything once more.
+- **A DuckDB build whose rejected rows cannot be read.** Nothing of the stream is written and its
+  position does not move. The message names the stream and the type of the error. Way out: correct
+  the value or the gate. A `range` bound that is no number, and a `regex` gate on a number column,
+  are reported in DuckDB's words.
+- **A dbt model that an earlier release wrote and nobody has filled in,** on every warehouse.
+  `fluid apply` stops before dbt builds it, and `fluid validate` fails where the project's files
+  show that the build runs it. For a dbt build that runs as a Databricks job, `fluid apply` stops
+  where the files show it and warns otherwise. Way out: write the model's SQL and delete its TODO
+  lines, or generate the project again into an empty folder
+  (`fluid generate transformation contract.fluid.yaml -o ./dbt-new`) and point the build's
+  `repository` at it. A model in which you wrote SQL or a comment is left alone.
+- **A Meltano build into a local DuckDB file,** in `incremental_append`, `incremental_dedup` or
+  `cdc`, fails where a full refresh of its source fails, such as a column that holds a number in one
+  record and text in another. Way out: make the source send one type, or load into a platform that
+  a Singer target writes.
+- **A Meltano build into a local DuckDB file with a key that cannot be a column,** such as a name
+  with a dash, in a later record. The key was dropped before. Way out: rename it at the source.
+
+<a id="lost-rows-0-57-0"></a>
+
+#### Get lost rows back
+
+You need a source that still holds them.
+
+- **A Meltano build into a local DuckDB file,** in any mode, or a DuckDB build that stays in
+  `full_refresh`: run it once.
+- **A DuckDB build that goes on in `incremental_append`,** also one whose quality gate dropped rows:
+  delete the landed file and the folder `.fluid/runs/<contract id>/<build id>/cursors/`, then run it
+  once. Without a position it reads the whole source. Do not change to `full_refresh` and back: a
+  DuckDB full refresh leaves the old position, and the next append adds rows a second time.
+- **A table that dbt replaced:** get it back from what the warehouse keeps, before you run
+  anything. See [how to get it back](./cli/generate.md#fluid-generate-transformation).
+
+#### Check before the first run
+
+- **A gate of severity `info` or `warn` no longer keeps a record out of the table.** The record is
+  stored, and the log and the run record say how many failed each gate. Set the severity to `error`
+  to keep such records out.
+- **A NULL passes a DuckDB `range` or `regex` gate now.** Before, the row was in neither the table
+  nor the dead-letter file. Add a `not_null` gate for a column that must have a value. Where such a
+  column is a required partition key of a Glue table, the run stops and names it.
+- **Before a Meltano build moves from a local DuckDB file to a platform with a Singer target,** run
+  it once into the local file with this release, or delete
+  `.fluid/runs/<contract id>/<build id>/cursors/_singer.json`.
+- **A Meltano build in `incremental_append`, `incremental_dedup` or `cdc` reads the whole source**
+  into a local DuckDB file. A run takes as long as a full refresh and warns, and rows that the
+  source no longer has are not in the table. A source that sends nothing leaves the table as it is.
+  Set `full_refresh` to say so. A Singer target is not affected.
+- **A script that reads `passed` in the JSON report of `fluid test` should read `not_checked` too.**
+  A rule that is not checked now has `passed: false`, and the exit code does not change.
+
+### What changed
+
+- **DuckDB builds name the gates they do not check,** such as `unique` and `freshness`. See
+  [Quality gates](./advanced/source-aligned-acquisition.md#quality-gates-and-the-dead-letter-queue).
+- **A `valid_values` rule uses its threshold,** and a rule that lists no values takes them from an
+  `enum(...)` column type. Nothing has to change in a contract. See [`fluid test`](./cli/test.md#valid-values-thresholds).
+  With such a threshold the next `fluid apply` on Snowflake drops the data metric function that an
+  earlier apply attached for the rule.
+- **A column of type `enum(...)` no longer fails the schema check of `fluid test`.**
+- **A rule that cannot be checked is "not checked", not passed:** `freshness` without a window,
+  `anomaly_detection` on `*` without a threshold, and a `schema` rule with no columns. See
+  [Rules that are not checked](./cli/test.md#rules-that-are-not-checked).
+- **`fluid validate --spec-only` checks only the rules of FLUID.** See
+  [`fluid validate`](./cli/validate.md#only-the-rules-of-fluid).
+- **A gate with no `onError`** ends as before in a contract of 0.7.1 to 0.7.6: the run fails, and
+  now says why. From 0.7.7 on it follows `route_to_dlq` and goes on.
+- **The schema error for a boolean where a text is expected says to quote it,** such as `"NO"`.
+- **0.7.7 accepts again** an `enum(...)` type as 0.7.6 took it, a `dagId` or `taskId` longer than
+  250 characters and a version longer than 256. `fluid validate` warns in each place, so
+  `--strict` still fails. See [old forms](./cli/validate.md#old-forms-that-0-7-7-accepts).
+- **`fluid validate` notes the experimental parts of 0.7.7** that a contract uses. See
+  [the note](./cli/validate.md#experimental-parts-of-0-7-7).
+- **`fluid init` and the bundled blueprints write 0.7.6 contracts.**
+- **`fluid import meltano`, `singer`, `airbyte` and `dlt` write a valid contract whatever the names
+  are.** A space or a letter such as `ü` becomes `_`.
+- **A preview version comes before the finished one:** `0.8.0-preview.1` is not equal to `0.8.0`.
+- **A plugin that calls `load_contract_with_overlay` gets the same version refusal.** See
+  [the contract loading API](./advanced/contract-loading-api.md).
+- **The authoring skill and `fluid forge` ask for four facts.** See [`fluid forge`](./cli/forge.md#questions-that-stay-open).
+- **The list of endpoint names that litellm reads covers litellm 1.116.0:**
+  `ANTHROPIC_GOOGLE_CLOUD_BASE_URL`, `ANTHROPIC_GOOGLE_CLOUD_API_BASE` and `BIVIA_API_BASE`. A
+  project `.env` file may set one only together with `FLUID_LLM_API_KEY`.
 
 ## Changes in 0.56.0
 
@@ -3686,7 +3817,7 @@ Security advisories for `0.54.0`: [credentials in a recorded contract](https://g
 - **A local Iceberg expose written by a DuckDB acquisition, dbt or script build must name a `binding.location.path` ending in `.parquet` or `.pq`, and a dlt, Airbyte or Meltano build that writes one is refused.** ([forge-cli #1279](https://github.com/Agenticstiger/forge-cli/pull/1279)) These builds are now published into the catalogue by `fluid apply --mode amend-and-build`, where through 0.48.0 they landed the file and left the table unwritten behind a green run. See [Builds that land a file through a runner](./providers/local.md#builds-that-land-a-file-through-a-runner).
 - **A release's dbt project code runs unsandboxed when you apply it with `fluid apply RELEASE_DIR`; inline SQL is sandboxed.** ([forge-cli #1279](https://github.com/Agenticstiger/forge-cli/pull/1279)) Apply releases only from a source you trust: `fluid runs verify-release` proves that a release is self-consistent, not who made it. See [Applying from a sealed release](./cli/apply.md#applying-from-a-sealed-release).
 - **Condition rules on Snowflake and AWS report "not executed", and a build that parses dq rules with generated models needs the 0.7.7 models before contracts use `type: condition`.** ([forge-cli #1279](https://github.com/Agenticstiger/forge-cli/pull/1279)) `fluid test --engine soda` lists them as not executed too. See [Condition rules](./cli/test.md#condition-rules).
-- **A semantic version in a 0.7.7 contract is at most 256 characters.** ([forge-cli #1279](https://github.com/Agenticstiger/forge-cli/pull/1279)) A longer one, which no tool produces, is refused where it was accepted.
+- **A semantic version in a 0.7.7 contract is at most 256 characters.** ([forge-cli #1279](https://github.com/Agenticstiger/forge-cli/pull/1279)) A longer one, which no tool produces, is refused where it was accepted. *(since 0.57.0 it is accepted again, with a warning.)*
 - **`fluid test` compares a declared decimal and string length with what each side states.** ([forge-cli #1279](https://github.com/Agenticstiger/forge-cli/pull/1279)) A contract that declares a decimal over a CSV or JSON file, or a string length, now passes where it exited `1`, and prints info notes that the precision, scale or length is not enforced. A BigQuery `NUMERIC` column with no precision, against a declared `decimal(p,s)`, is a warning, so `--strict` fails on it until the column or the contract states the same precision. See [How the declared column types are compared](./cli/test.md#how-the-declared-column-types-are-compared).
 - **`fluid apply`, `fluid plan`, `fluid diff` and `fluid verify` accept `--provider kafka` and `--provider confluent`.** ([forge-cli #1279](https://github.com/Agenticstiger/forge-cli/pull/1279)) Through 0.48.0 the name was checked against the provider registry only, so the second pass that creates a contract's topics was refused as an unknown provider.
 - **`platform: kafka` with `format: kafka_topic` is provisioned through OpenTofu.** ([forge-cli #1279](https://github.com/Agenticstiger/forge-cli/pull/1279)) See [Kafka](./providers/kafka.md).

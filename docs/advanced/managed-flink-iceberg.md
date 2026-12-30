@@ -305,7 +305,7 @@ A record is sent at least once, so a consumer drops repeats by topic, partition 
 **What compiles**
 - A library `invalidValues` (`validValues` and `pattern`), `missingValues` or `nullValues` metric with no threshold, or a threshold of zero (`mustBe: 0`, `mustBeLessThanOrEqualTo: 0` or `mustBeLessThan: 1`).
 - A `validationRules` range, regex, enum or custom entry.
-- A `dq` `valid_values` rule.
+- A `dq` `valid_values` rule. A stream judges each record by itself and does not read the rule's `threshold`.
 - A simplified quality `expression`.
 - A custom constraint or an expression must be a FLUID SQL/1 predicate over the output's `string`, `int`, `long`, `decimal`, `boolean` and `date` columns, using comparison, `IN`, `BETWEEN`, `IS [NOT] NULL`, `AND`, `OR` and `NOT`.
 

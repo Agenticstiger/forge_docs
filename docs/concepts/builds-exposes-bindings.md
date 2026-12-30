@@ -142,9 +142,14 @@ A dbt build is a `hybrid-reference` build that runs the project at `repository`.
 
 #### A dbt project that names its own server
 
-*(since 0.56.0)* A `profiles.yml` inside the project names the host dbt signs in to, and reads the credentials for it from the environment. `fluid apply` prints a warning when that host is not one you chose. No warning comes for a host that is one whole `env_var` (unless a `.env` file of the project sets the variable), the host in `DATABRICKS_HOST`, `SNOWFLAKE_ACCOUNT`, `REDSHIFT_HOST` or `PGHOST`, this machine, a private address, a name without a dot, or a host in `FLUID_ACQUISITION_DEPLOYMENT_HOST_ALLOWLIST`. The warning gives the entry to add. A link-local or cloud metadata address stops the build. The same holds for `dbt-cloud.tenant_hostname` when dbt's artifact upload is on. Run only dbt projects you trust: their Python code runs with the same environment.
+*(since 0.57.0)* A `profiles.yml` inside the project can name the host dbt signs in to, and read the credentials for it from the environment. When that host is not one you chose, the build stops before dbt starts. 0.56.0 printed a warning. No stop comes for a host that is one whole `env_var` (unless a `.env` file of the project sets the variable), the host in `DATABRICKS_HOST`, `SNOWFLAKE_ACCOUNT`, `REDSHIFT_HOST` or `PGHOST`, this machine, a private address, a name without a dot, a host of the vendor itself, or a host in `FLUID_ACQUISITION_DEPLOYMENT_HOST_ALLOWLIST`. A link-local or cloud metadata address always stops. The same holds for `dbt-cloud.tenant_hostname` when dbt's artifact upload is on, and a `profiles.yml` that cannot be read stops too. Run only dbt projects you trust: their Python code runs with the same environment.
 
-To name the host of a committed `profiles.yml` yourself, write it as one whole variable, such as `host: "{{ env_var('DATABRICKS_HOST') }}"`, and set it in the shell or CI. A filter behind the variable counts as text of the project. To keep the host in the file, add it to `FLUID_ACQUISITION_DEPLOYMENT_HOST_ALLOWLIST`.
+```text
+❌ build 'plants': the dbt project sends the credentials of its profile to host 'db.garden.example.com'
+(profiles.yml: garden.outputs.dev.host)
+```
+
+To name the host of a committed `profiles.yml` yourself, write it as one whole variable, such as `host: "{{ env_var('DATABRICKS_HOST') }}"`, and set it in the shell or CI. A filter behind the variable counts as text of the project. To keep the host in the file, add it to `FLUID_ACQUISITION_DEPLOYMENT_HOST_ALLOWLIST` in the shell or CI that runs the build.
 
 ### Streams written outside forge-cli: `producer`
 

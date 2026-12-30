@@ -121,9 +121,11 @@ Each runner declares which capabilities and deployment modes it supports. These 
 | `kafka-connect` | `streaming`, `cdc`, `schema_discovery`, `at_least_once`, `exactly_once` | `bring-your-own`, `managed` |
 | `debezium` | `streaming`, `cdc`, `schema_discovery`, `at_least_once` | `embedded`, `bring-your-own`, `managed` |
 
-::: warning Incremental modes with `duckdb` or `meltano` can lose rows
-`incremental_dedup` and `incremental_merge` into one file or object keep only the rows of the last run, in 0.56.0 too. So do `incremental_append` and `incremental_dedup` with `meltano` into a local DuckDB file. Through 0.55.0, `incremental_append` into BigQuery or one object in a bucket could also lose rows and still end with success. 0.56.0 repairs that, but rows that are already lost do not come back by themselves. Read [who is affected and what to do](../cli/apply.md#apply-mode).
+::: warning Rows lost by earlier releases
+Through 0.56.0, `incremental_dedup` and `incremental_merge` with `duckdb`, and `incremental_append` and `incremental_dedup` with `meltano` into a local DuckDB file, kept only the rows of the last run. Through 0.55.0, `incremental_append` into BigQuery or one object in a bucket could also lose rows. Each still ended with success. All are repaired, but rows that are already lost do not come back by themselves: see [Get lost rows back](../upgrading.md#lost-rows-0-57-0).
 :::
+
+*(since 0.57.0)* A `duckdb` build refuses `incremental_dedup` and `incremental_merge`: use `incremental_append` or `full_refresh`. A `meltano` build in `incremental_append`, `incremental_dedup` or `cdc` into a local DuckDB file reads the whole source on each run and warns, and `fluid validate` says the same as a note. Rows that the source no longer has are not in the table. Set `full_refresh` to say so, or bind the expose to a platform that a Singer target writes.
 
 *(since 0.56.0, [forge-cli #1616](https://github.com/Agenticstiger/forge-cli/pull/1616))* A DuckDB `incremental_append` build into BigQuery moves its position after the load, so a failed load is read again. Into one object in a bucket the mode cannot add rows: a run that would replace the object of an earlier run is refused before it reads anything. Use `full_refresh`, `binding.location.partitionBy` for a Glue table in Parquet or CSV, or without a Glue table a path of its own for each run. See [Incremental builds](../upgrading.md#incremental-append-0-56-0).
 
@@ -1432,7 +1434,7 @@ delivery:
 
 `alertOn` accepts `pii_classification_failed`, `schema_violation`, `destination_write_failed` and `quality_gate_failed`.
 
-As of 0.18.1, the `duckdb` engine does not read `delivery`: a build with `guarantee: exactly_once` runs, because capability negotiation reads `builds[].capabilities` (see [Asking for a capability](#asking-for-a-capability)). The `delivery.dlq` keys are read by other engines and by `fluid verify`, not by the DuckDB runner (see [Quality gates and the dead-letter queue](#quality-gates-and-the-dead-letter-queue)).
+The `duckdb` engine does not read `delivery.guarantee`: a build with `guarantee: exactly_once` runs, because capability negotiation reads `builds[].capabilities` (see [Asking for a capability](#asking-for-a-capability)). *(since 0.57.0)* It reads `delivery.dlq.enabled`, and no other key of `delivery.dlq` (see [Quality gates and the dead-letter queue](#quality-gates-and-the-dead-letter-queue)).
 
 ## Schema evolution
 
@@ -1490,27 +1492,55 @@ quality:
   onError: route_to_dlq
 ```
 
-On the `duckdb` engine, the gates run inside the `COPY`. A row that passes every gate lands; a row that fails any gate does not, and goes to the dead-letter queue instead. The run still succeeds. With one blank `order_id` in the CSV:
+*(since 0.57.0)* On the `duckdb` engine the severity of a gate and `onError` decide what happens to a record that fails:
+
+| Gate and setting | What happens to a failing record | The run |
+| --- | --- | --- |
+| `severity: info` or `warn` | It is stored in the table. The log and the run record count it. | succeeds |
+| `error` with `onError: route_to_dlq` or `best_effort` | It goes to the dead-letter file, not to the table. | succeeds |
+| `error` with no `onError`, in a contract of 0.7.7 or later | As `route_to_dlq`. | succeeds |
+| `error` with no `onError`, in a contract of 0.7.1 to 0.7.6 | It goes to the dead-letter file, not to the table. The passing records are written. | fails, and says why |
+| `error` with `onError: abort_run` | Nothing of the stream is written, the position does not move, no dead-letter file is made. | fails |
+| `error` with `delivery.dlq.enabled: false` and `best_effort` | It is dropped. The run says how many were dropped. | succeeds |
+| `error` with `delivery.dlq.enabled: false` and any other `onError` | As `abort_run`. | fails |
+
+Name `onError` to have the same result in every version. A 0.7.6 contract without it ends like this:
 
 ```text
+1 record(s) failed a quality gate of severity error and are in the dead-letter file; the records that passed are written. The contract names no quality.onError: route_to_dlq lets such a run go on.
+```
+
+A partitioned table and an object store are written without a temporary file. There, with `abort_run` or a queue that is off, a failing record that arrives in the source during the write fails the run after the other records are written. The position does not move, so in `incremental_append` the next run adds them a second time: delete the files the failed run wrote before you run again.
+
+With `onError: route_to_dlq`, an orders file with one blank `order_id` and a `warn` range gate on a negative `amount` logs:
+
+```text
+duckdb.quality stream=orders gate=gates[1] range on amount severity=warn failed_records=1
 duckdb.dlq stream=orders bad_records=1 on_error=route_to_dlq
 ```
+
+The dead-letter line holds the record and the reason:
 
 ```json
 {"reason": "not_null gate failed on column 'order_id'", "record": {"amount": 5.0, "created_at": "2026-10-02", "customer_email": "grace@example.com", "order_id": null}, "run_id": "<run-id>", "stream": "orders", "timestamp": "2026-10-05T00:58:29Z", "hook_trace": []}
 ```
 
-The file is `.fluid/dlq/<run-id>/<stream>.ndjson`. Masked columns are masked in it too.
+The file is `.fluid/dlq/<run-id>/<stream>.ndjson`. Masked columns are masked in it too. A run takes at most 10,000 rejected records into the queue: more stop it before the table is written.
 
-What the DuckDB runner evaluates, as of 0.18.1:
+What the DuckDB runner evaluates:
 
-- **Rules:** `not_null` (with `columns`), `range` (`column`, `min`, `max`) and `regex` (`column`, `pattern`). The schema also accepts `unique`, `row_count_anomaly` and `freshness`; the DuckDB runner skips those without a message.
-- **`severity`** is required by the schema and does not change what the DuckDB runner does with a failing row.
-- **`onError`** takes `route_to_dlq`, `abort_run` or `best_effort`, and `fail` is rejected by the schema. The DuckDB runner behaves the same for all three: bad rows go to the dead-letter queue and the run succeeds. A run is only promoted to failed on the value `fail`, which `fluid validate` does not accept.
-- **`delivery.dlq.maxRecordsBeforeAbort` and `delivery.dlq.sink`** are not read. The queue is always `.fluid/dlq/` and its size is not capped. A contract with `maxRecordsBeforeAbort: 0` and one bad row runs to completion.
+- **Rules:** `not_null` (with `columns`), `range` (`column` and a `min` or `max`) and `regex` (`column`, `pattern`). A NULL passes `range` and `regex`: use `not_null` for a column that must have a value.
+- **Other rules,** such as `unique`, `row_count_anomaly` and `freshness`, are not checked. `fluid validate` says so as a note and `fluid apply` as a warning:
+
+  ```text
+  builds[0] (ingest_orders): quality.gates[2] unique on order_id: a DuckDB build does not check this gate.
+  ```
+
+- **`onError`** takes `route_to_dlq`, `abort_run` or `best_effort`. The schema rejects `fail`.
+- **`delivery.dlq`:** only `enabled` is read. `maxRecordsBeforeAbort` and `sink` are not.
 - **`quality.anomalies`** (`record_count_drop` and the other signals) are accepted by the schema and are not read.
 
-`fluid verify` prints three probes for each acquisition build after the run: `run_state_succeeded`, `records_landed` and `no_unexpected_dlq_overflow`. As of 0.18.1 the DuckDB run record has no `dlq_records` field, so the third probe always reports `dlq_records=0`, whatever went to the queue.
+`fluid verify` prints three probes for each acquisition build after the run: `run_state_succeeded`, `records_landed` and `no_unexpected_dlq_overflow`.
 
 ### Pre-land hooks
 

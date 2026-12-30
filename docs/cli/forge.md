@@ -512,6 +512,10 @@ fluid forge --agent --llm-provider claude-code --context intent.txt
 
 This is the CLI half of the agentic-IDE flow. Set the editor side up with [`fluid scaffold-ide`](./scaffold-ide.md), and the in-editor tools come from the [MCP server](./mcp.md).
 
+## Questions that stay open
+
+*(since 0.57.0)* A coding agent that uses the `authoring-fluid-contracts` skill looks for four facts: what one row is, what a special value means, which unit or currency a number is in, and what must not be added up. It writes what the request and the data say into the descriptions, and asks for the rest in its report instead of guessing. `fluid forge` shows what stays open. A headless agent's final message is printed after the contract passes (its last 4,000 characters, secrets masked), and a one-call run lists up to 8 of the `# Open:` comment lines at the top of the contract it wrote.
+
 ## Notes
 
 - The current promoted syntax is `fluid forge`, not `fluid forge --mode copilot`.

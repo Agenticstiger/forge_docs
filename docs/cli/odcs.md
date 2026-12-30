@@ -206,7 +206,8 @@ Limits to know:
 | `uniqueness`, threshold 1.0 | `duplicateValues` with `mustBe: 0` |
 | `uniqueness` over several columns, threshold 1.0 | *(since 0.46.0, [forge-cli #1240](https://github.com/Agenticstiger/forge-cli/pull/1240))* One object-level `duplicateValues` with `arguments.properties` naming the columns, and `mustBe: 0` |
 | `uniqueness`, a partial share | Not exported, with a warning: no ODCS metric equals a share of distinct values over the non-null ones |
-| `valid_values`, any threshold | `invalidValues` with `mustBe: 0`, as `fluid test` checks it |
+| `valid_values` with no threshold, `>=` `0`, or a threshold of 1.0 or more | `invalidValues` with `mustBe: 0`, as `fluid test` checks it |
+| `valid_values`, `>=` or `>` with a threshold below 1 (except `>=` `0`) | *(since 0.57.0)* Not exported, with a warning that says why: the share counts the rows with a value, and ODCS `invalidValues` counts over all rows. The rule stays in `fluidExtras` |
 | `freshness` | A `text` rule, as before |
 | `condition` | *(since 0.49.0, [forge-cli #1279](https://github.com/Agenticstiger/forge-cli/pull/1279))* A `sql` rule whose query returns the percentage of covered rows that violate `check`, with `mustBeLessOrEqualTo` as the band; a `group` is a window over the declared columns the rule reads. A rule that covers no row holds. The rule itself is also carried in `fluidExtras`. See [Condition rules](./test.md#condition-rules).  |
 | `accuracy`, `anomaly_detection`, whatever the selector | Not exported: the exporter maps neither type to an ODCS metric. ODCS v3.1.0 has none that equals a bound over values, and a `'*'` row count is not mapped to `rowCount` either. The export logs a warning that names the rule, and the rule is carried verbatim under `customProperties.fluidExtras`, as for a partial uniqueness share. A rule that `fluid test` reports as not executed ([Rules that are not executed](./test.md#rules-that-are-not-executed)) is carried the same way |
