@@ -2515,6 +2515,8 @@ holds each of them with its way out.
   of the refusal says. Then look at what such a build has filled already, because those columns are
   there as the source has them. See
   [masking at landing](./advanced/source-aligned-acquisition.md#masking-at-landing).
+  A `kafka-connect` or `debezium` build that names no `outputs` can be refused for the masked output
+  of another build that names none either: name the `outputs` of one of the two builds.
 - **A DuckDB build with `quality.onError: abort_run`,** when a record fails a gate of severity
   `error`. The run fails before the table is written, the position does not move and no dead-letter
   file is made. Before, the record went to that file and the run exited `0`. Way out: set
