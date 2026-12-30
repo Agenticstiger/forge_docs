@@ -529,9 +529,9 @@ The fields that need `0.7.6` include `lifecycle.expire`, `binding.encryption.kms
 
 ### A version this CLI does not know
 
-*(since 0.57.0)* A `fluidVersion` of 0.7 or later that has no bundled schema, such as `"0.7"`, `"0.7.0"` or `0.8.0-preview.1`, and any `requiredExtensions` entry, stop every command that would act on the contract with `ERR_CONTRACT_VERSION_UNKNOWN` or `ERR_CONTRACT_REQUIRED_EXTENSION_UNKNOWN` and exit `1`. Nothing is built, published, served, granted or deleted. That holds for `verify`, `test`, `contract-tests`, `contract-validation`, `privacy-audit` and `policy check` too; `fluid diff --baseline` exits `2`. A downloaded schema of that version does not change it.
+*(since 0.57.0)* A `fluidVersion` of 0.7 or later that has no bundled schema, such as `"0.7"`, `"0.7.0"` or `0.8.0-preview.1`, and any `requiredExtensions` entry, stop every command that would act on the contract with `ERR_CONTRACT_VERSION_UNKNOWN` or `ERR_CONTRACT_REQUIRED_EXTENSION_UNKNOWN` and exit `1`. Nothing is built, published, served, granted or deleted. That holds for `verify`, `test`, `contract-tests`, `contract-validation`, `privacy-audit` and `policy check` too; `fluid diff --baseline` exits `2`. A downloaded schema of that version does not change it. `fluid test` and `fluid contract-validation` report it under `contract_load_failed`.
 
-`validate`, `docs`, `viz-graph`, `split` and `datamesh-manager status` still read the contract, and `validate` adds a note:
+`validate`, `docs`, `viz-graph`, `split` and `datamesh-manager status` still read the contract, and `validate` adds a note and fails with exit `1`:
 
 ```text
 The contract says fluidVersion '0.7', which this data-product-forge does not know. It knows 0.7.1, 0.7.2, 0.7.3, 0.7.4, 0.7.5, 0.7.6, 0.7.7. This is a report on it: no command of this data-product-forge will act on it.

@@ -1510,7 +1510,7 @@ Name `onError` to have the same result in every version. A 0.7.6 contract withou
 1 record(s) failed a quality gate of severity error and are in the dead-letter file; the records that passed are written. The contract names no quality.onError: route_to_dlq lets such a run go on.
 ```
 
-A partitioned table and an object store are written without a temporary file. There, with `abort_run` or a queue that is off, a failing record that arrives in the source during the write fails the run after the other records are written. The position does not move, so in `incremental_append` the next run adds them a second time: delete the files the failed run wrote before you run again.
+A partitioned table and an object store are written without a temporary file. There, with `abort_run` or a queue that is off, a failing record that reaches the source after the gates were checked fails the run after the other records are written. The position does not move, so in `incremental_append` the next run adds them a second time: delete the files the failed run wrote before you run again.
 
 With `onError: route_to_dlq`, an orders file with one blank `order_id` and a `warn` range gate on a negative `amount` logs:
 

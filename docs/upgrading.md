@@ -2501,6 +2501,8 @@ holds each of them with its way out.
     file of the project), or
   - add the server to the list: `export FLUID_ACQUISITION_DEPLOYMENT_HOST_ALLOWLIST="db.garden.example.com"`.
     The message gives the entry. See [a dbt project that names its own server](./concepts/builds-exposes-bindings.md#a-dbt-project-that-names-its-own-server).
+
+  `dbt-cloud.tenant_hostname` in `dbt_project.yml` can be written as one variable in the same way.
 - **A contract that this release does not know.** A `fluidVersion` of 0.7 or later with no bundled
   schema (`"0.7"`, `"0.7.0"`, `0.8.0-preview.1`) and any `requiredExtensions` entry stop the run
   with exit `1` (`fluid diff --baseline` exits `2`). Way out: write a version that
@@ -2511,7 +2513,7 @@ holds each of them with its way out.
   `error`. The run fails before the table is written, the position does not move and no dead-letter
   file is made. Before, the record went to that file and the run exited `0`. Way out: set
   `onError: route_to_dlq`. A partitioned table and an object store are different: a failing record
-  that arrives during the write fails the run after the other records are written. In
+  that reaches the source after the gates were checked fails the run after the other records are written. In
   `incremental_append`, delete the files of the failed run before the next one.
 - **A DuckDB build with `delivery.dlq.enabled: false`,** when a record fails a gate of severity
   `error`. The setting was not read before. Way out: remove it to keep the dead-letter file, or set
@@ -2523,15 +2525,13 @@ holds each of them with its way out.
   build loads everything once more.
 - **A DuckDB build whose rejected rows cannot be read.** Nothing of the stream is written and its
   position does not move. The message names the stream and the type of the error. Way out: correct
-  the value or the gate. A `range` bound that is no number, and a `regex` gate on a number column,
-  are reported in DuckDB's words.
+  the value or the gate. A `regex` gate on a number column is reported in DuckDB's words.
 - **A dbt model that an earlier release wrote and nobody has filled in,** on every warehouse.
   `fluid apply` stops before dbt builds it, and `fluid validate` fails where the project's files
   show that the build runs it. For a dbt build that runs as a Databricks job, `fluid apply` stops
   where the files show it and warns otherwise. Way out: write the model's SQL and delete its TODO
-  lines, or generate the project again into an empty folder
-  (`fluid generate transformation contract.fluid.yaml -o ./dbt-new`) and point the build's
-  `repository` at it. A model in which you wrote SQL or a comment is left alone.
+  lines. A project generated again holds only new placeholders, not the models you wrote by hand,
+  and a new placeholder stops too when its table holds rows. A model in which you wrote SQL or a comment is left alone.
 - **A Meltano build into a local DuckDB file,** in `incremental_append`, `incremental_dedup` or
   `cdc`, fails where a full refresh of its source fails, such as a column that holds a number in one
   record and text in another. Way out: make the source send one type, or load into a platform that
@@ -2567,8 +2567,8 @@ You need a source that still holds them.
   `.fluid/runs/<contract id>/<build id>/cursors/_singer.json`.
 - **A Meltano build in `incremental_append`, `incremental_dedup` or `cdc` reads the whole source**
   into a local DuckDB file. A run takes as long as a full refresh and warns, and rows that the
-  source no longer has are not in the table. A source that sends nothing leaves the table as it is.
-  Set `full_refresh` to say so. A Singer target is not affected.
+  source no longer has are not in the table. Set `full_refresh` to say so. A source that sends
+  nothing leaves the table as it is, in `full_refresh` too. A Singer target is not affected.
 - **A script that reads `passed` in the JSON report of `fluid test` should read `not_checked` too.**
   A rule that is not checked now has `passed: false`, and the exit code does not change.
 
@@ -2581,6 +2581,8 @@ You need a source that still holds them.
   With such a threshold the next `fluid apply` on Snowflake drops the data metric function that an
   earlier apply attached for the rule.
 - **A column of type `enum(...)` no longer fails the schema check of `fluid test`.**
+  `fluid contract-validation` still warns `Non-standard column type` for it, so its `--strict`
+  fails.
 - **A rule that cannot be checked is "not checked", not passed:** `freshness` without a window,
   `anomaly_detection` on `*` without a threshold, and a `schema` rule with no columns. See
   [Rules that are not checked](./cli/test.md#rules-that-are-not-checked).
