@@ -10,9 +10,9 @@ contract says which version of the rules. *(since 0.58.0)* `data-product-forge` 
 the next one, `0.8.0-preview.1`, when a contract names it.
 
 ::: warning A preview is not for production
-A preview is not finished. It can still change, also in ways that break your contract. Each
-release of forge-cli reads only the newest preview, and a contract that names an older one is told
-which version to write. The default stays `0.7.6`.
+A preview is not finished. The next one can be different, also in ways that break your contract.
+Each release of forge-cli reads only the newest preview, and a contract that names an older one is
+told which version to write. The default stays `0.7.6`.
 :::
 
 ## Try it on your machine

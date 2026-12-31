@@ -595,7 +595,7 @@ A schema version you fetched into the cache earlier is listed too, marked `(cach
 | --- | --- |
 | `0.7.6` | Latest **stable**, since `0.26.0`. A contract with no `fluidVersion` is validated against it. |
 | `0.7.7` | **Preview.** It validates only when a contract declares `fluidVersion: "0.7.7"` or you pass `--schema-version 0.7.7`; it is never chosen automatically. It adds nested column types and the `stream` and `mapping` blocks (in `$defs/embeddedLogicPattern`, so any embedded-logic build can use them, not only a managed Flink build) to `0.7.6`; see [Managed Flink to Iceberg](../advanced/managed-flink-iceberg.md). |
-| `0.8.0-preview.1` | *(since 0.58.0)* **Preview, not for production.** It validates only when a contract declares it. It can still change, and only the newest preview is read. See [Try FLUID 0.8.0](../try-fluid-0.8.0.md). |
+| `0.8.0-preview.1` | *(since 0.58.0)* **Preview, not for production.** It validates only when a contract declares it. The next preview can be different, and only the newest one is read. See [Try FLUID 0.8.0](../try-fluid-0.8.0.md). |
 
 The fields that need `0.7.6` include `lifecycle.expire`, `binding.encryption.kms`, `binding.principals`, `packaging`, and `upstreamWorkspace` / `upstreamDigest`. A contract that declares `0.7.5` and uses one of them fails with an error such as `exposes[1].lifecycle: Additional properties are not allowed ('expire' was unexpected)`.
 
