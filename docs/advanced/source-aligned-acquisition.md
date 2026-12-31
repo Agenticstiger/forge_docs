@@ -182,6 +182,34 @@ debezium config entry debezium.source.database.password holds ${ in its value (t
 
 forge's own `${FLUID_DBZ_...}` lines, which carry the credentials it moves to the environment as [the derived config](#what-the-derived-config-holds) shows, are not affected.
 
+### A password that a connector needs
+
+Do not write a password in clear into a contract. For the source, `secretRef` in `source.connection` stays the way. A hand-written sink, `sink_connector_config` of a `kafka-connect` build, has no `secretRef`: write a placeholder for an environment variable.
+
+```yaml
+      kafka-connect:
+        sink_connector_config:
+          connection.url: jdbc:postgresql://dwh.shop.example:5432/dwh
+          connection.user: loader
+          connection.password: "{{ env.SINK_PASSWORD }}"
+```
+
+Where `fluid apply` runs, set the variable, and name it in the operator's list:
+
+```bash
+export FLUID_ACQUISITION_SECRET_REF_ALLOWLIST=SINK_PASSWORD
+```
+
+The connector then gets the value. The entry holds for every host, because Forge does not read the host inside a JDBC address. Without it the run stops:
+
+```text
+{{ env.SINK_PASSWORD }} is sent to a destination this check cannot read (builds[0].properties.kafka-connect.sink_connector_config.connection.url), and the operator has not paired SINK_PASSWORD with that host
+```
+
+The list is one value with commas, so keep the entries that the source already needs, such as `SHOP_PW@db.shop.example,SINK_PASSWORD`.
+
+The same placeholder works in Debezium's `extra_config`, under the name of the setting that takes the password, such as `database.sslpassword`. `connection.password` is refused there: it would move where the source's secret is sent.
+
 ## Three deployment modes
 
 Airbyte, Meltano, Kafka Connect and Debezium take a `deployment` block under their own properties key (`properties.airbyte.deployment`, `properties.meltano.deployment`, and so on). `duckdb` and `dlt` run inside the `fluid` process and have no `deployment` key.
@@ -1526,7 +1554,15 @@ exposes:
         - { name: customer_email, type: varchar }
 ```
 
-At the start of a run, the engine compares the columns it reads with the declared `contract.schema` of the expose the build writes, the one its `outputs` name *(since 0.41.0)*. With an empty `schema: []` there is nothing to compare and the check does not run. When `schemaPolicy` is not set, the check runs as `evolve_safe`, which is not the schema's own default of `strict`.
+**Only a `duckdb` build compares the columns before it writes.** At the start of a run it compares the columns it reads with the declared `contract.schema` of the expose the build writes, the one its `outputs` name *(since 0.41.0)*. With an empty `schema: []` there is nothing to compare and the check does not run. When `schemaPolicy` is not set, the check runs as `evolve_safe`, which is not the schema's own default of `strict`.
+
+The `dlt`, `airbyte`, `meltano`, `debezium` and `kafka-connect` engines name the columns of their source only while they load, so a new, missing or changed column does not stop their run. *(since 0.58.0)* Where the contract asks for a stop (`schemaPolicy: strict` or `discover_and_freeze`, or `fail` in `evolutionOverrides`), the run says so and goes on. Through 0.57.0 it said nothing:
+
+```text
+schema_policy_not_checked build=ingest engine=debezium: schemaPolicy: strict is not checked. This engine names the columns of its source only while it loads, so a new, missing or changed column does not stop the run. Only a DuckDB build compares them before it writes.
+```
+
+The table below is what a `duckdb` build does.
 
 | Change in the source | `strict` | `discover_and_freeze` | `evolve_safe` | `evolve_all` |
 |---|---|---|---|---|

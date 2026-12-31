@@ -193,11 +193,16 @@ A password written in `connection.password` is advice too. Name it with `secretR
 ### Names are taken as written
 
 `GCP` is not `gcp`. A platform, format, engine or other name that Forge does not know stops it,
-with the name it likely is. With `platform: Local`:
+and the message gives the likely name where there is one. FLUID itself takes any name, so the first
+line says that the contract is valid. With `platform: palantir-foundry`:
 
 ```text
- 1. exposes[0].binding.platform says 'Local', a name this data-product-forge does not know (did you mean 'local'?). ...
+❌ This data-product-forge cannot run the contract (1 error(s)). It is valid FLUID 0.8.0-preview.1.
+...
+ 1. exposes[0].binding.platform says 'palantir-foundry', a name this data-product-forge does not know. It knows athena, aws, azure, bigquery, confluent, databricks, duckdb, gcp, gcs, glue, google, kafka, kubernetes, local, other, pgvector, postgres, redshift, s3, snowflake.
 ```
+
+`fluid validate --spec-only` passes such a contract, since it checks only the rules of FLUID.
 
 A field under `binding.location` that nothing reads for the platform, such as `branch` on a local
 file, is refused too.

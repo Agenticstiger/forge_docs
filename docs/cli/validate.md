@@ -66,13 +66,14 @@ Use it to ask whether a contract is right by FLUID. To build or apply a contract
 
 ## Three results for FLUID 0.8.0
 
-*(since 0.58.0)* For a contract of the [0.8.0 preview](../try-fluid-0.8.0.md), `fluid validate` tells three things apart. A contract of 0.7 is judged as before.
+*(since 0.58.0)* For a contract of the [0.8.0 preview](../try-fluid-0.8.0.md), `fluid validate` tells what is wrong with the contract apart from what Forge cannot do with it. A contract of 0.7 is judged as before.
 
 | Result | What it is | Exit code |
 | --- | --- | --- |
-| **Not valid** | The schema's result and Forge's own errors, as before. A `requiredExtensions` entry is one: Forge reads no required extension yet. `--spec-only` passes it. | `1` |
+| **Not valid** | The schema's result, as before. A part that 0.8.0 does not have is one. | `1` |
 | **Not consistent** | What the schema cannot state: two outputs or two builds with one id, a build that names an output the contract does not have, a `requiredExtensions` entry that nothing uses, and an extension that stands in for a missing contract or `sql` without being required. | `1` |
 | **Advice** | The contract is valid. It may not say what you meant: a name that is not in the register, or a password written in `connection.password`. | Unchanged, also with `--strict` |
+| **Valid, but not for Forge** | FLUID accepts the contract and only Forge refuses it: a name it does not know, a `requiredExtensions` entry, a column type or a location field that it cannot use. `--spec-only` passes it. | `1` |
 
 ```text
 ❌ Not consistent FLUID contract (1 error(s)) (schema v0.8.0-preview.1)
@@ -80,6 +81,14 @@ Use it to ask whether a contract is right by FLUID. To build or apply a contract
 Not Consistent:
 ===============
  1. builds[0].outputs[0]: not consistent: a build or one of its transformations names an output that the contract does not have ('order')
+```
+
+```text
+❌ This data-product-forge cannot run the contract (1 error(s)). It is valid FLUID 0.8.0-preview.1.
+
+Validation Errors:
+==================
+ 1. exposes[0].binding.platform says 'palantir-foundry', a name this data-product-forge does not know. It knows athena, aws, azure, bigquery, confluent, databricks, duckdb, gcp, gcs, glue, google, kafka, kubernetes, local, other, pgvector, postgres, redshift, s3, snowflake.
 ```
 
 ```text

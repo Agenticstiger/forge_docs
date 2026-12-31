@@ -2594,7 +2594,8 @@ SELECT pg_drop_replication_slot('fluid_slot');
 - **A Debezium Server, a connector you deleted while you kept its position, and MySQL** need a look:
   see [What else to check](./advanced/source-aligned-acquisition.md#what-else-to-check).
 - **A page that `fluid plan --html` or `fluid viz-plan` wrote before may hold a password.** Delete
-  it, and change the password if the page was passed on.
+  it, and change the password if the page was passed on. A password belongs in `secretRef`, or for
+  a hand-written sink in [an `{{ env.NAME }}` placeholder](./advanced/source-aligned-acquisition.md#a-password-that-a-connector-needs).
 
 ### What changed
 
@@ -2603,9 +2604,13 @@ For every contract:
 - **Each new change-data-capture connector gets its own replication slot,**
   `fluid_<product id>_<build id>`, or on MySQL its own server id. A connector that exists keeps
   what it has. `slot_name`, `publication_name` and `server_id` count with both engines.
+- **Only a DuckDB build keeps `schemaPolicy`.** A `dlt`, `airbyte`, `meltano`, `debezium` or
+  `kafka-connect` build whose contract asks for a stop now prints that the rule is not checked, and
+  goes on as before. See
+  [Schema evolution](./advanced/source-aligned-acquisition.md#schema-evolution).
 - **The page of `fluid plan --html` shows `***REDACTED***` in place of a password** that stands in
   the contract. `plan.json` and the bundle keep the contract as written, because `fluid apply`
-  needs it. A password belongs in `secretRef`.
+  needs it.
 
 - **`fluid test` on Snowflake finds a column that the contract writes in lower case.** It reads how
   the table spells its columns. See [`fluid test`](./cli/test.md#quality-rules-the-native-engine-runs).
@@ -2636,7 +2641,8 @@ For every contract:
 
 For a contract of the 0.8.0 preview:
 
-- **`fluid validate` gives three results:** not valid, not consistent and advice. `fluid plan`,
+- **`fluid validate` gives three results:** not valid, not consistent and advice. When FLUID
+  accepts the contract and only Forge refuses it, the first line says that it is valid FLUID. `fluid plan`,
   `fluid apply` and `fluid generate iac` refuse a contract that is not consistent. A
   `requiredExtensions` entry is an error of `fluid validate`, as of `plan` and `apply`;
   `--spec-only` passes it. See [`fluid validate`](./cli/validate.md#three-results-for-fluid-0-8-0).
