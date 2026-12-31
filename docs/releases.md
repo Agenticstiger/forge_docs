@@ -23,7 +23,7 @@ For what `fluid version`, `fluidVersion` and the schema versions mean, see [Unde
 - `fluid validate --strict` on an `agentPolicy` that keeps data for some days without `canStore: true`, or allows `reasoning` without `canReason: true`, and `fluid diff --fail-on-breaking` where a permission is no longer given.
 - `fluid generate schedule` and `fluid export --engine airflow`, for a `create_table` task with a column type that is more than one data type, such as `NUMBER(10,2) default 0`.
 - On AWS, a `fluid test` whose table is in `us-east-1` while its binding, or `AWS_REGION`, names another region. A region with a space or a line break around it is refused.
-- A DuckDB build with a stream that holds `..`, where the files are named after the streams.
+- A DuckDB build with a stream that holds `..`, or with two streams that would write one file, such as `people.csv` and `./people.csv`, where the files are named after the streams.
 - `fluid mcp output-port serve` for an expose with `policy.privacy.rowLevelPolicy`.
 - `fluid policy compile`, and `fluid generate artifacts` with it, for a Lakekeeper table with a rule on rows or columns that somebody is granted.
 - `fluid generate schedule`, and the other commands that write or start a schedule, for a task with `accessControl.approvalRequired: true`.

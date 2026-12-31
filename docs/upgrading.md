@@ -2546,6 +2546,15 @@ exited `0`. Upgrading does not repair a connector that runs: see
   Way out: write the path without `..`. Or give the file a build of its own that names it in
   `source.connection.uri`, with a plain name for the stream, such as `streams: [more]`. Do not add
   `uri` to a build with several streams: every stream of a build reads that one file.
+- **A DuckDB build refuses two streams that would write one file,** such as
+  `streams: [people.csv, ./people.csv]`:
+
+  ```text
+  streams 'people.csv' and './people.csv' would write one file in out/, and one would replace the other. Give each stream a file of its own.
+  ```
+
+  Way out: name each file once. For two different files of one name, keep them in two folders, and
+  name the folders in `streams`.
 - **`fluid validate --strict` fails on an `agentPolicy` that keeps data, or allows reasoning, without
   saying so:** `retentionPolicy.maxRetentionDays` above 0 without `canStore: true`, or `reasoning`
   in `allowedUseCases` without `canReason: true`. Way out: write the word, or take the days or the
