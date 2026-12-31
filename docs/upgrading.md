@@ -2509,6 +2509,9 @@ holds each of them with its way out.
   `fluid validate --list-versions` prints, such as `fluidVersion: "0.7.6"`, or upgrade
   `data-product-forge`. Take a `requiredExtensions` entry out only if whoever wrote the contract
   agrees that the part may be ignored. See [Schema versions](./cli/validate.md#a-version-this-cli-does-not-know).
+  Upgrade every runner before a contract names a newer FLUID version: 0.57.0 is the first release that
+  does not act on a version it does not know. An earlier one downloads the schema when it can, and
+  goes on by its own older rules.
 - **An acquisition build that masks nothing, although its output declares `policy.privacy.masking`.**
   This holds for `dlt`, `meltano`, `airbyte`, `debezium` and `kafka-connect` on every target.
   Before, a note was printed and the column was stored in clear. Way out: do what the last sentence
