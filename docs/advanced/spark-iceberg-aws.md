@@ -14,7 +14,7 @@ A build with `engine: spark` and `parameters.spark` (under `builds[].properties`
 - OpenTofu provisions what the job needs: its artifacts, role, logs and, where the contract asks for it, the EMR Serverless application or the Glue job.
 - `fluid apply` starts the job and keeps a streaming one running. A scheduled one runs through `fluid apply <contract> --mode amend-and-build --build-id <id>`, the path every scheduled build takes: see [Scheduled Spark builds](./airflow.md#scheduled-spark-builds).
 
-The lane is opt-in: the contract declares `fluidVersion: "0.7.7"`, the preview schema, and the build sets `parameters.spark`. It reads the same `properties.stream` and `properties.mapping` as the [managed Flink lane](./managed-flink-iceberg.md), compiled to Spark SQL. Everything else is unchanged.
+The lane is opt-in: the contract declares `fluidVersion: "0.7.7"`, and the build sets `parameters.spark`. It reads the same `properties.stream` and `properties.mapping` as the [managed Flink lane](./managed-flink-iceberg.md), compiled to Spark SQL. Everything else is unchanged.
 
 ## What is supported
 
@@ -161,7 +161,7 @@ An `emr-eks` build with no `releaseLabel` gets a new config hash, because its de
 
 ### Stream settings
 
-*0.7.7 preview.* A `properties.stream` has these fields besides the topic, format and schema of the Flink lane:
+*Schema 0.7.7.* A `properties.stream` has these fields besides the topic, format and schema of the Flink lane:
 
 | Field | Meaning |
 |---|---|
@@ -1456,7 +1456,7 @@ On the contract from [Declaring the build](#declaring-the-build) with this block
 4. spark_maintain_orders (spark.maintain)
 ```
 
-- **The steps** run in this order: a package's `actions`, `compaction` (Iceberg's `rewrite_data_files`), `rewriteManifests`, `expireSnapshots` (`olderThan`, `retainLast`) and `removeOrphanFiles` (`olderThan`). `expireSnapshots.olderThan` and `removeOrphanFiles.olderThan` are ISO 8601 durations of at least `P1D`. `iceberg.compaction.targetFileSizeMb` and `iceberg.snapshotRetention` give compaction and expiry their defaults. An `enabled: false` on a step declares the block and runs nothing. Every field is in the [0.7.7 reference](../reference/contract-0.7.7-preview.md).
+- **The steps** run in this order: a package's `actions`, `compaction` (Iceberg's `rewrite_data_files`), `rewriteManifests`, `expireSnapshots` (`olderThan`, `retainLast`) and `removeOrphanFiles` (`olderThan`). `expireSnapshots.olderThan` and `removeOrphanFiles.olderThan` are ISO 8601 durations of at least `P1D`. `iceberg.compaction.targetFileSizeMb` and `iceberg.snapshotRetention` give compaction and expiry their defaults. An `enabled: false` on a step declares the block and runs nothing. Every field is in the [0.7.7 reference](../reference/contract-0.7.7.md).
 - **`backend: spark`** (the default) runs the steps with forge's Spark runner, on the runtime, and as the role, of the `engine: spark` build that writes the table. Name the build with `build` when more than one writes it. *(since 0.39.0, [forge-cli #1068](https://github.com/Agenticstiger/forge-cli/pull/1068))* For a table that no forge build writes, name the runtime with `runtime` instead: see [A table forge does not write](#a-table-forge-does-not-write). `schedule` is required, and `timezone` defaults to `UTC`. A writer on AWS Glue is refused, because its one job runs one run at a time, and so is an EMR on EC2 cluster that runs one step at a time while another step runs.
 - **`fluid plan`** lists a `spark.maintain` action for each table, which `planDigest` covers, and **`fluid apply`** uploads its job config beside the build's.
 - **`fluid generate schedule`** writes a maintenance DAG for each table, `maintain_<expose>_dag.py`, on the table's `schedule` and `timezone`. Its one task runs [`fluid apply --mode maintain --expose-id <expose>`](../cli/apply.md#maintain-mode), with no Airflow retries: the next scheduled run is the retry.
@@ -1497,7 +1497,7 @@ exposes:
         region: eu-west-1
 ```
 
-Name `build` or `runtime`, never both, and `runtime` only when no build of the contract writes the table. The block is the `sparkRuntime` definition of the 0.7.7 preview, and its keys are the ones of a build's [`parameters.spark`](#parameters-spark) that say where a run runs and as whom:
+Name `build` or `runtime`, never both, and `runtime` only when no build of the contract writes the table. The block is the `sparkRuntime` definition of schema 0.7.7, and its keys are the ones of a build's [`parameters.spark`](#parameters-spark) that say where a run runs and as whom:
 
 | Field | Meaning |
 |---|---|
@@ -1675,7 +1675,7 @@ builds:
           maxRecordsBeforeAbort: 1000
 ```
 
-The fields of `package` and its `deadLetter` block are in the [contract reference](../reference/contract-0.7.7-preview.md). In short:
+The fields of `package` and its `deadLetter` block are in the [contract reference](../reference/contract-0.7.7.md). In short:
 
 | Field | Meaning |
 |---|---|

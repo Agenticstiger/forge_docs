@@ -5,7 +5,7 @@ description: The scale, shift and permute masking strategies move numbers, dates
 
 # Masking that keeps a column's type
 
-*(since 0.46.0, schema 0.7.7 preview)*
+*(since 0.46.0, schema 0.7.7)*
 
 The string strategies of [`policy.privacy.masking`](./governance-policy.md#masking-policy-privacy-masking) (`hash`, `mask`, `tokenize` and `encrypt`) land a string, whatever the column was. Three more strategies, `scale`, `shift` and `permute`, keep the column's type:
 
@@ -17,7 +17,7 @@ The string strategies of [`policy.privacy.masking`](./governance-policy.md#maski
 
 A masked `fee` is still a `decimal(8,2)`, a masked `visit_date` is still a `date`, and a masked `plan` is still one of the plans the contract declares. A contract's [rules about valid data](./data-rules.md) keep their meaning on the masked records, because a column a rule ties to a distorted one is recomputed, and the columns a rule relates move together (see [Families](#families)).
 
-The fields on this page need `fluidVersion: "0.7.7"`. A 0.7.6 or older contract that sets one of them fails `fluid validate`. See [Schema 0.7.7 preview](../reference/contract-0.7.7-preview.md).
+The fields on this page need `fluidVersion: "0.7.7"`. A 0.7.6 or older contract that sets one of them fails `fluid validate`. See [Schema 0.7.7](../reference/contract-0.7.7.md).
 
 ## A small example
 
@@ -346,4 +346,4 @@ These are the issues of 0.48.0 that touch masking. The rest are in [Changes in 0
 - [Changes in 0.46.0](../upgrading.md#changes-in-0-46-0): the upgrade notes for the three strategies, `fluid mask` and the `verify` gate.
 - [Changes in 0.48.0](../upgrading.md#changes-in-0-48-0): the verify gate that a run record can pass, and where the distortion secret is read.
 - [Changes in 0.47.0](../upgrading.md#changes-in-0-47-0): the variable name a secret may have, the check of masked columns on a local apply and the release tiers of `fluid profile`.
-- [Schema 0.7.7 preview](../reference/contract-0.7.7-preview.md): every param, with its allowed values.
+- [Schema 0.7.7](../reference/contract-0.7.7.md): every param, with its allowed values.

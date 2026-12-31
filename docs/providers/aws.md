@@ -917,7 +917,7 @@ Forge writes the data cells filter and no grant on it: `grants[]` entries are gr
 - **`governance.lakeFormation.tagDefinitions` is refused unless the contract declares `packaging.containers.lfTagVocabulary: isolated`** at the top level (`lakeformation-tag-vocabulary-not-owned`). A tag key is one object per account, shared by every product that associates it. Define the tags in the domain's or the platform's state instead, and keep only the associations in the product: `binding.governance.lakeFormation.tags` names a tag defined outside the contract by its key, with no definition. The contract that owns the vocabulary for a domain declares it:
 
   ```yaml
-  fluidVersion: "0.7.7"   # preview
+  fluidVersion: "0.7.7"
   packaging:
     containers:
       lfTagVocabulary: isolated
@@ -927,7 +927,7 @@ Forge writes the data cells filter and no grant on it: `grants[]` entries are gr
         domain: [web, sales]
   ```
 
-  `lfTagVocabulary` is one of the container kinds of the 0.7.7 preview (see [Schema 0.7.7 preview](../reference/contract-0.7.7-preview.md)). The declaration must be explicit: a blanket `packaging.mode: isolated` does not count. Declaring the kind makes the contract a packaging contract, so its other containers follow `mode` (isolated by default). A contract with a Kafka or Confluent expose then also needs `containers.cluster: shared` and a pool.
+  `lfTagVocabulary` is one of the container kinds of schema 0.7.7 (see [Schema 0.7.7](../reference/contract-0.7.7.md)). The declaration must be explicit: a blanket `packaging.mode: isolated` does not count. Declaring the kind makes the contract a packaging contract, so its other containers follow `mode` (isolated by default). A contract with a Kafka or Confluent expose then also needs `containers.cluster: shared` and a pool.
 
 On `fluid generate iac`, a contract with `admins` fails with this:
 
@@ -1183,7 +1183,7 @@ exposes:
 
 The build is refused, before any rows move, for `k_anonymity` (a property of a whole table, not of one value), for parameters the strategy does not take, for a literal `salt` or `key` in `params`, for an unset or too-short secret, and for a column whose declared type is not a string, because `hash`, `mask`, `tokenize` and `encrypt` land a string. Set the secret in the environment that runs the build, never in the contract. Quality gates run on the source values, before the rewrite.
 
-With `fluidVersion: "0.7.7"` (preview), `scale`, `shift` and `permute` also apply at landing and keep the column's type; see [Masking that keeps a column's type](../concepts/masking-distortions.md), including what `fluid verify` cannot check for them.
+With `fluidVersion: "0.7.7"`, `scale`, `shift` and `permute` also apply at landing and keep the column's type; see [Masking that keeps a column's type](../concepts/masking-distortions.md), including what `fluid verify` cannot check for them.
 
 `fluid verify` fails (CRITICAL) a masked column whose landed values lack the strategy's shape, so a table that declares masking but holds cleartext in that column, loaded by a `python` build or by hand, fails the check. See [Verify on AWS](#verify-on-aws). For the strategies in full, see [masking at landing](../advanced/source-aligned-acquisition.md#masking-at-landing) and [tag PII](../recipes/tag-pii.md). What the platform enforces across clouds is on [Governance](../advanced/governance.md#what-the-platform-enforces).
 

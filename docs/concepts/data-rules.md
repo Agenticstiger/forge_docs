@@ -7,7 +7,7 @@ description: Declare in the contract what valid data looks like (derived columns
 
 *(since 0.31.0, [forge-cli #911](https://github.com/Agenticstiger/forge-cli/pull/911))*
 
-The fields on this page need `fluidVersion: 0.7.7`. That schema is an opt-in preview: a contract that does not declare it stays on 0.7.6. A 0.7.6 contract that uses one of these fields fails `fluid validate`, and the message tells you to declare 0.7.7. Every field is optional, so a contract without them validates, exports and digests exactly as before.
+The fields on this page need `fluidVersion: 0.7.7`. *(since 0.59.0)* It is the stable default. A 0.7.6 contract that uses one of these fields fails `fluid validate`, and the message tells you to declare 0.7.7. Every field is optional, so a contract without them validates, exports and digests exactly as before.
 
 ## Why
 
@@ -157,7 +157,7 @@ Several `derive` invariants may determine one column. Each but the last needs a 
           expr: "ROUND(net * 0.05, 2)"
 ```
 
-A path through a relationship whose foreign key is NULL, or matches no row, gives NULL for every column it reads. Through 0.40.1, a path, a summary or a shared attribute never goes through a relationship whose target declares a validity window, and `fluid validate` reports that as an error. See [Relationships and validity windows](./semantic-layer.md#relationships-and-validity-windows-need-the-0-7-7-preview). *(since 0.41.0, [forge-cli #1099](https://github.com/Agenticstiger/forge-cli/pull/1099))* A path, a `sharedColumns` entry and the route of a shared attribute may go through such a relationship when it reads the target by entity (the natural key, and the columns a `dependency` from the key makes stable) or as of a date (`asOf`, any column). A summary may not, and neither may any other read. See [Versioned tables](./semantic-layer.md#versioned-tables-window-conventions-and-as-of-reads).
+A path through a relationship whose foreign key is NULL, or matches no row, gives NULL for every column it reads. Through 0.40.1, a path, a summary or a shared attribute never goes through a relationship whose target declares a validity window, and `fluid validate` reports that as an error. See [Relationships and validity windows](./semantic-layer.md#relationships-and-validity-windows-need-schema-0-7-7). *(since 0.41.0, [forge-cli #1099](https://github.com/Agenticstiger/forge-cli/pull/1099))* A path, a `sharedColumns` entry and the route of a shared attribute may go through such a relationship when it reads the target by entity (the natural key, and the columns a `dependency` from the key makes stable) or as of a date (`asOf`, any column). A summary may not, and neither may any other read. See [Versioned tables](./semantic-layer.md#versioned-tables-window-conventions-and-as-of-reads).
 
 ### How many violations are allowed
 
@@ -604,5 +604,5 @@ A rule's key is its `id` when no other rule in the contract has that id. When an
 - [RFC: Rules about valid data](https://github.com/Agenticstiger/forge-cli/blob/main/RFC-data-rules.md): the full spec, including the grammar, the SQL renderings and the consumer matrix.
 - [The semantic layer](./semantic-layer.md): relationships, validity windows, and [how a rule reads a versioned table](./semantic-layer.md#versioned-tables-window-conventions-and-as-of-reads).
 - [Quality, SLAs and lineage](./quality-sla-lineage.md): `dq.rules` and `contract.quality[]`, where checks in the warehouse's own SQL belong.
-- [Schema 0.7.7 preview](../reference/contract-0.7.7-preview.md): every field the preview adds. To opt in to these, declare `fluidVersion: "0.7.7"`.
+- [Schema 0.7.7](../reference/contract-0.7.7.md): every field of the schema. To opt in to these, declare `fluidVersion: "0.7.7"`.
 - [`fluid validate`](../cli/validate.md): the command and its flags.

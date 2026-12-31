@@ -294,7 +294,7 @@ A product whose rules fail, or cannot run, now exits `1` at `error` or `critical
 
 ### Condition rules
 
-*(since 0.49.0, [forge-cli #1279](https://github.com/Agenticstiger/forge-cli/pull/1279))* A `dq` rule of `type: condition` (schema 0.7.7, a preview) says that a share of the rows it covers must satisfy a FLUID SQL/1 `check`. It covers what no per-row rule can say: that the bookings of one reading room never overlap, or that a document has at most one approved current version. It needs `fluidVersion: "0.7.7"`; a 0.7.6 contract that uses it fails `fluid validate`.
+*(since 0.49.0, [forge-cli #1279](https://github.com/Agenticstiger/forge-cli/pull/1279))* A `dq` rule of `type: condition` (schema 0.7.7) says that a share of the rows it covers must satisfy a FLUID SQL/1 `check`. It covers what no per-row rule can say: that the bookings of one reading room never overlap, or that a document has at most one approved current version. It needs `fluidVersion: "0.7.7"`; a 0.7.6 contract that uses it fails `fluid validate`.
 
 ```yaml
 contract:

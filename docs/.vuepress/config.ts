@@ -460,8 +460,7 @@ export default defineUserConfig({
           collapsible: true,
           children: [
             '/reference/README.md',
-            '/reference/contract-0.7.6.md',
-            '/reference/contract-0.7.7-preview.md',
+            '/reference/contract-0.7.7.md',
             '/reference/preview-fields.md',
             '/reference/promotion-criteria.md',
             '/advanced/environment-variables.md',

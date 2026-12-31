@@ -25,13 +25,13 @@ fluid version
 ```text
 ╭───────────────────────────────────── 📦 Version Information ─────────────────────────────────────╮
 │ FLUID CLI                                                                                        │
-│ Version: 0.58.0                                                                                  │
+│ Version: 0.59.0                                                                                  │
 │ API: v1                                                                                          │
 │                                                                                                  │
 │ Supported Specifications:                                                                        │
-│ • FLUID 0.7.1, 0.7.2, 0.7.3, 0.7.4, 0.7.5, 0.7.6, 0.7.7 (preview), 0.8.0-preview.1 (preview)     │
-│ • Default: 0.7.6                                                                                 │
-│ • Latest (stable): 0.7.6                                                                         │
+│ • FLUID 0.7.1, 0.7.2, 0.7.3, 0.7.4, 0.7.5, 0.7.6, 0.7.7, 0.8.0-preview.1 (preview)               │
+│ • Default: 0.7.7                                                                                 │
+│ • Latest (stable): 0.7.7                                                                         │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
 ...
 ```
@@ -56,7 +56,7 @@ The table lists the extras a first project needs. A base install has none of `li
 
 ```bash
 pip install "data-product-forge[local,gcp]"           # several extras at once
-pip install "data-product-forge[local]==0.58.0"       # an exact version, for CI
+pip install "data-product-forge[local]==0.59.0"       # an exact version, for CI
 ```
 
 A cloud `fluid apply` runs OpenTofu, so it also needs `tofu` 1.12.0 or newer on your `PATH`, or `fluid apply --ensure-opentofu`, which downloads a pinned build (1.13.11) from the OpenTofu release and checks it against a SHA-256 digest (integrity, not a signature). *(since 0.31.0, [forge-cli #899](https://github.com/Agenticstiger/forge-cli/pull/899))* For production CI, install OpenTofu with a cosign- or gpg-verified install instead, and keep `tofu` on the runner image. The local path in this tutorial does not use OpenTofu.
@@ -124,7 +124,7 @@ cat contract.fluid.yaml
 ```yaml
 # FLUID Data Product Contract
 # Docs: https://agenticstiger.github.io/forge_docs/concepts/contract.html
-fluidVersion: 0.7.6
+fluidVersion: 0.7.7
 kind: DataProduct
 id: analytics.my-first-product
 name: my-first-product
@@ -165,7 +165,7 @@ Three blocks do the work:
 - **`exposes[]`** says what the product offers: one table, with a typed schema.
 - **`binding`**, inside the expose, says where it lands: a CSV file on this machine. It is the block that changes when the product moves to another platform: `platform`, `format` and `location` together ([Builds, exposes, bindings](../concepts/builds-exposes-bindings.md#moving-a-product-to-another-platform)).
 
-`fluidVersion` is the version of the contract schema the file is written against. The blueprint writes `0.7.6`, the latest stable schema. See [Understand the version numbers](#understand-the-version-numbers).
+`fluidVersion` is the version of the contract schema the file is written against. The blueprint writes `0.7.7`, the latest stable schema. See [Understand the version numbers](#understand-the-version-numbers).
 
 ## Step 3: Validate and plan
 
@@ -174,7 +174,7 @@ fluid validate contract.fluid.yaml
 ```
 
 ```text
-✅ Valid FLUID contract (schema v0.7.6)
+✅ Valid FLUID contract (schema v0.7.7)
 Validation completed in 0.156s
 ```
 
@@ -187,7 +187,7 @@ fluid plan contract.fluid.yaml
 FLUID Execution Plan
 ============================================================
 Contract: my-first-product
-Version: 0.7.6
+Version: 0.7.7
 Total Actions: 2
 ============================================================
 
@@ -381,9 +381,9 @@ The apply succeeded and wrote the bad row: `fluid apply` does not evaluate `dq.r
 Two numbers, two meanings:
 
 - `fluid version` reports the CLI release you installed.
-- `fluidVersion` inside a contract selects the [contract schema](../reference/README.md) it is written against. `0.7.6` is the latest stable schema, and the one a contract that names no `fluidVersion` is tried against first. `fluidVersion` is required, so that contract still fails validation. `0.7.7` is a preview you opt into by writing `fluidVersion: "0.7.7"`; the [0.7.7 preview delta](../reference/contract-0.7.7-preview.md) lists what it adds. *(since 0.58.0)* The CLI also reads a preview of FLUID 0.8.0, which is not for production: [Try FLUID 0.8.0](../try-fluid-0.8.0.md).
+- `fluidVersion` inside a contract selects the [contract schema](../reference/README.md) it is written against. `0.7.7` is the latest stable schema, and the one a contract that names no `fluidVersion` is tried against first. `fluidVersion` is required, so that contract still fails validation. The [0.7.7 reference](../reference/contract-0.7.7.md) lists its fields. *(since 0.58.0)* The CLI also reads a preview of FLUID 0.8.0, which is not for production: [Try FLUID 0.8.0](../try-fluid-0.8.0.md).
 
-*(since 0.57.0)* `fluid init`, `fluid product-new` and `fluid import` write `0.7.6`. `fluid import schema-registry`, and a dbt import that carries relationships or a validity window, write `0.7.7`. See [Which `fluidVersion` each path writes](../cli/init.md#which-fluidversion-each-path-writes). An older version keeps validating; to move a contract up, change the line and run `fluid validate`. The schema itself is published as the [FLUID specification](https://open-data-protocol.github.io/fluid/).
+*(since 0.59.0)* `fluid init`, `fluid product-new` and `fluid import` write `0.7.7`; earlier releases wrote `0.7.6`. See [Which `fluidVersion` each path writes](../cli/init.md#which-fluidversion-each-path-writes). An older version keeps validating; to move a contract up, change the line and run `fluid validate`. The schema itself is published as the [FLUID specification](https://open-data-protocol.github.io/fluid/).
 
 ## The AI-assisted path: `fluid forge`
 

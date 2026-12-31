@@ -367,7 +367,7 @@ Use `env://` in CI, where the variable comes from your CI system's secret store,
 - **`builds[].properties.source.connection.secretRef`**: the credential of an acquisition source. Every host the connection block names has to be allowed.
 - **`builds[].properties.airbyte.deployment.auth.secretRef`**: the token of an Airbyte server you run (`bring-your-own`). The host is `deployment.server_url`. An inline `auth.token` wins, and then the reference is never read.
 
-Every other `secretRef` string in a contract, such as a schema registry's `auth.secretRef`, is checked for the grammar, the scheme and the prefix. The contract reference lists each field: [stable schema](../reference/contract-0.7.6.md) and [0.7.7 preview](../reference/contract-0.7.7-preview.md). In the 0.7.7 preview every `secretRef` field takes a pattern per scheme, and `connection.password` and `deployment.auth.token` are write-only: `fluid validate` refuses a literal there and never prints it.
+Every other `secretRef` string in a contract, such as a schema registry's `auth.secretRef`, is checked for the grammar, the scheme and the prefix. The contract reference lists each field: [0.7.7 reference](../reference/contract-0.7.7.md). In schema 0.7.7 every `secretRef` field takes a pattern per scheme, and `connection.password` and `deployment.auth.token` are write-only: `fluid validate` refuses a literal there and never prints it.
 
 ### What is refused
 

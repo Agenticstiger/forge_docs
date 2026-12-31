@@ -24,7 +24,7 @@ A **Fluid Forge contract** is a YAML document that describes a data product: its
 
 ## The required top-level fields
 
-A contract must declare the fields below. [The contract reference](../reference/README.md) has a field table for schema [0.7.6](../reference/contract-0.7.6.md), and [Fields that need 0.7.6](../reference/preview-fields.md) says which release added each.
+A contract must declare the fields below. [The contract reference](../reference/README.md) has a field table for schema [0.7.7](../reference/contract-0.7.7.md), and [Fields that need 0.7.6](../reference/preview-fields.md) says which release added each.
 
 A contract must declare:
 
@@ -45,9 +45,9 @@ The root of the contract accepts only the keys the schema defines; any other top
 
 | `fluidVersion` | Status in the CLI |
 |---|---|
-| `0.7.6` | Latest stable, and the default since `0.26.0`. Adds the fields listed in [Builds, Exposes, Bindings](./builds-exposes-bindings.md#fields-that-need-fluidversion-0-7-6). |
+| `0.7.7` | Latest stable, and the default since `0.59.0`. Adds nested column types and the managed Flink `stream` and `mapping` blocks, among [other fields](../reference/preview-fields.md). |
+| `0.7.6` | Accepted. It was the default from `0.26.0` to `0.58.0`. Adds the fields listed in [Builds, Exposes, Bindings](./builds-exposes-bindings.md#fields-that-need-fluidversion-0-7-6). |
 | `0.7.1` to `0.7.5` | Accepted. |
-| `0.7.7` | **Preview.** Accepted only when the file names it. Adds nested column types and the managed Flink `stream` and `mapping` blocks to `0.7.6`. |
 | `0.8.0-preview.1` | **Preview, not for production.** *(since 0.58.0)* Accepted only when the file names it. See [Try FLUID 0.8.0](../try-fluid-0.8.0.md). |
 | `0.4.x` to `0.6.x` | Rejected with `ERR_CONTRACT_VERSION_UNSUPPORTED`. |
 
@@ -57,7 +57,7 @@ The root of the contract accepts only the keys the schema defines; any other top
 `fluidVersion` is the **contract schema** version. The CLI version is separate; `fluid --version` prints it. A newer CLI keeps reading contracts written for the schema versions in the table above.
 :::
 
-*(since 0.57.0)* `fluid init` writes `0.7.6`. The file is yours to change: set `fluidVersion` to the version you want to validate against. A version of 0.7 or later that the CLI does not know stops every command that would act on the contract: see [Schema versions](../cli/validate.md#a-version-this-cli-does-not-know).
+*(since 0.59.0)* `fluid init` writes `0.7.7`. The file is yours to change: set `fluidVersion` to the version you want to validate against. A version of 0.7 or later that the CLI does not know stops every command that would act on the contract: see [Schema versions](../cli/validate.md#a-version-this-cli-does-not-know).
 
 ## Minimal valid contract
 
@@ -153,7 +153,7 @@ You do not need every block. A local-only Bronze contract can be `fluidVersion`,
 The contract declares the schema it is written against (`fluidVersion`), separate from the data product's version (`exposes[].version`):
 
 - **`fluidVersion`** is the contract schema version, described [above](#which-fluidversion-to-write). It is pinned per file, so an older contract keeps validating under a newer CLI.
-- **`version`** *(since 0.46.0, schema 0.7.7 preview)* is the version of the contract as a whole, as semver (for example `1.2.0`, `1.2.0-rc.1` or `1.2.0+build.7`). It is optional: a contract that states none has none, and each export keeps its own default (`1.0.0`). A 0.7.6 contract that sets it fails `fluid validate` and is told to declare `fluidVersion: "0.7.7"`. The validation report of [`fluid contract-validation`](../cli/contract-validation.md), the catalog entry that a catalog publish builds, and the ODPS, ODCS, Data Mesh Manager and OPDS exports, state it. Each expose keeps its own `version`, and a per-port ODCS contract shows the port's version first. *(since 0.49.0, [forge-cli #1279](https://github.com/Agenticstiger/forge-cli/pull/1279))* A semantic version in a 0.7.7 contract is at most 256 characters, the bound the npm `semver` package uses. A longer one, which no tool produces, is refused where it was accepted, so this narrows the preview.
+- **`version`** *(since 0.46.0, schema 0.7.7)* is the version of the contract as a whole, as semver (for example `1.2.0`, `1.2.0-rc.1` or `1.2.0+build.7`). It is optional: a contract that states none has none, and each export keeps its own default (`1.0.0`). A 0.7.6 contract that sets it fails `fluid validate` and is told to declare `fluidVersion: "0.7.7"`. The validation report of [`fluid contract-validation`](../cli/contract-validation.md), the catalog entry that a catalog publish builds, and the ODPS, ODCS, Data Mesh Manager and OPDS exports, state it. Each expose keeps its own `version`, and a per-port ODCS contract shows the port's version first. *(since 0.49.0, [forge-cli #1279](https://github.com/Agenticstiger/forge-cli/pull/1279))* A semantic version in a 0.7.7 contract is at most 256 characters, the bound the npm `semver` package uses. A longer one, which no tool produces, is refused where it was accepted, so this narrows the preview.
 - **`exposes[].version`** is the data product's version, as semver. Bump it when the expose changes in a way consumers care about: `1.0.0` to `1.1.0` for an optional column, `1.0.0` to `2.0.0` for a removed or renamed one. Nothing in the CLI bumps it for you.
 
 `fluid plan` does not compare two versions of a contract. Removing a column from `exposes[].contract.schema` without changing `exposes[].version` plans cleanly, with no warning. `fluid diff` is the command with a contract-against-contract mode:

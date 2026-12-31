@@ -107,11 +107,11 @@ Commit `fluid.workspace.yaml`, `.gitignore`, `.fluid/team-memory.yaml` and every
 
 ## Which `fluidVersion` each path writes
 
-Each contract declares its own `fluidVersion`, and `fluid validate` checks it against that version's schema, so an older version keeps validating. 0.7.6 is the latest stable version; 0.7.7 is a preview you opt into by hand.
+Each contract declares its own `fluidVersion`, and `fluid validate` checks it against that version's schema, so an older version keeps validating. 0.7.7 is the latest stable version.
 
-*(since 0.57.0)* Every `fluid init` path writes `0.7.6`, the default version: `--quickstart`, `--blueprint`, `--blank`, `--discover` and both kinds of `--template`.
+*(since 0.59.0)* Every `fluid init` path writes `0.7.7`, the default version (0.57.0 and 0.58.0 wrote `0.7.6`): `--quickstart`, `--blueprint`, `--blank`, `--discover` and both kinds of `--template`.
 
-The GCP starter's placeholder project and missing region are described on the [GCP provider](../providers/gcp.md) page. [`fluid product-new`](./product-new.md) and [`fluid import`](./import.md) also write `0.7.6`; `fluid import schema-registry`, and a dbt import that carries relationships or a validity window, write `0.7.7`. To move an older contract up, change the `fluidVersion` line and run [`fluid validate`](./validate.md); [Contracts do not need a new `fluidVersion`](../upgrading.md#contracts-do-not-need-a-new-fluidversion) says what moving to `0.7.6` changes for overlays. The fields each version adds are listed in the [contract concept page](../concepts/contract.md).
+The GCP starter's placeholder project and missing region are described on the [GCP provider](../providers/gcp.md) page. [`fluid product-new`](./product-new.md) and [`fluid import`](./import.md) also write `0.7.7`. To move an older contract up, change the `fluidVersion` line and run [`fluid validate`](./validate.md); [Contracts do not need a new `fluidVersion`](../upgrading.md#contracts-do-not-need-a-new-fluidversion) says what moving to `0.7.6` or later changes for overlays. The fields each version adds are listed in the [contract concept page](../concepts/contract.md).
 
 ## Templates
 
@@ -186,7 +186,7 @@ What it does:
 - *(since 0.56.0, [forge-cli #1539](https://github.com/Agenticstiger/forge-cli/pull/1539))* When two table names give the same file name, the second gets a number. A table or column whose name holds a `{{ ... }}` placeholder is left out and named.
 - Sets `metadata.layer: Bronze` and `metadata.productType: SDP` (both vocabularies; see [Product Types](/forge_docs/data-products/product-type.html)).
 - Picks `engine: duckdb` for embedded ingestion, with no Airbyte cluster.
-- Writes `fluidVersion: 0.7.6`. The file validates; bump it by hand if you need a later version's fields.
+- Writes `fluidVersion: 0.7.7`. The file validates.
 - Takes `--domain`, `--owner-team` and `--owner-email` for the contract's `domain` and `metadata.owner`. Without them it writes `data` and `data-platform`, and on 0.31.0 ([forge-cli #928](https://github.com/Agenticstiger/forge-cli/pull/928)) leaves the email out. Releases up to 0.30.1 write `data-platform@example.com` instead, which `fluid validate --strict` refuses: replace it with the team's real address or delete it.
 
 The CLI registers discoverers for the file schemes `file`, `http`, `https`, `s3`, `gs` and `gcs`, and for the database schemes `postgres`, `postgresql`, `mysql`, `mariadb` and `sqlite`. *(since 0.56.0, [forge-cli #1539](https://github.com/Agenticstiger/forge-cli/pull/1539))* `sqlite` works, with the file opened read-only and never created, and a table whose name is no plain identifier is left out and named, because `fluid apply` cannot read it. Postgres and MySQL discovery connect again; before, it stopped with `Unknown secret storage found: 'local_file'`. Any other scheme fails with `unsupported source scheme`. A discovered source is read again by the build that `apply` runs, and that build runs inside the [DuckDB sandbox](../advanced/duckdb-sandbox.md), which does not read `http(s)://` or `gs://` URLs from contract SQL. This page did not run an apply against a discovered `https://`, `gs://` or `gcs://` source.

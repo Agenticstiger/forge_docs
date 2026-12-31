@@ -1197,7 +1197,7 @@ builds:
 
 ### Change events: `sink.changes`
 
-*(since 0.51.0, [forge-cli #1370](https://github.com/Agenticstiger/forge-cli/pull/1370))* A change-data-capture build can keep the source's current rows in its Iceberg table, instead of one row per change event. `sink.changes` needs `fluidVersion: 0.7.7`, the opt-in preview schema.
+*(since 0.51.0, [forge-cli #1370](https://github.com/Agenticstiger/forge-cli/pull/1370))* A change-data-capture build can keep the source's current rows in its Iceberg table, instead of one row per change event. `sink.changes` needs `fluidVersion: 0.7.7`.
 
 | Value | The table |
 | --- | --- |
@@ -1831,7 +1831,7 @@ fluid init demo --discover "postgres://user@host:5432/dbname"
 ✓ Emitted 1 contract(s). Next: `fluid validate <file>`.
 ```
 
-Discovery reads the database's `information_schema` for Postgres and MySQL, and walks the directory for a file source. A password in a `postgres://` or `mysql://` URI is not written to the contract, which reads it from a `secretRef` instead (see [`fluid init --discover`](../cli/init.md#discover-—-introspect-a-source-into-a-bronze-contract)). The emitted contract uses the newest stable `fluidVersion`, `0.7.6`, and it validates as is.
+Discovery reads the database's `information_schema` for Postgres and MySQL, and walks the directory for a file source. A password in a `postgres://` or `mysql://` URI is not written to the contract, which reads it from a `secretRef` instead (see [`fluid init --discover`](../cli/init.md#discover-—-introspect-a-source-into-a-bronze-contract)). The emitted contract uses the newest stable `fluidVersion`, `0.7.7`, and it validates as is.
 
 A discovered contract that points at a file source outside its own directory is subject to the sandbox rules above. A `file://` URI that is outside the contract's directory fails with DuckDB's own `Permission Error ... file system operations are disabled by configuration`, without the `FLUID_DUCKDB_ALLOWED_DIRS` hint that a plain path gets. Move the contract next to the data, or write the source as a plain path and allow its directory.
 

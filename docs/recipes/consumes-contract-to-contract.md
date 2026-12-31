@@ -297,7 +297,7 @@ On 4 October 2026, Silver and Gold products were built this way against real Big
 
 ## Pin a federated upstream
 
-When the upstream lives in another team's workspace, you cannot walk to it. Set `fluidVersion: "0.7.6"`: that is the latest stable schema, and it adds two keys that 0.7.5 lacks to a `consumes[]` entry:
+When the upstream lives in another team's workspace, you cannot walk to it. Set `fluidVersion: "0.7.6"`: it adds two keys that 0.7.5 lacks to a `consumes[]` entry:
 
 - `upstreamWorkspace`: the `id` of a workspace declared in `federation/upstreams.yaml`.
 - `upstreamDigest`: `sha256:<64 hex>`, the digest of the upstream contract this product was composed against. `upstreamWorkspace` requires it.

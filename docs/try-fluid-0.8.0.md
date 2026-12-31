@@ -12,7 +12,7 @@ the next one, `0.8.0-preview.1`, when a contract names it.
 ::: warning A preview is not for production
 A preview is not finished. The next one can be different, also in ways that break your contract.
 Each release of forge-cli reads only the newest preview, and a contract that names an older one is
-told which version to write. The default stays `0.7.6`.
+told which version to write. The default is `0.7.7`.
 :::
 
 ## Try it on your machine
@@ -20,7 +20,7 @@ told which version to write. The default stays `0.7.6`.
 You need Python 3.11 or later. You need no cloud account, and the product stays on your machine.
 
 ```bash
-pip install "data-product-forge[local]==0.58.0"
+pip install "data-product-forge[local]==0.59.0"
 mkdir -p try-fluid-080/data
 cd try-fluid-080
 ```

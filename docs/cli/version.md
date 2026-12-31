@@ -29,15 +29,15 @@ fluid version --format json
 ```json
 {
   "cli": {
-    "version": "0.49.0",
+    "version": "0.59.0",
     "api_version": "v1",
     "build": "production"
   },
   "spec_versions": {
-    "supported": ["0.7.1", "0.7.2", "0.7.3", "0.7.4", "0.7.5", "0.7.6", "0.7.7"],
-    "default": "0.7.6",
-    "latest": "0.7.6",
-    "preview": ["0.7.7"]
+    "supported": ["0.7.1", "0.7.2", "0.7.3", "0.7.4", "0.7.5", "0.7.6", "0.7.7", "0.8.0-preview.1"],
+    "default": "0.7.7",
+    "latest": "0.7.7",
+    "preview": ["0.8.0-preview.1"]
   },
   "features": {
     "core_validation": true,
@@ -69,7 +69,7 @@ Python: 3.11.15 (darwin)
 System: Darwin arm64
 ```
 
-`fluid --version` is the top-level flag and prints one line, `FLUID Forge CLI v0.58.0`.
+`fluid --version` is the top-level flag and prints one line, `FLUID Forge CLI v0.59.0`.
 
 ## Options
 

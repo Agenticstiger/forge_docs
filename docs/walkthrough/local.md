@@ -44,13 +44,13 @@ The `local` extra installs DuckDB (`duckdb>=1.5.0,<3`) and pandas. The bare pack
 ```text
 ╭───────────────────────────────────── 📦 Version Information ─────────────────────────────────────╮
 │ FLUID CLI                                                                                        │
-│ Version: 0.58.0                                                                                  │
+│ Version: 0.59.0                                                                                  │
 │ API: v1                                                                                          │
 │                                                                                                  │
 │ Supported Specifications:                                                                        │
-│ • FLUID 0.7.1, 0.7.2, 0.7.3, 0.7.4, 0.7.5, 0.7.6, 0.7.7 (preview), 0.8.0-preview.1 (preview)     │
-│ • Default: 0.7.6                                                                                 │
-│ • Latest (stable): 0.7.6                                                                         │
+│ • FLUID 0.7.1, 0.7.2, 0.7.3, 0.7.4, 0.7.5, 0.7.6, 0.7.7, 0.8.0-preview.1 (preview)               │
+│ • Default: 0.7.7                                                                                 │
+│ • Latest (stable): 0.7.7                                                                         │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
 ```
 

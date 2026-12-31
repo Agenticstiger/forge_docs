@@ -16,7 +16,7 @@ Deploy data products to Databricks Unity Catalog (a schema, a managed Delta tabl
 - ✅ **Existing catalog**: `location.database` names a catalog that must already exist. forge-cli reads it and never creates, grants on or destroys it
 - ✅ **dbt builds as jobs**: a dbt build whose `execution.runtime.platform` is `databricks` becomes a serverless job that Databricks runs on its own trigger. *(since 0.30.0, [forge-cli #861](https://github.com/Agenticstiger/forge-cli/pull/861))* `fluid apply --mode amend-and-build` also starts a run now and waits for it (see [Running the job from `fluid apply`](#running-the-job-from-fluid-apply))
 - ✅ **Contract rules as dbt tests**: *(since 0.30.0, [forge-cli #871](https://github.com/Agenticstiger/forge-cli/pull/871))* The `dq.rules` of the exposes a dbt job writes run as dbt tests in the job, and a failing rule of severity `critical` or `error` fails the run (see [Contract rules as dbt tests](#contract-rules-as-dbt-tests))
-- ✅ **Lakeflow pipelines**: *(since 0.30.0, [forge-cli #872](https://github.com/Agenticstiger/forge-cli/pull/872))* A build with `engine: lakeflow` (schema 0.7.7 preview) becomes a Lakeflow Declarative Pipeline whose expectations are the contract's `dq.rules`, and `fluid apply --mode amend-and-build` runs it and prints each rule's counts (see [Lakeflow pipelines](#lakeflow-pipelines))
+- ✅ **Lakeflow pipelines**: *(since 0.30.0, [forge-cli #872](https://github.com/Agenticstiger/forge-cli/pull/872))* A build with `engine: lakeflow` (schema 0.7.7) becomes a Lakeflow Declarative Pipeline whose expectations are the contract's `dq.rules`, and `fluid apply --mode amend-and-build` runs it and prints each rule's counts (see [Lakeflow pipelines](#lakeflow-pipelines))
 - ✅ **Residency**: `binding.location.region` is checked against the contract's `sovereignty` policy and against the workspace's metastore (see [Residency](#residency))
 - ✅ **Verify**: `fluid verify` checks the live table's columns, `USE CATALOG` for every reader, the residency, the governance tags, the bound masks and row filter, and that each dbt job exists exactly once
 - ✅ **One pinned credential**: the workspace comes from `DATABRICKS_HOST` only, and a run never falls back to a stray profile
@@ -1863,7 +1863,7 @@ A build with `engine: lakeflow` is a [Lakeflow Declarative Pipeline](https://doc
 
 ### Opting in
 
-The engine is new in the 0.7.7 preview schema, so the contract declares `fluidVersion: "0.7.7"`. The build, from the [worked example](#worked-example-two-products):
+The engine is new in schema 0.7.7, so the contract declares `fluidVersion: "0.7.7"`. The build, from the [worked example](#worked-example-two-products):
 
 ```yaml
 builds:
@@ -1894,7 +1894,7 @@ A lakeflow build also takes its `id`, `description`, `tags` and `labels`, and in
 With `fluidVersion: "0.7.6"`, `fluid validate` refuses the engine:
 
 ```text
- 1. builds[0].engine: 'lakeflow' (a Databricks Lakeflow Declarative Pipeline) is an engine of the 0.7.7 preview schema: set the contract's fluidVersion to 0.7.7 to use it
+ 1. builds[0].engine: 'lakeflow' (a Databricks Lakeflow Declarative Pipeline) is an engine of the 0.7.7 schema: set the contract's fluidVersion to 0.7.7 to use it
 ```
 
 ### What `fluid apply` provisions for it

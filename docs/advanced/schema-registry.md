@@ -14,7 +14,7 @@ A Kafka topic's records have a schema, and a registry holds it. The contract can
 | `properties.stream.registry` of a build | **Consumed** | Checks the subject against the build's `stream.schema` at `fluid plan` and `fluid apply` |
 | `binding.properties.registry` of a Kafka expose | **Produced** | Registers the subject through OpenTofu |
 
-Two registries are supported: the **AWS Glue Schema Registry** and a **Confluent** registry. The fields are `0.7.7` preview fields, so a contract that uses them declares `fluidVersion: "0.7.7"`. See the [0.7.7 preview reference](../reference/contract-0.7.7-preview.md).
+Two registries are supported: the **AWS Glue Schema Registry** and a **Confluent** registry. The fields are `0.7.7` fields, so a contract that uses them declares `fluidVersion: "0.7.7"`. See the [0.7.7 reference](../reference/contract-0.7.7.md).
 
 ## The registry reference
 

@@ -593,8 +593,8 @@ A schema version you fetched into the cache earlier is listed too, marked `(cach
 
 | Version | Status |
 | --- | --- |
-| `0.7.6` | Latest **stable**, since `0.26.0`. A contract with no `fluidVersion` is validated against it. |
-| `0.7.7` | **Preview.** It validates only when a contract declares `fluidVersion: "0.7.7"` or you pass `--schema-version 0.7.7`; it is never chosen automatically. It adds nested column types and the `stream` and `mapping` blocks (in `$defs/embeddedLogicPattern`, so any embedded-logic build can use them, not only a managed Flink build) to `0.7.6`; see [Managed Flink to Iceberg](../advanced/managed-flink-iceberg.md). |
+| `0.7.7` | Latest **stable**, since `0.59.0`. A contract with no `fluidVersion` is validated against it. It adds nested column types and the `stream` and `mapping` blocks (in `$defs/embeddedLogicPattern`, so any embedded-logic build can use them, not only a managed Flink build) to `0.7.6`; see [Managed Flink to Iceberg](../advanced/managed-flink-iceberg.md). |
+| `0.7.6` | **Stable.** The default from `0.26.0` to `0.58.0`. |
 | `0.8.0-preview.1` | *(since 0.58.0)* **Preview, not for production.** It validates only when a contract declares it. The next preview can be different, and only the newest one is read. See [Try FLUID 0.8.0](../try-fluid-0.8.0.md). |
 
 The fields that need `0.7.6` include `lifecycle.expire`, `binding.encryption.kms`, `binding.principals`, `packaging`, and `upstreamWorkspace` / `upstreamDigest`. A contract that declares `0.7.5` and uses one of them fails with an error such as `exposes[1].lifecycle: Additional properties are not allowed ('expire' was unexpected)`.
@@ -669,7 +669,7 @@ $ fluid validate contract.fluid.yaml --schema-version banana
 
 ## Consumer checks (0.7.7)
 
-*(since 0.47.0, [forge-cli #1255](https://github.com/Agenticstiger/forge-cli/pull/1255))* For a contract of schema 0.7.7 (preview), `fluid validate` reads `consumers[]` with the `audience` (`internal` or `external`) and `clearance` (`public`, `internal`, `confidential` or `restricted`) a consumer states. The runtime checks behind them are in [Serving a consumer: `--consumer`](./profile.md#serving-a-consumer-consumer).
+*(since 0.47.0, [forge-cli #1255](https://github.com/Agenticstiger/forge-cli/pull/1255))* For a contract of schema 0.7.7, `fluid validate` reads `consumers[]` with the `audience` (`internal` or `external`) and `clearance` (`public`, `internal`, `confidential` or `restricted`) a consumer states. The runtime checks behind them are in [Serving a consumer: `--consumer`](./profile.md#serving-a-consumer-consumer).
 
 Errors, which fail the run:
 
@@ -687,7 +687,7 @@ Warnings, which `--strict` turns into a failure:
 A contract of `fluidVersion` 0.7.6 or older that sets `audience` or `clearance` is refused by `fluid validate` and `fluid plan`, with the advice to declare 0.7.7:
 
 ```text
-consumers[0]: 'audience' (who a consumer is, relative to the data's owner) and 'clearance' (the classification a consumer is cleared to read) are fields of the 0.7.7 preview schema: set the contract's fluidVersion to 0.7.7 to use it
+consumers[0]: 'audience' (who a consumer is, relative to the data's owner) and 'clearance' (the classification a consumer is cleared to read) are fields of the 0.7.7 schema: set the contract's fluidVersion to 0.7.7 to use it
 ```
 
 ## Quiet output
@@ -855,16 +855,15 @@ fluid validate contract.fluid.yaml --strict
 ```
 
 ```text
-✅ Valid FLUID contract (schema v0.7.6)
-⚠️  9 warning(s)
-Validation completed in 0.036s
+✅ Valid FLUID contract (schema v0.7.7)
+⚠️  6 warning(s)
+Validation completed in 0.175s
 
 Validation Warnings:
 ====================
- 1. metadata.owner.email: 'data-team@company.com' is a placeholder address: company.com is a stand-in domain, not the product team's. Use the owning team's real address, never a guess; if there is none, delete the key (it is optional).
- 2. id still holds the starter template's 'starter-product'. Write the product's own id, <domain>.<name>, for example sales.orders_raw.
- ...
- 6. builds[0].properties.sql still holds the starter template's 'select 1 as id'. Write the product's real build, or delete builds if it has none.
+ 1. description still holds the starter template's 'starter data product'. Describe this product.
+ 2. metadata.owner.team still holds the starter template's 'data-team'. Write the owning team's real name, never a guess.
+ 3. builds[0].properties.sql still holds the starter template's 'select 1 as id'. Write the product's real build, or delete builds if it has none.
  ...
 
 ❌ Validation failed: warnings treated as errors (--strict)
@@ -1342,7 +1341,7 @@ The composition rule reads each `*.fluid.yaml` of the workspace for its `id` and
 
 ## Notes
 
-- A contract can declare an older schema than the CLI's newest. A contract with `fluidVersion: 0.7.2` still validates on a current CLI because the older schemas stay bundled. Schema `0.7.6` is the latest stable version; `0.7.7` is a preview.
+- A contract can declare an older schema than the CLI's newest. A contract with `fluidVersion: 0.7.2` still validates on a current CLI because the older schemas stay bundled. Schema `0.7.7` is the latest stable version.
 - *(since 0.15.0)* `fluid validate` shares its sovereignty checker with [`fluid plan --check-sovereignty`](./plan.md#sovereignty-gate-since-0-15-0), and `sovereignty.enforcementMode` now decides severity in both directions: a `strict` contract whose binding region resolves outside its declared `jurisdiction` newly **fails** with exit 1, and an `advisory` contract that failed now only warns. Full table, and the region-table derivation that changes verdicts on contracts nobody edited: [Governance → Sovereignty enforcement modes](../advanced/governance.md#sovereignty-enforcement-modes-since-0-15-0).
 - For routine use, `fluid validate contract.fluid.yaml` is enough. Reach for the schema flags when you are debugging compatibility or working across versions.
 

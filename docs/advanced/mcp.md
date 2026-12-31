@@ -569,7 +569,7 @@ A string literal that contains `u&"` or `u&'` is refused as well. The rule sits 
 
 *(since 0.41.0, [forge-cli #1107](https://github.com/Agenticstiger/forge-cli/pull/1107))*
 
-The gateway enforces `exposes[].policy.authz.rowFilters[]` on `sample`, `query` and `query_sql`. Each entry is `{principal, where, name?}`: the principal reads only the rows its `where` predicate selects. The key is in contract schema `0.7.6`, the stable default, and `0.7.7` (preview), not in `0.7.5`, so the contract needs `fluidVersion: "0.7.6"` or later. It is the key that `fluid apply` writes into a BigQuery row access policy, a Lake Formation data cells filter or a Unity Catalog row filter, and the gateway reads it with the same parser. See [Row filters](../providers/gcp.md#row-filters) on GCP.
+The gateway enforces `exposes[].policy.authz.rowFilters[]` on `sample`, `query` and `query_sql`. Each entry is `{principal, where, name?}`: the principal reads only the rows its `where` predicate selects. The key is in contract schema `0.7.6` and `0.7.7`, the stable default, not in `0.7.5`, so the contract needs `fluidVersion: "0.7.6"` or later. It is the key that `fluid apply` writes into a BigQuery row access policy, a Lake Formation data cells filter or a Unity Catalog row filter, and the gateway reads it with the same parser. See [Row filters](../providers/gcp.md#row-filters) on GCP.
 
 ```yaml
 exposes:

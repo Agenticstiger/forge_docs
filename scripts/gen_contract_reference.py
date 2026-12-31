@@ -934,6 +934,16 @@ HOW_TO_READ = (
 )
 
 
+def _newer_previews(src: Source) -> str:
+    if not src.previews:
+        return ""
+    return (
+        f" The newer {', '.join(src.previews)} schema is a preview; see the "
+        + ", ".join(f"[{p} preview delta](./contract-{p}-preview.md)" for p in src.previews)
+        + "."
+    )
+
+
 def render_stable(src: Source, version: str) -> str:
     schema, digest = load_schema(src, version)
     rows = Walker(schema).walk_root()
@@ -941,10 +951,9 @@ def render_stable(src: Source, version: str) -> str:
     out = [
         frontmatter(title, f"The fields of the FLUID {version} contract schema (stable): path, type, required, allowed values, default and description."),
         f"# {title}\n",
-        f"Status: **stable**. Schema {version} is the newest stable schema bundled with the CLI. "
-        f"The newer {', '.join(src.previews)} schema is a preview; see the "
-        + ", ".join(f"[{p} preview delta](./contract-{p}-preview.md)" for p in src.previews)
-        + ".\n",
+        f"Status: **stable**. Schema {version} is the newest stable schema bundled with the CLI."
+        + _newer_previews(src)
+        + "\n",
         source_line(src, version, digest) + "\n",
         HOW_TO_READ + "\n",
         "## Top-level fields\n",

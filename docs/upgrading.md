@@ -1,6 +1,6 @@
 ---
 title: Upgrading
-description: How to upgrade and pin data-product-forge, the checklist for each step from 0.15.x to 0.58.0, and what moving the local engine from DuckDB 1.x to 2.x changes, including what breaks, what to do, and how to check it.
+description: How to upgrade and pin data-product-forge, the checklist for each step from 0.15.x to 0.59.0, and what moving the local engine from DuckDB 1.x to 2.x changes, including what breaks, what to do, and how to check it.
 ---
 
 # Upgrading
@@ -19,14 +19,14 @@ fluid version
 $ fluid version
 ╭─────────────────────────── 📦 Version Information ───────────────────────────╮
 │ FLUID CLI                                                                    │
-│ Version: 0.58.0                                                              │
+│ Version: 0.59.0                                                              │
 │ API: v1                                                                      │
 │                                                                              │
 │ Supported Specifications:                                                    │
-│ • FLUID 0.7.1, 0.7.2, 0.7.3, 0.7.4, 0.7.5, 0.7.6, 0.7.7 (preview),           │
-│ 0.8.0-preview.1 (preview)                                                    │
-│ • Default: 0.7.6                                                             │
-│ • Latest (stable): 0.7.6                                                     │
+│ • FLUID 0.7.1, 0.7.2, 0.7.3, 0.7.4, 0.7.5, 0.7.6, 0.7.7, 0.8.0-preview.1     │
+│ (preview)                                                                    │
+│ • Default: 0.7.7                                                             │
+│ • Latest (stable): 0.7.7                                                     │
 ╰──────────────────────────────────────────────────────────────────────────────╯
 ...
 ```
@@ -41,7 +41,7 @@ DuckDB.
 **Pin an exact version in CI and production:**
 
 ```bash
-pip install "data-product-forge[local]==0.58.0"
+pip install "data-product-forge[local]==0.59.0"
 ```
 
 A range such as `>=0.16,<0.17` is not safe for CLI behaviour. Patch releases have changed
@@ -57,7 +57,7 @@ through the checklist below.
 ```console
 $ fluid generate ci contract.fluid.yaml --system jenkins
 ...
-  |- FLUID_PACKAGE_SPEC default: data-product-forge[local]==0.58.0
+  |- FLUID_PACKAGE_SPEC default: data-product-forge[local]==0.59.0
 ```
 
 Upgrading the CLI on your machine does not upgrade that pipeline. Regenerate it, or set
@@ -65,19 +65,19 @@ Upgrading the CLI on your machine does not upgrade that pipeline. Regenerate it,
 
 ## Contracts do not need a new `fluidVersion`
 
-Upgrading the CLI does not change the schema your contracts declare. `0.29.0` reads
-`fluidVersion` `0.7.1` to `0.7.6`, and `0.7.7` as a preview (the list `fluid version`
-prints). `0.7.6` is stable since `0.26.0`: it is the default, and the contracts forge-cli
-writes declare it. A contract that declares `0.7.5` still validates as `0.7.5`.
+Upgrading the CLI does not change the schema your contracts declare. `0.59.0` reads
+`fluidVersion` `0.7.1` to `0.7.7`, and `0.8.0-preview.1` as a preview (the list `fluid version`
+prints). `0.7.7` is stable and the default since `0.59.0`: the contracts forge-cli
+writes declare it. `0.7.6` was the default from `0.26.0` to `0.58.0`. A contract that declares
+`0.7.5` or `0.7.6` still validates as that version.
 
-Some fields exist only in `0.7.6`: `lifecycle.expire`, `binding.encryption`,
+Some fields need `0.7.6` or later: `lifecycle.expire`, `binding.encryption`,
 `binding.principals`, `binding.governance.lakeFormation.bucketPolicy`, and
 `consumes[].upstreamWorkspace` / `upstreamDigest` among them; the
-[0.7.6 field reference](./reference/contract-0.7.6.md) lists every field, and
+[0.7.7 field reference](./reference/contract-0.7.7.md) lists every field, and
 [Federated upstreams](./concepts/federation.md) covers the last two. Before you move a
-contract to `0.7.6`, give each entry of an overlay's `builds`, `exposes` and `consumes` an
-`id` (see [Changes in 0.25.0 and 0.26.0](#changes-in-0-25-0-and-0-26-0)). To try what lands
-next, declare `fluidVersion: "0.7.7"`.
+contract to `0.7.6` or later, give each entry of an overlay's `builds`, `exposes` and `consumes` an
+`id` (see [Changes in 0.25.0 and 0.26.0](#changes-in-0-25-0-and-0-26-0)).
 
 *(since 0.57.0)* A `fluidVersion` of 0.7 or later that your CLI does not know stops every command
 that would act on the contract. See [Changes in 0.57.0](#changes-in-0-57-0).
@@ -164,6 +164,7 @@ when they apply.
 | `0.55.x` | [Changes in 0.56.0](#changes-in-0-56-0) |
 | `0.56.x` | [Changes in 0.57.0](#changes-in-0-57-0) |
 | `0.57.x` | [Changes in 0.58.0](#changes-in-0-58-0) |
+| `0.58.x` | [Changes in 0.59.0](#changes-in-0-59-0) |
 | Anything before `0.24.0`, if you read forge's ODCS or ODPS output | [Read this first if you consume the exported artifacts](#read-this-first-if-you-consume-the-exported-artifacts) (`0.23.0` and `0.24.0`) |
 | Anything before `0.23.0`, and any DuckDB upgrade | [DuckDB 1.x to 2.x](#duckdb-1-x-to-2-x) (`0.22.0` and `0.23.0`) |
 
@@ -1691,7 +1692,7 @@ These changes are in 0.39.0. Six need an action, and only if they apply to you: 
 - **An alert route names a connection only when its kind has no default.** A kind with `requires_connection` and a `default_connection` refused every route that named none in 0.38.0. A route that names none now uses the default, in the notifier's arguments and in the DAG's notes, and a connection the route names wins. `webhook` still needs one. See [Extending alerts](./advanced/airflow.md#extending-alerts). *(since 0.39.0, [forge-cli #1065](https://github.com/Agenticstiger/forge-cli/pull/1065))*
 - **`data-team` is template residue at `metadata.owner.team` only.** `fluid validate` no longer warns (`contract_template_residue`) about `channel: data-team` in an alert route, or a tag or a label of that name. A run with `--strict` that failed on one of those now passes. See [`fluid validate`](./cli/validate.md). *(since 0.39.0, [forge-cli #1065](https://github.com/Agenticstiger/forge-cli/pull/1065))*
 - **The entry point of a command plugin is any callable `(subparsers) -> None`**, whatever it is named. The docs and `AGENTS.md` said `register(subparsers)`. *(since 0.39.0, [forge-cli #1065](https://github.com/Agenticstiger/forge-cli/pull/1065))*
-- **The 0.7.7 `dagId` and `taskId` patterns end where the value ends.** They ended in `$`, which Python's `re` also matches before a final line break, so a validator that runs `pattern` as it is (stock `jsonschema`) took `"abc\n"` where an ECMA-262 validator, such as node's, refused it. `fluid validate` already refused it. Both patterns now end in `(?![\s\S])`, as 34 other patterns of the file do, and `minLength` 1 and `maxLength` 250 are unchanged. The descriptions now say the schema takes the ASCII part of Airflow's rule: Airflow's own pattern also takes Unicode letters and digits. A contract that passed `fluid validate` before still passes. The [0.7.7 reference](./reference/contract-0.7.7-preview.md) shows the new text. *(since 0.39.0, [forge-cli #1065](https://github.com/Agenticstiger/forge-cli/pull/1065))*
+- **The 0.7.7 `dagId` and `taskId` patterns end where the value ends.** They ended in `$`, which Python's `re` also matches before a final line break, so a validator that runs `pattern` as it is (stock `jsonschema`) took `"abc\n"` where an ECMA-262 validator, such as node's, refused it. `fluid validate` already refused it. Both patterns now end in `(?![\s\S])`, as 34 other patterns of the file do, and `minLength` 1 and `maxLength` 250 are unchanged. The descriptions now say the schema takes the ASCII part of Airflow's rule: Airflow's own pattern also takes Unicode letters and digits. A contract that passed `fluid validate` before still passes. The [0.7.7 reference](./reference/contract-0.7.7.md) shows the new text. *(since 0.39.0, [forge-cli #1065](https://github.com/Agenticstiger/forge-cli/pull/1065))*
 - **`fluid profile --privacy-unit` warns when `--rho` is above 1.** The release still runs, and `--rho` still takes any number above zero. The warning cites OpenDP's rule of thumb (an epsilon of at most 1, rho 0.5) and the rho of about 2.6 to 7.7 that the US Census Bureau's 2020 Census products used. The `--privacy-unit` help now says what the privacy unit is: one row of the unit's expose, or with `--release-table` or `--unit-key` every row that belongs to one entity. A script that treats any output on stderr as failure sees the warning. See [Releasing a table under differential privacy](./cli/profile.md#releasing-a-table-under-differential-privacy). *(since 0.39.0, [forge-cli #1066](https://github.com/Agenticstiger/forge-cli/pull/1066))*
 
 ### Also in 0.39.0
@@ -2485,6 +2486,90 @@ Each of the other changes of this release carries an upgrade note in forge-cli's
 - **OpenTofu keeps its data directory outside the project, and a local apply keeps its state beside the contract.** See [Environment variables](./advanced/environment-variables.md) and [Local provider](./providers/local.md#where-paths-resolve).
 - **Printed text masks a short credential value only at 6 characters or more.** See [Production troubleshooting](./advanced/production-troubleshooting.md).
 
+## Changes in 0.59.0
+
+`0.59.0` makes FLUID `0.7.7` the default version. A contract that names a version keeps it and is
+read as before. A contract without `fluidVersion` is still refused by `fluid validate`, `plan` and
+`apply`.
+
+### What the commands write
+
+`fluid init`, `fluid forge`, the templates and blueprints, `fluid market --instantiate`,
+`fluid product-new`, `fluid demo` and `fluid import` write `fluidVersion: 0.7.7`, and
+`fluid version` shows it as the default. `fluid odcs import` of a document that records no FLUID
+version declares `0.7.7`, and writes the version of the source as the contract's own `version` too.
+`fluid import airflow` and `pyspark` record a DAG id and a task id as Airflow spells them.
+
+`fluid import` over a contract that is there keeps the version that contract names. Where it cannot,
+for a preview, an unknown version or one with no place for what the source says, it says so:
+
+```text
+contract.bronze.dev_postgres.fluid.yaml names 0.8.0-preview.1, which an import does not write yet: written for 0.7.7.
+```
+
+### A password after an import
+
+**This stops a script that runs `fluid import airbyte`, `singer` or `meltano` and then
+`fluid validate` or `fluid apply`.** A new contract declares `0.7.7`, which holds no password, so
+the import writes `secretRef: env://PASSWORD` where it wrote `password: '{{ env.PASSWORD }}'`. The
+import prints what to set:
+
+```text
+    • source.connection.password is kept out of the contract: source.connection.secretRef reads PASSWORD. Set PASSWORD, and allow it to be sent to the connection's host, where fluid validate and fluid apply run (add to the list if the variable is set already):
+    • export FLUID_ACQUISITION_SECRET_REF_ALLOWLIST="PASSWORD@db.internal"
+```
+
+For a host other than this machine, `fluid validate` fails until you do:
+
+```text
+❌ Invalid FLUID contract (1 error(s)) (schema v0.7.7)
+
+Validation Errors:
+==================
+ 1. builds[0].properties.source.connection.secretRef: the contract would send environment variable 'PASSWORD' to host 'db.internal' (connection.host) as a credential. A contract names both the secret to read and the host it is sent to, so without an operator allowlist any secret this run can read could be sent to a host the contract chose. A loopback host needs no entry; every destination that leaves this machine does. Fix: If this is intended, set it in the OPERATOR environment (a shell or CI variable, not a project .env, which is ignored for this setting): FLUID_ACQUISITION_SECRET_REF_ALLOWLIST="PASSWORD@db.internal" for that host only, or FLUID_ACQUISITION_SECRET_REF_ALLOWLIST="PASSWORD" or FLUID_ACQUISITION_SECRET_REF_ALLOWLIST="PASSWORD@*" for any host. A host written with a port never matches, so leave the port off.
+```
+
+Way out: set `FLUID_ACQUISITION_SECRET_REF_ALLOWLIST` to the line the import prints, in the shell or
+the CI job that runs `fluid validate` and `fluid apply`. A project `.env` is ignored for it. If the
+variable is set already, add the entry to the list. To stay on 0.7.6, see below.
+
+### A quality gate with no `onError`
+
+In a new contract (`0.7.7`) a DuckDB build with a gate of severity `error` and no `onError` writes a
+record that fails it to the dead-letter file and ends with exit code `0`:
+
+```text
+duckdb.dlq stream=orders bad_records=1 on_error=route_to_dlq
+```
+
+In a contract of `0.7.6` the same build ends with exit code `1`:
+
+```text
+duckdb.dlq stream=orders bad_records=1 on_error=fail
+...
+❌ duckdb build 'ingest_orders' failed: 1 record(s) failed a quality gate of severity error and are in the dead-letter file; the records that passed are written. The contract names no quality.onError: route_to_dlq lets such a run go on.
+```
+
+Set `onError` to have the same result in every version: `route_to_dlq` to go on, `abort_run` to fail
+and write nothing of the stream. See
+[Quality gates and the dead-letter queue](./advanced/source-aligned-acquisition.md#quality-gates-and-the-dead-letter-queue).
+
+### Stay on 0.7.6
+
+Write `fluidVersion: 0.7.6` in the contract. In a contract from `fluid import airbyte`, `singer` or
+`meltano`, also replace `secretRef: env://PASSWORD` with `password: '{{ env.PASSWORD }}'`: with
+`secretRef`, 0.7.6 asks for the same allowlist entry. A later import of the same source keeps both.
+
+### Repaired
+
+In a contract of the 0.8.0 preview, a quality rule whose `selector` is an expression, or names a
+column the output does not have, no longer fails `fluid test`. It is reported as not checked, and
+`fluid validate` says so:
+
+```text
+ 1. exposes[0].contract.dq.rules[1]: rule 'customer_is_named' names 'customer_id IS NOT NULL', which is no column but an expression, and forge-cli does not read expressions there, so fluid test reports it as not checked. Name the column alone, and write a condition over rows as an expression in contract.quality[].
+```
+
 ## Changes in 0.58.0
 
 `0.58.0` reads the preview of FLUID 0.8.0 when a contract names it, and gives each new
@@ -2790,7 +2875,8 @@ The known issues of 0.57.0 hold here too, except those this version repairs.
 - **In a contract of the 0.8.0 preview, a quality rule whose `selector` is an expression, such as
   `customer_id IS NOT NULL`, fails instead of being not checked.** This holds for `completeness`,
   `uniqueness`, `freshness` and `anomaly_detection`, and `fluid validate` does not say it. Name the
-  column alone.
+  column alone. `0.59.0` repairs this: such a rule is reported as not checked, and `fluid validate`
+  says so. See [Changes in 0.59.0](#changes-in-0-59-0).
 
 The [changelog](https://github.com/Agenticstiger/forge-cli/blob/main/CHANGELOG.md) lists the others.
 
@@ -3136,7 +3222,7 @@ forge now deletes expired rows, checks the account a binding names, writes colum
 - A contract forged again from BigQuery or Snowflake uses declared keys, so relationships and key marks can differ. To keep a guessed relationship, write it under `semantics.relationships`. On Snowflake a new column label becomes an object tag at the next apply. *([forge-cli #1590](https://github.com/Agenticstiger/forge-cli/pull/1590))*
 - `fluid forge data-model from-source` stops for a table whose catalog lists no columns. Choose other tables with `--tables`, or add the schema in the catalog. *([forge-cli #1542](https://github.com/Agenticstiger/forge-cli/pull/1542))*
 - `labels.provenance` and `labels.agenticStageManifest` are no longer JSON. Read `source_summary.forge_record` in the model file that `labels.modelSidecar` names. *([forge-cli #1551](https://github.com/Agenticstiger/forge-cli/pull/1551))*
-- Credentials in nested settings become `{{ env.NAME }}` variables. A contract imported before is not changed: look through its `source.connection` and replace a credential that was committed. See [`fluid import`](./cli/import.md#secrets-become-env-name-placeholders).
+- Credentials in nested settings become `{{ env.NAME }}` variables. A contract imported before is not changed: look through its `source.connection` and replace a credential that was committed. See [`fluid import`](./cli/import.md#secrets-stay-out-of-the-contract).
 
 #### Exports and publishing
 

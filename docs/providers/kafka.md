@@ -7,7 +7,7 @@ description: "Create the topics of a contract, and their registry subjects, on a
 
 *(since 0.49.0, [forge-cli #1279](https://github.com/Agenticstiger/forge-cli/pull/1279))* Create the topics a contract declares, and their registry subjects, on a Kafka-API broker, using the same contract format and CLI commands as the other providers.
 
-**Status:** schema `0.7.7` (a preview)
+**Status:** schema `0.7.7`
 **Proven on:** Apache Kafka 3.9.1 (KRaft) with a Confluent Schema Registry (`cp-schema-registry` 7.9.10). Redpanda and Karapace are not claimed.
 
 > **Why it matters**

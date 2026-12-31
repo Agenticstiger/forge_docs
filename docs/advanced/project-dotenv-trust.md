@@ -119,7 +119,7 @@ On 0.32.0 the same file ignores only the four `FLUID_SPARK_*` names, and the `SP
 Ignored 1 setting from project dotenv files: DBT_TARGET (.env). A project file may hold credentials, but not settings that widen a sandbox, change authentication or trust, or change where data and credentials are sent. If you meant to set it, export it in your shell or CI environment instead.
 ```
 
-Set these in your shell or in the environment of the CI job, where they work as before. To choose a target from the contract, set `builds[].properties.target` on a `hybrid-reference` build ([the contract reference](../reference/contract-0.7.6.md#builds-properties)). Through 0.44.0 a project file could set all of them. A `profiles.yml` that the project supplies must also sit inside the project: see [Where the dbt profile comes from](../cli/generate.md#where-the-dbt-profile-comes-from).
+Set these in your shell or in the environment of the CI job, where they work as before. To choose a target from the contract, set `builds[].properties.target` on a `hybrid-reference` build ([the contract reference](../reference/contract-0.7.7.md#builds-properties)). Through 0.44.0 a project file could set all of them. A `profiles.yml` that the project supplies must also sit inside the project: see [Where the dbt profile comes from](../cli/generate.md#where-the-dbt-profile-comes-from).
 
 ::: tip Two more since `0.23.0`
 `FLUID_ACQUISITION_SECRET_REF_ALLOWLIST`, which allows an acquisition source's `env://`

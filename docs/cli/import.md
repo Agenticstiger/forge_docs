@@ -67,7 +67,7 @@ What each importer reads and writes:
 | `pyspark` | *(since 0.37.0)* PySpark job files under `<jobs-dir>`, and DAG files under `--dags` | One product per output table or topic. See [below](#importing-pyspark-jobs-and-airflow-dags). |
 | `airflow` | *(since 0.37.0)* DAG files under `<dags-dir>`, and the scripts they submit through `script_roots` | One product per output table or topic. |
 
-The ingestion importers set `mode: full_refresh` and `fluidVersion: 0.7.6`, and use `owner.team: imported` as a placeholder. The dbt importer also writes `0.7.6`, or `0.7.7` when the project carries relationships or a validity window. *(since 0.58.0)* These are the versions of a new file. An import over a contract that is there [keeps its version](#the-version-of-a-contract-that-is-there).
+The ingestion importers set `mode: full_refresh` and `fluidVersion: 0.7.7`, and use `owner.team: imported` as a placeholder. So does the dbt importer. *(since 0.58.0)* These are the versions of a new file. An import over a contract that is there [keeps its version](#the-version-of-a-contract-that-is-there).
 
 *(since 0.56.0, [forge-cli #1559](https://github.com/Agenticstiger/forge-cli/pull/1559))* A dlt, Meltano or Airbyte build no longer reports success when its rows went to a local store instead of where its expose is bound: it fails before it reads a row, and says what to set. This applies to an expose that is not on this machine, for example one you import with `--provider` other than `local`. See the [upgrade notes](../upgrading.md) for the cases.
 
@@ -178,16 +178,28 @@ fluid import airbyte ws-123
 
 The option wins over the variable. The importer sends no `Authorization` header, and 0.18.1 has no flag or environment variable that sets one, so it can read only a server that answers unauthenticated requests. An unreachable server fails with the connection error, for example `[Errno 61] Connection refused`.
 
-### Secrets become `{{ env.<NAME> }}` placeholders
+### Secrets stay out of the contract
 
-The `meltano`, `airbyte` and `singer` importers replace the value of any connection key whose name contains `token`, `password`, `secret`, `key` or `credential` with `{{ env.<KEY_UPPERCASED> }}`:
+*(since 0.59.0)* The `meltano`, `airbyte` and `singer` importers write a password as a `secretRef`:
 
 ```yaml
 connection:
   host: db.internal
   user: reader
-  password: '{{ env.PASSWORD }}'
+  secretRef: env://PASSWORD
 ```
+
+For a host other than this machine, `fluid validate` then fails until you allow that secret to be sent to that host. The import prints the line to set:
+
+```text
+  Used defaults (2):
+    • source.connection.password is kept out of the contract: source.connection.secretRef reads PASSWORD. Set PASSWORD, and allow it to be sent to the connection's host, where fluid validate and fluid apply run (add to the list if the variable is set already):
+    • export FLUID_ACQUISITION_SECRET_REF_ALLOWLIST="PASSWORD@db.internal"
+```
+
+Set both variables where `fluid validate` and `fluid apply` run. See [the upgrade notes](../upgrading.md#changes-in-0-59-0) for the message and for how to stay on 0.7.6.
+
+The other connection keys whose name contains `token`, `password`, `secret`, `key` or `credential` become `{{ env.<KEY_UPPERCASED> }}`.
 
 In a contract, `{{ env.NAME }}` is the form the loader substitutes; a literal `${NAME}` would stay a literal string. Export the variable before `fluid apply`. Review the file anyway: the match is on the key name, so a secret under a key named something else is copied as written. The `dlt` importer writes an empty `connection`, and the `dbt` importer carries no connection. [`fluid init --discover`](./init.md#discover-—-introspect-a-source-into-a-bronze-contract) does not write a password either: the contract references it with a `secretRef`.
 
@@ -219,7 +231,7 @@ fluid validate contract.bronze.dev_postgres.fluid.yaml
 ```
 
 ```text
-✅ Valid FLUID contract (schema v0.7.6)
+✅ Valid FLUID contract (schema v0.7.7)
 ```
 
 The file name and id come from the project's `default_environment` and the tap (`dev` and `tap-postgres` give `bronze.dev_postgres`). Run [`fluid apply`](./apply.md) once the connection values resolve. See [Source-Aligned Acquisition](/forge_docs/advanced/source-aligned-acquisition.html) for engine-specific properties.
@@ -370,7 +382,14 @@ Seen on 0.56.0, on a second `fluid import meltano proj --provider local --yes` a
 Kept fluidVersion 0.7.5 of contract.bronze.singer_postgres.fluid.yaml. To change it, write that version in the contract and run the import again with --force.
 ```
 
-A new file declares the default version. So does a file that names a version this release does not know, or 0.8.0 or later. An ODCS document that records a `fluidVersion`, as forge-cli's own export does, wins over the version of the file.
+A new file declares the default version. So does a file that names a version this release does not know, or 0.8.0 or later. *(since 0.59.0)* The import then says so:
+
+```text
+✓ Replaced contract.bronze.dev_postgres.fluid.yaml
+contract.bronze.dev_postgres.fluid.yaml names 0.8.0-preview.1, which an import does not write yet: written for 0.7.7.
+```
+
+It says the same when the version a file names has no place for what the source says. An ODCS document that records a `fluidVersion`, as forge-cli's own export does, wins over the version of the file.
 
 ### Errors and troubleshooting
 

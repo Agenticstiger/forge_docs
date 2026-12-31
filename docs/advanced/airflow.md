@@ -548,7 +548,7 @@ Every flag and its rules are in [`fluid generate schedule`](../cli/generate.md#r
 
 ### Naming the runner in the contract
 
-*(since 0.49.0, [forge-cli #1279](https://github.com/Agenticstiger/forge-cli/pull/1279))* A build can say where its own scheduled `fluid apply` runs, in `builds[].execution.orchestration.airflow.taskRunner` (schema 0.7.7, a preview), in the contract or in an overlay:
+*(since 0.49.0, [forge-cli #1279](https://github.com/Agenticstiger/forge-cli/pull/1279))* A build can say where its own scheduled `fluid apply` runs, in `builds[].execution.orchestration.airflow.taskRunner` (schema 0.7.7), in the contract or in an overlay:
 
 ```yaml
 builds:
@@ -607,7 +607,7 @@ See [`fluid apply RELEASE_DIR`](../cli/apply.md#applying-from-a-sealed-release) 
 
 ```dockerfile
 FROM python:3.12-slim
-RUN pip install --no-cache-dir "data-product-forge[local]==0.58.0"
+RUN pip install --no-cache-dir "data-product-forge[local]==0.59.0"
 WORKDIR /workspace
 ```
 
@@ -619,7 +619,7 @@ WORKDIR /workspace
 
 ## Writer pools
 
-*(since 0.38.0, [forge-cli #1062](https://github.com/Agenticstiger/forge-cli/pull/1062))* Two DAGs that write the same table can run together, because Airflow knows nothing about the table. `orchestration.airflow.poolPerOutputTable: true` (contract 0.7.7 preview) makes each task of a `fluid apply` DAG that writes an output table run in a one-slot Airflow pool named after that table, so the writers of one table take turns, across DAGs and across products. It is off by default, and a DAG changes only when the contract sets it.
+*(since 0.38.0, [forge-cli #1062](https://github.com/Agenticstiger/forge-cli/pull/1062))* Two DAGs that write the same table can run together, because Airflow knows nothing about the table. `orchestration.airflow.poolPerOutputTable: true` (contract 0.7.7) makes each task of a `fluid apply` DAG that writes an output table run in a one-slot Airflow pool named after that table, so the writers of one table take turns, across DAGs and across products. It is off by default, and a DAG changes only when the contract sets it.
 
 ```yaml
 fluidVersion: "0.7.7"
@@ -630,7 +630,7 @@ orchestration:
 ```
 
 - **One output per build.** A build that writes more than one table is refused, by `fluid validate` and by the DAG renderer, because a task has one pool. Declare one table in `builds[].outputs`, or split the build. A build with no `outputs` writes every expose.
-- **`dagId` is optional.** `orchestration.airflow.dagId` is optional in the 0.7.7 preview, so a contract can set `poolPerOutputTable` without a placeholder id. A `dagId` that is given is still checked.
+- **`dagId` is optional.** `orchestration.airflow.dagId` is optional in schema 0.7.7, so a contract can set `poolPerOutputTable` without a placeholder id. A `dagId` that is given is still checked.
 - **What the DAG holds.** A `FLUID_TABLE_POOLS` constant maps each pool name to its description, and the task carries `pool` and `pool_slots=1`. The pool name is `fluid_tbl_` followed by the table's location and a short digest, so two products that write one table share a pool.
 - **Creating the pools.** `fluid generate schedule` and `fluid schedule-sync` print one line for each pool when they cannot create it:
 
@@ -645,7 +645,7 @@ orchestration:
 
 ## Alerts
 
-The DAGs forge generates can alert on a failure, a retry, a success and a missed SLA, through Airflow's own notifiers. The contract declares the routes in a top-level `alerts` block (contract 0.7.7 preview). *(since 0.38.0, [forge-cli #1056](https://github.com/Agenticstiger/forge-cli/pull/1056))*
+The DAGs forge generates can alert on a failure, a retry, a success and a missed SLA, through Airflow's own notifiers. The contract declares the routes in a top-level `alerts` block (contract 0.7.7). *(since 0.38.0, [forge-cli #1056](https://github.com/Agenticstiger/forge-cli/pull/1056))*
 
 ```yaml
 fluidVersion: "0.7.7"
