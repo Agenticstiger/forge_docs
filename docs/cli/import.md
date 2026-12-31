@@ -197,6 +197,8 @@ In a contract, `{{ env.NAME }}` is the form the loader substitutes; a literal `$
 
 A contract imported before is not changed: look through its `source.connection` and replace a credential that was committed.
 
+*(since 0.57.0)* `fluid import meltano`, `singer`, `airbyte` and `dlt` write a valid contract whatever the names in the source are. A space or a letter such as `ü` in a name becomes `_` in the contract's id, and a missing or numeric name no longer stops the import.
+
 ### Example — migrating from Meltano
 
 ```bash

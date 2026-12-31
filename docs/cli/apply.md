@@ -191,10 +191,12 @@ In any release and on any warehouse, a dbt model whose own name is the name of a
 If dbt has already replaced a table, see [how to get it back](./generate.md#fluid-generate-transformation).
 :::
 
-::: warning Incremental builds that keep only the rows of the last run
-**`incremental_dedup` or `incremental_merge` into one file or one object in a bucket.** This is an acquisition build with `engine: duckdb`. Each run replaces the file or the object with only the rows that are new since the run before, and exits 0. A run that finds no new row leaves it empty. `fluid validate` does not warn. 0.55.0 and 0.56.0 both do this. Do not use these two modes there. With `mode: full_refresh` each run writes all rows, and one such run brings lost rows back while the source still has them. For a file on disk, `incremental_append` keeps the rows of earlier runs. Before you change to it, move `.fluid/runs/<product>/<build>/` away and delete the file, so that the build loads everything once more.
+::: warning forge-cli 0.56.0 and earlier: builds that keep only the rows of the last run
+*(since 0.57.0)* Both cases are repaired. Rows that are already lost do not come back by themselves: see [Get lost rows back](../upgrading.md#lost-rows-0-57-0).
 
-**`incremental_append` or `incremental_dedup` with Meltano into a DuckDB file on your machine.** This is an acquisition build with `engine: meltano` and a local expose. A build that uses a Singer target for Snowflake, BigQuery, Redshift or Postgres is not written this way. Each run that finds new rows replaces the table with only those rows, and exits 0. `fluid validate` does not warn. 0.55.0 and 0.56.0 both do this. Use `mode: full_refresh` there: each run writes all rows, and one such run brings lost rows back while the source still has them.
+**`incremental_dedup` or `incremental_merge` with `engine: duckdb`.** Each run replaced the file or the object with only the rows that were new, and a run with no new row left it empty. 0.57.0 refuses these two modes, in `fluid validate` and before `fluid apply` reads anything. Use `incremental_append` or `full_refresh`.
+
+**`incremental_append` or `incremental_dedup` with `engine: meltano` into a local DuckDB file.** Each run replaced the table with only the new rows. 0.57.0 reads the whole source on each run there, and says so.
 :::
 
 | `--mode` | What it does |

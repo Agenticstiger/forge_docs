@@ -84,6 +84,8 @@ Each class has a `for_*` factory that builds the `what`, `why`, `fix` and `doc` 
 
 The route table also sends four catalogued events here: `invalid_schema_version`, `contract_version_unsupported`, `invalid_min_version` and `invalid_max_version`. Set `fluidVersion` to a version the installed CLI bundles. The latest stable contract schema is 0.7.6; 0.7.7 is a preview that a contract opts in to with `fluidVersion: "0.7.7"`. `fluid validate` reports the version it validated against. *([forge-cli #714](https://github.com/Agenticstiger/forge-cli/pull/714), since 0.20.0)* `fluid apply` raises `contract_version_unsupported` before it plans, on both engines and in every mode; see [Contract validation](../cli/apply.md#contract-validation).
 
+*(since 0.57.0)* `ERR_CONTRACT_VERSION_UNKNOWN` and `ERR_CONTRACT_REQUIRED_EXTENSION_UNKNOWN` stop a command that would act on a contract this CLI does not know. See [Schema versions](../cli/validate.md#a-version-this-cli-does-not-know).
+
 ### Capability negotiation
 
 | Class | Raised by |

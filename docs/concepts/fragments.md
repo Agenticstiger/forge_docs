@@ -292,7 +292,7 @@ For editors, forge-cli ships the **authoring schema**,
 schema with `{$ref: ...}`, keys beside it included, accepted at every value
 position, wrapped the way the OpenAPI 3.1 meta-schema admits a Reference
 Object. A value that is not a `$ref` gets exactly the canonical checks and
-messages. The same root passes it with no errors.
+messages. The same root passes it with no errors. *(since 0.57.0)* `fluid-authoring-schema-0.7.7.json` does the same for 0.7.7.
 
 ```bash
 python -c "from fluid_build.schema_authoring import authoring_schema_path; print(authoring_schema_path('0.7.6'))"

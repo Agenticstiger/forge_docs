@@ -46,7 +46,7 @@ The root of the contract accepts only the keys the schema defines; any other top
 | `fluidVersion` | Status in the CLI |
 |---|---|
 | `0.7.6` | Latest stable, and the default since `0.26.0`. Adds the fields listed in [Builds, Exposes, Bindings](./builds-exposes-bindings.md#fields-that-need-fluidversion-0-7-6). |
-| `0.7.1` to `0.7.5` | Accepted. `fluid init --quickstart` writes `0.7.5`. |
+| `0.7.1` to `0.7.5` | Accepted. |
 | `0.7.7` | **Preview.** Accepted only when the file names it. Adds nested column types and the managed Flink `stream` and `mapping` blocks to `0.7.6`. |
 | `0.4.x` to `0.6.x` | Rejected with `ERR_CONTRACT_VERSION_UNSUPPORTED`. |
 
@@ -56,7 +56,7 @@ The root of the contract accepts only the keys the schema defines; any other top
 `fluidVersion` is the **contract schema** version. The CLI version is separate; `fluid --version` prints it. A newer CLI keeps reading contracts written for the schema versions in the table above.
 :::
 
-Which version a scaffold writes depends on the command. As measured on 0.18.1, `fluid init --quickstart` writes `0.7.5` and `fluid init --discover` writes `0.7.3`. The file is yours to change: set `fluidVersion` to the version you want to validate against.
+*(since 0.57.0)* `fluid init` writes `0.7.6`. The file is yours to change: set `fluidVersion` to the version you want to validate against. A version of 0.7 or later that the CLI does not know stops every command that would act on the contract: see [Schema versions](../cli/validate.md#a-version-this-cli-does-not-know).
 
 ## Minimal valid contract
 

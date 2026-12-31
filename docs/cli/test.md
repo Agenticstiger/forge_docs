@@ -88,12 +88,36 @@ The native engine evaluates each expose's `contract.dq.rules[]` against the data
 | `completeness` | Share of non-null values in the `selector` column, compared with `threshold` using `operator`. |
 | `uniqueness` | Share of distinct values in the column. *(since 0.46.0, [forge-cli #1240](https://github.com/Agenticstiger/forge-cli/pull/1240))* A `selector` that lists several columns is one composite key: see [Uniqueness over several columns](#uniqueness-over-several-columns). |
 | `accuracy` | Compares the column's values with `threshold` using `operator`. *(since 0.47.0, [forge-cli #1244](https://github.com/Agenticstiger/forge-cli/pull/1244))* It is a numeric bound: a column that is not a number makes the rule not executed, see [Rules that are not executed](#rules-that-are-not-executed). |
-| `valid_values` (alias `validity`) | Every non-null value must be allowed. The schema has no field for the list, so the rule's `description` holds it, as `status valid values: paid, refunded.`; a list there wins. Without one, every declaration the column makes must hold: its `enum`, `regex` and `range` validationRules, and its `labels.references` (resolved on Databricks, *(since 0.46.0, [forge-cli #1240](https://github.com/Agenticstiger/forge-cli/pull/1240))* and on the local provider, see [Reference rules on the local provider](#reference-rules-on-the-local-provider); *(since 0.50.2, [forge-cli #1314](https://github.com/Agenticstiger/forge-cli/pull/1314))* a product outside the contract's scope is not read; elsewhere the rule fails and says nothing was checked). A rule that finds no list and no column declaration fails at its severity and says nothing was checked. See [what a `valid_values` rule allows](../providers/databricks.md#what-a-valid-values-rule-allows). |
+| `valid_values` (alias `validity`) | Every non-null value must be allowed. The schema has no field for the list, so the rule's `description` holds it, as `status valid values: paid, refunded.`; a list there wins. Without one, every declaration the column makes must hold: its `enum`, `regex` and `range` validationRules, and its `labels.references` *(since 0.57.0, a column with none of these gives the levels of its type, such as `enum('bike','car')`)* (resolved on Databricks, *(since 0.46.0, [forge-cli #1240](https://github.com/Agenticstiger/forge-cli/pull/1240))* and on the local provider, see [Reference rules on the local provider](#reference-rules-on-the-local-provider); *(since 0.50.2, [forge-cli #1314](https://github.com/Agenticstiger/forge-cli/pull/1314))* a product outside the contract's scope is not read; elsewhere the rule fails and says nothing was checked). A rule that finds no list and no column declaration fails at its severity and says nothing was checked. See [what a `valid_values` rule allows](../providers/databricks.md#what-a-valid-values-rule-allows). |
 | `freshness` | Age of the newest timestamp in the `selector` column, compared with `window`. |
 | `anomaly_detection` | Row-count check: `selector: '*'` means `COUNT(*)`, compared with `threshold`. One numeric column gives the bound `accuracy` computes. *(since 0.47.0, [forge-cli #1244](https://github.com/Agenticstiger/forge-cli/pull/1244))* A `selector` that lists several columns is not executed: see [Rules that are not executed](#rules-that-are-not-executed). *(since 0.50.0, [forge-cli #1291](https://github.com/Agenticstiger/forge-cli/pull/1291))* A rule that names a `window` is not executed either: see [A rule that names a window](#a-rule-that-names-a-window). |
 | `condition` | *(since 0.49.0, [forge-cli #1279](https://github.com/Agenticstiger/forge-cli/pull/1279))* A FLUID SQL/1 `check` that each covered row satisfies, with `when`, `group` and a share: see [Condition rules](#condition-rules). Needs `fluidVersion: 0.7.7`.  |
 
 `schema` and `drift_detection` are valid in the contract and are not implemented. The engine reports them as failures at the rule's own severity, with the message `this gate is NOT being enforced`, so a gate nobody runs cannot read as green. `--engine soda` does not map them either.
+
+<a id="valid-values-thresholds"></a>
+
+*(since 0.57.0)* **A `valid_values` threshold is used.** With `>=` or `>` and a number from 0 to below 1, the rule passes when that share of the rows with a value holds an allowed value. Without such a threshold every value has to be allowed. A threshold of `0` with `>=` is not read as a share: every value has to be allowed. For a rentals file with `bike`, `car`, `bike`, `boat` and one empty value in `kind`, 3 of 4 values are allowed:
+
+```yaml
+dq:
+  rules:
+    - id: kind_known
+      type: valid_values
+      selector: kind
+      description: "kind valid values: bike, car."
+      operator: ">="
+      threshold: 0.7
+      severity: error
+```
+
+With `threshold: 0.7` it passes. With `0.9` it fails:
+
+```text
+kind valid values: bike, car: 1 of 4 values in 'kind' are not allowed (75% allowed, at least 90% asked)
+```
+
+A column of type `enum(...)` is compared as a string in the schema check.
 
 **An empty table.** *(since 0.49.0, [forge-cli #1278](https://github.com/Agenticstiger/forge-cli/pull/1278))* The rules answer an empty file or table as follows, measured on a CSV with a header and no rows: `completeness` fails at `0.00%`, an `anomaly_detection` rule with `selector: '*'` reports the row count `0` against its `threshold`, and `uniqueness` passes as "not measured", because no key can repeat there. A `uniqueness` rule over a key that no row completes (a NULL in a key column) is also not measured. A key with a complete, repeated combination fails as before. To catch missing data, write a `completeness` rule on the key's columns, or an `anomaly_detection` rule with `selector: '*'` for the row count; do not rely on `uniqueness`.
 
@@ -106,6 +130,8 @@ A rule's severity decides the result: `info` failures are recorded and count as 
 - A `warn` or `info` rule gives a test with `config: {severity: warn}`, so `dbt test` reports a violation and does not fail. Where a column's own constraint (`required`, a key, a value list) asks for the same check, the constraint still fails the run.
 - A completeness rule with a `threshold` below 1 gives `dbt_utils.not_null_proportion` with that share. A comparison that test cannot make (`>`, `<`, `!=`) and a threshold outside 0 to 1 give a test that fails.
 - A completeness or `valid_values` rule over several columns gives each column its test.
+- *(since 0.57.0)* A `valid_values` rule with a threshold below 1 gives `fluid_accepted_share`, a test with its own macro, in place of `accepted_values`. When `fluid generate dbt-tests` finds no macro folder, the rule keeps `accepted_values`, which allows no other value, and a warning says so: pass `--macros-dir`. [`fluid import`](./import.md) reads the test back from a dbt project.
+- *(since 0.57.0)* The SodaCL export bounds `invalid_percent` for such a rule. Soda counts over all rows and rounds to two decimals, so the check is never stricter than the rule. It is looser when values are missing, and otherwise by less than 0.01 percentage points.
 - On an empty table the dbt test passes, while `fluid test` reads the share of no rows as 0. Add a row-count rule where a table must not be empty.
 
 ### Reference rules on the local provider
@@ -331,6 +357,20 @@ Where it runs:
 | The typed dq engine | Skips it. |
 
 Other consumers read the same rule. `fluid generate dbt-tests` and a Databricks dbt job write it as one test (a `fluid_rule` test named `fluid_<rule id>` whose SQL counts the covered and the violating rows), and the [ODCS export](./odcs.md) writes a `sql` rule whose query returns the percentage of violating rows against `mustBeLessOrEqualTo`. A rule that covers no row holds, in the exported ODCS rule and in the masking check too. The SQL is printed from the parsed trees, with quoted, validated names, over the declared columns the rule reads and never `*`.
+
+### Rules that are not checked
+
+*(since 0.57.0)* A rule that asks nothing is reported as **not checked**, not as passed:
+
+- a `freshness` rule with no `window`;
+- an `anomaly_detection` rule on `*` with no `threshold`, while the table has rows (an empty table still fails);
+- a `schema` rule on an expose that declares no columns.
+
+```text
+Data-quality rules: 1 passed, 3 not checked
+```
+
+The exit code does not change, also with `--strict`. In `--output json`, the summary has `checks_not_checked`, and the rule has `"not_checked": true` and `"passed": false`. A script that reads `passed` should read `not_checked` too. `--output junit` marks the case as `skipped`, `--results-table` writes no row for it, and [`fluid validate`](./validate.md#validation-notes) names each such rule in a note. To have the rule checked, state the `window`, the `threshold` or the columns.
 
 ### Rules that are not executed
 

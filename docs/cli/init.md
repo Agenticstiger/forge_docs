@@ -109,19 +109,15 @@ Commit `fluid.workspace.yaml`, `.gitignore`, `.fluid/team-memory.yaml` and every
 
 Each contract declares its own `fluidVersion`, and `fluid validate` checks it against that version's schema, so an older version keeps validating. 0.7.6 is the latest stable version; 0.7.7 is a preview you opt into by hand.
 
-| Path | `fluidVersion` |
-| --- | --- |
-| `--quickstart`, `--template` with a directory template such as `customer-360` | `0.7.5` |
-| `--quickstart --provider gcp\|snowflake`, `--blueprint` (`fluid.starter`, `fluid.analytics-daily`) | `0.7.4` |
-| `--blank`, `--template` with a code template (`analytics`, `etl_pipeline`, `ml_pipeline`, `starter`, `streaming`), `--discover` | `0.7.6` |
+*(since 0.57.0)* Every `fluid init` path writes `0.7.6`, the default version: `--quickstart`, `--blueprint`, `--blank`, `--discover` and both kinds of `--template`.
 
-A blueprint writes the version its own file declares. The GCP starter's placeholder project and missing region are described on the [GCP provider](../providers/gcp.md) page. [`fluid product-new`](./product-new.md) and [`fluid import`](./import.md) also write `0.7.6`; `fluid import schema-registry`, and a dbt import that carries relationships or a validity window, write `0.7.7`. To move an older contract up, change the `fluidVersion` line and run [`fluid validate`](./validate.md); [Contracts do not need a new `fluidVersion`](../upgrading.md#contracts-do-not-need-a-new-fluidversion) says what moving to `0.7.6` changes for overlays. The fields each version adds are listed in the [contract concept page](../concepts/contract.md).
+The GCP starter's placeholder project and missing region are described on the [GCP provider](../providers/gcp.md) page. [`fluid product-new`](./product-new.md) and [`fluid import`](./import.md) also write `0.7.6`; `fluid import schema-registry`, and a dbt import that carries relationships or a validity window, write `0.7.7`. To move an older contract up, change the `fluidVersion` line and run [`fluid validate`](./validate.md); [Contracts do not need a new `fluidVersion`](../upgrading.md#contracts-do-not-need-a-new-fluidversion) says what moving to `0.7.6` changes for overlays. The fields each version adds are listed in the [contract concept page](../concepts/contract.md).
 
 ## Templates
 
 `--template` accepts two families of names. Both write a project; they differ in how they are stored, which is why `--list-templates` shows only one of them.
 
-**Directory templates** are folders of contract, README and sample data. They write `fluidVersion: 0.7.5`. `--list-templates` does not show them.
+**Directory templates** are folders of contract, README and sample data. `--list-templates` does not show them.
 
 | Template | What it demonstrates |
 | --- | --- |
@@ -139,7 +135,7 @@ A blueprint writes the version its own file declares. The GCP starter's placehol
 | `first-dag` | A sales analytics pipeline with a generated Airflow DAG. |
 | `customer-360` | RFM analysis, lifetime value and churn. This is the `--quickstart` template. |
 
-**Code templates** are what `fluid init --list-templates` prints, and what [`fluid forge --template`](./forge.md) uses. They write `fluidVersion: 0.7.3`.
+**Code templates** are what `fluid init --list-templates` prints, and what [`fluid forge --template`](./forge.md) uses.
 
 | Template | Description |
 | --- | --- |

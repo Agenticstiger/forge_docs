@@ -1692,7 +1692,8 @@ A rule that no data metric function measures the way `fluid test` does is never 
 - a `valid_values` rule on a column that also declares a pattern, a range or a reference;
 - a `freshness` rule with no window, and one on a column that is not a `DATE`, `TIMESTAMP_LTZ` or `TIMESTAMP_TZ` (a `TIMESTAMP_NTZ`, for example), which `FRESHNESS` does not take;
 - a rule of any other type, such as `accuracy`, `schema`, `anomaly_detection`, `drift_detection` or `condition`;
-- a rule whose column the contract does not declare, and one the plan cannot read (a `valid_values` rule that lists no values, or a threshold that is not a number, for example).
+- a rule whose column the contract does not declare, and one the plan cannot read (a `valid_values` rule that lists no values, or a threshold that is not a number, for example). The levels of an `enum(...)` type are not read here;
+- *(since 0.57.0)* a `valid_values` rule with a threshold below 1. The next `fluid apply` drops the function that an earlier apply attached for it.
 
 A view and an Iceberg table get none at all: Snowflake refuses a schedule on change for a view, and `fluid plan --tofu` says so for both. `fluid apply` prints the same notes, for example:
 
