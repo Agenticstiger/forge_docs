@@ -2618,6 +2618,21 @@ You need a source that still holds them.
   `ANTHROPIC_GOOGLE_CLOUD_BASE_URL`, `ANTHROPIC_GOOGLE_CLOUD_API_BASE` and `BIVIA_API_BASE`. A
   project `.env` file may set one only together with `FLUID_LLM_API_KEY`.
 
+### Known issues
+
+- **`fluid test` on Snowflake checks no quality rule for a column that the contract writes in lower
+  case.** `fluid apply` creates `loan_id` as `LOAN_ID`, the rule asks for `"loan_id"`, and the report
+  says `was not executed: the snowflake engine failed`. 0.56.0 does this too. Write the column names
+  of the contract in upper case, in the schema and in the rules. For `fluid apply` they are the same
+  columns.
+- **`fluid test` on AWS looks in `us-east-1`, whatever region the binding names,** and then says that
+  the table does not exist. 0.56.0 does this too. Pass `--region`.
+- **A DuckDB build that reads a file in a folder,** such as `streams: [./data/people.csv]`, stops with
+  `FileNotFoundError` at the first record that fails a gate of severity `error`. Nothing is written,
+  so no record is lost. Put the file beside the contract: `streams: [people.csv]`.
+
+The [changelog](https://github.com/Agenticstiger/forge-cli/blob/main/CHANGELOG.md) lists the others.
+
 ## Changes in 0.56.0
 
 `0.56.0` needs Python 3.11 or later, checks more before it acts, and no longer overwrites or drops some things without being asked. Some runs that passed on 0.55.0 stop now. The first list below holds what can stop an ordinary run or touch data. After it come the changes by area: read the ones you use.
