@@ -94,7 +94,7 @@ With `--format json` the entries are in `consistency` and in `advice`. `--spec-o
 
 `fluid plan`, `fluid apply` and `fluid generate iac` refuse a contract that is not consistent. A field of `binding.location` that nothing reads for its platform and format, such as `branch` on an AWS table, is an error too: remove it.
 
-A column `type` has to read as one data type. `int, extra int` is refused before anything is written, nested columns included. `--spec-only` accepts it.
+A column `type` has to read as one data type. `int, extra int` is refused before anything is written, nested columns included. On a local file the type also has to be one that DuckDB has: `bananas` is refused, as the clouds refuse a type their tables cannot hold. `--spec-only` accepts both.
 
 ## Names are taken as written
 
@@ -313,6 +313,7 @@ Validation Notes:
 - *(since 0.56.0, [forge-cli #1568](https://github.com/Agenticstiger/forge-cli/pull/1568))* **`image_signature`** in `properties.airbyte`, `properties.kafka-connect` or `properties.debezium` of a build. forge-cli does not check the signature, because it does not pick the image that runs. The message says who does and where a signature can be enforced. Remove the block once that is in place.
 - *(since 0.56.0, [forge-cli #1566](https://github.com/Agenticstiger/forge-cli/pull/1566))* **A `binding.location.bucket` written as an address**, such as `s3://lake`, `gs://lake`, `lake/` or `lake/raw`. The message gives the name to write. Put a folder at the start of `location.path`. A Snowflake volume or a BigQuery Iceberg table that exists would move; the message gives the address to set in `location.warehouse` to keep it. The check holds on every platform. `fluid validate` judges only what the contract writes itself. `fluid plan`, `fluid apply` and `fluid generate iac` also judge a `{{ env.NAME }}` by its value where the variable is set.
 - *(since 0.56.0, [forge-cli #1535](https://github.com/Agenticstiger/forge-cli/pull/1535))* **Two `kafka-connect` or `debezium` builds that lead to one connector name** on one Kafka Connect cluster, or two Debezium builds with one `server_name` there. Set `connector_name`, and for Debezium also `server_name`, on one of them.
+- *(since 0.58.0)* **Two builds that would read one replication slot of one database**, with `engine: debezium` or `engine: kafka-connect`. Give one of them another `source.connection.slot_name`. See [One slot for each connector](../advanced/source-aligned-acquisition.md#one-slot-for-each-connector).
 
 ## Exit codes
 

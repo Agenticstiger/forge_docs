@@ -448,6 +448,7 @@ A pull-request job that runs `fluid plan` on each changed contract now shows a r
 | Two objects of the contract at one OpenTofu address on Snowflake, AWS or Google Cloud ([forge-cli #1609](https://github.com/Agenticstiger/forge-cli/pull/1609)) | The message names both objects |
 | Two BigQuery tables whose restricted columns would get one policy tag ([forge-cli #1529](https://github.com/Agenticstiger/forge-cli/pull/1529)) | The message names the two tables |
 | Two `kafka-connect` or `debezium` builds that lead to one connector name, or two Debezium builds with one `server_name`, on one cluster ([forge-cli #1535](https://github.com/Agenticstiger/forge-cli/pull/1535)) | The message names the builds |
+| *(since 0.58.0)* Two builds that would read one replication slot of one database | The message names the slot and both builds |
 
 `fluid validate` reports `image_signature`, a bucket, the two objects, the policy tags and the connector names; see [`fluid validate`](./validate.md#declarations-refused-since-0-56-0). It judges only a bucket the contract writes out, while `fluid plan` also judges a `{{ env.NAME }}` by its value where the variable is set.
 

@@ -303,7 +303,77 @@ For the DuckDB engine, each connection runs in DuckDB's own sandbox ([DuckDB san
 
 *(since 0.56.0)* `fluid validate`, `fluid plan` and `fluid apply` refuse two `kafka-connect` or `debezium` builds that lead to one connector name on one Kafka Connect cluster, and two Debezium builds with one `server_name` there. Before, the build that ran last replaced the other's connector without a word. A value written as `{{ env.X }}` is compared as what it stands for where the variable is set.
 
-Leave the build that ran last as it is, so its connector keeps its name. Set `connector_name` on the other build, and for Debezium also `server_name`. Two `debezium` builds that read one database also need a reader each there: `source.connection.slot_name` (PostgreSQL) or `source.connection.server_id` (MySQL).
+Leave the build that ran last as it is, so its connector keeps its name. Set `connector_name` on the other build, and for Debezium also `server_name`. Two builds that read one database also need a reader each there: see [One slot for each connector](#one-slot-for-each-connector).
+
+## One slot for each connector
+
+*(since 0.58.0)* A change-data-capture connector takes a place in the database it reads: a replication slot on PostgreSQL, which serves one reader, and a server id on MySQL, where two readers with one id throw each other out. This holds for `engine: debezium`, and for `engine: kafka-connect` with Debezium's PostgreSQL, MySQL or MariaDB connector.
+
+- A new connector gets its own: the replication slot `fluid_<product id>_<build id>`, written with `a` to `z`, `0` to `9` and `_` and cut to 63 characters, or on MySQL a server id of its own.
+- A connector that exists keeps what it has.
+- `source.connection.slot_name`, `publication_name` and `server_id` count with both engines, also for a connector that exists.
+- `fluid validate`, `fluid plan` and `fluid apply` refuse two builds of one contract on one slot of one database.
+- `fluid apply` stops when another connector on the same Kafka Connect reads the same slot. It sees only the connectors of the Kafka Connect it talks to.
+
+Each connector takes a slot, so check that `max_replication_slots` and `max_wal_senders` of the PostgreSQL server leave room.
+
+<!-- PENDING 0.58.0 (failed task heals: when no slot is left, free or raise the slots, then run the same fluid apply again) -->
+
+### Two products on one database
+
+Through 0.57.0 every `debezium` connector without a slot name read `fluid_slot`, and every `kafka-connect` connector of Debezium's PostgreSQL kind read Debezium's `debezium`. Of two products on one database, one got its first copy and then no change, while `fluid apply` exited `0` and both connectors said RUNNING.
+
+To see whether you have this:
+
+- new rows of one product do not arrive in its topics, although its connector says RUNNING;
+- Kafka Connect's log says `replication slot "fluid_slot" is active`, or `"debezium"` for a `kafka-connect` build. The connector that logs it is the one that gets no changes.
+
+`fluid apply` of either product now exits `1`, writes nothing and names both connectors:
+
+```text
+debezium: connector 'forge-debezium-bronze-shop-orders' on this Kafka Connect cluster reads replication slot 'fluid_slot' of database 'shop' on db.shop.example:5432, and connector 'forge-debezium-bronze-shop-customers' would read it too. A slot serves one reader: one of the two gets its first copy and then no change, while both say RUNNING. Nothing was written. Move the one that gets no changes (Kafka Connect's log says its slot is active). If that is 'forge-debezium-bronze-shop-customers': the contract needs no change, forge picks a slot; remove the connector and its position (PUT http://localhost:8083/connectors/forge-debezium-bronze-shop-customers/stop, DELETE http://localhost:8083/connectors/forge-debezium-bronze-shop-customers/offsets, DELETE http://localhost:8083/connectors/forge-debezium-bronze-shop-customers); then run fluid apply. It takes the first copy of its tables again: a new slot name alone copies nothing again. If 'forge-debezium-bronze-shop-customers' is the one that gets changes, do the same for 'forge-debezium-bronze-shop-orders' and apply its contract.
+```
+
+Move the connector that gets no changes, not the other one. Send the three requests that the message prints, then apply that product's contract:
+
+```bash
+curl -X PUT http://localhost:8083/connectors/forge-debezium-bronze-shop-customers/stop
+curl -X DELETE http://localhost:8083/connectors/forge-debezium-bronze-shop-customers/offsets
+curl -X DELETE http://localhost:8083/connectors/forge-debezium-bronze-shop-customers
+fluid apply contract.fluid.yaml --yes --mode amend-and-build
+```
+
+Kafka Connect deletes the offsets of a stopped connector only, so wait until its status says `STOPPED` before the second request. The requests need Kafka Connect 3.6 or later. On an older one, give the connector a new `connector_name`, delete the old connector, and apply.
+
+The new connector copies its tables again. The copy holds the rows that are there now, so a row deleted in the meantime is not reported: empty or compare the tables that are filled from its topics.
+
+A new slot name alone is not enough: the connector's stored position is not in the new slot, the task stops, and `fluid apply` exits `1`.
+
+When no connector reads `fluid_slot` or `debezium` any more, drop the slot. A slot that nobody reads keeps the database's write-ahead log until the disk is full. Look first:
+
+```sql
+SELECT slot_name, active FROM pg_replication_slots;
+SELECT pg_drop_replication_slot('fluid_slot');
+```
+
+### What else to check
+
+- **`slot_name` or `publication_name` in a `kafka-connect` build** was not used before. It is used now, also by a connector that runs, and a new slot does not hold the changes since the connector's last position. To stay where it is, remove the line before you apply.
+- **A connector you deleted whose stored position you kept** is a new connector on the next apply, with a new slot. To go on where it was, name the old slot in `source.connection.slot_name` (`fluid_slot` for `debezium`, `debezium` for `kafka-connect`).
+- **Debezium Server** (`deployment.mode: embedded`) keeps `fluid_slot` when its offsets file under `.fluid/` shows that it ran. If it keeps its position somewhere else, or `.fluid/` is not kept between runs, set `source.connection.slot_name: fluid_slot`.
+- **MySQL.** Through 0.57.0 every `debezium` connector had the server id `184054`, and a connector that exists keeps it. `fluid apply` does not look for two that share one: give one of them its own `source.connection.server_id` and apply.
+
+### A failed task is a failed run
+
+*(since 0.58.0)* Kafka Connect says RUNNING for a connector whose task has stopped. Both engines now wait for the tasks to report, and `debezium` exits `1` with the first line of the task's error:
+
+```text
+debezium: a task of connector 'forge-debezium-bronze-shop-orders' FAILED: org.apache.kafka.connect.errors.ConnectException: stand-in: the task stopped
+```
+
+Where the run changed a connector, forge-cli first gives Kafka Connect 10 seconds to restart its tasks, because until then it shows the earlier ones.
+
+<!-- PENDING 0.58.0 (failed task heals: one restart, wait, then judge; cause = first line and last Caused by; both engines; warning and restarted in the run record) -->
 
 ## Iceberg catalogs (`location.catalog`)
 
@@ -1475,6 +1545,8 @@ If strict/discover_and_freeze, update the contract or fix the source.
 ```
 
 Decisions are deterministic: the same two column sets always give the same outcome.
+
+<!-- PENDING 0.58.0 (CSV read with the declared types, contracts from 0.8 on: duckdb builds) -->
 
 ::: warning `properties.schemaEvolution` is not enforced
 `properties.schemaEvolution.policy`, `onAddedColumn`, `onRemovedColumn` and `onTypeChange` validate, but as of 0.18.1 no runner reads them. A build with `schemaEvolution.policy: strict` and a source that gained a column runs and lands the new column. Set `schemaPolicy` on the expose instead.

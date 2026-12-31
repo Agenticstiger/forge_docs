@@ -224,6 +224,22 @@ A column type has to be one type, before anything is written from it:
  1. /exposes/0/contract/schema/2/type: the type of column 'amount' does not read as one data type: 'decimal(10,2), extra int'. Write one type, for example string, decimal(18,4) or array<struct<a:int>>.
 ```
 
+On a local file the type also has to be one that DuckDB has. With `amount` declared `bananas`:
+
+```text
+ 1. expose 'orders': DuckDB cannot hold its columns as declared: 'amount' is declared 'bananas', which DuckDB has no column type for. Column 'amount': Declare a FLUID column type such as string, integer, bigint, decimal(12,2), double, boolean, date or timestamp.
+```
+
+### A new column in the source
+
+A `duckdb` build that brings in data from a source lets a new column of the source through when
+the contract has no `schemaPolicy`, as for a contract of 0.7. To stop the run instead, write
+`schemaPolicy: strict` under `exposes[].contract`. From the stable 0.8.0 on, a missing
+`schemaPolicy` means `strict`, so write the one you want before then. See
+[Schema evolution](./advanced/source-aligned-acquisition.md#schema-evolution).
+
+<!-- PENDING 0.58.0 (CSV read with the declared types: a CSV with an amount and a postal code) -->
+
 ## What is not in 0.8.0
 
 FLUID 0.7.7 has the parts below. 0.8.0 leaves them to extensions of tools, and this version of

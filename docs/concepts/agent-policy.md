@@ -42,6 +42,8 @@ Verified field list from `fluid-schema-0.7.6.json` (the current stable schema): 
 | `purposeLimitation` | `string` | Free-text description of allowed purposes. |
 | `tags`, `labels` | various | Categorization + automation hooks. |
 
+<!-- PENDING 0.58.0 (agentPolicy defaults: what is left out counts as canStore no, canReason no, requireDeletion yes) -->
+
 ## Example
 
 ```yaml

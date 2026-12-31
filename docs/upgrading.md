@@ -2487,9 +2487,16 @@ Each of the other changes of this release carries an upgrade note in forge-cli's
 
 ## Changes in 0.58.0
 
-`0.58.0` reads the preview of FLUID 0.8.0 when a contract names it. A contract of FLUID 0.7 is
-judged as before. Three things that ran on 0.57.0 can stop now. The first list holds each of them
-with its way out.
+`0.58.0` reads the preview of FLUID 0.8.0 when a contract names it, and gives each new
+change-data-capture connector a replication slot of its own. A contract of FLUID 0.7 is judged as
+before. Some runs that passed on 0.57.0 stop now. The first list holds each of them with its way
+out.
+
+::: danger Two products on one database
+Through 0.57.0 one of the two could get its first copy and then no change, while `fluid apply`
+exited `0`. Upgrading does not repair a connector that runs: see
+[Two products on one database](./advanced/source-aligned-acquisition.md#two-products-on-one-database).
+:::
 
 <a id="upgrade-notes-0-58-0"></a>
 
@@ -2538,6 +2545,33 @@ with its way out.
 
   Way out: write the path without `..`. Or, for a build of one stream, put the file in
   `source.connection.uri` and give the stream a plain name, such as `streams: [more]`.
+- **`fluid apply` stops when another connector on the same Kafka Connect reads the same replication
+  slot.** It exits `1`, writes nothing and names both. One of the two has had no changes since its
+  first copy. Way out: find it, in Kafka Connect's log the line
+  `replication slot "fluid_slot" is active` (`"debezium"` for `kafka-connect`). For that connector,
+  do as the message says: stop it, delete its offsets, delete the connector, then `fluid apply`. It
+  copies its tables again, and a row deleted in the meantime is not reported.
+  [The steps](./advanced/source-aligned-acquisition.md#two-products-on-one-database).
+- **A contract in which two builds name one replication slot of one database** is refused by
+  `fluid validate`, `fluid plan` and `fluid apply`. Way out: give one of them another
+  `source.connection.slot_name`. If one of the two gets changes already, leave it as it is and
+  change the other. A connector that exists also needs a new first copy.
+- **`engine: debezium` fails when a task of the connector has failed.** Through 0.57.0 the run
+  exited `0`, because Kafka Connect says RUNNING for such a connector. Way out: correct what the
+  first line of the task's error says, and apply again.
+
+<!-- PENDING 0.58.0 (failed task heals: replace the debezium failed-task bullet and add free or raise the slots, then the same fluid apply again) -->
+
+Each new connector takes a replication slot of its own, so check that `max_replication_slots` and
+`max_wal_senders` of the PostgreSQL server leave room. When no connector reads an old slot any more,
+drop it: a slot that nobody reads keeps the write-ahead log until the disk is full.
+
+```sql
+SELECT slot_name, active FROM pg_replication_slots;
+SELECT pg_drop_replication_slot('fluid_slot');
+```
+
+<!-- PENDING 0.58.0 (CSV declared types, breaking: integer lands as INTEGER in a 0.8 contract; way out) -->
 
 #### Check before the first run
 
@@ -2549,11 +2583,29 @@ with its way out.
   reference has no list: the rule is left out with a warning, and `fluid test` still checks it.
 - **A contract that you change from 0.7 to the 0.8.0 preview** has to write every name exactly, one
   data type per column, and no part that 0.8.0 does not have. Its quality rules mean something
-  else in places. Read [Try FLUID 0.8.0](./try-fluid-0.8.0.md) first.
+  else in places. Read [Try FLUID 0.8.0](./try-fluid-0.8.0.md) first. In the preview a `duckdb`
+  build still lets a new column of the source through when there is no `schemaPolicy`; from the
+  stable 0.8.0 on, a missing one means `strict`.
+<!-- PENDING 0.58.0 (agentPolicy defaults, every version: canStore no, canReason no, requireDeletion yes) -->
+
+- **A `kafka-connect` build with `source.connection.slot_name` or `publication_name`** uses it from
+  now on, also for a connector that runs. A new slot does not hold the changes since the
+  connector's last position. To stay where it is, remove the line before you apply.
+- **A Debezium Server, a connector you deleted while you kept its position, and MySQL** need a look:
+  see [What else to check](./advanced/source-aligned-acquisition.md#what-else-to-check).
+- **A page that `fluid plan --html` or `fluid viz-plan` wrote before may hold a password.** Delete
+  it, and change the password if the page was passed on.
 
 ### What changed
 
 For every contract:
+
+- **Each new change-data-capture connector gets its own replication slot,**
+  `fluid_<product id>_<build id>`, or on MySQL its own server id. A connector that exists keeps
+  what it has. `slot_name`, `publication_name` and `server_id` count with both engines.
+- **The page of `fluid plan --html` shows `***REDACTED***` in place of a password** that stands in
+  the contract. `plan.json` and the bundle keep the contract as written, because `fluid apply`
+  needs it. A password belongs in `secretRef`.
 
 - **`fluid test` on Snowflake finds a column that the contract writes in lower case.** It reads how
   the table spells its columns. See [`fluid test`](./cli/test.md#quality-rules-the-native-engine-runs).
@@ -2600,6 +2652,8 @@ For a contract of the 0.8.0 preview:
 - **A local file in a format the writer does not write** (`orc`, or `json` after inline SQL) and a
   dead-letter format other than `ndjson` or `json` are refused.
 - **A column type has to read as one data type.** `fluid validate --spec-only` accepts any text.
+- **On a local file, `fluid validate` names a column type that DuckDB has none of,** such as
+  `bananas`, as it does for the clouds. `--spec-only` accepts it.
 - **The quality rules are read as 0.8.0 defines them,** and `fluid test` has a third result,
   "nothing to measure". A script that reads `passed` should read `not_checked` and
   `nothing_to_measure` too. See [Quality rules of 0.8.0](./cli/test.md#quality-rules-of-0-8-0).
