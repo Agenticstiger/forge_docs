@@ -2488,7 +2488,7 @@ Each of the other changes of this release carries an upgrade note in forge-cli's
 ## Changes in 0.58.0
 
 `0.58.0` reads the preview of FLUID 0.8.0 when a contract names it. A contract of FLUID 0.7 is
-judged as before. Two things that ran on 0.57.0 can stop now. The first list holds each of them
+judged as before. Three things that ran on 0.57.0 can stop now. The first list holds each of them
 with its way out.
 
 <a id="upgrade-notes-0-58-0"></a>
@@ -2529,6 +2529,15 @@ with its way out.
   Way out: pass `--region us-east-1` to say where to look. When `us-east-1` is where the table
   belongs, write `region: us-east-1` in `binding.location`. A region with a space or a line break
   around it is refused now, as `fluid apply` refuses it: remove the space.
+- **A DuckDB build refuses a stream with `..` in it** where the files are named after the streams:
+  a build with no `location.path`, or with more than one stream.
+
+  ```text
+  stream 'data/../data/more.csv' cannot name a file in out/: the rows of a stream go to out/<stream>, so it may not hold '..'. Name the file without it, or name it in source.connection.uri and give the stream a plain name.
+  ```
+
+  Way out: write the path without `..`. Or, for a build of one stream, put the file in
+  `source.connection.uri` and give the stream a plain name, such as `streams: [more]`.
 
 #### Check before the first run
 
@@ -2550,10 +2559,21 @@ For every contract:
   the table spells its columns. See [`fluid test`](./cli/test.md#quality-rules-the-native-engine-runs).
 - **A DuckDB build whose stream is a path, such as `./data/people.csv`, can queue a rejected
   record.** The file is in `.fluid/dlq/<run-id>/`, with `/` written as `%2F`, such as
-  `.%2Fdata%2Fpeople.csv.ndjson`. Read it with
-  `fluid runs logs <product-id> --component dlq --run-id <run-id>`.
-- **The errors for failed streams and for too many rejected records name `fluid runs logs`.** They
-  named commands that do not exist. For rejected records, add `--run-id`.
+  `.%2Fdata%2Fpeople.csv.ndjson`.
+- **A DuckDB build with several streams in folders writes them.** It stopped with `Cannot open
+  file`. Each file keeps the folders of its stream inside `out/`, such as
+  `out/data/people.csv.csv`. Two streams that would write one file are refused.
+- **The errors for failed streams and for too many rejected records lead to the reason.** They
+  named commands that do not exist. The first names `fluid runs status`, which shows the error of
+  each stream. The second, from a DuckDB build, names the folder of the rejected records and the
+  command that prints them.
+- **`fluid runs logs <product-id> --component dlq` without `--run-id`** prints the rejected records
+  of the newest run of that product that has any. It printed that there were none.
+- **A SQL build without SQL says so,** where `fluid apply` ended in a traceback.
+- **`fluid test` no longer warns that an `enum(...)` column type is not standard,** and no longer
+  fails the types of a CSV file that has a header and no rows. Such a file has only names to compare.
+- **`fluid import` over a contract that is there keeps its `fluidVersion`.** See
+  [the version of a contract that is there](./cli/import.md#the-version-of-a-contract-that-is-there).
 - **The DuckDB 2.0 warning says first what to do.** The check itself is unchanged. See
   [the path check](./advanced/duckdb-sandbox.md#the-path-check-on-duckdb-2-0).
 - **The refusal of a `debezium` or `kafka-connect` build that names no `outputs`, beside one other
@@ -2565,25 +2585,30 @@ For every contract:
 For a contract of the 0.8.0 preview:
 
 - **`fluid validate` gives three results:** not valid, not consistent and advice. `fluid plan`,
-  `fluid apply` and `fluid generate iac` refuse a contract that is not consistent. See
-  [`fluid validate`](./cli/validate.md#three-results-for-fluid-0-8-0).
+  `fluid apply` and `fluid generate iac` refuse a contract that is not consistent. A
+  `requiredExtensions` entry is an error of `fluid validate`, as of `plan` and `apply`;
+  `--spec-only` passes it. See [`fluid validate`](./cli/validate.md#three-results-for-fluid-0-8-0).
 - **A field of `binding.location` that nothing reads for the platform and format is an error.**
 - **Names are taken as written.** A platform, format, engine or catalog that Forge does not know
   stops the commands that act. `fluid validate --spec-only`, the standard exports and `fluid docs`
   go on. See [Names are taken as written](./cli/validate.md#names-are-taken-as-written).
-- **Some builds that would run or write what the contract does not say are refused:** an
-  `embedded-logic` or `acquisition` build for which Forge would run an `ingest.py` that nothing
-  names, a local file in a format the writer does not write (`orc`, or `json` after inline SQL),
-  and a dead-letter format other than `ndjson` or `json`.
+- **A build that names nothing to run is valid.** `validate` notes it, `plan` goes on, and Forge
+  runs nothing for it, never an `ingest.py` that the contract does not name.
+  `fluid apply --mode amend-and-build` exits `1` when nothing was run for such a build;
+  `--allow-skipped-builds` makes it exit `0`. A build that its own tool runs fails nothing. See
+  [Builds and rules Forge does not run](./cli/validate.md#builds-and-rules-forge-does-not-run).
+- **A local file in a format the writer does not write** (`orc`, or `json` after inline SQL) and a
+  dead-letter format other than `ndjson` or `json` are refused.
 - **A column type has to read as one data type.** `fluid validate --spec-only` accepts any text.
 - **The quality rules are read as 0.8.0 defines them,** and `fluid test` has a third result,
   "nothing to measure". A script that reads `passed` should read `not_checked` and
   `nothing_to_measure` too. See [Quality rules of 0.8.0](./cli/test.md#quality-rules-of-0-8-0).
-- **What `extensions` holds stays out of standard exports and of the copy of the contract beside a
-  Glue or Snowflake table,** and a warning names it. The plan, the bundle and what `fluid publish`
-  sends to the Command Center hold the contract as written.
+- **What `extensions` holds stays out of standard exports, the page of `fluid plan --html` and the
+  copy of the contract beside a Glue or Snowflake table,** and a warning names it. `plan.json`, the
+  bundle and what `fluid publish` sends to the Command Center hold the contract as written.
 - **AWS: `fluid test` reports a quality rule as not checked,** and does not fail the run for it.
-  For a contract of 0.7 such a rule still fails as not executed.
+  For a contract of 0.7 such a rule still fails as not executed. A `quality[]` rule on AWS or
+  Snowflake is a note of `fluid validate`, so `--strict` passes it.
 - **The ODPS 4.1 export leaves out a rule that is not checked,** such as an `accuracy` rule or a
   rule with a `window`, and says why.
 - **`LoadedContract.digest` is taken from the contract as written.** See
@@ -2595,26 +2620,10 @@ For a contract of the 0.8.0 preview:
 
 - **`fluid test` on AWS runs no quality rule,** and on Snowflake it runs no `quality[]` expression,
   invariant or condition rule. Run them on local DuckDB, BigQuery or Databricks.
-- **For a 0.8.0 contract on AWS with a `quality[]` rule, `fluid validate` warns that `fluid test`
-  reports it as not executed.** `fluid test` reports it as not checked and does not fail the run for
-  it. `fluid validate --strict` still exits `1` on the warning.
-- **For a 0.8.0 contract that lists a `requiredExtensions` entry, `fluid validate` still says
-  valid,** although `fluid plan` and `fluid apply` stop. Do not read a passing `validate` as "this
-  runs".
-- **For a 0.8.0 contract, a `hybrid-reference` build (or one with no `pattern`) with
-  `engine: python` and no `properties.model` still runs `ingest.py`** from the contract's folder, as
-  in 0.7.
-- **For a 0.8.0 contract, an `embedded-logic` `sql` build with no `properties.sql` passes
-  `fluid validate`,** and `fluid apply` fails on it with a Python traceback.
-- **The command in the error for failed streams shows nothing:** forge-cli writes no
-  `build.log`. Read the output of the run.
-- **`fluid test` warns `Non-standard column type` for an `enum(...)` column type,** so
-  `fluid test --strict` fails on it. An `enum` validationRule on a `string` column does not warn.
-- **`fluid test` fails the schema check of a CSV file that has a header and no rows** when the
-  contract declares a number or a date, because no type can be read from it.
-- **A `duckdb` build with more than one stream in a folder,** such as
-  `streams: [./data/people.csv, ./data/more.csv]`, fails with `Cannot open file`. Put the files
-  beside the contract: `streams: [people.csv, more.csv]`.
+- **A DuckDB build with several streams writes a stream that is an absolute path beside its
+  source,** as `<source>.csv`, not under `out/`. Name a file inside the contract's folder relative
+  to it, such as `./data/more.csv`. For a file elsewhere, write a build of one stream with
+  `binding.location.path`, and allow its folder with `FLUID_DUCKDB_ALLOWED_DIRS`.
 
 The [changelog](https://github.com/Agenticstiger/forge-cli/blob/main/CHANGELOG.md) lists the others.
 

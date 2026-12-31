@@ -106,8 +106,8 @@ The route table also sends three catalogued events here: `opentofu_init_failed`,
 
 | Class | Raised by |
 |---|---|
-| `PartialFailureError` | The DuckDB acquisition runner, when some streams succeeded and others failed |
-| `DLQOverflowError` | The runner's dead-letter queue, when `dlq.maxRecordsBeforeAbort` is exceeded and the run aborts instead of dropping records |
+| `PartialFailureError` | The DuckDB acquisition runner, when some streams succeeded and others failed. *(since 0.58.0)* The message names `fluid runs status`, which shows the error of each stream |
+| `DLQOverflowError` | The runner's dead-letter queue, when `dlq.maxRecordsBeforeAbort` is exceeded and the run aborts instead of dropping records. *(since 0.58.0)* The message of a DuckDB build names the folder with the rejected records and the command that prints them |
 | `LockHeldError` | The runner state store, when another run holds the single-flight lock for the same scope and resource |
 | `StaleReplayError` | The runner state store, when a replay targets a run past the `retention.runState` horizon and its manifest is gone |
 

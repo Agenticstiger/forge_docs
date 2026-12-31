@@ -122,7 +122,7 @@ With `threshold: 0.7` it passes. With `0.9` it fails:
 kind valid values: bike, car: 1 of 4 values in 'kind' are not allowed (75% allowed, at least 90% asked)
 ```
 
-A column of type `enum(...)` is compared as a string in the schema check.
+A column of type `enum(...)` is compared as a string in the schema check. *(since 0.58.0)* It no longer warns `Non-standard column type`, so `--strict` passes it. A CSV or TSV file with a header and no rows has no types, so only its column names are compared.
 
 **An empty table.** *(since 0.49.0, [forge-cli #1278](https://github.com/Agenticstiger/forge-cli/pull/1278))* The rules answer an empty file or table as follows, measured on a CSV with a header and no rows: `completeness` fails at `0.00%`, an `anomaly_detection` rule with `selector: '*'` reports the row count `0` against its `threshold`, and `uniqueness` passes as "not measured", because no key can repeat there. A `uniqueness` rule over a key that no row completes (a NULL in a key column) is also not measured. A key with a complete, repeated combination fails as before. To catch missing data, write a `completeness` rule on the key's columns, or an `anomaly_detection` rule with `selector: '*'` for the row count; do not rely on `uniqueness`.
 
@@ -278,7 +278,7 @@ Where a rule cannot run, `fluid test` lists it as not executed, a failed check a
 
 | Where | Reads "not executed" |
 |---|---|
-| Snowflake | every `quality[]` expression, invariant and condition rule, while Snowflake is on hold for those. The other `dq.rules[]` run |
+| Snowflake | every `quality[]` expression, invariant and condition rule, while Snowflake is on hold for those. The other `dq.rules[]` run. *(since 0.58.0)* In a contract of 0.8.0 a `quality[]` expression reads "not checked" instead, which fails no run |
 | AWS | for a contract of 0.7, every data quality rule, `dq.rules[]`, `quality[]` and invariants, one by one at its own severity (it used to be one info line). *(since 0.58.0)* For a contract of 0.8.0 each rule reads "not checked" instead, which fails no run |
 | `--engine soda` | every `quality[]` expression and every invariant, with an exit code other than 0, as for a `dq` rule with no SodaCL form |
 | Any platform with no live check | every rule, by id |
@@ -286,7 +286,7 @@ Where a rule cannot run, `fluid test` lists it as not executed, a failed check a
 
 A rule declared with no band is never counted as passed. An engine's own error text is never printed: the message names the rule, the engine and the error's class, with a hint made from the rule (the functions and columns it uses), in the report, the JUnit file and the log. The same holds for the provider-level failure line and the Databricks reference lookup. `fluid test --help` says which engine reads which rules.
 
-`fluid validate` adds one note per `contract.quality[]` rule (event `contract_quality_expression`) saying where `fluid test` runs it, and a warning, not a note, when an error-severity rule can never run on its platform. `fluid validate --strict` therefore fails for a Snowflake, AWS or other contract with an error-severity `quality[]` rule, and for a reference `fluid test` cannot resolve in the workspace.
+`fluid validate` adds one note per `contract.quality[]` rule (event `contract_quality_expression`) saying where `fluid test` runs it, and a warning, not a note, when an error-severity rule can never run on its platform. `fluid validate --strict` therefore fails for a Snowflake, AWS or other contract with an error-severity `quality[]` rule, and for a reference `fluid test` cannot resolve in the workspace. *(since 0.58.0)* For a 0.8.0 contract on AWS or Snowflake it is a note that says the rule is not checked, so `--strict` passes it.
 
 A product whose rules fail, or cannot run, now exits `1` at `error` or `critical`. Through 0.47.0 such a rule was read as passed and left out of the checks, so a contract whose `quality[]` rules all failed still exited `0`.
 

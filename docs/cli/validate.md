@@ -70,7 +70,7 @@ Use it to ask whether a contract is right by FLUID. To build or apply a contract
 
 | Result | What it is | Exit code |
 | --- | --- | --- |
-| **Not valid** | The schema's result, as before. | `1` |
+| **Not valid** | The schema's result and Forge's own errors, as before. A `requiredExtensions` entry is one: Forge reads no required extension yet. `--spec-only` passes it. | `1` |
 | **Not consistent** | What the schema cannot state: two outputs or two builds with one id, a build that names an output the contract does not have, a `requiredExtensions` entry that nothing uses, and an extension that stands in for a missing contract or `sql` without being required. | `1` |
 | **Advice** | The contract is valid. It may not say what you meant: a name that is not in the register, or a password written in `connection.password`. | Unchanged, also with `--strict` |
 
@@ -105,6 +105,24 @@ A column `type` has to read as one data type. `int, extra int` is refused before
 ```
 
 Every command that acts on the contract stops. `validate --spec-only`, the standard exports and `fluid docs` go on. A place that names nothing keeps its default.
+
+## Builds and rules Forge does not run
+
+*(since 0.58.0)* A build of a 0.8.0 contract that names nothing to run is valid, since it may describe what another tool runs. `validate` adds a note, and `--strict` passes:
+
+```text
+Validation Notes:
+=================
+ 1. builds[0] (pattern hybrid-reference, engine 'python') names nothing to run, so forge-cli runs nothing for it. If it should, write properties.sql, or name your script in properties.model.
+```
+
+Forge runs no script that the contract does not name, an `ingest.py` beside it included. `fluid apply --mode amend-and-build` exits `1` when nothing was run for such a build, and `--allow-skipped-builds` makes it exit `0`. A build that its own tool runs, such as a Dataform build, needs no script and fails nothing.
+
+A `quality[]` rule of a 0.8.0 contract on AWS or Snowflake gets a note too, since `fluid test` reports it as [not checked](./test.md#quality-rules-of-0-8-0):
+
+```text
+ 1. exposes[0].contract.quality[0] (amount_positive): `fluid test` never runs this expression on aws; it reports the rule as not checked.
+```
 
 ## Validation notes
 
@@ -581,7 +599,7 @@ The fields that need `0.7.6` include `lifecycle.expire`, `binding.encryption.kms
 The contract says fluidVersion '0.7', which this data-product-forge does not know. It knows 0.7.1, 0.7.2, 0.7.3, 0.7.4, 0.7.5, 0.7.6, 0.7.7, 0.8.0-preview.1. This is a report on it: no command of this data-product-forge will act on it.
 ```
 
-*(since 0.58.0)* The list also holds `0.8.0-preview.1`, and a contract that names an earlier preview is told to set it. No schema of FLUID 0.8 or later is downloaded or read from the download cache. For a contract of 0.8.0 that lists a `requiredExtensions` entry, `validate` adds no note and says valid, although the commands that act stop.
+*(since 0.58.0)* The list also holds `0.8.0-preview.1`, and a contract that names an earlier preview is told to set it. No schema of FLUID 0.8 or later is downloaded or read from the download cache. For a contract of 0.8.0, `validate` reports a `requiredExtensions` entry as an error under `Validation Errors:`, not as a note, and `--spec-only` passes it.
 
 Upgrade `data-product-forge`, or write a version from the list: `0.7.6`, not `"0.7"`. A version below 0.7, and a contract with no `fluidVersion`, are read as before. A build that reads another product's contract through `consumes[]` is not stopped by that product's newer version; it warns once and names the file.
 

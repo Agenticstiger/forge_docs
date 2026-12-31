@@ -222,6 +222,8 @@ The destination is chosen in this order:
 
 A `path` that is already a full URI (`s3://...`) is used as written. When the build reads more than one stream into local exposes, `location.path` is not used and each stream lands at `out/<stream>.<ext>`.
 
+*(since 0.58.0)* Where the files are named after the streams, a stream that is a relative path keeps its folders: `./data/people.csv` lands at `out/data/people.csv.csv`. A stream with `..` in it is refused, and so are two streams that would write one file. A stream that is an absolute path writes its file beside the source, as before.
+
 *(since 0.56.0)* A DuckDB build no longer reports success for rows it left on this machine. The following are refused before anything connects, with what to change:
 
 - `aws` with a bucket, a database or a table, or `gcp` or `azure` with a bucket, and no `location.path`;

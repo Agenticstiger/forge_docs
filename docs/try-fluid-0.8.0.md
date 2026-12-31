@@ -254,8 +254,8 @@ Keep such a contract on `fluidVersion: 0.7.7` until Forge reads these parts agai
 at the top of the contract, on an output, a binding, a column, a build, an entry of `consumes` or
 `consumers`, an environment and an output listed under an environment; Forge leaves its content
 out of standard exports and says so. `requiredExtensions`, at the top only, names extensions that
-nobody may ignore: Forge knows none yet, so `fluid plan` and `fluid apply` stop, although
-`fluid validate` still says the contract is valid.
+nobody may ignore: Forge knows none yet, so `fluid validate`, `fluid plan` and `fluid apply`
+refuse such a contract.
 
 ## Go back
 
