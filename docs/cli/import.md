@@ -67,7 +67,7 @@ What each importer reads and writes:
 | `pyspark` | *(since 0.37.0)* PySpark job files under `<jobs-dir>`, and DAG files under `--dags` | One product per output table or topic. See [below](#importing-pyspark-jobs-and-airflow-dags). |
 | `airflow` | *(since 0.37.0)* DAG files under `<dags-dir>`, and the scripts they submit through `script_roots` | One product per output table or topic. |
 
-The ingestion importers set `mode: full_refresh` and `fluidVersion: 0.7.6`, and use `owner.team: imported` as a placeholder. The dbt importer also writes `0.7.6`, or `0.7.7` when the project carries relationships or a validity window.
+The ingestion importers set `mode: full_refresh` and `fluidVersion: 0.7.6`, and use `owner.team: imported` as a placeholder. The dbt importer also writes `0.7.6`, or `0.7.7` when the project carries relationships or a validity window. *(since 0.58.0)* These are the versions of a new file. An import over a contract that is there [keeps its version](#the-version-of-a-contract-that-is-there).
 
 *(since 0.56.0, [forge-cli #1559](https://github.com/Agenticstiger/forge-cli/pull/1559))* A dlt, Meltano or Airbyte build no longer reports success when its rows went to a local store instead of where its expose is bound: it fails before it reads a row, and says what to set. This applies to an expose that is not on this machine, for example one you import with `--provider` other than `local`. See the [upgrade notes](../upgrading.md) for the cases.
 
@@ -361,6 +361,17 @@ Seen on 0.56.0, on a second `fluid import meltano proj --provider local --yes` a
 
 `--dry-run` labels each file `new`, `unchanged`, `replaces the existing file (--force)` or `refused`, and counts them.
 
+#### The version of a contract that is there
+
+*(since 0.58.0)* Where the file an import writes already names a `fluidVersion`, the contract is proposed for that version, so the same import run again after an upgrade says what it said before. This holds for the importers forge-cli ships, `fluid odcs import` and the directory scan; an importer plugin is not told the version. `--force` keeps the version too, and says so:
+
+```text
+✓ Replaced contract.bronze.singer_postgres.fluid.yaml
+Kept fluidVersion 0.7.5 of contract.bronze.singer_postgres.fluid.yaml. To change it, write that version in the contract and run the import again with --force.
+```
+
+A new file declares the default version. So does a file that names a version this release does not know, or 0.8.0 or later. An ODCS document that records a `fluidVersion`, as forge-cli's own export does, wins over the version of the file.
+
 ### Errors and troubleshooting
 
 | Message | What to do |
@@ -385,7 +396,7 @@ Seen on 0.56.0, on a second `fluid import meltano proj --provider local --yes` a
 
 ### Checking for drift in CI
 
-*(since 0.39.0, [forge-cli #1067](https://github.com/Agenticstiger/forge-cli/pull/1067))* `--check` reads the DAGs or job files again and compares what they say with the contracts that the import wrote. Pass the same `--out`, `--split-by`, `--conventions` and `--dags` as the import that wrote them, and it writes nothing:
+*(since 0.39.0, [forge-cli #1067](https://github.com/Agenticstiger/forge-cli/pull/1067))* `--check` reads the DAGs or job files again and compares what they say with the contracts that the import wrote. Pass the same `--out`, `--split-by`, `--conventions` and `--dags` as the import that wrote them, and it writes nothing. *(since 0.58.0)* Each contract is compared with a proposal for its own `fluidVersion`, so a newer default version alone is no drift:
 
 ```bash
 fluid import pyspark ./jobs --dags ./dags --out ./contracts --check

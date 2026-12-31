@@ -35,12 +35,39 @@ Verified field list from `fluid-schema-0.7.6.json` (the current stable schema): 
 | `deniedUseCases` | `string[]` | Prohibited purposes (e.g. `training`, `fine_tuning`). |
 | `maxTokensPerRequest` | `integer` | Per-request token ceiling, enforced as a **post-hoc throttle**: the read executes, the response size is measured (≈ chars / 4), and the response is *withheld* with `TokenBudgetExceeded` if it exceeds the cap. It bounds what an agent receives per call — it does not stop the underlying query from running. |
 | `maxTokensPerDay` | `integer` | Daily token budget. Enforces quota. |
-| `canReason` | `boolean` | Whether agents can use this data for multi-step reasoning. |
-| `canStore` | `boolean` | Whether AI systems can cache/store the data. `false` = ephemeral only. |
-| `retentionPolicy` | `object` | Retention requirements for caches/stores (shape per schema). |
+| `canReason` | `boolean` | Whether agents can use this data for multi-step reasoning. Left out: no. |
+| `canStore` | `boolean` | Whether AI systems can cache/store the data. `false` = ephemeral only. Left out: no. |
+| `retentionPolicy` | `object` | Retention requirements for caches/stores (shape per schema). `requireDeletion` left out: yes. |
 | `auditRequired` | `boolean` | Whether AI consumption must be logged. |
 | `purposeLimitation` | `string` | Free-text description of allowed purposes. |
 | `tags`, `labels` | various | Categorization + automation hooks. |
+
+## What a block leaves out
+
+*(since 0.58.0)* What an `agentPolicy` block leaves out counts as FLUID says, in every `fluidVersion`. The schema has declared these defaults since `0.7.1`, and earlier releases read a missing word the other way round.
+
+| Left out | Counts as |
+|---|---|
+| `canStore` | No: AI systems may not store the data. |
+| `canReason` | No: they may not reason over it in several steps. |
+| `retentionPolicy.requireDeletion` | Yes: the data has to be deleted. |
+
+An expose without the block is read as before. Forge enforces none of the three. It says them:
+
+- `fluid validate` warns when a block keeps data for some days without `canStore: true`, or allows the use case `reasoning` without `canReason: true`, so `--strict` fails:
+
+  ```text
+   1. ⚠️ [customers] retentionPolicy allows data storage, but agentPolicy does not say canStore, so FLUID's default counts: no
+     💡 Write canStore: true where storing is allowed, or take the days away (maxRetentionDays)
+   2. ⚠️ [customers] 'reasoning' is in allowedUseCases, but agentPolicy does not say canReason, so FLUID's default counts: no
+     💡 Write canReason: true, or remove 'reasoning' from allowedUseCases
+  ```
+
+- `fluid mcp output-port serve` says at start what may not be stored and what has to be deleted, and its [`describe` tool sends the three answers](../advanced/mcp.md#what-describe-says-about-the-policy).
+- A Databricks [Genie space](../providers/databricks.md#genie-spaces) is told not to store the data and not to reason over it in several steps.
+- [`fluid diff`](../cli/diff.md) reports a permission as taken away when a block that does not give it is added, and as given when such a block is removed.
+
+Write `canStore: true` where storing is allowed, `canReason: true` where reasoning in several steps is allowed, and `requireDeletion: false` under `retentionPolicy` where the data may be kept.
 
 ## Example
 
@@ -91,7 +118,7 @@ The MCP output port replaces the values of `pii` and `phi` columns with a redact
 
 | Surface | How `agentPolicy` is honored |
 |---------|-------------------------------|
-| **`fluid validate`** | Checks the block for consistency: a model in both `allowedModels` and `deniedModels` is an error, for example. |
+| **`fluid validate`** | Checks the block for consistency: a model in both `allowedModels` and `deniedModels` is an error, for example. [What a block leaves out](#what-a-block-leaves-out) counts in these checks. |
 | **`fluid mcp output-port serve`** | Read-time enforcement when agents speak MCP. This is the consumer-side data-access gate: every read passes through the agentPolicy gate (model / use-case checked pre-dispatch; the per-request token cap applied after). See "Enforcement modes" below. (`fluid mcp serve` is the producer/authoring tool server — it does **not** gate data reads.) |
 | **Audit record** | The output port writes a local `data_access` record for each allow and deny decision it reaches, whether or not `auditRequired` is set. A failed audit write is logged at debug level and does not stop the call. See [Audit event schema](#audit-event-schema). |
 

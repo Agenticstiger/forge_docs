@@ -37,6 +37,7 @@ A Dagster or Prefect export stops when no AWS region is named, or no GCP region 
 
 ## Refusals
 
+- *(since 0.58.0, [forge-cli #1647](https://github.com/Agenticstiger/forge-cli/pull/1647))* A contract with a task that asks for an approval is not exported: see [A task that asks for an approval](../advanced/airflow.md#a-task-that-asks-for-an-approval).
 - *(since 0.56.0, [forge-cli #1554](https://github.com/Agenticstiger/forge-cli/pull/1554) and [forge-cli #1556](https://github.com/Agenticstiger/forge-cli/pull/1556))* The Dagster and Prefect exports stop with exit 1 for a task they have no code for, and name it. Generate for Airflow if it has an operator for the action.
 - *(since 0.56.0, [forge-cli #1560](https://github.com/Agenticstiger/forge-cli/pull/1560))* A schedule or timezone that cannot be read stops the export, and no file is written. `orchestration.schedule: manual` or `none` means no schedule.
 - *(since 0.56.0, [forge-cli #1565](https://github.com/Agenticstiger/forge-cli/pull/1565))* A file that does not say it was generated for the same contract is not replaced. Move it, or export to another folder.

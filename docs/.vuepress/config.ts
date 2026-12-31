@@ -268,6 +268,7 @@ export default defineUserConfig({
         text: 'Get started',
         children: [
           { text: 'Quickstart', link: '/getting-started/' },
+          { text: 'Try FLUID 0.8.0', link: '/try-fluid-0.8.0.html' },
           { text: 'Snowflake quickstart', link: '/getting-started/snowflake.html' },
           { text: 'Azure Databricks setup', link: '/getting-started/azure-databricks-setup.html' },
           { text: 'Why Fluid Forge', link: '/why.html' },
@@ -368,6 +369,7 @@ export default defineUserConfig({
           children: [
             { text: 'Home', link: '/' },
             '/getting-started/',
+            '/try-fluid-0.8.0.md',
             '/getting-started/snowflake.md',
             '/getting-started/azure-databricks-setup.md',
             '/why.md',

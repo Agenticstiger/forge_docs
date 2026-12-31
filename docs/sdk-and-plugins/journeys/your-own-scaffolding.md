@@ -176,7 +176,7 @@ keywords = [
 
 dependencies = [
     "pydantic>=2.0",
-    "data-product-forge==0.57.0",
+    "data-product-forge==0.58.0",
 ]
 
 [project.optional-dependencies]

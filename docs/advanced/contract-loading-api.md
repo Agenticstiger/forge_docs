@@ -99,13 +99,17 @@ from fluid_build.forge.core.plan_digest import compute_contract_digest
 plan = json.loads(Path("runtime/plan.json").read_text())
 loaded = load_contract("contract.fluid.yaml", env="prod")
 
-loaded.digest == compute_contract_digest(plan["contract"])
+compute_contract_digest(loaded.contract) == compute_contract_digest(plan["contract"])
 # True
 ```
 
 Formatting, comments, key order, quoting, Unicode normal form, an alias beside
 its canonical value (`format: bigquery-table` / `bigquery_table`) and a legacy
 `build:` beside `builds:` do not change the digest. Every other value does.
+
+For a contract of FLUID 0.7, `loaded.digest` is the same value. *(since 0.58.0)* For a contract of
+the 0.8.0 preview, `loaded.digest` is taken from the contract as written, so `build:` is not
+rewritten to `builds:` first, and the plan holds `builds`. Compare `loaded.contract`, as above.
 
 **Compare digests, not dicts.** `loaded.contract` keeps a YAML magic-word or
 numeric key (`on:`, `no:`, `1:` in an open block such as `extensions`) as the

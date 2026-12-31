@@ -178,7 +178,7 @@ The contract names the tables, so a contract can claim any table in an allowed n
 
 ### What it does not do
 
-- **It grants whole tables.** A principal with `select` reads every column and row, with any engine. `policy.authz.columnRestrictions`, masking and row filters are not enforced by Lakekeeper, and [`fluid policy compile`](./policy-compile.md#what-the-command-warns-about-instead-of-dropping) warns about each.
+- **It grants whole tables.** A principal with `select` reads every column and row, with any engine. `policy.authz.columnRestrictions`, masking and row filters are not enforced by Lakekeeper. *(since 0.58.0)* [`fluid policy compile`](./policy-compile.md#rules-on-rows-and-columns) refuses a grant past a rule on rows or columns, and [warns](./policy-compile.md#what-the-command-warns-about-instead-of-dropping) about masking.
 - **It never grants ownership or the right to grant.** `manage` and `admin` become `modify`.
 - **It does not create a table or a user.** A principal that Lakekeeper has not seen fails its table.
 

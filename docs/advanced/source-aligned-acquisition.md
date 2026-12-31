@@ -182,6 +182,34 @@ debezium config entry debezium.source.database.password holds ${ in its value (t
 
 forge's own `${FLUID_DBZ_...}` lines, which carry the credentials it moves to the environment as [the derived config](#what-the-derived-config-holds) shows, are not affected.
 
+### A password that a connector needs
+
+Do not write a password in clear into a contract. For the source, `secretRef` in `source.connection` stays the way. A hand-written sink, `sink_connector_config` of a `kafka-connect` build, has no `secretRef`: write a placeholder for an environment variable.
+
+```yaml
+      kafka-connect:
+        sink_connector_config:
+          connection.url: jdbc:postgresql://dwh.shop.example:5432/dwh
+          connection.user: loader
+          connection.password: "{{ env.SINK_PASSWORD }}"
+```
+
+Where `fluid apply` runs, set the variable, and name it in the operator's list:
+
+```bash
+export FLUID_ACQUISITION_SECRET_REF_ALLOWLIST=SINK_PASSWORD
+```
+
+The connector then gets the value. The entry holds for every host, because Forge does not read the host inside a JDBC address. Without it the run stops:
+
+```text
+{{ env.SINK_PASSWORD }} is sent to a destination this check cannot read (builds[0].properties.kafka-connect.sink_connector_config.connection.url), and the operator has not paired SINK_PASSWORD with that host
+```
+
+The list is one value with commas, so keep the entries that the source already needs, such as `SHOP_PW@db.shop.example,SINK_PASSWORD`.
+
+The same placeholder works in Debezium's `extra_config`, under the name of the setting that takes the password, such as `database.sslpassword`. `connection.password` is refused there: it would move where the source's secret is sent.
+
 ## Three deployment modes
 
 Airbyte, Meltano, Kafka Connect and Debezium take a `deployment` block under their own properties key (`properties.airbyte.deployment`, `properties.meltano.deployment`, and so on). `duckdb` and `dlt` run inside the `fluid` process and have no `deployment` key.
@@ -221,6 +249,8 @@ The destination is chosen in this order:
 | `local`, `duckdb` or no platform (or `aws`), naming no place | `out/<stream>.<ext>` in the contract's directory. |
 
 A `path` that is already a full URI (`s3://...`) is used as written. When the build reads more than one stream into local exposes, `location.path` is not used and each stream lands at `out/<stream>.<ext>`.
+
+*(since 0.58.0)* Where the files are named after the streams, a stream that is a relative path keeps its folders: `./data/people.csv` lands at `out/data/people.csv.csv`. A stream with `..` in it is refused, and so are two streams that would write one file. A stream that is an absolute path writes its file beside the source, as before.
 
 *(since 0.56.0)* A DuckDB build no longer reports success for rows it left on this machine. The following are refused before anything connects, with what to change:
 
@@ -301,7 +331,97 @@ For the DuckDB engine, each connection runs in DuckDB's own sandbox ([DuckDB san
 
 *(since 0.56.0)* `fluid validate`, `fluid plan` and `fluid apply` refuse two `kafka-connect` or `debezium` builds that lead to one connector name on one Kafka Connect cluster, and two Debezium builds with one `server_name` there. Before, the build that ran last replaced the other's connector without a word. A value written as `{{ env.X }}` is compared as what it stands for where the variable is set.
 
-Leave the build that ran last as it is, so its connector keeps its name. Set `connector_name` on the other build, and for Debezium also `server_name`. Two `debezium` builds that read one database also need a reader each there: `source.connection.slot_name` (PostgreSQL) or `source.connection.server_id` (MySQL).
+Leave the build that ran last as it is, so its connector keeps its name. Set `connector_name` on the other build, and for Debezium also `server_name`. Two builds that read one database also need a reader each there: see [One slot for each connector](#one-slot-for-each-connector).
+
+## One slot for each connector
+
+*(since 0.58.0)* A change-data-capture connector takes a place in the database it reads: a replication slot on PostgreSQL, which serves one reader, and a server id on MySQL, where two readers with one id throw each other out. This holds for `engine: debezium`, and for `engine: kafka-connect` with Debezium's PostgreSQL, MySQL or MariaDB connector.
+
+- A new connector gets its own: the replication slot `fluid_<product id>_<build id>_` and eight characters, or on MySQL a server id of its own. The slot name is written with `a` to `z`, `0` to `9` and `_`. The eight characters keep two names apart that would read the same without them, and a long name is cut so that the whole stays within 63 characters.
+- A connector that exists keeps what it has.
+- `source.connection.slot_name`, `publication_name` and `server_id` count with both engines, also for a connector that exists.
+- `fluid validate`, `fluid plan` and `fluid apply` refuse two builds of one contract on one slot of one database.
+- `fluid apply` stops when another connector on the same Kafka Connect reads the same slot. It sees only the connectors of the Kafka Connect it talks to. So the same contract applied to two Kafka Connect clusters that read one database needs another `source.connection.slot_name` for one of them.
+
+Each connector takes a slot, so check that `max_replication_slots` and `max_wal_senders` of the PostgreSQL server leave room. When no slot is left, the task fails and `fluid apply` exits `1`. Free a slot or raise `max_replication_slots`, then run the same `fluid apply` again: it [restarts the failed task](#a-failed-task-is-a-failed-run) and the connector heals.
+
+### Two products on one database
+
+Through 0.57.0 every `debezium` connector without a slot name read `fluid_slot`, and every `kafka-connect` connector of Debezium's PostgreSQL kind read Debezium's `debezium`. Of two products on one database, one got its first copy and then no change, while `fluid apply` exited `0` and both connectors said RUNNING.
+
+To see whether you have this:
+
+- new rows of one product do not arrive in its topics, although its connector says RUNNING;
+- Kafka Connect's log says `replication slot "fluid_slot" is active`, or `"debezium"` for a `kafka-connect` build. The connector that logs it is the one that gets no changes.
+
+`fluid apply` of either product now exits `1`, writes nothing and names both connectors:
+
+```text
+debezium: connector 'forge-debezium-bronze-shop-orders' on this Kafka Connect cluster reads replication slot 'fluid_slot' of database 'shop' on db.shop.example:5432, and connector 'forge-debezium-bronze-shop-customers' would read it too. A slot serves one reader: one of the two gets its first copy and then no change, while both say RUNNING. Nothing was written. Move the one that gets no changes (Kafka Connect's log says its slot is active). If that is 'forge-debezium-bronze-shop-customers': the contract needs no change, forge picks a slot; remove the connector and its position (PUT http://localhost:8083/connectors/forge-debezium-bronze-shop-customers/stop, DELETE http://localhost:8083/connectors/forge-debezium-bronze-shop-customers/offsets, DELETE http://localhost:8083/connectors/forge-debezium-bronze-shop-customers); then run fluid apply. It takes the first copy of its tables again: a new slot name alone copies nothing again. If 'forge-debezium-bronze-shop-customers' is the one that gets changes, do the same for 'forge-debezium-bronze-shop-orders' and apply its contract.
+```
+
+Move the connector that gets no changes, not the other one. Send the three requests that the message prints, then apply that product's contract:
+
+```bash
+curl -X PUT http://localhost:8083/connectors/forge-debezium-bronze-shop-customers/stop
+curl -X DELETE http://localhost:8083/connectors/forge-debezium-bronze-shop-customers/offsets
+curl -X DELETE http://localhost:8083/connectors/forge-debezium-bronze-shop-customers
+fluid apply contract.fluid.yaml --yes --mode amend-and-build
+```
+
+Kafka Connect deletes the offsets of a stopped connector only, so wait until its status says `STOPPED` before the second request. The requests need Kafka Connect 3.6 or later. On an older one, give the connector a new `connector_name`, delete the old connector, and apply.
+
+The new connector copies its tables again. The copy holds the rows that are there now, so a row deleted in the meantime is not reported: empty or compare the tables that are filled from its topics.
+
+A new slot name alone is not enough: the connector's stored position is not in the new slot, the task stops, and `fluid apply` exits `1`.
+
+When no connector reads `fluid_slot` or `debezium` any more, drop the slot. A slot that nobody reads keeps the database's write-ahead log until the disk is full. Look first:
+
+```sql
+SELECT slot_name, active FROM pg_replication_slots;
+SELECT pg_drop_replication_slot('fluid_slot');
+```
+
+### What else to check
+
+- **`slot_name` or `publication_name` in a `kafka-connect` build** was not used before. It is used now, also by a connector that runs, and a new slot does not hold the changes since the connector's last position. To stay where it is, remove the line before you apply.
+- **A connector you deleted whose stored position you kept** is a new connector on the next apply, with a new slot. To go on where it was, name the old slot in `source.connection.slot_name` (`fluid_slot` for `debezium`, `debezium` for `kafka-connect`).
+- **Debezium Server** (`deployment.mode: embedded`) keeps `fluid_slot` when its offsets file under `.fluid/` shows that it ran. If it keeps its position somewhere else, or `.fluid/` is not kept between runs, set `source.connection.slot_name: fluid_slot`.
+- **MySQL.** Through 0.57.0 every `debezium` connector had the server id `184054`, and a connector that exists keeps it. `fluid apply` does not look for two that share one: give one of them its own `source.connection.server_id` and apply.
+
+### A failed task is a failed run
+
+*(since 0.58.0)* Kafka Connect says RUNNING for a connector whose task has stopped. Both engines now wait for the tasks to report, and they do not judge at once:
+
+1. `fluid apply` restarts a failed connector or task once.
+2. It waits up to 10 seconds for Kafka Connect to restart it, and then for the tasks to report.
+3. Only then it judges. The reason is the first line of Kafka Connect's trace and, in brackets, the last cause in it.
+
+Kafka Connect leaves the task of a connector whose settings did not change as it is. So once the cause is repaired, the same `fluid apply` heals the connector by itself. A connector that a person paused or stopped is left alone.
+
+A run that ends well after a restart exits `0` and warns, because what failed once can fail again. Its run record names the connector and the reason under `restarted`. A run whose task fails again, or that cannot restart it, exits `1`.
+
+Healed, exit `0`:
+
+```text
+⚠️  debezium: connector 'forge-debezium-bronze-shop-orders' had failed: Creation of replication slot failed (ERROR: all replication slots are in use Hint: Free one or increase max_replication_slots). forge restarted it and it runs.
+```
+
+Failed again after the restart, exit `1`:
+
+```text
+❌ debezium build 'ingest' failed: debezium: a task of connector 'forge-debezium-bronze-shop-orders' FAILED: Creation of replication slot failed (ERROR: all replication slots are in use Hint: Free one or increase max_replication_slots). Repair the cause and run `fluid apply` again: it restarts the task.
+```
+
+Kafka Connect refused the restart, exit `1`. Here you restart the task yourself:
+
+```text
+❌ debezium build 'ingest' failed: debezium: a task of connector 'forge-debezium-bronze-shop-orders' FAILED: Creation of replication slot failed (ERROR: all replication slots are in use Hint: Free one or increase max_replication_slots). forge could not restart it (HTTP 500). Repair the cause, restart it in Kafka Connect and run `fluid apply` again.
+```
+
+With `engine: kafka-connect` the lines read the same, with that name in them.
+
+Where the run changed a connector, forge-cli also gives Kafka Connect 10 seconds before it reads the tasks, because until then it shows the earlier ones.
 
 ## Iceberg catalogs (`location.catalog`)
 
@@ -1454,7 +1574,15 @@ exposes:
         - { name: customer_email, type: varchar }
 ```
 
-At the start of a run, the engine compares the columns it reads with the declared `contract.schema` of the expose the build writes, the one its `outputs` name *(since 0.41.0)*. With an empty `schema: []` there is nothing to compare and the check does not run. When `schemaPolicy` is not set, the check runs as `evolve_safe`, which is not the schema's own default of `strict`.
+**Only a `duckdb` build compares the columns before it writes.** At the start of a run it compares the columns it reads with the declared `contract.schema` of the expose the build writes, the one its `outputs` name *(since 0.41.0)*. With an empty `schema: []` there is nothing to compare and the check does not run. When `schemaPolicy` is not set, the check runs as `evolve_safe`, which is not the schema's own default of `strict`.
+
+The `dlt`, `airbyte`, `meltano`, `debezium` and `kafka-connect` engines name the columns of their source only while they load, so a new, missing or changed column does not stop their run. *(since 0.58.0)* Where the contract asks for a stop (`schemaPolicy: strict` or `discover_and_freeze`, or `fail` in `evolutionOverrides`), the run says so and goes on. Through 0.57.0 it said nothing:
+
+```text
+schema_policy_not_checked build=ingest engine=debezium: schemaPolicy: strict is not checked. This engine names the columns of its source only while it loads, so a new, missing or changed column does not stop the run. Only a DuckDB build compares them before it writes.
+```
+
+The table below is what a `duckdb` build does.
 
 | Change in the source | `strict` | `discover_and_freeze` | `evolve_safe` | `evolve_all` |
 |---|---|---|---|---|
@@ -1473,6 +1601,29 @@ If strict/discover_and_freeze, update the contract or fix the source.
 ```
 
 Decisions are deterministic: the same two column sets always give the same outcome.
+
+### A CSV file in the 0.8.0 preview
+
+*(since 0.58.0)* A CSV file has no types. For a contract of the FLUID 0.8.0 preview, a `duckdb` build hands the types that `contract.schema` declares to the CSV reader, for a file and for a URL. For a contract of 0.7, DuckDB guesses them from the first rows, as before. A JSON file is still read with guessed types.
+
+- Text keeps a leading zero.
+- `integer` lands as `INTEGER`, not `BIGINT`. A value beyond it stops the load: declare `bigint`.
+- A number with a fraction in an `integer` or `bigint` column stops the load, in every `schemaPolicy`, `evolve_all` too. `3.00` is whole and lands as `3`.
+- A decimal with more places than declared is rounded: `5.005` lands as `5.01` in a `decimal(12,2)` column.
+- A timestamp with an offset in a column declared `timestamp` lands with its time zone: `2026-11-02T10:00:00+01:00` lands as `2026-11-02 09:00:00+00`.
+- A reader option that is a list or a mapping, such as `types`, reaches no read, and the run names it: `duckdb.reader.option_not_read option=types`. Declare the types in `contract.schema`.
+
+A value that does not fit its declared type stops the stream. Nothing is written and the position does not move. The message names the file, the line, the column and the declared type, and on purpose holds no value of the row:
+
+```text
+a value does not fit its declared type: data/customers.csv, line 5, column 'amount', declared decimal(12,2). Nothing of stream 'data/customers.csv' was written and its position did not move. Correct the value in the file, or declare a type that holds it.
+```
+
+For a fraction in a column of whole numbers the message counts data rows, not lines of the file:
+
+```text
+a number with a fraction in a column of whole numbers: data/customers.csv, data row 4, column 'visits', declared integer. Nothing of stream 'data/customers.csv' was written and its position did not move. Correct the value in the file, or declare a type that holds it.
+```
 
 ::: warning `properties.schemaEvolution` is not enforced
 `properties.schemaEvolution.policy`, `onAddedColumn`, `onRemovedColumn` and `onTypeChange` validate, but as of 0.18.1 no runner reads them. A build with `schemaEvolution.policy: strict` and a source that gained a column runs and lands the new column. Set `schemaPolicy` on the expose instead.
@@ -1527,7 +1678,7 @@ The dead-letter line holds the record and the reason:
 {"reason": "not_null gate failed on column 'order_id'", "record": {"amount": 5.0, "created_at": "2026-10-02", "customer_email": "grace@example.com", "order_id": null}, "run_id": "<run-id>", "stream": "orders", "timestamp": "2026-10-05T00:58:29Z", "hook_trace": []}
 ```
 
-The file is `.fluid/dlq/<run-id>/<stream>.ndjson`. Masked columns are masked in it too. A run takes at most 10,000 rejected records into the queue: more stop it before the table is written.
+The file is `.fluid/dlq/<run-id>/<stream>.ndjson`. *(since 0.58.0)* A stream that is a path is written into the name with `/` as `%2F`, such as `.%2Fdata%2Fpeople.csv.ndjson`. Masked columns are masked in it too. A run takes at most 10,000 rejected records into the queue: more stop it before the table is written.
 
 What the DuckDB runner evaluates:
 

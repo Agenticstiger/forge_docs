@@ -54,7 +54,7 @@ fluid plan CONTRACT [--env ENV] [--mode MODE] [--out PATH]
 | `--adopt-shared-container` | With `--tofu`: as on apply, confirm taking ownership of a shared pool. Audited. |
 | `--adopt-tables` | *(since 0.37.0)* With `--tofu`: plan the take-over of existing Glue tables that match the contract, each through an `import` block. *(since 0.54.0, [forge-cli #1472](https://github.com/Agenticstiger/forge-cli/pull/1472), [forge-cli #1484](https://github.com/Agenticstiger/forge-cli/pull/1484))* On Snowflake it takes over the existing objects the contract names that are not marked for the product (see [Taking over an existing object](../providers/snowflake.md#taking-over-an-existing-object)). Without `--tofu` the command exits with `plan_adopt_tables_needs_tofu`. See [Adopting existing tables](./apply.md#adopting-existing-glue-tables-since-0-37-0). |
 | `--ensure-opentofu` | With `--tofu`: provision a pinned, verified `tofu` if it is missing, as on apply. |
-| `--html` | Generate an HTML visualization with a mermaid-rendered action DAG (colour-coded by mode: blue=amend, red=replace, grey=skipped). Optional path argument; defaults to `plan.html` in the current directory. |
+| `--html` | Generate an HTML visualization with a mermaid-rendered action DAG (colour-coded by mode: blue=amend, red=replace, grey=skipped). Optional path argument; defaults to `plan.html` in the current directory. *(since 0.58.0)* The page leaves out the content of `extensions`, and a warning names what was left out; `plan.json` keeps it. The page also shows `***REDACTED***` in place of a password that stands in the contract. |
 | `--odps PATH` | *(since 0.56.0)* A document of the Open Data Product Specification 4.3 development draft (not released) that names the bundle. See [below](#planning-the-archive-a-document-names). |
 | `--odps-contract NAME` | With `--odps`: the contract profile that names the bundle. Default `default`. |
 
@@ -448,6 +448,8 @@ A pull-request job that runs `fluid plan` on each changed contract now shows a r
 | Two objects of the contract at one OpenTofu address on Snowflake, AWS or Google Cloud ([forge-cli #1609](https://github.com/Agenticstiger/forge-cli/pull/1609)) | The message names both objects |
 | Two BigQuery tables whose restricted columns would get one policy tag ([forge-cli #1529](https://github.com/Agenticstiger/forge-cli/pull/1529)) | The message names the two tables |
 | Two `kafka-connect` or `debezium` builds that lead to one connector name, or two Debezium builds with one `server_name`, on one cluster ([forge-cli #1535](https://github.com/Agenticstiger/forge-cli/pull/1535)) | The message names the builds |
+| *(since 0.58.0)* Two builds that would read one replication slot of one database | The message names the slot and both builds |
+| *(since 0.58.0, [forge-cli #1647](https://github.com/Agenticstiger/forge-cli/pull/1647))* A task with `accessControl.approvalRequired: true`, where the contract declares work that starts by itself ([why](../advanced/airflow.md#a-task-that-asks-for-an-approval)) | `task_approval_not_waited`, naming the task |
 
 `fluid validate` reports `image_signature`, a bucket, the two objects, the policy tags and the connector names; see [`fluid validate`](./validate.md#declarations-refused-since-0-56-0). It judges only a bucket the contract writes out, while `fluid plan` also judges a `{{ env.NAME }}` by its value where the variable is set.
 

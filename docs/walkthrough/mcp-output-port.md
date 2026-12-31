@@ -203,7 +203,7 @@ npx -y @modelcontextprotocol/inspector@2.9.0 --cli \
   --method tools/call --tool-name describe
 ```
 
-`describe` returns the schema, the semantic model (measures / dimensions / metrics), the binding (platform / format / table reference / dialect), and the `agentPolicy` block. No engine round-trip — this is how an agent orients itself before spending a query.
+`describe` returns the schema, the semantic model (measures / dimensions / metrics), the binding (platform / format / table reference / dialect), and the `agentPolicy` block, with [`agentPolicyHints`](../advanced/mcp.md#what-describe-says-about-the-policy) beside it *(since 0.58.0)*. No engine round-trip: this is how an agent orients itself before spending a query.
 
 ### query — run a predeclared semantic aggregate
 
@@ -233,6 +233,8 @@ The server compiles that to a `SELECT` over the bound table, runs it on DuckDB, 
 To break that total down by segment, a real MCP client (Claude, Cursor) sends the `dimensions` argument as a JSON array — `{"metric": "ltv_total", "dimensions": ["segment"]}` — and the server adds `segment` to both the `SELECT` and a `GROUP BY`. For the example data it returns `enterprise` 59100.75, `smb` 6800.0 and `consumer` 2650.75, ordered by the metric. (The Inspector CLI's `--tool-arg key=value` form only sends scalars, so use a real client, or the `query` examples in the [CLI reference](../cli/mcp.md#the-agent-tools), to pass arrays and `filters`.)
 
 ---
+
+An expose with `policy.privacy.rowLevelPolicy` is not served: the gateway does not apply that rule. *(since 0.58.0, [forge-cli #1647](https://github.com/Agenticstiger/forge-cli/pull/1647))* See [Row-level security](../advanced/mcp.md#row-level-security-—-policy-authz-rowfilters).
 
 ## Step 5: See PII masking (guarantee a)
 

@@ -546,7 +546,7 @@ fluid runs logs bronze.crm_orders --component dlq --run-id 0101M3W8N4EGS716V5 --
 | --- | --- |
 | `<product-id>` | The data product ID. Required. |
 | `--component {build\|infra\|server\|worker\|dlq}` | Which component's logs to read. Default `build`. |
-| `--run-id ID` | The run whose dead-letter files to read. **Required for `dlq`**: without it the result is empty. Ignored for the other components. |
+| `--run-id ID` | The run whose dead-letter files to read. *(since 0.58.0)* Without it, `dlq` reads the newest run of the product that has any; through 0.57.0 the result was empty. Ignored for the other components. |
 | `--grep TEXT` | Keep only lines that contain `TEXT`. A case-sensitive substring match, not a regular expression. |
 | `--limit N` | Keep the last `N` lines of each log file. Default `1000`. |
 | `--state-root PATH` | The state directory. Default `./.fluid`. |
@@ -557,7 +557,7 @@ Where each component reads from:
 | Component | Reads |
 | --- | --- |
 | `build`, `infra`, `server`, `worker` | `logs/<product-id>/<build>/<component>.log` for each build under the product. JSON lines with `timestamp`, `level` and `message` keys are parsed; any other line is returned as plain text. |
-| `dlq` | Every `dlq/<run-id>/*.ndjson` file for the `--run-id` you give. Each line is returned as the message, unparsed. |
+| `dlq` | Every `dlq/<run-id>/*.ndjson` file of one run: the `--run-id` you give, or the newest one of the product. Each line is returned as the message, unparsed. |
 
 ```text
 2026-10-01T17:37:06Z  INFO   stream orders: 10 records
