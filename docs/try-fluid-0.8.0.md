@@ -1,0 +1,274 @@
+---
+title: Try FLUID 0.8.0
+description: "Try the preview of FLUID 0.8.0 with one small product on DuckDB on your own machine: what is new, what is not in it, and how to go back."
+---
+
+# Try FLUID 0.8.0
+
+FLUID is the set of rules a data contract follows. The `fluidVersion` line at the top of a
+contract says which version of the rules. *(since 0.58.0)* `data-product-forge` reads a preview of
+the next one, `0.8.0-preview.1`, when a contract names it.
+
+<!-- TODO-LINK: the 0.8.0-preview.1 schema and field list of the FLUID specification, once they are public -->
+
+::: warning A preview is not for production
+A preview is not finished. It can still change, also in ways that break your contract. Each
+release of forge-cli reads only the newest preview, and a contract that names an older one is told
+which version to write. The default stays `0.7.6`.
+:::
+
+## Try it on your machine
+
+You need Python 3.11 or later. You need no cloud account, and the product stays on your machine.
+
+```bash
+pip install "data-product-forge[local]==0.58.0"
+mkdir -p try-fluid-080/data
+cd try-fluid-080
+```
+
+Save this as `data/orders.csv`:
+
+```csv
+order_id,customer_id,amount,status,ordered_on
+1,C001,120.00,paid,2026-11-02
+2,C002,35.50,paid,2026-11-03
+3,C001,80.25,refunded,2026-11-05
+4,C003,210.00,open,2026-11-08
+5,C002,14.75,paid,2026-11-09
+```
+
+Save this as `contract.fluid.yaml`:
+
+```yaml
+fluidVersion: 0.8.0-preview.1
+kind: DataProduct
+id: sales.orders
+name: orders
+description: The orders of our shop, one row for each order.
+domain: sales
+metadata:
+  layer: Bronze
+  owner:
+    team: data-platform
+  tags: [shop]
+builds:
+  - id: load_orders
+    pattern: embedded-logic
+    engine: sql
+    properties:
+      sql: |
+        SELECT order_id, customer_id, amount, status, ordered_on
+        FROM read_csv_auto('data/orders.csv')
+        ORDER BY order_id
+exposes:
+  - exposeId: orders
+    kind: table
+    binding:
+      platform: local
+      format: csv
+      location:
+        path: runtime/out/orders.csv
+    contract:
+      schema:
+        - name: order_id
+          type: integer
+          required: true
+        - name: customer_id
+          type: string
+          required: true
+        - name: amount
+          type: decimal(10,2)
+        - name: status
+          type: string
+          validationRules:
+            - type: enum
+              constraint: paid,refunded,open
+        - name: ordered_on
+          type: date
+      dq:
+        rules:
+          - id: one_row_per_order
+            type: uniqueness
+            selector: order_id
+            severity: error
+          - id: customer_is_named
+            type: completeness
+            selector: customer_id
+            severity: error
+          - id: status_is_known
+            type: valid_values
+            selector: status
+            severity: error
+          - id: amount_mostly_there
+            type: completeness
+            selector: amount
+            threshold: 0.99
+            severity: warn
+```
+
+Check the contract, build the table and test it:
+
+```bash
+fluid validate contract.fluid.yaml
+fluid apply contract.fluid.yaml --yes --mode amend-and-build
+cat runtime/out/orders.csv
+fluid test contract.fluid.yaml
+```
+
+The output, shortened:
+
+```text
+✅ Valid FLUID contract (schema v0.8.0-preview.1)
+...
+🔷 Build 'load_orders' (embedded-SQL / local DuckDB)
+   ✅ Completed in 0.09s ...
+...
+order_id,customer_id,amount,status,ordered_on
+1,C001,120.0,paid,2026-11-02
+2,C002,35.5,paid,2026-11-03
+3,C001,80.25,refunded,2026-11-05
+4,C003,210.0,open,2026-11-08
+5,C002,14.75,paid,2026-11-09
+...
+│ 5    │ ✅     │ Schema fields          │ All contract fields match (1 type note(s): amount) │
+│ 7    │ ✅     │ Quality tests          │ 4 rule(s) passed                                   │
+...
+✅ 8 passed  |  0 error(s)  |  0 warning(s)  |  0.35s
+Data-quality rules: 4/4 passed
+```
+
+The type note says that a CSV file has no decimal type, so the precision of `amount` is not
+checked. With DuckDB 2 you also see a `duckdb_path_check_folds_dotdot` warning. For a contract you
+wrote yourself there is [nothing to do](./advanced/duckdb-sandbox.md#the-path-check-on-duckdb-2-0).
+
+Now add a bad row: the order number 5 a second time, and a status that does not exist.
+
+```bash
+echo "5,C004,19.00,payed,2026-11-10" >> data/orders.csv
+fluid apply contract.fluid.yaml --yes --mode amend-and-build
+fluid test contract.fluid.yaml
+```
+
+The build still runs. The test fails and exits `1`:
+
+```text
+│ 7    │ ❌     │ Quality tests          │ one_row_per_order: uniqueness is 83.33%;                │
+│      │        │                        │ status_is_known: 1 of 6 values in 'status' are not      │
+│      │        │                        │ allowed (83.33% allowed, exactly 100% asked)            │
+...
+Data-quality rules: 2/4 passed
+```
+
+## What is new for you
+
+### Three results from `fluid validate`
+
+| Result | What it means | Exit code |
+| --- | --- | --- |
+| **Not valid** | The contract breaks the schema, such as an unknown field or a wrong value. | `1` |
+| **Not consistent** | The parts do not fit together, such as two builds with one id, or a build that names an output the contract does not have. | `1` |
+| **Advice** | The contract is valid. Something may not be what you meant, such as a misspelled name of a law. | `0`, also with `--strict` |
+
+A build of the product above with `outputs: [order]` is not consistent:
+
+```text
+❌ Not consistent FLUID contract (1 error(s)) (schema v0.8.0-preview.1)
+...
+ 1. builds[0].outputs[0]: not consistent: a build or one of its transformations names an output that the contract does not have ('order')
+```
+
+With `sovereignty: {regulatoryFramework: [GDRP]}` the contract is valid, with advice:
+
+```text
+✅ Valid FLUID contract (schema v0.8.0-preview.1)
+...
+Advice:
+=======
+ 1. This name is not in the register. It is valid, but a tool may not know it. Check the spelling, or register the name. Did you mean 'GDPR'? (at sovereignty.regulatoryFramework[0])
+```
+
+A password written in `connection.password` is advice too. Name it with `secretRef` instead.
+
+### Names are taken as written
+
+`GCP` is not `gcp`. A platform, format, engine or other name that Forge does not know stops it,
+with the name it likely is. With `platform: Local`:
+
+```text
+ 1. exposes[0].binding.platform says 'Local', a name this data-product-forge does not know (did you mean 'local'?). ...
+```
+
+A field under `binding.location` that nothing reads for the platform, such as `branch` on a local
+file, is refused too.
+
+### Quality rules mean one thing
+
+- `completeness`, `uniqueness`, `valid_values` and `accuracy` are shares of rows from 0 to 1.
+  Without a `threshold` the share has to be 1. Without an `operator` it is `>=`.
+- `freshness` compares the age of the newest value with `window`. Without an `operator` it is `<=`.
+- `accuracy` is the share of rows that are right, as the rule's description says. Forge cannot
+  check that, so it says **not checked**. To have values checked, write what a right value is in
+  the column's `validationRules` and add a `valid_values` rule.
+- A column in which no row has a value gives most rules **nothing to measure**. With every
+  `status` empty, the test row reads
+  `3 rule(s) passed, 1 nothing to measure (status_is_known)`.
+
+Neither "not checked" nor "nothing to measure" is a pass, and neither stops a run.
+
+### Column types are read first
+
+A column type has to be one type, before anything is written from it:
+
+```text
+ 1. /exposes/0/contract/schema/2/type: the type of column 'amount' does not read as one data type: 'decimal(10,2), extra int'. Write one type, for example string, decimal(18,4) or array<struct<a:int>>.
+```
+
+## What is not in 0.8.0
+
+FLUID 0.7.7 has the parts below. 0.8.0 leaves them to extensions of tools, and this version of
+Forge reads no extension yet.
+
+| Area | Parts |
+| --- | --- |
+| Streaming and jobs | Spark settings, Spark packages, Kafka streams, the settings of a Kafka topic that Forge creates, a schema registry, record mapping, applying changes to a table (`sink.changes`), managed Flink jobs |
+| Running a pipeline | alerts, Airflow pools, an Airflow task runner, a compute class |
+| Outputs and models | upkeep of Iceberg tables, exposure profiles, data profile outputs, the producer of an output, the life cycle of an entity, the fewest children of a relationship |
+| Rules | invariants, condition rules, rules over groups of rows, the filter (`when`) of a rule |
+| Privacy | the privacy policy, the contributor key, perturbation of values (the `permute`, `scale` and `shift` masks too), the protection of sensitive sums, the audience and clearance of a consumer |
+| Columns | the format of an identifier, placeholder rules, Protobuf field numbers, a shared attribute |
+| Packaging containers | `athenaWorkgroup`, `emrApplication`, `kmsKey`, `lfTagVocabulary`, `mwaaEnvironment`, `schemaRegistry` |
+
+A Debezium sink that writes a table with a key needs `sink.changes`, so it stays on 0.7.7 as
+well. A 0.8.0 contract that writes one of these parts at its old place stops before anything runs:
+
+```text
+ 1. /alerts: this part (alerts) has no place here in fluidVersion 0.8.0-preview.1. It comes back as an extension of Forge, which this version does not read yet. Until then keep the contract on fluidVersion 0.7.7, where everything works as before.
+```
+
+Keep such a contract on `fluidVersion: 0.7.7` until Forge reads these parts again.
+
+## `extensions` and `requiredExtensions`
+
+`extensions` holds what a tool has to say beyond FLUID, under the tool's own name, and may stand
+at the top of the contract, on an output, a binding, a column, a build, an entry of `consumes` or
+`consumers`, an environment and an output listed under an environment; Forge leaves its content
+out of standard exports and says so. `requiredExtensions`, at the top only, names extensions that
+nobody may ignore: Forge knows none yet, so `fluid plan` and `fluid apply` stop, although
+`fluid validate` still says the contract is valid.
+
+## Go back
+
+Write `fluidVersion: 0.7.7`, or `0.7.6`, and run `fluid validate` and `fluid plan`. The product on
+this page passes as both, and its build writes the same file.
+
+- **On a cloud platform** your tables and columns stay as they are. Only the version number that
+  Forge writes differs: on Snowflake and Databricks the next `fluid plan` shows that one value as a
+  change. On AWS it stands in the copy of the contract kept beside the table. On Google Cloud the
+  generated module is the same.
+- **Take out what only 0.8.0 takes**, such as a password written in the contract. `fluid validate`
+  names it.
+- **Rules are read the 0.7 way again.** For example, `accuracy` is then a limit on the values, and
+  a rule with nothing to measure can fail.
+
+More on the release: [Changes in 0.58.0](./upgrading.md#changes-in-0-58-0).

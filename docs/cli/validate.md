@@ -50,7 +50,7 @@ fluid validate runtime/bundle.tgz                         # validate a bundle
 fluid validate --fragment expose fragments/exposes/orders.yaml  # one fragment on its own
 ```
 
-For a single contract, `--format json` prints `valid`, `schema_version`, `errors`, `warnings` and `validation_time`, and `notes` when the run has one (see [Validation notes](#validation-notes)). A [fragment run](#validating-one-fragment) adds a `fragment` field after `valid`, naming the kind (`"fragment": "expose"`); the JSON of a whole-contract run has no such field. For a `.tgz` bundle it prints the same report `--report` writes (`bundleDigest`, `input`, `strict`, `status`, `summary`, `issues`).
+For a single contract, `--format json` prints `valid`, `schema_version`, `errors`, `warnings` and `validation_time`, and `notes` when the run has one (see [Validation notes](#validation-notes)). *(since 0.58.0)* For a contract of FLUID 0.8.0 it also prints `consistency` and `advice`, each only when it has an entry (see [Three results for FLUID 0.8.0](#three-results-for-fluid-0-8-0)). A [fragment run](#validating-one-fragment) adds a `fragment` field after `valid`, naming the kind (`"fragment": "expose"`); the JSON of a whole-contract run has no such field. For a `.tgz` bundle it prints the same report `--report` writes (`bundleDigest`, `input`, `strict`, `status`, `summary`, `issues`).
 
 *(since 0.30.1, [forge-cli #876](https://github.com/Agenticstiger/forge-cli/pull/876))* A run with a note, a finding that does not fail the run even under `--strict`, also prints `notes`, after `warnings`. *(since 0.31.0, [forge-cli #880](https://github.com/Agenticstiger/forge-cli/pull/880))* A contract run with any finding also prints `issues`, before `validation_time`: each finding again, with a stable `ERR_*` code, a JSON pointer, a fix and an example. [Finding codes and `issues`](#finding-codes-and-issues) explains each code, and is where the `docs_url` of most of them leads.
 
@@ -63,6 +63,48 @@ For a single contract, `--format json` prints `valid`, `schema_version`, `errors
 ```
 
 Use it to ask whether a contract is right by FLUID. To build or apply a contract, run `fluid validate` without it, which still refuses what a platform cannot do. A `.tgz` bundle is refused with `ERR_VALIDATE_SPEC_ONLY_SCOPE`.
+
+## Three results for FLUID 0.8.0
+
+*(since 0.58.0)* For a contract of the [0.8.0 preview](../try-fluid-0.8.0.md), `fluid validate` tells three things apart. A contract of 0.7 is judged as before.
+
+| Result | What it is | Exit code |
+| --- | --- | --- |
+| **Not valid** | The schema's result, as before. | `1` |
+| **Not consistent** | What the schema cannot state: two outputs or two builds with one id, a build that names an output the contract does not have, a `requiredExtensions` entry that nothing uses, and an extension that stands in for a missing contract or `sql` without being required. | `1` |
+| **Advice** | The contract is valid. It may not say what you meant: a name that is not in the register, or a password written in `connection.password`. | Unchanged, also with `--strict` |
+
+```text
+❌ Not consistent FLUID contract (1 error(s)) (schema v0.8.0-preview.1)
+
+Not Consistent:
+===============
+ 1. builds[0].outputs[0]: not consistent: a build or one of its transformations names an output that the contract does not have ('order')
+```
+
+```text
+✅ Valid FLUID contract (schema v0.8.0-preview.1)
+
+Advice:
+=======
+ 1. This name is not in the register. It is valid, but a tool may not know it. Check the spelling, or register the name. Did you mean 'GDPR'? (at sovereignty.regulatoryFramework[0])
+```
+
+With `--format json` the entries are in `consistency` and in `advice`. `--spec-only` checks validity and consistency and prints the advice. A written password is also printed once, as a warning, by `plan`, `apply`, `generate`, `publish` and the other commands that act: name the secret with `secretRef`.
+
+`fluid plan`, `fluid apply` and `fluid generate iac` refuse a contract that is not consistent. A field of `binding.location` that nothing reads for its platform and format, such as `branch` on an AWS table, is an error too: remove it.
+
+A column `type` has to read as one data type. `int, extra int` is refused before anything is written, nested columns included. `--spec-only` accepts it.
+
+## Names are taken as written
+
+*(since 0.58.0)* FLUID 0.8.0 takes any name for a platform, format, engine, orchestrator, language or catalog, exactly as it is written. Forge falls back to no default for one it does not know: `GCP` is not `gcp`, and `kafka` is not `kafka_topic`. The message names the place, the names Forge knows there and the likely one:
+
+```text
+ 1. exposes[0].binding.platform says 'Local', a name this data-product-forge does not know (did you mean 'local'?). It knows athena, aws, azure, bigquery, confluent, databricks, duckdb, gcp, gcs, glue, google, kafka, kubernetes, local, other, pgvector, postgres, redshift, s3, snowflake.
+```
+
+Every command that acts on the contract stops. `validate --spec-only`, the standard exports and `fluid docs` go on. A place that names nothing keeps its default.
 
 ## Validation notes
 
@@ -512,6 +554,7 @@ Available FLUID Schema Versions:
   0.7.5 (bundled)
   0.7.6 (bundled)
   0.7.7 (bundled)
+  0.8.0-preview.1 (bundled)
 ```
 
 A schema version you fetched into the cache earlier is listed too, marked `(cached)`.
@@ -520,6 +563,7 @@ A schema version you fetched into the cache earlier is listed too, marked `(cach
 | --- | --- |
 | `0.7.6` | Latest **stable**, since `0.26.0`. A contract with no `fluidVersion` is validated against it. |
 | `0.7.7` | **Preview.** It validates only when a contract declares `fluidVersion: "0.7.7"` or you pass `--schema-version 0.7.7`; it is never chosen automatically. It adds nested column types and the `stream` and `mapping` blocks (in `$defs/embeddedLogicPattern`, so any embedded-logic build can use them, not only a managed Flink build) to `0.7.6`; see [Managed Flink to Iceberg](../advanced/managed-flink-iceberg.md). |
+| `0.8.0-preview.1` | *(since 0.58.0)* **Preview, not for production.** It validates only when a contract declares it. It can still change, and only the newest preview is read. See [Try FLUID 0.8.0](../try-fluid-0.8.0.md). |
 
 The fields that need `0.7.6` include `lifecycle.expire`, `binding.encryption.kms`, `binding.principals`, `packaging`, and `upstreamWorkspace` / `upstreamDigest`. A contract that declares `0.7.5` and uses one of them fails with an error such as `exposes[1].lifecycle: Additional properties are not allowed ('expire' was unexpected)`.
 
@@ -529,13 +573,15 @@ The fields that need `0.7.6` include `lifecycle.expire`, `binding.encryption.kms
 
 ### A version this CLI does not know
 
-*(since 0.57.0)* A `fluidVersion` of 0.7 or later that has no bundled schema, such as `"0.7"`, `"0.7.0"` or `0.8.0-preview.1`, and any `requiredExtensions` entry, stop every command that would act on the contract with `ERR_CONTRACT_VERSION_UNKNOWN` or `ERR_CONTRACT_REQUIRED_EXTENSION_UNKNOWN` and exit `1`. Nothing is built, published, served, granted or deleted. That holds for `verify`, `test`, `contract-tests`, `contract-validation`, `privacy-audit` and `policy check` too; `fluid diff --baseline` exits `2`. A downloaded schema of that version does not change it. `fluid test` and `fluid contract-validation` report it under `contract_load_failed`.
+*(since 0.57.0)* A `fluidVersion` of 0.7 or later that has no bundled schema, such as `"0.7"`, `"0.7.0"` or `0.8.0`, and any `requiredExtensions` entry, stop every command that would act on the contract with `ERR_CONTRACT_VERSION_UNKNOWN` or `ERR_CONTRACT_REQUIRED_EXTENSION_UNKNOWN` and exit `1`. Nothing is built, published, served, granted or deleted. That holds for `verify`, `test`, `contract-tests`, `contract-validation`, `privacy-audit` and `policy check` too; `fluid diff --baseline` exits `2`. A downloaded schema of that version does not change it. `fluid test` and `fluid contract-validation` report it under `contract_load_failed`.
 
 `validate`, `docs`, `viz-graph`, `split` and `datamesh-manager status` still read the contract, and `validate` adds a note and fails with exit `1`:
 
 ```text
-The contract says fluidVersion '0.7', which this data-product-forge does not know. It knows 0.7.1, 0.7.2, 0.7.3, 0.7.4, 0.7.5, 0.7.6, 0.7.7. This is a report on it: no command of this data-product-forge will act on it.
+The contract says fluidVersion '0.7', which this data-product-forge does not know. It knows 0.7.1, 0.7.2, 0.7.3, 0.7.4, 0.7.5, 0.7.6, 0.7.7, 0.8.0-preview.1. This is a report on it: no command of this data-product-forge will act on it.
 ```
+
+*(since 0.58.0)* The list also holds `0.8.0-preview.1`, and a contract that names an earlier preview is told to set it. No schema of FLUID 0.8 or later is downloaded or read from the download cache. For a contract of 0.8.0 that lists a `requiredExtensions` entry, `validate` adds no note and says valid, although the commands that act stop.
 
 Upgrade `data-product-forge`, or write a version from the list: `0.7.6`, not `"0.7"`. A version below 0.7, and a contract with no `fluidVersion`, are read as before. A build that reads another product's contract through `consumes[]` is not stopped by that product's newer version; it warns once and names the file.
 

@@ -1527,7 +1527,7 @@ The dead-letter line holds the record and the reason:
 {"reason": "not_null gate failed on column 'order_id'", "record": {"amount": 5.0, "created_at": "2026-10-02", "customer_email": "grace@example.com", "order_id": null}, "run_id": "<run-id>", "stream": "orders", "timestamp": "2026-10-05T00:58:29Z", "hook_trace": []}
 ```
 
-The file is `.fluid/dlq/<run-id>/<stream>.ndjson`. Masked columns are masked in it too. A run takes at most 10,000 rejected records into the queue: more stop it before the table is written.
+The file is `.fluid/dlq/<run-id>/<stream>.ndjson`. *(since 0.58.0)* A stream that is a path is written into the name with `/` as `%2F`, such as `.%2Fdata%2Fpeople.csv.ndjson`. Masked columns are masked in it too. A run takes at most 10,000 rejected records into the queue: more stop it before the table is written.
 
 What the DuckDB runner evaluates:
 

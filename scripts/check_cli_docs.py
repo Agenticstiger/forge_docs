@@ -884,7 +884,7 @@ _VERSION_PATTERNS: tuple[tuple[str, re.Pattern[str], str], ...] = (
     ),
     (
         "contract fluidVersion",
-        re.compile(r"""fluidVersion:\s*["']?(\d+\.\d+\.\d+)"""),
+        re.compile(r"""fluidVersion:\s*["']?(\d+\.\d+\.\d+(?:-preview(?:\.\d+)?)?)"""),
         "contract",
     ),
 )

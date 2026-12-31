@@ -1763,7 +1763,7 @@ exposes:
 
 ### Known limits
 
-- An empty table, or a freshness column with no value, violates none of these expectations, where `fluid test` fails the rule: Snowflake takes no condition on a NULL value.
+- An empty table, or a freshness column with no value, violates none of these expectations, where `fluid test` fails the rule: Snowflake takes no condition on a NULL value. *(since 0.58.0)* For a contract of FLUID 0.8.0, `fluid test` reports such a rule as [nothing to measure](../cli/test.md#quality-rules-of-0-8-0) instead.
 - A table that stops changing is caught by `fluid verify`, which evaluates the expectations when it runs, or by a timed `DATA_METRIC_SCHEDULE` that you set on the table.
 - A key over required columns counts a NULL as a value: a table that holds one there, against the contract, violates the expectation where `fluid test` passes.
 - A rule is attached by the column type the contract declares. A build that writes the column as a type the function does not take fails the apply after the build, at that step.

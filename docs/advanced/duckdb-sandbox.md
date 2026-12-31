@@ -160,10 +160,10 @@ A declared path that goes up from a folder link, such as `alias/../b.csv` where 
 
 *(since 0.51.0, [forge-cli #1349](https://github.com/Agenticstiger/forge-cli/pull/1349))* The DuckDB 2.0 releases (2.0.0 and 2.0.1 so far) check a path against the allowed folders with `..` folded before the links in the path are followed. A path built while a query runs can then pass through a link and name a file outside the allowed folders. [duckdb/duckdb#29765](https://github.com/duckdb/duckdb/pull/29765) changes this, and no DuckDB release carries it yet.
 
-On those releases, a connection that grants local folders or files logs this warning once per run *(its text since 0.56.0)*:
+On those releases, a connection that grants local folders or files logs this warning once per run *(its text since 0.58.0)*:
 
 ```text
-duckdb_path_check_folds_dotdot: DuckDB 2.0.1 checks a file path by its text and can open another one, so its check alone does not hold contract SQL in the allowed folders. forge refuses the links and the names that are known to use this; only DuckDB 1.5 or the strict setting is certain. Pin duckdb<2 (pip install 'duckdb<2'), or set FLUID_DUCKDB_PATH_CHECK=strict to refuse forge's DuckDB connections to local files on this DuckDB.
+duckdb_path_check_folds_dotdot: For contracts that you wrote yourself, nothing has to be done. For contracts of other people, install duckdb<2 (pip install 'duckdb<2'), or set FLUID_DUCKDB_PATH_CHECK=strict, and forge then stops before it opens local files with this DuckDB. DuckDB 2.0.1 checks a file path by its text and can open another one, so its check alone does not hold contract SQL in the allowed folders.
 ```
 
 If you run contracts that other people wrote, use one of the two. Run each of them in a container or a virtual machine of its own as well, with every version: the makers of DuckDB advise this for any SQL that you do not trust.

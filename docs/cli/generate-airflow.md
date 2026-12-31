@@ -58,7 +58,7 @@ What the renderer does that the old generators did not do for every provider:
 - **The DAG id drops `.` and `-` for AWS too**: `sales.orders` is DAG `sales_orders`, as for the other providers and `generate schedule`. The file `fluid export` writes keeps its name. *(since 0.56.0, [forge-cli #1565](https://github.com/Agenticstiger/forge-cli/pull/1565))* An id that starts with a digit keeps it, with `task_` in front: `1orders` is DAG `task_1orders`, and a generated file name moves from `orders_dag.py` to `task_1orders_dag.py`. Delete the old file, or Airflow runs the tasks twice.
 - **A bare-word schedule is the Airflow keyword** (`hourly`, `daily`, `weekly`, `monthly`) for AWS too. It used to map to cron, so `daily` ran at 02:00 and now runs at 00:00.
 - **Guards for every provider**: a task never takes a name the DAG module binds, ids that sanitise alike stay two tasks, an edge to a task outside the DAG is skipped instead of failing the file at import, and an operator is imported only when a task uses it.
-- **Ported into the renderer**: AWS Redshift, Lambda and Glue catalog tasks, GCP Pub/Sub, Dataflow and BigQuery create-table, and Snowflake database, schema and table DDL.
+- **Ported into the renderer**: AWS Redshift, Lambda and Glue catalog tasks, GCP Pub/Sub, Dataflow and BigQuery create-table, and Snowflake database, schema and table DDL. *(since 0.58.0)* A column `type` of a Snowflake `create_table` task that is not one data type, such as `NUMBER(10,2) default 0`, is refused.
 
 `generate_airflow_dag_taskflow` (AWS TaskFlow DAGs) is removed: nothing called it. The differences from the old output are listed one by one in `tests/schedulers/golden/DIFFERENCES.md` in forge-cli.
 
