@@ -57,6 +57,7 @@ with DAG(
 
 ## Notes
 
+- *(since 0.58.0, [forge-cli #1647](https://github.com/Agenticstiger/forge-cli/pull/1647))* The command writes nothing for a contract with a task that asks for an approval: see [A task that asks for an approval](../advanced/airflow.md#a-task-that-asks-for-an-approval).
 - Writes one `<dag_id>.py` file per contract, where `dag_id` comes from `id` (or `name`) with `.` replaced by `_`. *(since 0.56.0, [forge-cli #1565](https://github.com/Agenticstiger/forge-cli/pull/1565))* An id that starts with a digit keeps the digit, with `task_` in front: `1orders` is `task_1orders.py`, where earlier releases wrote `orders.py`. Delete the old file, or Airflow runs the tasks twice. *(since 0.47.0, [forge-cli #1254](https://github.com/Agenticstiger/forge-cli/pull/1254))* The path of that file is checked as the file system resolves it, and a file that resolves outside `--out-dir` is refused and not written (`scaffold_composer_failed`, with `refusing to write DAG outside out_dir`).
 - The generated DAG has three sequential `BashOperator` tasks: `validate`, `plan`, `apply`. The `plan` and `apply` steps run against the GCP provider, and `apply` passes `--yes`.
 - The tasks call `python -m fluid_build.cli` with the contract path as you gave it to `scaffold-composer`, relative to the Composer worker's working directory, so the contract has to be at that path on the worker. `--env` selects the overlay used to read the contract when the DAG is generated; the commands inside the DAG carry no `--env`.

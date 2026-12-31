@@ -115,6 +115,10 @@ A column `type` has to read as one data type. `int, extra int` is refused before
 
 Every command that acts on the contract stops. `validate --spec-only`, the standard exports and `fluid docs` go on. A place that names nothing keeps its default.
 
+## A task that asks for an approval
+
+*(since 0.58.0, [forge-cli #1647](https://github.com/Agenticstiger/forge-cli/pull/1647))* `validate` notes a task with `accessControl.approvalRequired: true`, because nothing forge-cli writes or starts waits for an approval: see [A task that asks for an approval](../advanced/airflow.md#a-task-that-asks-for-an-approval).
+
 ## Builds and rules Forge does not run
 
 *(since 0.58.0)* A build of a 0.8.0 contract that names nothing to run is valid, since it may describe what another tool runs. `validate` adds a note, and `--strict` passes:

@@ -2570,6 +2570,46 @@ exited `0`. Upgrading does not repair a connector that runs: see
   judges it after that. See
   [A failed task is a failed run](./advanced/source-aligned-acquisition.md#a-failed-task-is-a-failed-run).
 
+- **`fluid mcp output-port serve` serves nothing of an expose with `policy.privacy.rowLevelPolicy`,**
+  in every `fluidVersion`. The gateway does not apply that rule, and served every row before.
+  *(since 0.58.0, [forge-cli #1647](https://github.com/Agenticstiger/forge-cli/pull/1647))*
+
+  ```text
+  fluid mcp output-port serve: expose 'orders' declares policy.privacy.rowLevelPolicy, which the gateway does not apply, so nothing is served. Write the rule as policy.authz.rowFilters, which the gateway applies, or serve a table that holds only the rows every caller may read.
+  ```
+
+  Way out: write the rule as `policy.authz.rowFilters`, and serve over HTTP with JWT auth, since
+  the gateway applies row filters only to a caller it can verify. Over `stdio` it refuses such an
+  expose. See [Row-level security](./advanced/mcp.md#row-level-security-—-policy-authz-rowfilters).
+  Or serve a table that holds only the rows every caller may read.
+- **`fluid policy compile` refuses a Lakekeeper grant past a rule on rows or columns,** and so does
+  `fluid generate artifacts`, in every `fluidVersion`: `policy.privacy.rowLevelPolicy`,
+  `policy.authz.rowFilters` or `policy.authz.columnRestrictions`. A grant through another output of
+  the same table counts too. *(since 0.58.0, [forge-cli #1647](https://github.com/Agenticstiger/forge-cli/pull/1647))*
+
+  ```text
+  policy compile refused a grant: exposes[orders] declares policy.authz.rowFilters, and Lakekeeper grants whole tables: fluid policy apply would give every row and column. Nothing was written. Enforce the rule in the query engine that reads the table and grant that engine's identity in Lakekeeper itself, or remove the rule from the expose if everybody who is granted may read everything.
+  ```
+
+  Way out: enforce the rule in the query engine that reads the table, and grant that engine's
+  identity in Lakekeeper itself. Or remove the rule, if everybody who is granted may read
+  everything.
+- **A task with `accessControl.approvalRequired: true` is no longer scheduled,** in every
+  `fluidVersion`. `fluid generate schedule`, `fluid generate artifacts`, `fluid export`,
+  `fluid init` and `fluid scaffold-composer` write no schedule file, and `fluid plan`,
+  `fluid apply` and `fluid generate iac` stop when the contract declares work that starts by itself.
+  *(since 0.58.0, [forge-cli #1647](https://github.com/Agenticstiger/forge-cli/pull/1647))*
+
+  ```text
+  orchestration.tasks[make_orders].accessControl.approvalRequired asks for an approval before the task runs, and nothing forge writes or starts waits for one, so the task would run without it. Nothing was written. Run this work where the approval is given (a pipeline with a manual approval step, for example) and remove approvalRequired from the task. To keep it, declare the task in a build whose execution.trigger.type is manual, and start the work yourself.
+  ```
+
+  Way out: give the approval where the work is started, such as a pipeline with a manual approval
+  step, and remove the field. To keep the field, declare the task in a build whose
+  `execution.trigger.type` is `manual`: `fluid plan` and `fluid apply` accept it there, and you
+  start the work yourself. A schedule file written earlier for such a task is still in place:
+  remove it where it runs. `requiredRoles` and `approvers` are not checked, and a note says so.
+
 Each new connector takes a replication slot of its own, so check that `max_replication_slots` and
 `max_wal_senders` of the PostgreSQL server leave room. When no slot is left, free one or raise
 `max_replication_slots`, then run the same `fluid apply` again: it heals by itself. When no connector reads an old slot any more,
@@ -2696,6 +2736,14 @@ For a contract of the 0.8.0 preview:
   rule with a `window`, and says why.
 - **`LoadedContract.digest` is taken from the contract as written.** See
   [the contract loading API](./advanced/contract-loading-api.md#is-this-the-contract-that-plan-was-made-from).
+- **`fluid policy compile` leaves out a binding that would read past a rule on rows or columns**
+  that nothing applies, such as an IAM statement on AWS beside a Lake Formation filter. It warns,
+  and `fluid apply` gives the access where it can keep the rule. A contract of 0.7 compiles such a
+  binding as before. *(since 0.58.0, [forge-cli #1647](https://github.com/Agenticstiger/forge-cli/pull/1647))*
+
+  ```text
+  No binding was written for group:analysts@example.com on expose 'orders': it declares policy.authz.rowFilters, and an IAM statement reads the files and the table past it. fluid apply gives the access where it can keep the rule (Lake Formation, for example).
+  ```
 - **The parts of 0.7.7 that are tools are not part of 0.8.0.** Keep such a contract on 0.7.7:
   [what is not in 0.8.0](./try-fluid-0.8.0.md#what-is-not-in-0-8-0).
 

@@ -607,6 +607,22 @@ fluid mcp output-port: refusing to serve: this expose's row filters cannot be ap
 
 To move a filter, write one `policy.authz.rowFilters` entry per principal, with the value in the predicate. A filter `{ column: tenant_id, equals: "${caller.tenant_id}" }` becomes `{ principal: "tenant:acme", where: "tenant_id = 'acme'" }` for each tenant. The `${caller.*}` placeholders are gone.
 
+#### `rowLevelPolicy` is not applied
+
+*(since 0.58.0, [forge-cli #1647](https://github.com/Agenticstiger/forge-cli/pull/1647))* The gateway does not apply `policy.privacy.rowLevelPolicy`, so `serve` serves nothing of an expose that declares one, in every `fluidVersion`. Through 0.57.0 every caller read every row.
+
+```text
+fluid mcp output-port serve: expose 'orders' declares policy.privacy.rowLevelPolicy, which the gateway does not apply, so nothing is served. Write the rule as policy.authz.rowFilters, which the gateway applies, or serve a table that holds only the rows every caller may read.
+```
+
+Write the rule as `rowFilters` and serve over HTTP with JWT auth, since a row filter needs a caller the gateway can verify. Or serve a table that holds only the rows every caller may read.
+
+A rule stands on one expose. Where another expose of the same table limits rows and the served one does not, `serve` starts and warns:
+
+```text
+fluid mcp output-port: warning: exposes[orders] and exposes[orders_open] name one table. exposes[orders] limits its rows (policy.authz.rowFilters), and exposes[orders_open] does not, so every caller of this port reads every row. Write the rule in exposes[orders_open] too, or bind it to a view that holds only the rows every caller may read.
+```
+
 #### Which rows a caller reads
 
 - **The principal comes from a verified JWT claim.** The caller attribute `principal`, one value or a list, is matched against the `principal` of each filter and against `policy.authz.readers`, or the principal of an `accessPolicy` read grant (see [A read grant is a reader too](#which-rows-a-caller-reads)). *(since 0.42.0, [forge-cli #1117](https://github.com/Agenticstiger/forge-cli/pull/1117))* It binds only from a JWT claim mapped to it, `FLUID_MCP_JWT_CLAIM_MAPPING=<claim>=principal` (see [Authentication modes](#authentication-modes)). A client that states its own `principal`, in `clientInfo` or in its `fluid` capability block, is dropped in every auth mode, so a client cannot pick its own filter or a reader's every row.

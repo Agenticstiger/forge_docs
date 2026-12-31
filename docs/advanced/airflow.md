@@ -398,6 +398,18 @@ Only a `.py` file that opens with the generated DAG's docstring and sets the sam
 
 `fluid validate` warns about an Airflow task's `buildStepRef` under `orchestration`: it names a `transformations[]` step, and no generated DAG runs one. To run a build after another, list it in `builds[].dependencies`.
 
+## A task that asks for an approval
+
+*(since 0.58.0, [forge-cli #1647](https://github.com/Agenticstiger/forge-cli/pull/1647))* No schedule file forge-cli writes waits for an approval. So a task with `accessControl.approvalRequired: true` is not scheduled, in every `fluidVersion`. `fluid generate schedule`, `fluid generate artifacts`, `fluid export`, `fluid init` and `fluid scaffold-composer` write no file for Airflow, Dagster or Prefect, and `fluid plan`, `fluid apply` and `fluid generate iac` stop when the contract declares work that starts by itself.
+
+```text
+orchestration.tasks[make_orders].accessControl.approvalRequired asks for an approval before the task runs, and nothing forge writes or starts waits for one, so the task would run without it. Nothing was written. Run this work where the approval is given (a pipeline with a manual approval step, for example) and remove approvalRequired from the task. To keep it, declare the task in a build whose execution.trigger.type is manual, and start the work yourself.
+```
+
+Give the approval where the work is started and remove the field. To keep it, declare the task in a build whose `execution.trigger.type` is `manual`: `fluid plan` and `fluid apply` accept it there. `requiredRoles` and `approvers` are not checked, and a note says so.
+
+A schedule file written earlier for such a task is still in place. Remove it where it runs.
+
 ## Schedules of hand-declared tasks
 
 A contract with `orchestration.tasks` gets one DAG, `<contract id>_dag.py` (each character other than a letter, digit or `_` becomes `_`), on `orchestration.schedule`, or else on `orchestration.dagConfig.schedule`, in `orchestration.timezone`. *(since 0.56.0)* Airflow reads `dagConfig.schedule` too; through 0.55.0 that DAG ran at 02:00.

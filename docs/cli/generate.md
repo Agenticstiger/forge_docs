@@ -925,6 +925,8 @@ After generating, run `dbt test` in your dbt project to execute the rules.
 
 Generate orchestration artifacts: Airflow DAGs, Dagster pipelines or Prefect flows. The scheduler is read from `orchestration.engine`, or set with `--scheduler`.
 
+*(since 0.58.0, [forge-cli #1647](https://github.com/Agenticstiger/forge-cli/pull/1647))* A task with `accessControl.approvalRequired: true` is [not scheduled](../advanced/airflow.md#a-task-that-asks-for-an-approval).
+
 *(since 0.58.0)* A column of a Snowflake `create_table` task has to name one data type. A type with more behind it, such as `NUMBER(10,2) default 0`, exits `1` and names the task and the column. Put a default or another clause into the statement of an `execute_sql` task.
 
 *(from 0.55.0, [forge-cli #1504](https://github.com/Agenticstiger/forge-cli/pull/1504))* Dagster and Prefect files hold only what these engines can run. The command exits `1` and names each task it cannot run: a `bash`, `python` or `sensor` entry, any other action than those below, a query without `params.query` (on BigQuery and Snowflake `params.sql` works too), a dataset without `params.dataset_id`, a dbt build, and builds beside an `orchestration` section that names no tasks. `providerActions` are not scheduled: with nothing else to schedule the command exits `1`.

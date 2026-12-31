@@ -9,8 +9,6 @@ FLUID is the set of rules a data contract follows. The `fluidVersion` line at th
 contract says which version of the rules. *(since 0.58.0)* `data-product-forge` reads a preview of
 the next one, `0.8.0-preview.1`, when a contract names it.
 
-<!-- TODO-LINK: the 0.8.0-preview.1 schema and field list of the FLUID specification, once they are public -->
-
 ::: warning A preview is not for production
 A preview is not finished. It can still change, also in ways that break your contract. Each
 release of forge-cli reads only the newest preview, and a contract that names an older one is told

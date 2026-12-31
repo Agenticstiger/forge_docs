@@ -418,6 +418,10 @@ The decision is also written to the audit trail as a `data_access` event with `d
 *(since 0.41.0, [forge-cli #1107](https://github.com/Agenticstiger/forge-cli/pull/1107))* The output port enforces `exposes[].policy.authz.rowFilters` on `sample`, `query` and `query_sql`, and `fluid validate` accepts the key on schema `0.7.6`. Each entry is `{principal, where}`, and a caller reads the rows of the filters that name its principal. The principal binds only from a verified JWT claim mapped with `FLUID_MCP_JWT_CLAIM_MAPPING=<claim>=principal`, so `fluid mcp output-port serve` refuses to start an expose with row filters over stdio, over HTTP without auth or with a shared token, and over JWT with no claim mapped to `principal`. The old `policy.rowFilters` key is no longer read, and an expose that still carries it is refused. See [Row-level security](../advanced/mcp.md#row-level-security-—-policy-authz-rowfilters).
 :::
 
+::: warning `rowLevelPolicy` is not served
+*(since 0.58.0, [forge-cli #1647](https://github.com/Agenticstiger/forge-cli/pull/1647))* `serve` serves nothing of an expose with `policy.privacy.rowLevelPolicy`, which it does not apply. See [Row-level security](../advanced/mcp.md#row-level-security-—-policy-authz-rowfilters).
+:::
+
 ### Wire it to a client
 
 ```json

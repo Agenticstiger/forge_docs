@@ -377,16 +377,35 @@ A name is matched exactly and an e-mail without regard to case, but an identity 
 
 Lakekeeper grants whole tables. Each of these is a warning that says what was not done and how to fix it, and none changes the exit code:
 
-- **A rule Lakekeeper cannot enforce.** An expose that declares `policy.authz.columnRestrictions`, `policy.privacy.masking` or `policy.privacy.rowLevelPolicy` still gets its bindings (`select` for a reader, `modify` for a writer), and a principal that has one reads every column and row with any engine. Grant the table to the identity of a query engine that enforces the rules, and not to the readers they restrict.
+- **A masking rule.** An expose that declares `policy.privacy.masking` still gets its bindings (`select` for a reader, `modify` for a writer), and a principal that has one reads every value unmasked with any engine. Grant the table to the identity of a query engine that masks, and not to the readers the rule is for. A rule on rows or columns is [refused](#rules-on-rows-and-columns) *(since 0.58.0)*.
 - **A table whose binding lacks `uri`, `warehouse`, `database` or `table`.** No grant is compiled for it. The warning names the missing keys.
 - **A principal that cannot be mapped.** `fluid policy apply` revokes the grants a contract does not declare on a table it manages, so the table gets no binding at all: with the other principals alone it would revoke the one that is missing. The same holds when another expose names the same table and could not be compiled. Stage 8 then leaves that table's grants as they are, until every principal maps.
+
+## Rules on rows and columns
+
+*(since 0.58.0, [forge-cli #1647](https://github.com/Agenticstiger/forge-cli/pull/1647))* An expose can limit what its readers see: `policy.privacy.rowLevelPolicy`, `policy.authz.rowFilters` and `policy.authz.columnRestrictions`. The command gives no access past such a rule that nothing would apply. A rule on one output means the whole table, so a grant through another output of the same table counts too.
+
+**Lakekeeper** grants whole tables, so the command refuses the contract, in every `fluidVersion`, and writes nothing:
+
+```text
+policy compile refused a grant: exposes[orders] declares policy.authz.rowFilters, and Lakekeeper grants whole tables: fluid policy apply would give every row and column. Nothing was written. Enforce the rule in the query engine that reads the table and grant that engine's identity in Lakekeeper itself, or remove the rule from the expose if everybody who is granted may read everything.
+```
+
+[`fluid generate artifacts`](./generate-artifacts.md) fails with the same text.
+
+**From FLUID 0.8.0**, a binding that `fluid policy apply` does not write, and that would read past a rule, is left out with a warning. An IAM statement on AWS is one, since it reads the files past a Lake Formation filter. `fluid apply` still gives the access where it can keep the rule. A contract of 0.7 compiles such a binding as before.
+
+```text
+No binding was written for group:analysts@example.com on expose 'orders': it declares policy.authz.rowFilters, and an IAM statement reads the files and the table past it. fluid apply gives the access where it can keep the rule (Lake Formation, for example).
+Every binding was left out: bindings.json holds no access for this contract, only the rest of it.
+```
 
 ## Errors
 
 | Code | When | Exit |
 | --- | --- | --- |
 | `ERR_POLICY_COMPILER_CRASHED` | *([forge-cli #710](https://github.com/Agenticstiger/forge-cli/pull/710), since 0.20.0)* The policy compiler raised an exception. No bindings file is written; one from an earlier run is left as it was. | 1 |
-| `ERR_POLICY_COMPILE_REFUSED` | *(since 0.52.0, [forge-cli #1399](https://github.com/Agenticstiger/forge-cli/pull/1399))* The compiler refused a grant, for example a permission no table privilege expresses. The event is `policy_compile_refused`; the message names the grant and the fix. Through 0.51.x it was reported as `policy_compiler_crashed`, with advice to read a traceback. No bindings file is written. | 1 |
+| `ERR_POLICY_COMPILE_REFUSED` | *(since 0.52.0, [forge-cli #1399](https://github.com/Agenticstiger/forge-cli/pull/1399))* The compiler refused a grant, for example a permission no table privilege expresses, or *(since 0.58.0)* a Lakekeeper grant past a [rule on rows or columns](#rules-on-rows-and-columns). The event is `policy_compile_refused`; the message names the grant and the fix. Through 0.51.x it was reported as `policy_compiler_crashed`, with advice to read a traceback. No bindings file is written. | 1 |
 | `ERR_POLICY_COMPILE_FAILED` | The command failed outside the compiler, for example because the contract or overlay is missing or does not parse, or the bindings file cannot be written. | 1 |
 
 `policy compile` does not validate the contract against its schema, so a value of the wrong type where the compiler reads (`accessPolicy`, its `grants`, a grant's `permissions`, an expose's `binding` and `binding.location`) reaches the compiler. When it crashes there, the error names each such value by path and expected type, never by its content. A grant written as a bare string:

@@ -234,6 +234,8 @@ To break that total down by segment, a real MCP client (Claude, Cursor) sends th
 
 ---
 
+An expose with `policy.privacy.rowLevelPolicy` is not served: the gateway does not apply that rule. *(since 0.58.0, [forge-cli #1647](https://github.com/Agenticstiger/forge-cli/pull/1647))* See [Row-level security](../advanced/mcp.md#row-level-security-—-policy-authz-rowfilters).
+
 ## Step 5: See PII masking (guarantee a)
 
 `email` is marked `sensitivity: pii` in the contract, so the gateway redacts its **values** on every result while keeping the column visible. Call `sample`:
