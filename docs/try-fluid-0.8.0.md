@@ -211,6 +211,11 @@ file, is refused too.
 
 - `completeness`, `uniqueness`, `valid_values` and `accuracy` are shares of rows from 0 to 1.
   Without a `threshold` the share has to be 1. Without an `operator` it is `>=`.
+- In `valid_values` the column alone says what is allowed: the levels of an `enum(...)` type and
+  every `enum`, `regex` and `range` in its `validationRules`. A value has to meet all of them. An
+  `enum` list is split at commas only, and the rule's `description` is text for people. A part that
+  Forge cannot read, or another product it cannot look up, turns a pass into **not checked**. A
+  value the rest does not allow still fails.
 - `freshness` compares the age of the newest value with `window`. Without an `operator` it is `<=`.
 - `accuracy` is the share of rows that are right, as the rule's description says. Forge cannot
   check that, so it says **not checked**. To have values checked, write what a right value is in

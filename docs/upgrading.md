@@ -2540,11 +2540,12 @@ exited `0`. Upgrading does not repair a connector that runs: see
   a build with no `location.path`, or with more than one stream.
 
   ```text
-  stream 'data/../data/more.csv' cannot name a file in out/: the rows of a stream go to out/<stream>, so it may not hold '..'. Name the file without it, or name it in source.connection.uri and give the stream a plain name.
+  stream 'data/../data/more.csv' cannot name a file in out/: the rows of a stream go to out/<stream>, so it may not hold '..'. Name the file without it, or give it a build of its own, which names it in source.connection.uri.
   ```
 
-  Way out: write the path without `..`. Or, for a build of one stream, put the file in
-  `source.connection.uri` and give the stream a plain name, such as `streams: [more]`.
+  Way out: write the path without `..`. Or give the file a build of its own that names it in
+  `source.connection.uri`, with a plain name for the stream, such as `streams: [more]`. Do not add
+  `uri` to a build with several streams: every stream of a build reads that one file.
 - **`fluid validate --strict` fails on an `agentPolicy` that keeps data, or allows reasoning, without
   saying so:** `retentionPolicy.maxRetentionDays` above 0 without `canStore: true`, or `reasoning`
   in `allowedUseCases` without `canReason: true`. Way out: write the word, or take the days or the
@@ -2564,13 +2565,14 @@ exited `0`. Upgrading does not repair a connector that runs: see
   `source.connection.slot_name`. If one of the two gets changes already, leave it as it is and
   change the other. A connector that exists also needs a new first copy.
 - **`engine: debezium` fails when a task of the connector has failed.** Through 0.57.0 the run
-  exited `0`, because Kafka Connect says RUNNING for such a connector. Way out: correct what the
-  first line of the task's error says, and apply again.
-
-<!-- PENDING 0.58.0 (failed task heals: replace the debezium failed-task bullet and add free or raise the slots, then the same fluid apply again) -->
+  exited `0`, because Kafka Connect says RUNNING for such a connector. Way out: repair the cause
+  that the error names and run the same `fluid apply` again. It restarts the failed task once and
+  judges it after that. See
+  [A failed task is a failed run](./advanced/source-aligned-acquisition.md#a-failed-task-is-a-failed-run).
 
 Each new connector takes a replication slot of its own, so check that `max_replication_slots` and
-`max_wal_senders` of the PostgreSQL server leave room. When no connector reads an old slot any more,
+`max_wal_senders` of the PostgreSQL server leave room. When no slot is left, free one or raise
+`max_replication_slots`, then run the same `fluid apply` again: it heals by itself. When no connector reads an old slot any more,
 drop it: a slot that nobody reads keeps the write-ahead log until the disk is full.
 
 ```sql
@@ -2581,9 +2583,11 @@ SELECT pg_drop_replication_slot('fluid_slot');
 #### Check before the first run
 
 - **Generate the dbt tests and the ODCS export again, and read the difference,** when a column's
-  `enum` validationRule is written with `|`, such as `GOOD | SUSPECT`. It was one value there; now
-  it is two, as `fluid test` reads it.
-- **A `valid_values` rule that names no values takes them from its column in the dbt tests.** Before,
+  `enum` validationRule in a contract of 0.7 is written with `|`, such as `GOOD | SUSPECT`. It was
+  one value there; now it is two, as `fluid test` reads it. In a contract of the 0.8.0 preview only
+  a comma separates two values.
+- **In a contract of 0.7, a `valid_values` rule that names no values takes them from its column in
+  the dbt tests.** Before,
   the file named a test that dbt does not find. A column that declares a pattern, a range or a
   reference has no list: the rule is left out with a warning, and `fluid test` still checks it.
 - **A contract that you change from 0.7 to the 0.8.0 preview** has to write every name exactly, one
@@ -2610,8 +2614,10 @@ SELECT pg_drop_replication_slot('fluid_slot');
 For every contract:
 
 - **Each new change-data-capture connector gets its own replication slot,**
-  `fluid_<product id>_<build id>`, or on MySQL its own server id. A connector that exists keeps
-  what it has. `slot_name`, `publication_name` and `server_id` count with both engines.
+  `fluid_<product id>_<build id>_` and eight characters, or on MySQL its own server id. A
+  connector that exists keeps what it has. `slot_name`, `publication_name` and `server_id` count
+  with both engines. The same contract applied to two Kafka Connect clusters that read one database
+  needs another `source.connection.slot_name` for one of them.
 - **Only a DuckDB build keeps `schemaPolicy`.** A `dlt`, `airbyte`, `meltano`, `debezium` or
   `kafka-connect` build whose contract asks for a stop now prints that the rule is not checked, and
   goes on as before. See
@@ -2721,6 +2727,9 @@ The known issues of 0.57.0 hold here too, except those this version repairs.
   source,** as `<source>.csv`, not under `out/`. Name a file inside the contract's folder relative
   to it, such as `./data/more.csv`. For a file elsewhere, write a build of one stream with
   `binding.location.path`, and allow its folder with `FLUID_DUCKDB_ALLOWED_DIRS`.
+- **A DuckDB build that names `source.connection.uri` and several streams reads that one file for
+  each stream.** Name the files in `streams` and leave `uri` out, or give each file a build of its
+  own.
 
 The [changelog](https://github.com/Agenticstiger/forge-cli/blob/main/CHANGELOG.md) lists the others.
 

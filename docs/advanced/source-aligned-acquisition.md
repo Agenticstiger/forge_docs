@@ -337,15 +337,13 @@ Leave the build that ran last as it is, so its connector keeps its name. Set `co
 
 *(since 0.58.0)* A change-data-capture connector takes a place in the database it reads: a replication slot on PostgreSQL, which serves one reader, and a server id on MySQL, where two readers with one id throw each other out. This holds for `engine: debezium`, and for `engine: kafka-connect` with Debezium's PostgreSQL, MySQL or MariaDB connector.
 
-- A new connector gets its own: the replication slot `fluid_<product id>_<build id>`, written with `a` to `z`, `0` to `9` and `_` and cut to 63 characters, or on MySQL a server id of its own.
+- A new connector gets its own: the replication slot `fluid_<product id>_<build id>_` and eight characters, or on MySQL a server id of its own. The slot name is written with `a` to `z`, `0` to `9` and `_`. The eight characters keep two names apart that would read the same without them, and a long name is cut so that the whole stays within 63 characters.
 - A connector that exists keeps what it has.
 - `source.connection.slot_name`, `publication_name` and `server_id` count with both engines, also for a connector that exists.
 - `fluid validate`, `fluid plan` and `fluid apply` refuse two builds of one contract on one slot of one database.
-- `fluid apply` stops when another connector on the same Kafka Connect reads the same slot. It sees only the connectors of the Kafka Connect it talks to.
+- `fluid apply` stops when another connector on the same Kafka Connect reads the same slot. It sees only the connectors of the Kafka Connect it talks to. So the same contract applied to two Kafka Connect clusters that read one database needs another `source.connection.slot_name` for one of them.
 
-Each connector takes a slot, so check that `max_replication_slots` and `max_wal_senders` of the PostgreSQL server leave room.
-
-<!-- PENDING 0.58.0 (failed task heals: when no slot is left, free or raise the slots, then run the same fluid apply again) -->
+Each connector takes a slot, so check that `max_replication_slots` and `max_wal_senders` of the PostgreSQL server leave room. When no slot is left, the task fails and `fluid apply` exits `1`. Free a slot or raise `max_replication_slots`, then run the same `fluid apply` again: it [restarts the failed task](#a-failed-task-is-a-failed-run) and the connector heals.
 
 ### Two products on one database
 
@@ -393,15 +391,37 @@ SELECT pg_drop_replication_slot('fluid_slot');
 
 ### A failed task is a failed run
 
-*(since 0.58.0)* Kafka Connect says RUNNING for a connector whose task has stopped. Both engines now wait for the tasks to report, and `debezium` exits `1` with the first line of the task's error:
+*(since 0.58.0)* Kafka Connect says RUNNING for a connector whose task has stopped. Both engines now wait for the tasks to report, and they do not judge at once:
+
+1. `fluid apply` restarts a failed connector or task once.
+2. It waits up to 10 seconds for Kafka Connect to restart it, and then for the tasks to report.
+3. Only then it judges. The reason is the first line of Kafka Connect's trace and, in brackets, the last cause in it.
+
+Kafka Connect leaves the task of a connector whose settings did not change as it is. So once the cause is repaired, the same `fluid apply` heals the connector by itself. A connector that a person paused or stopped is left alone.
+
+A run that ends well after a restart exits `0` and warns, because what failed once can fail again. Its run record names the connector and the reason under `restarted`. A run whose task fails again, or that cannot restart it, exits `1`.
+
+Healed, exit `0`:
 
 ```text
-debezium: a task of connector 'forge-debezium-bronze-shop-orders' FAILED: org.apache.kafka.connect.errors.ConnectException: stand-in: the task stopped
+⚠️  debezium: connector 'forge-debezium-bronze-shop-orders' had failed: Creation of replication slot failed (ERROR: all replication slots are in use Hint: Free one or increase max_replication_slots). forge restarted it and it runs.
 ```
 
-Where the run changed a connector, forge-cli first gives Kafka Connect 10 seconds to restart its tasks, because until then it shows the earlier ones.
+Failed again after the restart, exit `1`:
 
-<!-- PENDING 0.58.0 (failed task heals: one restart, wait, then judge; cause = first line and last Caused by; both engines; warning and restarted in the run record) -->
+```text
+❌ debezium build 'ingest' failed: debezium: a task of connector 'forge-debezium-bronze-shop-orders' FAILED: Creation of replication slot failed (ERROR: all replication slots are in use Hint: Free one or increase max_replication_slots). Repair the cause and run `fluid apply` again: it restarts the task.
+```
+
+Kafka Connect refused the restart, exit `1`. Here you restart the task yourself:
+
+```text
+❌ debezium build 'ingest' failed: debezium: a task of connector 'forge-debezium-bronze-shop-orders' FAILED: Creation of replication slot failed (ERROR: all replication slots are in use Hint: Free one or increase max_replication_slots). forge could not restart it (HTTP 500). Repair the cause, restart it in Kafka Connect and run `fluid apply` again.
+```
+
+With `engine: kafka-connect` the lines read the same, with that name in them.
+
+Where the run changed a connector, forge-cli also gives Kafka Connect 10 seconds before it reads the tasks, because until then it shows the earlier ones.
 
 ## Iceberg catalogs (`location.catalog`)
 
