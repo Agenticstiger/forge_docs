@@ -2730,6 +2730,10 @@ The known issues of 0.57.0 hold here too, except those this version repairs.
 - **A DuckDB build that names `source.connection.uri` and several streams reads that one file for
   each stream.** Name the files in `streams` and leave `uri` out, or give each file a build of its
   own.
+- **In a contract of the 0.8.0 preview, a quality rule whose `selector` is an expression, such as
+  `customer_id IS NOT NULL`, fails instead of being not checked.** This holds for `completeness`,
+  `uniqueness`, `freshness` and `anomaly_detection`, and `fluid validate` does not say it. Name the
+  column alone.
 
 The [changelog](https://github.com/Agenticstiger/forge-cli/blob/main/CHANGELOG.md) lists the others.
 
