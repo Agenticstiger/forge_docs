@@ -2846,14 +2846,19 @@ For a contract of the 0.8.0 preview:
 
 The known issues of 0.57.0 hold here too, except those this version repairs.
 
+- **In a contract of the FLUID 0.8.0 preview, an incremental load of a CSV file can leave out rows
+  when its `cursor_field` is declared `string` and holds numbers.** The position is compared as
+  text, and as text `10` comes before `9`. The run ends with exit code 0 and says nothing. Declare
+  the cursor with the type it holds, `integer` or `bigint`. *(DuckDB builds, 0.58.0 and 0.59.0)*
 - **A `duckdb` build that brings in a CSV file of a 0.7 contract, or a JSON file, uses the types
   DuckDB guesses, not those the contract declares.** The first load then stops with
   `source schema drift detected` for a `decimal(12,2)` amount, for a postal code declared `string`
   in a CSV, and for a `double` column whose values are all whole numbers. 0.57.0 does this too.
   Declare the amount as `double`, which works as long as one value has a decimal point. For a CSV
   you can also read every column as text, with `reader.options.all_varchar: true` in `source`, and
-  declare each one as `string`. A CSV file of a 0.8.0 contract is read with the declared types, a
-  JSON file not yet.
+  declare each one as `string`. Then a column of numbers cannot be the `cursor_field` of an
+  incremental load: as text, `10` comes before `9`, and the next load leaves rows out. A CSV file
+  of a 0.8.0 contract is read with the declared types, a JSON file not yet.
 - **A JSON file is read as a CSV when the source names no `reader.format`.** The columns are named
   after pieces of the JSON text and no usable row lands, while `fluid apply` and `fluid verify`
   exit `0`. `fluid verify --strict` and `fluid test` exit `1`. 0.57.0 does this too. Write

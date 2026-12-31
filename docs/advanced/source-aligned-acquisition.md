@@ -1604,7 +1604,7 @@ Decisions are deterministic: the same two column sets always give the same outco
 
 ### A CSV file in the 0.8.0 preview
 
-*(since 0.58.0)* A CSV file has no types. For a contract of the FLUID 0.8.0 preview, a `duckdb` build hands the types that `contract.schema` declares to the CSV reader, for a file and for a URL. For a contract of 0.7, DuckDB guesses them from the first rows, as before. A JSON file is still read with guessed types.
+*(since 0.58.0)* A CSV file has no types. For a contract of the FLUID 0.8.0 preview, a `duckdb` build hands the types that `contract.schema` declares to the CSV reader, for a file and for a URL. For a contract of 0.7, DuckDB guesses them from the first rows, as before. A JSON file is still read with guessed types. Declare the `cursor_field` of an incremental load with the type it holds: as `string`, `10` comes before `9`, and the next load leaves rows out.
 
 - Text keeps a leading zero.
 - `integer` lands as `INTEGER`, not `BIGINT`. A value beyond it stops the load: declare `bigint`.
