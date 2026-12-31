@@ -67,7 +67,7 @@ What each importer reads and writes:
 | `pyspark` | *(since 0.37.0)* PySpark job files under `<jobs-dir>`, and DAG files under `--dags` | One product per output table or topic. See [below](#importing-pyspark-jobs-and-airflow-dags). |
 | `airflow` | *(since 0.37.0)* DAG files under `<dags-dir>`, and the scripts they submit through `script_roots` | One product per output table or topic. |
 
-The ingestion importers set `mode: full_refresh` and `fluidVersion: 0.7.7`, and use `owner.team: imported` as a placeholder. So does the dbt importer. *(since 0.58.0)* These are the versions of a new file. An import over a contract that is there [keeps its version](#the-version-of-a-contract-that-is-there).
+The ingestion importers set `mode: full_refresh` and `fluidVersion: 0.7.7`, and use `owner.team: imported` as a placeholder. The dbt importer writes the same version and the same placeholder. *(since 0.58.0)* These are the versions of a new file. An import over a contract that is there [keeps its version](#the-version-of-a-contract-that-is-there).
 
 *(since 0.56.0, [forge-cli #1559](https://github.com/Agenticstiger/forge-cli/pull/1559))* A dlt, Meltano or Airbyte build no longer reports success when its rows went to a local store instead of where its expose is bound: it fails before it reads a row, and says what to set. This applies to an expose that is not on this machine, for example one you import with `--provider` other than `local`. See the [upgrade notes](../upgrading.md) for the cases.
 

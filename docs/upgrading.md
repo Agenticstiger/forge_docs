@@ -2498,7 +2498,8 @@ read as before. A contract without `fluidVersion` is still refused by `fluid val
 `fluid product-new`, `fluid demo` and `fluid import` write `fluidVersion: 0.7.7`, and
 `fluid version` shows it as the default. `fluid odcs import` of a document that records no FLUID
 version declares `0.7.7`, and writes the version of the source as the contract's own `version` too.
-`fluid import airflow` and `pyspark` record a DAG id and a task id as Airflow spells them.
+In a new contract, `fluid import airflow` and `pyspark` record a DAG id and a task id as Airflow
+spells them.
 
 `fluid import` over a contract that is there keeps the version that contract names. Where it cannot,
 for a preview, an unknown version or one with no place for what the source says, it says so:

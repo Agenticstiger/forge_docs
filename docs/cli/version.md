@@ -88,7 +88,7 @@ System: Darwin arm64
 | `supported` | The schema versions bundled with this CLI, preview versions included. |
 | `latest` | The newest **stable** schema. A contract that declares no `fluidVersion` is tried against it first, and still fails validation, because `fluidVersion` is required. |
 | `default` | The stable version a tool should author against. It is computed as the same value as `latest`. |
-| `preview` | Schema versions that validate only when a contract declares them, such as `fluidVersion: "0.7.7"`. They are never picked automatically. |
+| `preview` | Schema versions that validate only when a contract declares them, such as `fluidVersion: "0.8.0-preview.1"`. They are never picked automatically. |
 
 With `--verbose --format json`, the JSON also carries `python` (version, executable, platform) and `system` (platform, system, machine) objects.
 

@@ -10,7 +10,7 @@ The fields of the FLUID contract schema, each with its type, whether it is requi
 | Page | What it lists | Status |
 | --- | --- | --- |
 | [Schema 0.7.7](./contract-0.7.7.md) | The fields of the schema, from `fluidVersion` down to nested keys | Stable |
-| [Fields that need 0.7.6](./preview-fields.md) | The fields that exist only in 0.7.6, by the CLI release that introduced each, with validated examples | Stable |
+| [Fields that need 0.7.6](./preview-fields.md) | The fields that came with 0.7.6, by the CLI release that introduced each, with validated examples | Stable |
 | [Promoting a schema version](./promotion-criteria.md) | The checklist a preview meets before it becomes stable | Policy |
 
 ## Find a field

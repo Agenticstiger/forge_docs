@@ -105,8 +105,7 @@ fluid forge data-model from-source \
   -o biz_lab.fluid.yaml
 
 # Output:
-#   biz_lab.fluid.yaml                      Fluid contract (0.7.6, or 0.7.7
-#                                           when it carries relationships)
+#   biz_lab.fluid.yaml                      Fluid contract (0.7.7)
 #   biz_lab.fluid.yaml.model.json           Logical IR sidecar
 #   biz_lab.fluid.yaml.model.md             Data model document
 #   biz_lab.fluid.yaml.semantics.osi.yaml   OSI standalone

@@ -637,7 +637,7 @@ The others, each from a contract changed in one place:
 | `openEnd` or `chain` on the `isStart` dimension | `exposes[station_version].semantics.dimensions[0].typeParams.validityParams.chain: chain describes how a version ends, so it belongs on the isEnd dimension. Move it there, or remove it.` |
 | A column with two sources, such as a `derive` on a column that `sharedColumns` already fills | `exposes[reading].contract.schema[sensor_model]: 2 sources: derive invariant model; sharedColumns of relationship station_on_date. ...` |
 
-The four new members are fields of schema 0.7.7. A contract that declares `fluidVersion: "0.7.6"` and uses `lifecycle` fails with `exposes[0].semantics.entities[0]: 'lifecycle' (the life cycle of a versioned entity) is a field of the 0.7.7 schema: set the contract's fluidVersion to 0.7.7 to use it`. `openEnd` and `chain` sit inside `validityParams`, and `asOf` on a relationship, which the 0.7.6 schema already reports as preview fields.
+The four new members are fields of schema 0.7.7. A contract that declares `fluidVersion: "0.7.6"` and uses `lifecycle` fails with `exposes[0].semantics.entities[0]: 'lifecycle' (the life cycle of a versioned entity) is a field of the 0.7.7 schema: set the contract's fluidVersion to 0.7.7 to use it`. `openEnd` and `chain` sit inside `validityParams`, and `asOf` on a relationship, which a contract for 0.7.6 already reports as fields of the 0.7.7 schema.
 
 ### Names dbt MetricFlow holds once
 

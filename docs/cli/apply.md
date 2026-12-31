@@ -1131,7 +1131,7 @@ The check warns on every engine and in the build modes.
 ## Packaging modes
 
 ::: tip Opt-in, new in `0.13.0`
-Only relevant to contracts that declare `fluidVersion: "0.7.6"` **and** carry a `packaging` block. A contract without one resolves to the LEGACY sentinel, can never transition, and passes no ownership guard. Changes made since `0.13.0` elsewhere on this page, such as the per-provider state key and the GCP dataset grants in [Notes](#notes), apply to it too.
+Only relevant to contracts that declare `fluidVersion: "0.7.6"` or later **and** carry a `packaging` block. A contract without one resolves to the LEGACY sentinel, can never transition, and passes no ownership guard. Changes made since `0.13.0` elsewhere on this page, such as the per-provider state key and the GCP dataset grants in [Notes](#notes), apply to it too.
 :::
 
 A `packaging` block declares whether this product **owns** each infrastructure container (`isolated`) or writes into a pre-existing, platform-owned **pool** (`shared`). Full reference: [`fluid generate iac` — Packaging modes](./generate-iac.md#packaging-modes).

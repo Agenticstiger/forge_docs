@@ -17,7 +17,7 @@ The PyPI package was renamed. Canonical name as of v0.8.0: **`data-product-forge
 
 ## What's the difference between `fluidVersion` and the CLI version?
 
-`fluidVersion` is the **contract schema version** declared inside each YAML file (current: `"0.7.7"`). The CLI version is the version of the `data-product-forge` package itself (current: `0.45.0`). The CLI accepts contracts with `fluidVersion` `0.7.1`, `0.7.2`, `0.7.3`, `0.7.4`, `0.7.5`, `0.7.6` or `0.7.7`, plus the preview of 0.8.0. `0.4.0` and `0.5.7` are not accepted and fail with `ERR_CONTRACT_VERSION_UNSUPPORTED`. Run `fluid version` for the authoritative compatibility list.
+`fluidVersion` is the **contract schema version** declared inside each YAML file (current: `"0.7.7"`). The CLI version is the version of the `data-product-forge` package itself (current: `0.59.0`). The CLI accepts contracts with `fluidVersion` `0.7.1`, `0.7.2`, `0.7.3`, `0.7.4`, `0.7.5`, `0.7.6` or `0.7.7`, plus the preview of 0.8.0. `0.4.0` and `0.5.7` are not accepted and fail with `ERR_CONTRACT_VERSION_UNSUPPORTED`. Run `fluid version` for the authoritative compatibility list.
 
 ## Can I extend the CLI with my own scaffolding, validators, or governance rules?
 
@@ -60,7 +60,7 @@ fluid version
 
 Then follow the [upgrade guide](../upgrading.md). It has a checklist for each version you cross, because some upgrades need action: `0.17.0`, for example, moves remote state to a per-provider key for a contract that uses a per-contract state key, and needs one `fluid schedule-sync` to retire old Airflow DAGs if you sync Airflow DAGs, and `0.16.3` changed some results on purpose. Pin an exact version in CI (`data-product-forge==0.59.0`), not a range.
 
-Your contracts do not need a new `fluidVersion`: `0.27.0` reads `0.7.1` to `0.7.6`, and `0.7.7` as a preview.
+Your contracts do not need a new `fluidVersion`: `0.59.0` reads `0.7.1` to `0.7.7`, and `0.8.0-preview.1` as a preview.
 
 ## Where's the playground?
 
