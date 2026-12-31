@@ -243,7 +243,107 @@ the contract has no `schemaPolicy`, as for a contract of 0.7. To stop the run in
 `schemaPolicy` means `strict`, so write the one you want before then. See
 [Schema evolution](./advanced/source-aligned-acquisition.md#schema-evolution).
 
-<!-- PENDING 0.58.0 (CSV read with the declared types: a CSV with an amount and a postal code) -->
+### A CSV file is read with your column types
+
+A CSV file has no types. Through FLUID 0.7 DuckDB guesses them from the first rows, and an amount
+or a postal code can stop the first load. In the preview a `duckdb` build reads the file with the
+types your contract declares.
+
+Make a second folder, `try-csv-080`, and save this as `data/customers.csv`:
+
+```csv
+customer_id,postal_code,amount,visits
+C001,01067,10.50,3
+C002,8001,20.25,1
+C003,00501,7,12
+```
+
+Save this as `contract.fluid.yaml`:
+
+```yaml
+fluidVersion: 0.8.0-preview.1
+kind: DataProduct
+id: sales.customers
+name: customers
+description: The customers of our shop, one row for each customer.
+domain: sales
+metadata:
+  layer: Bronze
+  owner:
+    team: data-platform
+  tags: [shop]
+builds:
+  - id: load_customers
+    pattern: acquisition
+    engine: duckdb
+    properties:
+      source:
+        kind: filesystem
+        mode: full_refresh
+        streams: [data/customers.csv]
+      sink:
+        format: csv
+exposes:
+  - exposeId: customers
+    kind: table
+    binding:
+      platform: local
+      format: csv
+      location:
+        path: runtime/out/customers.csv
+    contract:
+      schema:
+        - name: customer_id
+          type: string
+          required: true
+        - name: postal_code
+          type: string
+        - name: amount
+          type: decimal(12,2)
+        - name: visits
+          type: integer
+```
+
+```bash
+fluid validate contract.fluid.yaml
+fluid apply contract.fluid.yaml --yes --mode amend-and-build
+cat runtime/out/customers.csv
+fluid test contract.fluid.yaml
+```
+
+The output, shortened:
+
+```text
+✅ Valid FLUID contract (schema v0.8.0-preview.1)
+...
+✅ Executed: 1
+...
+customer_id,postal_code,amount,visits
+C001,01067,10.50,3
+C002,8001,20.25,1
+C003,00501,7.00,12
+...
+✅ 7 passed  |  1 skipped  |  0 error(s)  |  0 warning(s)  |  1.13s
+```
+
+The postal codes keep their leading zeros, and the amounts are decimals with two places.
+
+Now add a value that is no amount, and build again:
+
+```bash
+echo "C004,01069,n/a,2" >> data/customers.csv
+fluid apply contract.fluid.yaml --yes --mode amend-and-build
+```
+
+The build exits `1`. Nothing is written, so the earlier file stays as it was:
+
+```text
+❌ duckdb build 'load_customers' failed: stream 'data/customers.csv': a value does not fit its declared type: data/customers.csv, line 5, column 'amount', declared decimal(12,2). Nothing of stream 'data/customers.csv' was written and its position did not move. Correct the value in the file, or declare a type that holds it.
+```
+
+The message holds no value of the row, on purpose. Open the file at the line it names.
+
+A JSON file is not read this way yet.
 
 ## What is not in 0.8.0
 
@@ -280,8 +380,9 @@ refuse such a contract.
 
 ## Go back
 
-Write `fluidVersion: 0.7.7`, or `0.7.6`, and run `fluid validate` and `fluid plan`. The product on
-this page passes as both, and its build writes the same file.
+Write `fluidVersion: 0.7.7`, or `0.7.6`, and run `fluid validate` and `fluid plan`. The first product
+on this page passes as both, and its build writes the same file. The CSV product does not: its build
+stops with `source schema drift detected`, because 0.7 guesses the types again.
 
 - **On a cloud platform** your tables and columns stay as they are. Only the version number that
   Forge writes differs: on Snowflake and Databricks the next `fluid plan` shows that one value as a

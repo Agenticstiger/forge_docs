@@ -2578,8 +2578,6 @@ SELECT slot_name, active FROM pg_replication_slots;
 SELECT pg_drop_replication_slot('fluid_slot');
 ```
 
-<!-- PENDING 0.58.0 (CSV declared types, breaking: integer lands as INTEGER in a 0.8 contract; way out) -->
-
 #### Check before the first run
 
 - **Generate the dbt tests and the ODCS export again, and read the difference,** when a column's
@@ -2592,7 +2590,8 @@ SELECT pg_drop_replication_slot('fluid_slot');
   data type per column, and no part that 0.8.0 does not have. Its quality rules mean something
   else in places. Read [Try FLUID 0.8.0](./try-fluid-0.8.0.md) first. In the preview a `duckdb`
   build still lets a new column of the source through when there is no `schemaPolicy`; from the
-  stable 0.8.0 on, a missing one means `strict`.
+  stable 0.8.0 on, a missing one means `strict`. A CSV column declared `integer` lands as
+  `INTEGER`, and a value that does not fit its declared type stops the load.
 - **Write what an `agentPolicy` means.** A block that leaves `canStore` or `canReason` out now means
   no, and one without `retentionPolicy.requireDeletion: false` means that the data has to be
   deleted, in every `fluidVersion`. A Databricks Genie space of such a product gets two more
@@ -2670,6 +2669,12 @@ For a contract of the 0.8.0 preview:
 - **A local file in a format the writer does not write** (`orc`, or `json` after inline SQL) and a
   dead-letter format other than `ndjson` or `json` are refused.
 - **A column type has to read as one data type.** `fluid validate --spec-only` accepts any text.
+- **A `duckdb` build reads a CSV file with the declared column types.** `integer` now lands as
+  `INTEGER`, not `BIGINT`. A number with a fraction in an `integer` or `bigint` column stops the
+  load in every `schemaPolicy`, and so does any value that does not fit its declared type: nothing
+  is written. Way out: correct the value, or declare a type that holds it, such as `bigint` or
+  `decimal(12,2)`. See
+  [A CSV file in the 0.8.0 preview](./advanced/source-aligned-acquisition.md#a-csv-file-in-the-0-8-0-preview).
 - **On a local file, `fluid validate` names a column type that DuckDB has none of,** such as
   `bananas`, as it does for the clouds. `--spec-only` accepts it.
 - **The quality rules are read as 0.8.0 defines them,** and `fluid test` has a third result,
@@ -2692,14 +2697,14 @@ For a contract of the 0.8.0 preview:
 
 The known issues of 0.57.0 hold here too, except those this version repairs.
 
-<!-- PENDING 0.58.0 (CSV declared types: say in the first bullet that a CSV of a 0.8 contract is read with the declared types, a JSON file not yet) -->
-
-- **A `duckdb` build that brings in a CSV or JSON file uses the types DuckDB guesses, not those
-  the contract declares.** The first load then stops with `source schema drift detected` for a
-  `decimal(12,2)` amount, for a postal code declared `string` in a CSV, and for a `double` column
-  whose values are all whole numbers. 0.57.0 does this too. Declare the amount as `double`, which
-  works as long as one value has a decimal point. For a CSV you can also read every column as text,
-  with `reader.options.all_varchar: true` in `source`, and declare each one as `string`.
+- **A `duckdb` build that brings in a CSV file of a 0.7 contract, or a JSON file, uses the types
+  DuckDB guesses, not those the contract declares.** The first load then stops with
+  `source schema drift detected` for a `decimal(12,2)` amount, for a postal code declared `string`
+  in a CSV, and for a `double` column whose values are all whole numbers. 0.57.0 does this too.
+  Declare the amount as `double`, which works as long as one value has a decimal point. For a CSV
+  you can also read every column as text, with `reader.options.all_varchar: true` in `source`, and
+  declare each one as `string`. A CSV file of a 0.8.0 contract is read with the declared types, a
+  JSON file not yet.
 - **A JSON file is read as a CSV when the source names no `reader.format`.** The columns are named
   after pieces of the JSON text and no usable row lands, while `fluid apply` and `fluid verify`
   exit `0`. `fluid verify --strict` and `fluid test` exit `1`. 0.57.0 does this too. Write

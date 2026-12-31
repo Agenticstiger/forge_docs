@@ -1582,7 +1582,28 @@ If strict/discover_and_freeze, update the contract or fix the source.
 
 Decisions are deterministic: the same two column sets always give the same outcome.
 
-<!-- PENDING 0.58.0 (CSV read with the declared types, contracts from 0.8 on: duckdb builds) -->
+### A CSV file in the 0.8.0 preview
+
+*(since 0.58.0)* A CSV file has no types. For a contract of the FLUID 0.8.0 preview, a `duckdb` build hands the types that `contract.schema` declares to the CSV reader, for a file and for a URL. For a contract of 0.7, DuckDB guesses them from the first rows, as before. A JSON file is still read with guessed types.
+
+- Text keeps a leading zero.
+- `integer` lands as `INTEGER`, not `BIGINT`. A value beyond it stops the load: declare `bigint`.
+- A number with a fraction in an `integer` or `bigint` column stops the load, in every `schemaPolicy`, `evolve_all` too. `3.00` is whole and lands as `3`.
+- A decimal with more places than declared is rounded: `5.005` lands as `5.01` in a `decimal(12,2)` column.
+- A timestamp with an offset in a column declared `timestamp` lands with its time zone: `2026-11-02T10:00:00+01:00` lands as `2026-11-02 09:00:00+00`.
+- A reader option that is a list or a mapping, such as `types`, reaches no read, and the run names it: `duckdb.reader.option_not_read option=types`. Declare the types in `contract.schema`.
+
+A value that does not fit its declared type stops the stream. Nothing is written and the position does not move. The message names the file, the line, the column and the declared type, and on purpose holds no value of the row:
+
+```text
+a value does not fit its declared type: data/customers.csv, line 5, column 'amount', declared decimal(12,2). Nothing of stream 'data/customers.csv' was written and its position did not move. Correct the value in the file, or declare a type that holds it.
+```
+
+For a fraction in a column of whole numbers the message counts data rows, not lines of the file:
+
+```text
+a number with a fraction in a column of whole numbers: data/customers.csv, data row 4, column 'visits', declared integer. Nothing of stream 'data/customers.csv' was written and its position did not move. Correct the value in the file, or declare a type that holds it.
+```
 
 ::: warning `properties.schemaEvolution` is not enforced
 `properties.schemaEvolution.policy`, `onAddedColumn`, `onRemovedColumn` and `onTypeChange` validate, but as of 0.18.1 no runner reads them. A build with `schemaEvolution.policy: strict` and a source that gained a column runs and lands the new column. Set `schemaPolicy` on the expose instead.
