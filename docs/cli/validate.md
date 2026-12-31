@@ -125,7 +125,7 @@ Validation Notes:
  1. builds[0] (pattern hybrid-reference, engine 'python') names nothing to run, so forge-cli runs nothing for it. If it should, write properties.sql, or name your script in properties.model.
 ```
 
-Forge runs no script that the contract does not name, an `ingest.py` beside it included. `fluid apply --mode amend-and-build` exits `1` when nothing was run for such a build, and `--allow-skipped-builds` makes it exit `0`. A build that its own tool runs, such as a Dataform build, needs no script and fails nothing.
+`fluid plan` and `fluid generate schedule` say the same. Forge runs no script that the contract does not name, an `ingest.py` beside it included. `fluid apply --mode amend-and-build` exits `1` when nothing was run for such a build, and `--allow-skipped-builds` makes it exit `0`. A build that its own tool runs, such as a Dataform build, needs no script and fails nothing.
 
 A `quality[]` rule of a 0.8.0 contract on AWS or Snowflake gets a note too, since `fluid test` reports it as [not checked](./test.md#quality-rules-of-0-8-0):
 

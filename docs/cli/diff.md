@@ -352,7 +352,7 @@ From 0.27.0, `fluid diff --baseline` reads the columns of a 0.7.x contract, appl
 
 *(since 0.56.0, [forge-cli #1530](https://github.com/Agenticstiger/forge-cli/pull/1530))* Earlier releases read a root `agentPolicy`, which no contract can have, so AI access could be taken away unseen.
 
-- **`exposes[].policy.agentPolicy`.** The diff compares whom the MCP gateway lets in, by model and by use case, the token limits, `canReason` and `canStore`. Something taken away is `agent_policy_narrowed` (breaking), something given is `agent_policy_widened` (non-breaking), and a change of another key is `agent_policy_changed` (info).
+- **`exposes[].policy.agentPolicy`.** The diff compares whom the MCP gateway lets in, by model and by use case, the token limits, `canReason` and `canStore`. *(since 0.58.0)* A block that leaves `canReason` or `canStore` out [does not give the permission](../concepts/agent-policy.md#what-a-block-leaves-out), so adding such a block takes it away, and `--fail-on-breaking` stops. Something taken away is `agent_policy_narrowed` (breaking), something given is `agent_policy_widened` (non-breaking), and a change of another key is `agent_policy_changed` (info).
 - **`sovereignty`.** Breaking are `sovereignty_regions_narrowed`, `sovereignty_residency_loosened` and `sovereignty_callers_narrowed`. A change that neither `fluid validate` nor the gateway enforces, such as an allowed region under `enforcementMode: audit`, is `sovereignty_changed` (info). A first `sovereignty` block without a mode is strict, so it is breaking.
 
 The two contracts are compared as written, so a rule that only an environment's overlay sets is not seen. See [Upgrading](../upgrading.md).

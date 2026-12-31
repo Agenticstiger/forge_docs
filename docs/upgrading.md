@@ -2545,6 +2545,13 @@ exited `0`. Upgrading does not repair a connector that runs: see
 
   Way out: write the path without `..`. Or, for a build of one stream, put the file in
   `source.connection.uri` and give the stream a plain name, such as `streams: [more]`.
+- **`fluid validate --strict` fails on an `agentPolicy` that keeps data, or allows reasoning, without
+  saying so:** `retentionPolicy.maxRetentionDays` above 0 without `canStore: true`, or `reasoning`
+  in `allowedUseCases` without `canReason: true`. Way out: write the word, or take the days or the
+  use case away.
+- **`fluid diff --fail-on-breaking` can stop** where a block that does not give a permission is
+  added, or where `canStore: true` or `canReason: true` is taken out. Way out: write the permission
+  where you mean to give it.
 - **`fluid apply` stops when another connector on the same Kafka Connect reads the same replication
   slot.** It exits `1`, writes nothing and names both. One of the two has had no changes since its
   first copy. Way out: find it, in Kafka Connect's log the line
@@ -2586,8 +2593,10 @@ SELECT pg_drop_replication_slot('fluid_slot');
   else in places. Read [Try FLUID 0.8.0](./try-fluid-0.8.0.md) first. In the preview a `duckdb`
   build still lets a new column of the source through when there is no `schemaPolicy`; from the
   stable 0.8.0 on, a missing one means `strict`.
-<!-- PENDING 0.58.0 (agentPolicy defaults, every version: canStore no, canReason no, requireDeletion yes) -->
-
+- **Write what an `agentPolicy` means.** A block that leaves `canStore` or `canReason` out now means
+  no, and one without `retentionPolicy.requireDeletion: false` means that the data has to be
+  deleted, in every `fluidVersion`. A Databricks Genie space of such a product gets two more
+  sentences in its instructions at the next `fluid apply`.
 - **A `kafka-connect` build with `source.connection.slot_name` or `publication_name`** uses it from
   now on, also for a connector that runs. A new slot does not hold the changes since the
   connector's last position. To stay where it is, remove the line before you apply.
@@ -2608,6 +2617,9 @@ For every contract:
   `kafka-connect` build whose contract asks for a stop now prints that the rule is not checked, and
   goes on as before. See
   [Schema evolution](./advanced/source-aligned-acquisition.md#schema-evolution).
+- **What an `agentPolicy` leaves out counts as FLUID says:** `canStore` no, `canReason` no,
+  `requireDeletion` yes. `describe` sends the three answers as `agentPolicyHints`. See
+  [What a block leaves out](./concepts/agent-policy.md#what-a-block-leaves-out).
 - **The page of `fluid plan --html` shows `***REDACTED***` in place of a password** that stands in
   the contract. `plan.json` and the bundle keep the contract as written, because `fluid apply`
   needs it.
@@ -2663,8 +2675,8 @@ For a contract of the 0.8.0 preview:
 - **The quality rules are read as 0.8.0 defines them,** and `fluid test` has a third result,
   "nothing to measure". A script that reads `passed` should read `not_checked` and
   `nothing_to_measure` too. See [Quality rules of 0.8.0](./cli/test.md#quality-rules-of-0-8-0).
-- **What `extensions` holds stays out of standard exports, the page of `fluid plan --html` and the
-  copy of the contract beside a Glue or Snowflake table,** and a warning names it. `plan.json`, the
+- **What `extensions` holds stays out of standard exports, the page of `fluid plan --html`, what the
+  MCP gateway hands a model and the copy of the contract beside a Glue or Snowflake table,** and a warning names it. `plan.json`, the
   bundle and what `fluid publish` sends to the Command Center hold the contract as written.
 - **AWS: `fluid test` reports a quality rule as not checked,** and does not fail the run for it.
   For a contract of 0.7 such a rule still fails as not executed. A `quality[]` rule on AWS or

@@ -203,7 +203,7 @@ npx -y @modelcontextprotocol/inspector@2.9.0 --cli \
   --method tools/call --tool-name describe
 ```
 
-`describe` returns the schema, the semantic model (measures / dimensions / metrics), the binding (platform / format / table reference / dialect), and the `agentPolicy` block. No engine round-trip — this is how an agent orients itself before spending a query.
+`describe` returns the schema, the semantic model (measures / dimensions / metrics), the binding (platform / format / table reference / dialect), and the `agentPolicy` block, with [`agentPolicyHints`](../advanced/mcp.md#what-describe-says-about-the-policy) beside it *(since 0.58.0)*. No engine round-trip: this is how an agent orients itself before spending a query.
 
 ### query — run a predeclared semantic aggregate
 

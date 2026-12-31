@@ -286,9 +286,34 @@ The gateway makes the previously advisory `agentPolicy` block **load-bearing**. 
 | `deniedUseCases` | Evaluated before `allowedUseCases`; denial wins. |
 | `maxTokensPerDay` | Rolling 24-hour token budget. Tokens ≈ response-payload length / 4. |
 | `maxTokensPerRequest` | Per-response cap, checked after execution against the serialised payload. |
-| `canStore: false` | **Advisory.** Surfaced as a `do-not-store` hint in `describe` and a loud startup notice — the gateway cannot prevent a model from storing data once it crosses the wire. Use cloud-IAM ephemeral credentials for a real guarantee. |
+| `canStore` | **Advisory.** Unless the block says `true`, the start-up lines say that the data may not be stored, and `describe` sends it as a hint. The gateway cannot prevent a model from storing data once it crosses the wire. Use cloud-IAM ephemeral credentials for a real guarantee. |
+| `canReason` | **Advisory.** `describe` sends it as a hint. |
 | `auditRequired: true` | The gateway always writes a local audit copy; this surfaces the audit location at startup and reminds operators to point `FLUID_AUDIT_ROOT` at a SIEM-forwarded path. |
-| `retentionPolicy.requireDeletion` | **Advisory.** The gateway is not the data owner — pair with a Snowflake `TASK` / BigQuery scheduled query to enforce retention at the source. |
+| `retentionPolicy.requireDeletion` | **Advisory.** Unless the block says `false`, the start-up lines and `describe` say that the data has to be deleted. The gateway is not the data owner: pair with a Snowflake `TASK` / BigQuery scheduled query to enforce retention at the source. |
+
+#### What `describe` says about the policy
+
+*(since 0.58.0)* Where the expose has an `agentPolicy`, `describe` returns the block as written, and beside it `agentPolicyHints`: whether the data may be stored, whether it may be reasoned over in several steps, and whether it has to be deleted. Each answer says where it comes from, the contract or [FLUID's default](../concepts/agent-policy.md#what-a-block-leaves-out). For a block that writes none of the three words:
+
+```json
+"agentPolicyHints": {
+  "canStore": {"value": false, "source": "FLUID default"},
+  "canReason": {"value": false, "source": "FLUID default"},
+  "requireDeletion": {"value": true, "source": "FLUID default"}
+}
+```
+
+The server says at start what it could not leave to the model:
+
+```text
+fluid mcp output-port: agentPolicy does not say canStore, so FLUID's default counts: no. This is advisory: the describe payload says so (agentPolicyHints.canStore), but the gateway cannot prevent the receiving model from storing data once it crosses the wire. Combine with cloud-IAM ephemeral credentials for a real guarantee. Write canStore: true where storing is allowed.
+```
+
+*(since 0.58.0)* For a contract of the FLUID 0.8.0 preview, the gateway hands a model no content of `extensions`, and says at start what it left out:
+
+```text
+The MCP gateway left out the content of the extension(s) com.example.costs (at exposes[0])
+```
 
 CLI overrides (`--allow-models`, `--deny-models`, `--allow-use-cases`, `--deny-use-cases`) **replace** the contract values entirely (not merged) so the override is intentional and grep-able in the audit trail as `policySource: cli`.
 
