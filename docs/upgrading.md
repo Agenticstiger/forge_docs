@@ -2690,8 +2690,28 @@ For a contract of the 0.8.0 preview:
 
 ### Known issues
 
+The known issues of 0.57.0 hold here too, except those this version repairs.
+
+<!-- PENDING 0.58.0 (CSV declared types: say in the first bullet that a CSV of a 0.8 contract is read with the declared types, a JSON file not yet) -->
+
+- **A `duckdb` build that brings in a CSV or JSON file uses the types DuckDB guesses, not those
+  the contract declares.** The first load then stops with `source schema drift detected` for a
+  `decimal(12,2)` amount, for a postal code declared `string` in a CSV, and for a `double` column
+  whose values are all whole numbers. 0.57.0 does this too. Declare the amount as `double`, which
+  works as long as one value has a decimal point. For a CSV you can also read every column as text,
+  with `reader.options.all_varchar: true` in `source`, and declare each one as `string`.
+- **A JSON file is read as a CSV when the source names no `reader.format`.** The columns are named
+  after pieces of the JSON text and no usable row lands, while `fluid apply` and `fluid verify`
+  exit `0`. `fluid verify --strict` and `fluid test` exit `1`. 0.57.0 does this too. Write
+  `reader: {format: json}` in `source`, or `ndjson` for one document in each line.
+- **A `dlt` build that names no `dataset_name` lands its rows in the dataset `fluid_acquire`,** in
+  a table named after dlt's resource, not in the table its output names, and `fluid apply`,
+  `fluid verify` and `fluid test` end with success. 0.57.0 does this too. Name the dataset in
+  `properties.dlt.dataset_name`, and give the resource of your `source_module` the name of the
+  table.
 - **`fluid test` on AWS runs no quality rule,** and on Snowflake it runs no `quality[]` expression,
-  invariant or condition rule. Run them on local DuckDB, BigQuery or Databricks.
+  invariant or condition rule. On AWS such a rule of a 0.7 contract fails as not executed, and one
+  of the preview is not checked. Run them on local DuckDB, BigQuery or Databricks.
 - **A DuckDB build with several streams writes a stream that is an absolute path beside its
   source,** as `<source>.csv`, not under `out/`. Name a file inside the contract's folder relative
   to it, such as `./data/more.csv`. For a file elsewhere, write a build of one stream with
