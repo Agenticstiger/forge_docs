@@ -2488,9 +2488,9 @@ Each of the other changes of this release carries an upgrade note in forge-cli's
 ## Changes in 0.58.0
 
 `0.58.0` reads the preview of FLUID 0.8.0 when a contract names it, and gives each new
-change-data-capture connector a replication slot of its own. A contract of FLUID 0.7 is judged as
-before. Some runs that passed on 0.57.0 stop now. The first list holds each of them with its way
-out.
+change-data-capture connector a replication slot of its own. A contract of FLUID 0.7 behaves as
+before, except for the points below. Some runs that passed on 0.57.0 stop now. The first list holds
+each of them with its way out.
 
 ::: danger Two products on one database
 Through 0.57.0 one of the two could get its first copy and then no change, while `fluid apply`
