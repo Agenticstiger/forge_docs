@@ -1547,8 +1547,8 @@ duckdb.declared_types.not_as_declared stream=data/parcels.csv: column 'postcode'
 A JSON file and an SQLite table give a number with a fraction as a double. Where it has more digits
 than a double holds, for a `decimal(38,2)` column from about 90 trillion on, the load stops: write
 the number as text, in quotes, in a JSON file. A whole number above 2^53 can still change without a
-word where DuckDB reads its column as a double: in a JSON file when one number of the column is
-above 2^63, and in an SQLite column of the table type `NUMERIC`.
+word where DuckDB reads its column as a double: in a JSON file when another number of the column has
+a fraction or is above 2^63, and in an SQLite column of the table type `NUMERIC`.
 
 An `incremental_append` to a Parquet file stops where an earlier run wrote a column with a guessed
 type and it is now read with the declared one. Nothing is written: move the file aside and load it
@@ -1707,6 +1707,10 @@ The table below is what a `duckdb` build does.
 | Column removed | Fails | Fails | Warns | Dropped |
 | Numeric type widened | Fails | Fails | Accepted | Accepted |
 | Numeric type narrowed | Fails | Fails | Fails | Cast |
+
+With several files, such as `data/*.csv`, the columns of a CSV or Parquet source are those of the
+first file. A new column that only a later file has is not seen, and `strict` does not stop the run:
+see [the known issues](../upgrading.md#known-issues-of-0-59-0).
 
 A failure raises `SchemaDriftError`, before anything is written:
 

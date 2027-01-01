@@ -243,7 +243,8 @@ On a local file the type also has to be one that DuckDB has. With `amount` decla
 A `duckdb` build that brings in data from a source lets a new column of the source through when
 the contract has no `schemaPolicy`, as for a contract of 0.7. To stop the run instead, write
 `schemaPolicy: strict` under `exposes[].contract`. From the stable 0.8.0 on, a missing
-`schemaPolicy` means `strict`, so write the one you want before then. See
+`schemaPolicy` means `strict`, so write the one you want before then. With several CSV or Parquet
+files, only the columns of the first file are looked at. See
 [Schema evolution](./advanced/source-aligned-acquisition.md#schema-evolution).
 
 ### A CSV file is read with your column types

@@ -2761,6 +2761,44 @@ in the workspace before you apply. Files that the dbt project itself brings alon
 All messages and ways out are under
 [An apply without its earlier state](./providers/databricks.md#an-apply-without-its-earlier-state).
 
+### JSON files: values that were lost
+
+**Did you load a JSON file with DuckDB 2.0?** `python -c "import duckdb; print(duckdb.__version__)"`
+shows the version, and a fresh install takes 2.0. Look for a column that is empty, or that is
+missing, and **load those files once more with a full refresh**. DuckDB 2.0 looks at the first 20,480
+records of a file and at the first 32 files, and lost what it did not see there. The run ended with
+exit code `0` and said nothing. Repaired, in a full refresh:
+
+- A field that is `null` in all of these records kept no later value: every row landed with `null`.
+- A field of several files (`in/*.json`) that first comes after these records, or in the 33rd file,
+  did not land at all, also where the contract declares it. It is a new column now, so
+  `schemaPolicy: strict` stops for it, and a late value that does not fit its declared type stops
+  the load with every policy.
+- A new key inside of an object that comes late lands too. It changes the text of that column in
+  every row, and its hash where the whole object is masked.
+
+Repaired everywhere:
+
+- The same for the rules of `fluid test`, for `fluid mask`, for a SQL build that reads a JSON file
+  and for the answers of the MCP server.
+- A field without any value has no type of its own. A declared date or number stopped the load with
+  `type_changed`, and `fluid test` was red for a declared string. It lands as declared.
+
+**An incremental load still leaves these values and fields out**, and says so now. Their types would
+be those of the rows that an earlier run landed. Run a full refresh, or give each field a value in
+the first file:
+
+```text
+duckdb.json.sample_only late_fields=1 (note). An incremental load keeps the types of the rows that an earlier run landed. It reads the columns and the types that the first records have: a field that first comes, or first has a value, after 20,480 records or 32 files is left out, and a later value of another type is converted (a fraction in whole numbers is rounded), or stops the load.
+```
+
+A full refresh says the same where the late values would change the type of another column, such as
+text in which one later record has a number. Then it keeps the columns of the first records too.
+
+**A JSON source takes longer to load** where its columns are read as declared, or where it has
+several files: DuckDB then reads the files more than once. 363 MB in 200 files took 12 to 16 seconds
+where 0.58.0 took 2.
+
 ### Repaired
 
 In a contract of the 0.8.0 preview, a quality rule whose `selector` is an expression, or names a
@@ -2804,19 +2842,63 @@ The known issues of 0.58.0 hold here too, except the ones this version repairs.
   that folder, the next `incremental_append` reads the whole source and adds it to the rows that are
   there. The run ends with exit code `0` and says nothing. Earlier versions do this too. Keep the
   folder `.fluid` between the runs, or empty the output before such a run.
-- **In a contract before FLUID 0.8, a number with a fraction that comes late is rounded without a
-  word in a column of whole numbers.** DuckDB takes the type from the first 20,480 rows of a CSV or
-  JSON file, and from the first 32 files of a JSON pattern. A later `3.7` in a column declared
-  `integer` then lands as `4`, and the run ends with exit code `0`. Earlier versions do this too.
-  Where fractions can come, declare the column `double` or `decimal(12,2)`. `schemaPolicy: strict`
-  stops such a load. A contract of the 0.8.0 preview stops it too for a declared column. A column
-  the contract does not declare is rounded there as well.
+- **A number with a fraction that comes late is rounded in a column of whole numbers:** in a contract
+  before FLUID 0.8, and in one of the 0.8.0 preview where it does not declare the column. DuckDB
+  takes the type from the first 20,480 rows of a CSV or JSON file, and from the first 32 files of a
+  JSON pattern. A later `3.7` then lands as `4`, and the run ends with exit code `0`. With several
+  JSON files a warning says so now (`duckdb.json.sample_only`), otherwise there is no word. Earlier
+  versions round too. Where fractions can come, declare the column `double` or `decimal(12,2)`.
+  `schemaPolicy: strict` stops a load of one file, and so does a contract of the 0.8.0 preview that
+  declares whole numbers.
+- **An `incremental_append` to a Parquet file can change rows of an earlier run without a word.** The
+  file is written anew, and the wider type of a column counts for the rows that are there too. When
+  the first records of the new files hold another kind of value, such as a fraction in a column of
+  whole numbers, whole numbers above 2^53 change (`9007199254740993` lands as `9007199254740992`),
+  and a text, a date or a time gets quotes. Earlier versions do this too. Declare the column in a
+  contract for the FLUID 0.8.0 preview, and such a run stops. In other contracts, declare an id as
+  `string`.
+- **An incremental load leaves out what comes late in its JSON files** with DuckDB 2.0: see
+  [JSON files: values that were lost](#json-files-values-that-were-lost).
 - **An `incremental_append` to a JSON file rounds the fractions that earlier rows hold** in a column
   declared as a whole number: the next run writes `3.7` back as `4.0`. Earlier versions do this too.
   Declare such a column `double` or `decimal(12,2)`.
+- **A CSV file whose first text in quotes comes after 20,480 rows is not read right.** DuckDB then
+  takes the file for one without quotes. A text with a comma stops the load (`Expected Number of
+  Columns`, or `the file cannot be read as CSV` for a contract of the 0.8.0 preview), and a text
+  with quotes lands with all of them, such as `"say ""hi"""`. Earlier versions do this too. Name
+  the quotes:
+
+  ```yaml
+  source:
+    reader:
+      format: csv
+      options: { quote: '"', escape: '"' }
+  ```
+
+  An append to a CSV output reads its own file in the same way and changes such a text each time
+  again: take a Parquet output there.
+- **A JSON file in which most fields are in few records can land as one column with the name
+  `json`.** DuckDB makes one map of a record whose fields are in fewer than a tenth of the records
+  on average, such as 300 records with two fields of which three have 30 more. The run ends with
+  exit code `0`. Earlier versions do this too. `schemaPolicy: strict` stops such a run, and
+  `fluid test` finds it where the contract declares the columns.
+- **With several CSV or Parquet files, a column that the first file does not have is left out without
+  a word.** DuckDB takes the columns of a pattern such as `data/*.csv` from its first file. A column
+  that only a later file has does not land, and the run ends with exit code `0`, also with
+  `schemaPolicy: strict` where the contract does not declare the column. Earlier versions do this
+  too. `fluid test` finds it where the contract declares the column: `Field 'note' is missing from
+  actual schema`. Declare the column and write `schemaPolicy: strict`, and the run stops. A column
+  that a later file lacks stops the run in any case.
 - **A whole number above 2^53 can still change without a word where DuckDB reads its column as a
-  double:** in a JSON file when one number of the column is above 2^63, and in an SQLite column of
-  the table type `NUMERIC`. Write such numbers as text in the file.
+  double:** in a JSON file when another number of the column has a fraction or is above 2^63, and in
+  an SQLite column of the table type `NUMERIC`. Write such numbers as text in the file.
+- **In a contract before FLUID 0.8, a field that first comes after 20,480 records of a single JSON
+  file is left out without a word, when another field that the contract does not declare is null in
+  all records before it.** Earlier versions do this for every contract, and with DuckDB 2.0 only.
+  Declare the field that is null, and the run stops.
+- **A JSON number in a column declared as text lands as DuckDB writes the number:** `5.50` as `5.5`,
+  `1e3` as `1000.0`, and a number with a fraction keeps its first 17 digits. 0.58.0 stopped such a
+  load. Where the form counts, write the value as text in the file, in quotes.
 - **A column that a folder names, such as `year=2026/`, is not read as declared.** In a JSON file it
   keeps the type DuckDB gives it where that is a number or a date, also where the contract declares
   text. A CSV file stops with `Binder Error: COLUMN_TYPES error: Columns with names: "year" do not
