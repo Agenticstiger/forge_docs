@@ -1520,9 +1520,11 @@ stop the run**: a decimal amount, a postal code declared `string`, a `double` of
 column is read with the guessed type. A contract of the 0.8.0 preview reads every declared column
 as declared, in all three.
 
-A value that the declared type would change stops the stream, such as `3.7` in a column of whole
-numbers, a number too large for the type, or a whole number that a `double` does not hold exactly.
-Nothing of the stream is written, and the message shows no value:
+A value that the declared type would change stops the stream, such as a number too large for the
+type, a word in a column of numbers, or a whole number that a `double` does not hold exactly. So
+does `3.7` in a column of whole numbers in the 0.8.0 preview. In a contract before 0.8 such a column
+lands as `DOUBLE`, with the fraction, unless `schemaPolicy` is `strict`. Nothing of a stopped stream
+is written, and the message shows no value:
 
 ```text
 a value does not fit its declared type: data/parcels.csv, line 2, column 'pieces', declared integer. Nothing of stream 'data/parcels.csv' was written and its position did not move. Correct the value in the file, or declare a type that holds it.
@@ -1552,8 +1554,8 @@ type and it is now read with the declared one. Nothing is written: move the file
 again, or declare the type the file holds.
 
 A Parquet file has its own types. Where they differ from the declared schema, the schema gate stops
-the run. A column that a folder names, such as `year=2026/`, and that DuckDB reads as a number or a
-date keeps that type, also where the contract declares text.
+the run. A column that a folder names, such as `year=2026/`, has limits:
+see [the known issues](../upgrading.md#known-issues-of-0-59-0).
 
 ### The cursor of an incremental load
 

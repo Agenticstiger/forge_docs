@@ -2589,7 +2589,8 @@ file was read as a CSV, whatever its ending. A `reader.format` in the contract s
   ```
 
 - A file that holds CSV under a JSON or Parquet name. A `.json` file that holds CSV stops with
-  `Malformed JSON in file "data/parcels.json"`. Way out: write `reader: {format: csv}`.
+  `Malformed JSON in file "data/parcels.json"`, and in the 0.8.0 preview with `the source cannot be
+  read with the declared types: data/parcels.json`. Way out: write `reader: {format: csv}`.
 - A Parquet file whose own types differ from the declared ones, such as a `double` where the
   contract says `decimal(12,2)`. The first load stops with `source schema drift detected`. Way out:
   declare the types the file holds.
@@ -2610,7 +2611,10 @@ declared types, as it already read CSV files. See
 
 **This can stop:**
 
-- A value that the declared type would change. Nothing of the stream is written:
+- A value that the declared type would change, such as a word in a column of numbers or a number too
+  large for the type. A number with a fraction in a column of whole numbers stops in the 0.8.0
+  preview and with `schemaPolicy: strict`; in other contracts the column lands as `DOUBLE`, as
+  before. Nothing of a stopped stream is written:
 
   ```text
   a number with a fraction in a column of whole numbers: data/parcels.csv, data row 2, column 'pieces', declared integer. Nothing of stream 'data/parcels.csv' was written and its position did not move. Correct the value in the file, or declare a type that holds it.
@@ -2689,8 +2693,9 @@ after a build they named had failed.
   `--allow-skipped-builds`. With that option the waiting build runs, and warns that it reads what
   is there from an earlier run. A skip that no build waits for still exits `0` when other builds ran.
 - Builds run in **another order** where the contract lists a build before one it waits for.
-- A plain local apply runs SQL builds only. Where one of them waits for a dbt or a Python build, it
-  runs as before and warns:
+- A plain local apply runs SQL builds only. Where the contract has an output for a Python build, it
+  stops before anything runs, as before, and asks for `--mode amend-and-build`. Where it has none, a
+  SQL build that waits for the other one runs as before and warns:
 
   ```text
   Build count_loans waits for fetch_loans, which this apply does not run: it reads what is there from an earlier run. --mode amend-and-build runs both.
@@ -2708,8 +2713,10 @@ saved plan keeps the placeholder, and the value is filled in when the plan is ap
 stops the statement:
 
 ```text
-Parser Error: unterminated quoted string at or near "' AS branch FROM loans"
+Parser Error: unterminated string literal
 ```
+
+DuckDB 1.5 says `unterminated quoted string at or near "' AS branch FROM loans"`.
 
 Way out: write the apostrophe twice in the value, `King''s`. Look also at a table that an earlier
 plain apply wrote: it can hold the text `{{ env.NAME }}`. Apply again.
@@ -2795,8 +2802,12 @@ The known issues of 0.58.0 hold here too, except the ones this version repairs.
 - **A whole number above 2^53 can still change without a word where DuckDB reads its column as a
   double:** in a JSON file when one number of the column is above 2^63, and in an SQLite column of
   the table type `NUMERIC`. Write such numbers as text in the file.
-- **A column that a folder names, such as `year=2026/`, and that DuckDB reads as a number or a date
-  keeps that type,** also where the contract declares text.
+- **A column that a folder names, such as `year=2026/`, is not read as declared.** In a JSON file it
+  keeps the type DuckDB gives it where that is a number or a date, also where the contract declares
+  text. A CSV file stops with `Binder Error: COLUMN_TYPES error: Columns with names: "year" do not
+  exist in the CSV File`: in the 0.8.0 preview as soon as the contract declares the column, in an
+  earlier contract where it declares text. 0.58.0 does this too. Leave the column out of the
+  contract: it lands with DuckDB's type.
 - **A plain local apply does not fill in `{{ env.NAME }}` in
   `properties.parameters.inputs[].path`.** The run stops with
   `Input file not found: data/{{ env.BRANCH_NAME }}.csv`. Use `--mode amend-and-build`, which fills

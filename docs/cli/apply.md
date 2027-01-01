@@ -152,8 +152,9 @@ waiting build runs, and the run says:
 A skip that no build waits for still exits `0` when other builds ran.
 
 This holds for a plain local apply and for `--mode amend-and-build`. With `--build-id` only that
-build runs and nothing is waited for. A plain local apply runs SQL builds only: where one waits for
-a dbt or a Python build, it runs and warns:
+build runs and nothing is waited for. A plain local apply runs SQL builds only. Where the contract
+has an output for a Python build, it stops before anything runs and asks for
+`--mode amend-and-build`. Where it has none, a SQL build that waits for the other one runs and warns:
 
 ```text
 Build count_loans waits for fetch_loans, which this apply does not run: it reads what is there from an earlier run. --mode amend-and-build runs both.
