@@ -2804,7 +2804,11 @@ The known issues of 0.58.0 hold here too, except the ones this version repairs.
   JSON file, and from the first 32 files of a JSON pattern. A later `3.7` in a column declared
   `integer` then lands as `4`, and the run ends with exit code `0`. Earlier versions do this too.
   Where fractions can come, declare the column `double` or `decimal(12,2)`. `schemaPolicy: strict`
-  stops such a load. A contract of the 0.8.0 preview stops it too.
+  stops such a load. A contract of the 0.8.0 preview stops it too for a declared column. A column
+  the contract does not declare is rounded there as well.
+- **An `incremental_append` to a JSON file rounds the fractions that earlier rows hold** in a column
+  declared as a whole number: the next run writes `3.7` back as `4.0`. Earlier versions do this too.
+  Declare such a column `double` or `decimal(12,2)`.
 - **A whole number above 2^53 can still change without a word where DuckDB reads its column as a
   double:** in a JSON file when one number of the column is above 2^63, and in an SQLite column of
   the table type `NUMERIC`. Write such numbers as text in the file.
