@@ -2899,6 +2899,11 @@ The known issues of 0.58.0 hold here too, except the ones this version repairs.
 - **A JSON number in a column declared as text lands as DuckDB writes the number:** `5.50` as `5.5`,
   `1e3` as `1000.0`, and a number with a fraction keeps its first 17 digits. 0.58.0 stopped such a
   load. Where the form counts, write the value as text in the file, in quotes.
+- **A declared date, time or timestamp can land as text when one value does not read as one, such as
+  the word `unknown`.** The run ends with exit code `0`. This happens with `schemaPolicy: evolve_all`, and in
+  every stream of a build after the first one, also with `schemaPolicy: strict`. In a contract of the
+  FLUID 0.8.0 preview a number column stops there, and a date should too. Look at the type of such a
+  column after a load.
 - **A column that a folder names, such as `year=2026/`, is not read as declared.** In a JSON file it
   keeps the type DuckDB gives it where that is a number or a date, also where the contract declares
   text. A CSV file stops with `Binder Error: COLUMN_TYPES error: Columns with names: "year" do not
