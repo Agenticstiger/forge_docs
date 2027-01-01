@@ -105,7 +105,7 @@ Review and apply with OpenTofu:
 The four resources are the dataset (`location: europe-west3`, `project: my-project-id`), the table with its schema (`INTEGER` becomes `INT64`), one `google_bigquery_dataset_iam_member` granting `roles/bigquery.dataViewer` to the group, and the contract's [decimal marker](#decimal-precision-and-scale), a `terraform_data`. `--provider gcp` is optional: the provider is read from `binding.platform`.
 
 ::: tip A starter contract
-`fluid init <name> --quickstart --provider gcp` writes a GCP starter from the bundled `fluid.starter-gcp` blueprint, offline. It declares `fluidVersion: 0.7.6`, a placeholder `project: your-gcp-project` and no region; set both before you apply.
+`fluid init <name> --quickstart --provider gcp` writes a GCP starter from the bundled `fluid.starter-gcp` blueprint, offline. It declares `fluidVersion: 0.7.7`, a placeholder `project: your-gcp-project` and no region; set both before you apply.
 :::
 
 ---
@@ -1102,7 +1102,7 @@ policy:
 
 *(since 0.49.0, [forge-cli #1279](https://github.com/Agenticstiger/forge-cli/pull/1279))* A rule's `saltEnv` or `keyEnv` must name a variable that starts with `FLUID_PII_`, and a project `.env` cannot set one: export it in the shell or CI environment.
 
-A column treated by `hash`, `mask`, `tokenize` or `encrypt` lands as a string. With `fluidVersion: "0.7.7"` (preview), `scale`, `shift` and `permute` also apply at landing and keep the column's type; see [Masking that keeps a column's type](../concepts/masking-distortions.md), including what `fluid verify` cannot check for them. `k_anonymity` is refused at landing, as are unknown params (`algorithm` among them), a literal salt or key in `params`, an unset secret, and a non-string column under one of those four strategies. An embedded-SQL build refuses a masked expose. The params are typed in `fluidVersion: "0.7.6"` and accepted untyped on 0.7.5.
+A column treated by `hash`, `mask`, `tokenize` or `encrypt` lands as a string. With `fluidVersion: "0.7.7"`, `scale`, `shift` and `permute` also apply at landing and keep the column's type; see [Masking that keeps a column's type](../concepts/masking-distortions.md), including what `fluid verify` cannot check for them. `k_anonymity` is refused at landing, as are unknown params (`algorithm` among them), a literal salt or key in `params`, an unset secret, and a non-string column under one of those four strategies. An embedded-SQL build refuses a masked expose. The params are typed in `fluidVersion: "0.7.6"` and accepted untyped on 0.7.5.
 
 ### Retention (0.7.6)
 

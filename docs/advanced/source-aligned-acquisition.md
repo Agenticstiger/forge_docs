@@ -1197,7 +1197,7 @@ builds:
 
 ### Change events: `sink.changes`
 
-*(since 0.51.0, [forge-cli #1370](https://github.com/Agenticstiger/forge-cli/pull/1370))* A change-data-capture build can keep the source's current rows in its Iceberg table, instead of one row per change event. `sink.changes` needs `fluidVersion: 0.7.7`, the opt-in preview schema.
+*(since 0.51.0, [forge-cli #1370](https://github.com/Agenticstiger/forge-cli/pull/1370))* A change-data-capture build can keep the source's current rows in its Iceberg table, instead of one row per change event. `sink.changes` needs `fluidVersion: 0.7.7`.
 
 | Value | The table |
 | --- | --- |
@@ -1462,6 +1462,123 @@ Each emitter classified `location.catalog` by hand, and they disagreed:
 - A crash inside an Iceberg or Confluent check of `fluid validate` was printed only with `--verbose`, and the contract passed unchecked.
 - Neither streaming runner checked its Iceberg sink before it created anything.
 
+## How a file is read
+
+This holds for a `filesystem` or `http` source of a `duckdb` or `dlt` build.
+
+### The format of a file
+
+*(since 0.59.0)* `source.reader.format` says the format. Without it, the ending of the file name
+does:
+
+| Ending | Read as |
+| --- | --- |
+| `.csv`, `.tsv`, `.txt` | CSV |
+| `.json`, `.ndjson`, `.jsonl` | JSON |
+| `.parquet`, `.pq` | Parquet |
+| `.avro`, `.orc`, `.xlsx` | Refused before anything lands |
+| none, or any other | CSV, with a warning |
+
+Case does not matter, and a `.gz`, `.zst` or `.bz2` after the ending is skipped. The query of an
+http(s) address does not count. Each stream is decided on its own; with `source.connection.uri`,
+that address decides. Through 0.58.0 a file with no `reader.format` was read as a CSV.
+
+`source.connection.format` is not read for a file source, and the run says so:
+
+```text
+duckdb.source.format source.connection.format is not read for a file source: name the format in source.reader.format.
+```
+
+A file with an unknown ending:
+
+```text
+duckdb.source.format The name of data/parcels.dat does not say its format, so it is read as CSV. Say the format in source.reader.format.
+```
+
+Where that source says `connection.format: json` and no `reader.format`, the build stops instead:
+
+```text
+data/parcels.dat: the name does not say the format, and source.connection.format, which says json, is not read for a file source. Write source.reader.format: json.
+```
+
+A file of which no row landed is warned of, where the file is not empty. The build still succeeds:
+
+```text
+duckdb.source.no_row_landed No row landed from data/parcels.json, which has 3 bytes. If it holds only a header, nothing is missing.
+```
+
+A `dlt` build reads a file that is JSON (by the ending `.json` or by `reader: {format: json}`) and
+begins with `[` as a list of rows. One object stays one row. Its run record says how many rows it
+loaded.
+
+### Declared column types
+
+*(since 0.59.0)* In a contract before FLUID 0.8, a `duckdb` build reads a column of a CSV file, a
+JSON file or an SQLite table with the type `contract.schema` declares **where the guessed type would
+stop the run**: a decimal amount, a postal code declared `string`, a `double` of whole numbers, an
+`integer` under `schemaPolicy: strict`, and `int64`, `float64`, `uuid` and `json`. Every other
+column is read with the guessed type. A contract of the 0.8.0 preview reads every declared column
+as declared, in all three.
+
+A value that the declared type would change stops the stream, such as a number too large for the
+type, a word in a column of numbers, or a whole number that a `double` does not hold exactly. So
+does `3.7` in a column of whole numbers in the 0.8.0 preview. In a contract before 0.8 such a column
+lands as `DOUBLE`, with the fraction, unless `schemaPolicy` is `strict`. Where the fraction comes
+late in the file, it is rounded: see [the known issues](../upgrading.md#known-issues-of-0-59-0).
+Nothing of a stopped stream is written, and the message shows no value:
+
+```text
+a value does not fit its declared type: data/parcels.csv, line 2, column 'pieces', declared integer. Nothing of stream 'data/parcels.csv' was written and its position did not move. Correct the value in the file, or declare a type that holds it.
+```
+
+A decimal with more places than declared is rounded, and the run says how many values were:
+
+```text
+duckdb.declared_types.rounded stream=data/parcels.csv: column 'weight', declared decimal(12,2), values rounded: 1. The other places are not kept.
+```
+
+Before 0.8, `schemaPolicy: evolve_all` lands the guessed types and warns which columns did not land
+as declared:
+
+```text
+duckdb.declared_types.not_as_declared stream=data/parcels.csv: column 'postcode' lands as BIGINT, declared string. schemaPolicy evolve_all lands what the source is read as.
+```
+
+A JSON file and an SQLite table give a number with a fraction as a double. Where it has more digits
+than a double holds, for a `decimal(38,2)` column from about 90 trillion on, the load stops: write
+the number as text, in quotes, in a JSON file. A whole number above 2^53 can still change without a
+word where DuckDB reads its column as a double: in a JSON file when another number of the column has
+a fraction or is above 2^63, and in an SQLite column of the table type `NUMERIC`.
+
+An `incremental_append` to a Parquet file stops where an earlier run wrote a column with a guessed
+type and it is now read with the declared one. Nothing is written: move the file aside and load it
+again, or declare the type the file holds.
+
+A Parquet file has its own types. Where they differ from the declared schema, the schema gate stops
+the run. A column that a folder names, such as `year=2026/`, has limits:
+see [the known issues](../upgrading.md#known-issues-of-0-59-0).
+
+### The cursor of an incremental load
+
+Declare the `cursor_field` with the type it holds. As text, `10` comes before `9`. *(since 0.59.0)*
+Where the contract declares the cursor as text and the source holds numbers, or dates that sort
+another way as text, the load stops:
+
+```text
+the cursor_field 'scan_no' is declared string, but data/parcels.csv holds numbers: as text, 10 comes before 9. A later load would leave rows out. Nothing of stream 'data/parcels.csv' was written and its position did not move. Declare 'scan_no' as a number type, such as bigint.
+```
+
+Where the source itself holds the numbers as text, the load goes on and warns of the rows it leaves
+out:
+
+```text
+duckdb.cursor.rows_left_out stream=data/scans.json rows=2: the cursor_field scan_no is text, and as text 10 comes before 9, so these rows with a greater number are not loaded. Read it as a number, or use another cursor_field.
+```
+
+The position belongs to the build, not to an environment or a place. A second environment in the
+same folder, or a new place for the output, gets only the rows that came after the last load, and
+the run ends with exit code `0`. See [the way around](../upgrading.md#known-issues-of-0-59-0).
+
 ## Masking at landing
 
 `exposes[].policy.privacy.masking` is applied by the DuckDB runner inside the same `COPY` that lands the data, after the quality gates have judged the source values. The local file, the S3 object, the file a BigQuery load job reads, and the dead-letter file all hold the treated values.
@@ -1591,6 +1708,10 @@ The table below is what a `duckdb` build does.
 | Numeric type widened | Fails | Fails | Accepted | Accepted |
 | Numeric type narrowed | Fails | Fails | Fails | Cast |
 
+With several files, such as `data/*.csv`, the columns of a CSV or Parquet source are those of the
+first file. A new column that only a later file has is not seen, and `strict` does not stop the run:
+see [the known issues](../upgrading.md#known-issues-of-0-59-0).
+
 A failure raises `SchemaDriftError`, before anything is written:
 
 ```text
@@ -1604,7 +1725,7 @@ Decisions are deterministic: the same two column sets always give the same outco
 
 ### A CSV file in the 0.8.0 preview
 
-*(since 0.58.0)* A CSV file has no types. For a contract of the FLUID 0.8.0 preview, a `duckdb` build hands the types that `contract.schema` declares to the CSV reader, for a file and for a URL. For a contract of 0.7, DuckDB guesses them from the first rows, as before. A JSON file is still read with guessed types.
+*(since 0.58.0)* A CSV file has no types. For a contract of the FLUID 0.8.0 preview, a `duckdb` build hands the types that `contract.schema` declares to the CSV reader, for a file and for a URL. *(since 0.59.0)* It does the same for a JSON file and an SQLite table. A contract of 0.7 reads declared types only where the guessed type would stop the run: see [Declared column types](#declared-column-types). For the `cursor_field` of an incremental load, see [The cursor of an incremental load](#the-cursor-of-an-incremental-load).
 
 - Text keeps a leading zero.
 - `integer` lands as `INTEGER`, not `BIGINT`. A value beyond it stops the load: declare `bigint`.
@@ -1831,7 +1952,7 @@ fluid init demo --discover "postgres://user@host:5432/dbname"
 ✓ Emitted 1 contract(s). Next: `fluid validate <file>`.
 ```
 
-Discovery reads the database's `information_schema` for Postgres and MySQL, and walks the directory for a file source. A password in a `postgres://` or `mysql://` URI is not written to the contract, which reads it from a `secretRef` instead (see [`fluid init --discover`](../cli/init.md#discover-—-introspect-a-source-into-a-bronze-contract)). The emitted contract uses the newest stable `fluidVersion`, `0.7.6`, and it validates as is.
+Discovery reads the database's `information_schema` for Postgres and MySQL, and walks the directory for a file source. A password in a `postgres://` or `mysql://` URI is not written to the contract, which reads it from a `secretRef` instead (see [`fluid init --discover`](../cli/init.md#discover-—-introspect-a-source-into-a-bronze-contract)). The emitted contract uses the newest stable `fluidVersion`, `0.7.7`, and it validates as is.
 
 A discovered contract that points at a file source outside its own directory is subject to the sandbox rules above. A `file://` URI that is outside the contract's directory fails with DuckDB's own `Permission Error ... file system operations are disabled by configuration`, without the `FLUID_DUCKDB_ALLOWED_DIRS` hint that a plain path gets. Move the contract next to the data, or write the source as a plain path and allow its directory.
 

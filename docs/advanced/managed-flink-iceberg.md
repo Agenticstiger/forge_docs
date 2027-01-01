@@ -13,10 +13,10 @@ forge-cli can compile, deploy and verify an append-only Kafka → Flink → Iceb
 - it then reconciles the job through the [Flink Kubernetes operator](https://nightlies.apache.org/flink/flink-kubernetes-operator-docs-stable/).
 
 The lane is opt-in in two ways:
-- the contract declares `fluidVersion: "0.7.7"`, the preview schema;
+- the contract declares `fluidVersion: "0.7.7"`;
 - the build sets `properties.parameters.flink.management: operator`, or `session` for a Flink SQL Gateway ([below](#the-session-target)).
 
-Flink builds that run elsewhere, and the stable `0.7.6` schema, are unchanged.
+Flink builds that run elsewhere, and the `0.7.6` schema, are unchanged.
 
 ::: tip Where to start
 The [example contracts](https://github.com/Agenticstiger/forge-cli/tree/main/examples/flink-iceberg) cover a nested topic landed as it is, the same topic flattened to one row per item, and the same topic rebuilt into a nested table of its own shape. The example's README runs them end to end in Docker.

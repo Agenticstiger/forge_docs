@@ -29,15 +29,15 @@ fluid version --format json
 ```json
 {
   "cli": {
-    "version": "0.49.0",
+    "version": "0.59.0",
     "api_version": "v1",
     "build": "production"
   },
   "spec_versions": {
-    "supported": ["0.7.1", "0.7.2", "0.7.3", "0.7.4", "0.7.5", "0.7.6", "0.7.7"],
-    "default": "0.7.6",
-    "latest": "0.7.6",
-    "preview": ["0.7.7"]
+    "supported": ["0.7.1", "0.7.2", "0.7.3", "0.7.4", "0.7.5", "0.7.6", "0.7.7", "0.8.0-preview.1"],
+    "default": "0.7.7",
+    "latest": "0.7.7",
+    "preview": ["0.8.0-preview.1"]
   },
   "features": {
     "core_validation": true,
@@ -69,7 +69,7 @@ Python: 3.11.15 (darwin)
 System: Darwin arm64
 ```
 
-`fluid --version` is the top-level flag and prints one line, `FLUID Forge CLI v0.58.0`.
+`fluid --version` is the top-level flag and prints one line, `FLUID Forge CLI v0.59.0`.
 
 ## Options
 
@@ -88,7 +88,7 @@ System: Darwin arm64
 | `supported` | The schema versions bundled with this CLI, preview versions included. |
 | `latest` | The newest **stable** schema. A contract that declares no `fluidVersion` is tried against it first, and still fails validation, because `fluidVersion` is required. |
 | `default` | The stable version a tool should author against. It is computed as the same value as `latest`. |
-| `preview` | Schema versions that validate only when a contract declares them, such as `fluidVersion: "0.7.7"`. They are never picked automatically. |
+| `preview` | Schema versions that validate only when a contract declares them, such as `fluidVersion: "0.8.0-preview.1"`. They are never picked automatically. |
 
 With `--verbose --format json`, the JSON also carries `python` (version, executable, platform) and `system` (platform, system, machine) objects.
 

@@ -71,8 +71,8 @@ not name the file.
 - A list of maps is patched by position: `exposes: [ {...} ]` in an overlay
   amends `exposes[0]` of the base and leaves the rest of that expose alone.
   Overlay entries past the end of the base list are appended.
-- *(since 0.21.0, [forge-cli #732](https://github.com/Agenticstiger/forge-cli/pull/732))* In a contract whose `fluidVersion` is 0.7.6 (the schema
-  preview) or later, `builds`, `exposes` and `consumes` at the top of the
+- *(since 0.21.0, [forge-cli #732](https://github.com/Agenticstiger/forge-cli/pull/732))* In a contract whose `fluidVersion` is 0.7.6
+  or later, `builds`, `exposes` and `consumes` at the top of the
   contract are patched by identity instead: `builds[].id`, `exposes[].exposeId`,
   and `consumes[]` by `productId` + `exposeId`. Inserting or reordering an entry
   in the base no longer retargets the overlay.

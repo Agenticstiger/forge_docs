@@ -797,7 +797,7 @@ A query that cannot be charged is named under `Not released` with its reason, an
 
 ## The contract's `privacy` block
 
-*(since 0.45.0)* A contract of schema 0.7.7 (preview) can state the owner's privacy rules for a release in a top-level `privacy` block. `fluid profile` and [`fluid privacy-audit`](./privacy-audit.md) enforce it. Each rule tightens forge's defaults, except `formalDpRequired: false`, the owner's explicit opt-in to an output-checked release.
+*(since 0.45.0)* A contract of schema 0.7.7 can state the owner's privacy rules for a release in a top-level `privacy` block. `fluid profile` and [`fluid privacy-audit`](./privacy-audit.md) enforce it. Each rule tightens forge's defaults, except `formalDpRequired: false`, the owner's explicit opt-in to an output-checked release.
 
 | Member | What it says |
 |---|---|
@@ -1149,7 +1149,7 @@ A profile request of format 1-5-0 can ask for a tier, limits and transforms, and
 
 ### Serving a consumer: `--consumer`
 
-*(since 0.47.0, [forge-cli #1255](https://github.com/Agenticstiger/forge-cli/pull/1255))* A contract of schema 0.7.7 (preview) can state, for each entry of `consumers[]`, an `audience` (`internal` or `external`) and a `clearance` (`public`, `internal`, `confidential` or `restricted`):
+*(since 0.47.0, [forge-cli #1255](https://github.com/Agenticstiger/forge-cli/pull/1255))* A contract of schema 0.7.7 can state, for each entry of `consumers[]`, an `audience` (`internal` or `external`) and a `clearance` (`public`, `internal`, `confidential` or `restricted`):
 
 ```yaml
 fluidVersion: 0.7.7
@@ -1290,7 +1290,7 @@ Each declared relationship gets the same for every pair of a parent's and a chil
 
 ### Structural classes and exposure
 
-A relationship states `structural: ["childless"]` only when its children per parent are counted, the disclosure rule treats zeros as disclosive, the contract states that every parent has a child, and no parent lacks a child. The contract states it by a derived count of the children checked at least 1 or, *(since 0.45.0)*, by a relationship that declares `minChildren` of 1 or more (schema 0.7.7 preview).
+A relationship states `structural: ["childless"]` only when its children per parent are counted, the disclosure rule treats zeros as disclosive, the contract states that every parent has a child, and no parent lacks a child. The contract states it by a derived count of the children checked at least 1 or, *(since 0.45.0)*, by a relationship that declares `minChildren` of 1 or more (schema 0.7.7).
 
 An `exposure` holds the child rows whose parent's start is known, and the days those parents are active inside a window. The window comes from the start column's published date span or the range the contract declares for it. A relationship holds at most 1024 exposures.
 
@@ -1609,7 +1609,7 @@ In 0.42.0 and 0.43.0 the `lapsed` group of `status` was published as `[0, 0]`. W
 
 ### Moves a contract rules out
 
-*(since 0.45.0)* A natural entity's `lifecycle.transitions` lists the (from, to) moves a tracked column may make between consecutive versions (schema 0.7.7 preview). Every other change between two levels of that column is a zero the contract states, so the profile can publish it as one:
+*(since 0.45.0)* A natural entity's `lifecycle.transitions` lists the (from, to) moves a tracked column may make between consecutive versions (schema 0.7.7). Every other change between two levels of that column is a zero the contract states, so the profile can publish it as one:
 
 ```yaml
 entities:

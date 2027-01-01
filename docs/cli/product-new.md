@@ -37,7 +37,7 @@ products/
 
 ```json
 {
-  "fluidVersion": "0.7.6",
+  "fluidVersion": "0.7.7",
   "kind": "DataProduct",
   "id": "gold.customer360_v1",
   "name": "customer360_v1",
@@ -91,6 +91,6 @@ To add another expose, use [`fluid product-add`](./product-add.md#examples).
 ## Notes
 
 - The file is JSON (`contract.fluid.json`), in `<out-dir>/<id-with-underscores>/`. The skeleton has one `dbt` build with a 02:15 daily cron, an empty `consumes` and one `local` expose.
-- `fluid product-new` writes `fluidVersion: 0.7.6`, the latest stable version. An older version still validates; to move a contract up, change the line and run `fluid validate`. See [which `fluidVersion` each scaffolder writes](./init.md#which-fluidversion-each-path-writes) for the other paths.
+- `fluid product-new` writes `fluidVersion: 0.7.7`, the latest stable version. An older version still validates; to move a contract up, change the line and run `fluid validate`. See [which `fluidVersion` each scaffolder writes](./init.md#which-fluidversion-each-path-writes) for the other paths.
 - For a fuller scaffold (with sample data, overlays and CI), use [`fluid init`](./init.md) or [`fluid demo`](./demo.md). For AI-guided creation, use [`fluid forge`](./forge.md).
 - To extend an existing product contract with sources, exposures, or DQ checks, use [`fluid product-add`](./product-add.md).

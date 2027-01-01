@@ -475,7 +475,7 @@ fluid forge data-model from-source \
 ✓ Forged 2-table SDP contract from sqlite into shop.fluid.yaml
 ```
 
-That contract declares `fluidVersion: "0.7.3"` and validates; bump the version by hand to use later schema features.
+That contract declares `fluidVersion: "0.7.7"` and validates.
 
 ## Flow 7: Review, Diff, Learn
 

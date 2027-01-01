@@ -39,6 +39,7 @@ fluid contract-validation contract.fluid.yaml --output-format json --output-file
 
 ## Notes
 
+- *(since 0.59.0)* When what a `{{ env.NAME }}` holds does not fit the schema, or is no known platform, layer or column type, the message quotes `{{ env.NAME }}` and not the value, as in [`fluid test`](./test.md).
 - Connects to the live resource for the contract's provider (BigQuery, Snowflake, AWS, or local DuckDB) and verifies schema, bindings, quality specs, and metadata.
 - Returns exit code `1` if any errors are found, or if `--strict` is set and any warnings are present. *(since 0.22.0, [forge-cli #734](https://github.com/Agenticstiger/forge-cli/pull/734))* With `--env`, an overlay patch that lands on another entry is such a warning (category `overlay`); see [`fluid validate`](./validate.md#env-and-environment-overlays). *(since 0.56.0, [forge-cli #1523](https://github.com/Agenticstiger/forge-cli/pull/1523))* So is an `--env` that is none of the contract's environments, when the contract has overlay files or an `environments` block, so `--env <name> --strict` stops for it. `dev` and the name of a platform the base contract binds to still pass.
 - *(since 0.56.0, [forge-cli #1546](https://github.com/Agenticstiger/forge-cli/pull/1546))* A run that fails prints the error without a Python traceback. `fluid --debug contract-validation ...` prints the traceback.

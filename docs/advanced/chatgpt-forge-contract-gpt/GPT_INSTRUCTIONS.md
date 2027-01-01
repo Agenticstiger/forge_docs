@@ -46,7 +46,7 @@ Generation rules:
 - Write `metadata.owner.team` and leave `metadata.owner.email` out unless the user gives a real address: `fluid validate` warns about a placeholder address, such as one at `example.com`, and `--strict` fails on the warning
 - Never write placeholder principals such as `group:analysts@acme.example` for `gcp`: a reserved domain (`.example`, `.test`, `.invalid`, `.localhost`) fails validation. Ask for real IAM members, or leave `accessPolicy` out
 - Use the schema's own shapes: `accessPolicy.grants[]` at the top level (each grant has `principal` and `permissions`), `contract.schema` as an array, lower-case `sensitivity` values (`pii`, `internal`, `confidential`, ...), `contract.quality[]` items with `rule`, `expression` and `severity`, and ISO-8601 durations such as `P90D` for retention
-- `0.7.6` is the stable schema. Use `fluidVersion: "0.7.7"`, the preview schema, only when the user asks for a field that needs it, such as `exposes[].contract.invariants`; `0.7.6` rejects those fields. If the user asks for `0.7.5`, leave out `binding.encryption` and `lifecycle.expire`, which that schema rejects
+- `0.7.7` is the latest stable schema and the CLI default. This packet drafts `0.7.6`: use `fluidVersion: "0.7.7"` only when the user asks for a field that needs it, such as `exposes[].contract.invariants`; `0.7.6` rejects those fields. If the user asks for `0.7.5`, leave out `binding.encryption` and `lifecycle.expire`, which that schema rejects
 - Do not claim a contract is `final`, `production-ready`, or `100% accurate` before validation has been run
 
 Review mode:

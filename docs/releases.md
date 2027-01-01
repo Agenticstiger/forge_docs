@@ -5,10 +5,22 @@ description: Every forge-cli release, newest first, with what changed and where 
 
 # Releases
 
-These docs are verified against CLI `0.58.0`. Moving to a newer CLI? See [Upgrading](./upgrading.md).
+These docs are verified against CLI `0.59.0`. Moving to a newer CLI? See [Upgrading](./upgrading.md).
 Each version links to its upgrade steps, its release notes, or the forge-cli CHANGELOG.
 
 For what `fluid version`, `fluidVersion` and the schema versions mean, see [Understand the version numbers](./getting-started/README.md#understand-the-version-numbers).
+
+::: warning Before you upgrade to 0.59.0: runs that now stop, and runs that now go another way
+- A script that runs `fluid import airbyte`, `singer` or `meltano` and then `fluid validate` or `fluid apply`: a password is written as `secretRef`, and the secret has to be allowed for its host.
+- A `.avro`, `.orc` or `.xlsx` file, or CSV under a JSON or Parquet name, stops an acquisition build. A Parquet file with other types than declared, or a value that its declared type does not hold, can stop it too.
+- An incremental load with a text `cursor_field` over numbers stops.
+- A build with `dependencies` is skipped after a failed build, and builds can run in another order. A waiting build left out because a script or dbt project is missing ends the run with exit code 1.
+- On Databricks, an apply without its state can stop at the job or the alert. Every apply deletes files in `<test path>/fluid_dq/` that the contract does not write.
+- `fluid validate` only warns of an unset `DATABRICKS_WAREHOUSE_ID` and of a dbt folder that is not there: a pipeline that counted on the failure needs `--strict`.
+- A new contract (0.7.7) whose quality gates name no `onError` ends with exit code 0 where a record fails a gate of severity `error`. In a contract of 0.7.6 the run fails.
+
+Each has a way out in the [upgrade notes](./upgrading.md#changes-in-0-59-0).
+:::
 
 ::: danger Before you upgrade to 0.58.0: your data
 - **Two change-data-capture products on one database could share a replication slot.** One of the two got its first copy and then no change, while `fluid apply` ended with success. The upgrade does not repair a connector that runs: see [Two products on one database](./advanced/source-aligned-acquisition.md#two-products-on-one-database).
@@ -81,6 +93,7 @@ Each one has a way out in the [upgrade notes](./upgrading.md#changes-in-0-57-0).
 
 | Version | Date | What changed |
 | --- | --- | --- |
+| [`0.59.0`](./upgrading.md#changes-in-0-59-0) | 2027-01-01 | [FLUID `0.7.7`](./reference/contract-0.7.7.md) is the default version and no longer a preview. `fluid import` writes a password as `secretRef`, keeps the version of a contract that is there and says when it does not, and a `selector` that is an expression in a contract of the 0.8.0 preview is reported as not checked. Files are read by their ending and with the declared types, a full refresh keeps the JSON fields and values that come late with DuckDB 2.0, builds wait for the builds they name, a plain local apply fills in variables in SQL, `fluid validate` only warns of what the machine lacks, and on Databricks an apply without its state takes over the job and the alert. |
 | [`0.58.0`](./upgrading.md#changes-in-0-58-0) | 2026-12-31 | A contract can try the [preview of FLUID 0.8.0](./try-fluid-0.8.0.md), which is not for production: `fluid validate` gives three results, names are taken as written, quality rules mean one thing, a column type is one data type and a CSV file is read with the declared types. `fluid test` on Snowflake finds lower case column names, `fluid test` on AWS looks in the region of the binding, a DuckDB build whose stream is a path can queue a rejected record, one with several such streams writes them, `fluid import` keeps the version of a contract that is there, each new change-data-capture connector gets a replication slot of its own, `fluid apply` restarts a failed connector or task once before it judges it, the page of a plan shows no password of the contract, and what an `agentPolicy` leaves out counts as FLUID says. No access is given past a rule on rows or columns that cannot be kept, and no task is scheduled without the approval it asks for. Breaking: what is listed above this table. The default stays 0.7.6. Steps and known issues are in the [upgrade notes](./upgrading.md#changes-in-0-58-0). |
 | [`0.57.0`](./upgrading.md#changes-in-0-57-0) | 2026-12-31 | A build that surely masks nothing is refused when its output declares masking, a DuckDB quality gate does what its severity and `onError` say, DuckDB and Meltano builds lose no rows without a word, a `valid_values` rule uses its threshold and can take its values from an `enum(...)` type, `fluid validate` names the experimental parts of 0.7.7 that a contract uses, `fluid test` reports a rule it cannot check as not checked, `fluid validate --spec-only` checks only the rules of FLUID, and `fluid init` writes contracts of 0.7.6. Breaking: what is listed above this table. Steps are in the [upgrade notes](./upgrading.md#changes-in-0-57-0). |
 | [`0.56.0`](./upgrading.md#changes-in-0-56-0) | 2026-12-29 | Private Snowflake preview copies per pull request, a Snowflake binding's account is checked, changed column descriptions reach Snowflake tables, Dagster jobs and Prefect flows each come from one renderer, `fluid profile` reads Kafka records written through a schema registry, and imports no longer write over files you have worked on. Breaking: what is listed above this table, among more. Steps are in the [upgrade notes](./upgrading.md#changes-in-0-56-0). |

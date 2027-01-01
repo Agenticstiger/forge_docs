@@ -299,8 +299,8 @@ python -c "from fluid_build.schema_authoring import authoring_schema_path; print
 ```
 
 prints the path of the file in your installation; point your editor's
-JSON-schema association for fragment files at it. Only 0.7.6 has an authoring
-variant. It is generated from the canonical schema (`python -m fluid_build.schema_authoring`)
+JSON-schema association for fragment files at it. 0.7.6, 0.7.7 and 0.8.0-preview.1 have an
+authoring variant. Each is generated from its canonical schema (`python -m fluid_build.schema_authoring`)
 and a test fails when it drifts, so do not edit it. It checks the shape of a
 `$ref` (a file, optionally with a JSON pointer, or a same-document pointer),
 not that the target exists or fits where it lands: for that, run

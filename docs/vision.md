@@ -149,8 +149,8 @@ fluid market --search "customer analytics"
 
 ## Versioning in the docs
 
-- Current CLI release baseline: `0.58.0`
-- Current scaffolded contract examples: `fluidVersion: 0.7.5`
+- Current CLI release baseline: `0.59.0`
+- Current scaffolded contract examples: `fluidVersion: 0.7.7`
 
 That split is intentional. The CLI release and the contract schema version move on related but different timelines.
 

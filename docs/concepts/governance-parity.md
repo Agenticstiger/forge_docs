@@ -24,8 +24,8 @@ This page is the reference. The how-to is
 | `exposes[].policy.authz.columnRestrictions` | 0.7.1 or later |
 | `accessPolicy.grants[]` | 0.7.1 or later |
 
-0.7.6 is the stable schema and the default. A contract that uses the 0.7.6 fields
-declares `fluidVersion: "0.7.6"`. Under 0.7.5 those fields fail validation:
+0.7.7 is the stable schema and the default. A contract that uses the 0.7.6 fields
+declares `fluidVersion: "0.7.6"` or later. Under 0.7.5 those fields fail validation:
 
 ```console
 $ fluid validate contract.fluid.yaml          # fluidVersion: "0.7.5"

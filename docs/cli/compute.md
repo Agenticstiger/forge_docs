@@ -74,7 +74,7 @@ The file must be a regular file of at most 256 KB, in UTF-8 YAML, with no key wr
 
 ## Naming a class on a build
 
-A build names a class with `execution.runtime.resources.computeClass`. The [0.7.7 schema](./validate.md#schema-versions-stable-and-preview) (preview) documents the field. This is the contract of the examples, in `/work/library` beside the policy and a `fluid.workspace.yaml` that holds `version: 1`:
+A build names a class with `execution.runtime.resources.computeClass`. The [0.7.7 schema](./validate.md#schema-versions-stable-and-preview) documents the field. This is the contract of the examples, in `/work/library` beside the policy and a `fluid.workspace.yaml` that holds `version: 1`:
 
 ```yaml
 fluidVersion: 0.7.7

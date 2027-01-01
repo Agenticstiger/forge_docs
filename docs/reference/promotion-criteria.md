@@ -16,7 +16,7 @@ A promotion takes the version out of `FluidSchemaManager.PREVIEW_VERSIONS`, and 
 - The newest bundled version that is not a preview becomes the stable one. `fluid version --format json` reports it as `spec_versions.default`, and lists the previews under `spec_versions.preview`.
 - The stable version is the one the CLI falls back to when a contract names none. It is also the one the commands that write contracts declare: the importers, `fluid product-new`, `fluid init --discover` and the `fluid forge --scaffold` templates. A fence test fails on a version typed into such code, so a promotion moves all of them. The template files `fluid init` copies keep the version written in them.
 - A contract that declares its `fluidVersion` is unaffected. It validates against the version it names, before and after. [Contracts do not need a new `fluidVersion`](../upgrading.md#contracts-do-not-need-a-new-fluidversion) says this to users.
-- The next version opens as the new preview, identical to the new stable at open: only `$id`, `title`, `description`, the `fluidVersion` list of allowed values and that property's own description differ. The promoted schema's own title and description stop calling it a preview, and nothing it validates changes.
+- The next version opens as the new preview. Up to 0.7.7 it was identical to the new stable at open: only `$id`, `title`, `description`, the `fluidVersion` list of allowed values and that property's own description differ. The promoted schema's own title and description stop calling it a preview, and nothing it validates changes. 0.8.0 is written in the [FLUID repository](https://github.com/open-data-protocol/fluid/tree/main/source) and appears in numbered previews, which are different from 0.7.7 from the start.
 - The promotion pull request carries upgrade notes: what the CLI now writes differently.
 
 ## The checklist
@@ -108,7 +108,7 @@ The promotion adds the fixture for the version that opens as the next preview. I
 The contract reference pages are generated from the release that carries the promotion. After that release is on PyPI, and installed as `data-product-forge`, in this repository:
 
 1. Bump `docs/.vuepress/cli-version.json` to the release, including `supportedFluidContractVersion`.
-2. Run `python scripts/gen_contract_reference.py`. It writes the page for the new stable and the delta page for the new preview, and removes the generated pages that are now stale. `--check` is the CI form.
+2. Run `python scripts/gen_contract_reference.py`. It writes the page for the new stable, and a delta page for a preview of 0.7 (a numbered preview of 0.8.0 has its field list on the FLUID site), and removes the generated pages that are now stale. `--check` is the CI form.
 3. Fix every link to a removed page name: the sidebar in `docs/.vuepress/config.ts`, the [contract reference](./README.md) and [Fields that need 0.7.6](./preview-fields.md).
 4. Sweep the prose. No gate reads sentences such as "0.7.6 is a preview" or "0.7.5 is the latest stable". Search for both the old stable and the new version number next to those words, and read every hit:
 

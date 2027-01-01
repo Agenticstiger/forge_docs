@@ -125,6 +125,10 @@ On the local provider a plain `fluid apply` runs the build's SQL; no `--mode ame
 | `format` | `csv`, `parquet` or `json`. A plain `fluid apply` reads an input with no `format` as CSV, whatever its suffix, so declare it for Parquet and JSON; `--mode amend-and-build` picks the reader from the file extension and ignores it |
 | `schema` | Accepted and not applied: the types come from the file. Cast in the SQL |
 
+*(since 0.59.0)* A plain `fluid apply` fills in `{{ env.NAME }}` in the SQL of a build, but not in an input's `path`: there it stops with `Input file not found`, and `--mode amend-and-build` fills it in. See [Variables in build SQL](../cli/apply.md#variables-in-build-sql).
+
+*(since 0.59.0)* Builds run after the builds they name in `dependencies`, and a build that reads the file of another one gets the new file. See [Builds that wait for other builds](../cli/apply.md#builds-that-wait-for-other-builds).
+
 `fluid apply` registers each entry as a DuckDB view before the SQL runs. `fluid generate transformation` writes view statements to `00_inputs.sql` next to the build's SQL, so the generated script runs on its own. For an entry with no `format` it picks the reader from the file suffix, which a plain `fluid apply` does not:
 
 ```sql

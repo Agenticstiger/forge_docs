@@ -1,6 +1,6 @@
 ---
 title: Contract reference
-description: Field-by-field reference for the FLUID contract schema, generated from the schemas bundled in the CLI. Stable 0.7.6, and the 0.7.7 preview delta.
+description: Field-by-field reference for the FLUID contract schema, generated from the schemas bundled in the CLI. Stable 0.7.7.
 ---
 
 # Contract reference
@@ -9,9 +9,8 @@ The fields of the FLUID contract schema, each with its type, whether it is requi
 
 | Page | What it lists | Status |
 | --- | --- | --- |
-| [Schema 0.7.6](./contract-0.7.6.md) | The fields of the schema, from `fluidVersion` down to nested keys | Stable |
-| [Schema 0.7.7 preview](./contract-0.7.7-preview.md) | What 0.7.7 adds to 0.7.6, changes in it, and removes from it, field by field | Preview, opt-in |
-| [Fields that need 0.7.6](./preview-fields.md) | The fields that exist only in 0.7.6, by the CLI release that introduced each, with validated examples | Stable |
+| [Schema 0.7.7](./contract-0.7.7.md) | The fields of the schema, from `fluidVersion` down to nested keys | Stable |
+| [Fields that need 0.7.6](./preview-fields.md) | The fields that came with 0.7.6, by the CLI release that introduced each, with validated examples | Stable |
 | [Promoting a schema version](./promotion-criteria.md) | The checklist a preview meets before it becomes stable | Policy |
 
 ## Find a field
@@ -27,7 +26,7 @@ exposes:
         kms: product
 ```
 
-`kms` is addressed as `exposes[].binding.encryption.kms`: `.` steps into an object and `[]` stands for "each item of this list". Search the page for that path. The row for it sits on the [0.7.6 page](./contract-0.7.6.md); `binding.encryption` does not exist in 0.7.5.
+`kms` is addressed as `exposes[].binding.encryption.kms`: `.` steps into an object and `[]` stands for "each item of this list". Search the page for that path. The row for it sits on the [0.7.7 page](./contract-0.7.7.md); `binding.encryption` does not exist in 0.7.5.
 
 ## How to read a row
 
@@ -59,12 +58,13 @@ A contract declares the schema it is written against in `fluidVersion`. The CLI 
 ✅ Valid FLUID contract (schema v0.7.5)
 ```
 
-- **0.7.6 is stable.** It is the newest stable schema bundled with the CLI, and the default since CLI `0.26.0`. The [0.7.6 page](./contract-0.7.6.md) is the complete reference.
-- **0.7.7 is a preview.** A contract opts in with `fluidVersion: "0.7.7"`. It adds nested column types and, on a managed Flink build, the `stream` and `mapping` blocks; the [preview delta](./contract-0.7.7-preview.md) lists every field that differs from 0.7.6.
+- **0.7.7 is stable.** It is the newest stable schema bundled with the CLI, and the default since CLI `0.59.0`. The [0.7.7 page](./contract-0.7.7.md) is the complete reference.
+- **0.7.6** was the default from CLI `0.26.0` to `0.58.0`. A contract that names it validates as before.
+- **0.8.0-preview.1 is a preview,** not for production. It has no page here: see [Try FLUID 0.8.0](../try-fluid-0.8.0.md).
 - **0.7.5 and earlier.** A contract that declares 0.7.5 has fields such as `binding.encryption`, `lifecycle.expire` and `consumes[].upstreamWorkspace` rejected by `fluid validate` as unexpected keys: they are 0.7.6 fields. A few changed rows, such as the masking `params` keys, are accepted by 0.7.5 because it left their parent open; [Fields that need 0.7.6](./preview-fields.md) names them.
-- **0.7.1 to 0.7.5** are also bundled, and a contract that names one of them validates against it. They are not rendered here.
+- **0.7.1 to 0.7.6** are also bundled, and a contract that names one of them validates against it. They are not rendered here.
 
-Which versions are stable and which are preview comes from the CLI itself, so the generated pages follow a promotion in a later release rather than going stale. A preview becomes stable only when it meets a written checklist: [Promoting a schema version to stable](./promotion-criteria.md). The 0.7.7 schema is bundled in the CLI package. On 1 Nov 2026 the spec site's schema address for 0.7.7 (`/schema/fluid-schema-0.7.7.json`) returned 404, so read the preview from the package or from this reference.
+Which versions are stable and which are preview comes from the CLI itself, so the generated pages follow a promotion in a later release rather than going stale. A preview becomes stable only when it meets a written checklist: [Promoting a schema version to stable](./promotion-criteria.md).
 
 To see the schema file your own CLI uses:
 
@@ -80,7 +80,7 @@ This reference answers a narrower question: what does the CLI you installed acce
 
 ## How the pages are generated
 
-`scripts/gen_contract_reference.py` reads the schemas from the installed `data-product-forge` package and writes the two `contract-*.md` pages. Besides that package it reads only the version pin file: no network, no clock. The same schemas produce the same bytes.
+`scripts/gen_contract_reference.py` reads the schemas from the installed `data-product-forge` package and writes the `contract-*.md` pages. Besides that package it reads only the version pin file: no network, no clock. The same schemas produce the same bytes.
 
 ```bash
 pip install data-product-forge==<pinned version>

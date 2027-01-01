@@ -238,7 +238,7 @@ A contract that uses a key its `fluidVersion` does not know is refused. Raise `f
 
 | `fluidVersion` | First knows |
 | --- | --- |
-| `0.7.7` (preview) | `relationships` in `semantics`, `audience` and `clearance` of a consumer |
+| `0.7.7` | `relationships` in `semantics`, `audience` and `clearance` of a consumer |
 | `0.7.6` | `policy.authz.rowFilters` |
 | `0.7.5` | `workgroup`, `namespace` and `warehouse` in `binding.location` |
 | `0.7.4` | `mcp` in an expose, and the formats `postgres_table`, `athena_table` and `glue_table`. On Postgres, the format `table` passes in no version: write `postgres_table`. |
@@ -322,7 +322,7 @@ Correct the spelling, or drop the name.
 
 ### Serving a consumer: `--consumer`
 
-*(since 0.47.0, [forge-cli #1255](https://github.com/Agenticstiger/forge-cli/pull/1255))* `fluid mcp output-port serve --consumer NAME` names the consumer the operator serves. When the contract states that consumer's `audience` or `clearance` (a 0.7.7 preview field of `consumers[]`, see [Serving a consumer](./profile.md#serving-a-consumer-consumer)), the server refuses to start if the expose is above it. Rows an MCP client reads are full fidelity, so the expose is checked at the full tier, before the transport starts. A refusal exits `1` and serves nothing.
+*(since 0.47.0, [forge-cli #1255](https://github.com/Agenticstiger/forge-cli/pull/1255))* `fluid mcp output-port serve --consumer NAME` names the consumer the operator serves. When the contract states that consumer's `audience` or `clearance` (a 0.7.7 field of `consumers[]`, see [Serving a consumer](./profile.md#serving-a-consumer-consumer)), the server refuses to start if the expose is above it. Rows an MCP client reads are full fidelity, so the expose is checked at the full tier, before the transport starts. A refusal exits `1` and serves nothing.
 
 ```bash
 fluid mcp output-port serve ./contract.fluid.yaml --expose-id loans --consumer patron_portal

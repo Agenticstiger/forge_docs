@@ -99,7 +99,7 @@ A provider raises `ProviderError` for a failure it can explain; the CLI renders 
 
 ## Contract versions
 
-`fluid validate` checks a contract against the bundled schema its `fluidVersion` names: 0.7.1 to 0.7.6, and 0.7.7 as an opt-in preview. Providers do not declare their own list of supported schema versions.
+`fluid validate` checks a contract against the bundled schema its `fluidVersion` names: 0.7.1 to 0.7.7, and the preview of 0.8.0. Providers do not declare their own list of supported schema versions.
 
 ## Where to look next
 

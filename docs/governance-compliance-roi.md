@@ -36,7 +36,7 @@ Five declarations carry the governance surface. All are reviewed, versioned and 
 | **Agent access** | `exposes[].policy.agentPolicy` | *Which AI models* may read *this expose*, for which use cases, with what token caps | `fluid mcp output-port serve`, on each tool call |
 | **Sovereignty** | `sovereignty` | *Where* data may live — jurisdiction, allowed/denied regions, cross-border transfer | `fluid validate` and `fluid plan --check-sovereignty`; `fluid generate iac` and `fluid apply` on AWS and GCP |
 
-> **Honesty note: placement matters.** `agentPolicy` lives **per-expose** at `exposes[].policy.agentPolicy`, so each expose carries its own AI-access boundary. A contract that puts `agentPolicy` at the **contract root** fails schema validation. Likewise, there is **no top-level `security:` block** in the current schema (v0.7.6): the contract root is closed, and a `security:` key fails `fluid validate`. If a draft you inherit has either, it never passed validation.
+> **Honesty note: placement matters.** `agentPolicy` lives **per-expose** at `exposes[].policy.agentPolicy`, so each expose carries its own AI-access boundary. A contract that puts `agentPolicy` at the **contract root** fails schema validation. Likewise, there is **no top-level `security:` block** in the current schema (v0.7.7): the contract root is closed, and a `security:` key fails `fluid validate`. If a draft you inherit has either, it never passed validation.
 
 → Full treatment: [Governance & Policy](/forge_docs/concepts/governance-policy.html) (access, sensitivity, sovereignty, audit) and [Agent Policy](/forge_docs/concepts/agent-policy.html) (the per-expose AI gate + runtime enforcement).
 

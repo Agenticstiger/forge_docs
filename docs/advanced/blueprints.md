@@ -13,7 +13,7 @@ fluid validate contract.fluid.yaml
 ```
 
 ```text
-✅ Valid FLUID contract (schema v0.7.6)
+✅ Valid FLUID contract (schema v0.7.7)
 ```
 
 `-O` (`--output`) is what writes the file. Without it the contract is printed to the console and nothing is saved. The saved file is JSON, whatever its extension. `fluid validate`, `plan` and `apply` read it as they would YAML, because JSON is valid YAML.
@@ -53,7 +53,7 @@ fluid market --blueprints
 | `fluid.starter-gcp` | The starter bound to a BigQuery table. | `gcp_project`, `gcp_dataset` |
 | `fluid.starter-snowflake` | The starter bound to a Snowflake table. | `sf_account`, `sf_database`, `sf_schema` |
 
-`product_name` is the only required parameter. *(since 0.57.0)* The bundled blueprints render the default `fluidVersion`, `0.7.6`.
+`product_name` is the only required parameter. *(since 0.57.0)* The bundled blueprints render the default `fluidVersion`: `0.7.7` *(since 0.59.0)*.
 
 The listing's fifth column is the source (`bundled` or a registry), not a download count.
 

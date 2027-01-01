@@ -270,7 +270,7 @@ With [forge-cli #707](https://github.com/Agenticstiger/forge-cli/pull/707) (sinc
 ## Packaging modes
 
 ::: tip Opt-in, new in `0.13.0`
-The `packaging` block needs schema `0.7.6`, the stable default since `0.26.0`: a contract must declare `fluidVersion: "0.7.6"` or later to use it. A contract with no `packaging` block takes the LEGACY path, which `0.13.0` pinned byte for byte, so `packaging` itself changes nothing for an existing contract. GCP dataset grants are the exception: since `0.17.0` they are emitted as [`google_bigquery_dataset_iam_member`](#access-grants-on-gcp-0-17-0) for every contract, packaging or not.
+The `packaging` block needs schema `0.7.6` or later: a contract must declare `fluidVersion: "0.7.6"` or later to use it. A contract with no `packaging` block takes the LEGACY path, which `0.13.0` pinned byte for byte, so `packaging` itself changes nothing for an existing contract. GCP dataset grants are the exception: since `0.17.0` they are emitted as [`google_bigquery_dataset_iam_member`](#access-grants-on-gcp-0-17-0) for every contract, packaging or not.
 :::
 
 `packaging` declares, per infrastructure **container**, whether this product **owns** it or writes into a pre-existing, platform-owned **pool**:
@@ -301,7 +301,7 @@ Six container kinds are accepted:
 | `warehouse` | `snowflake_warehouse` — `isolated` gives per-product cost attribution |
 | `cluster` | Confluent environment/cluster — **`shared` only in v1**; the resolver rejects `isolated` (dedicated-cluster provisioning is not yet supported) |
 
-*(since 0.31.0, [forge-cli #903](https://github.com/Agenticstiger/forge-cli/pull/903))* The `0.7.7` preview schema accepts six more container kinds for the AWS streaming-to-Iceberg lane, parsed like the six above (a `containers` entry wins over `mode`):
+*(since 0.31.0, [forge-cli #903](https://github.com/Agenticstiger/forge-cli/pull/903))* The `0.7.7` schema accepts six more container kinds for the AWS streaming-to-Iceberg lane, parsed like the six above (a `containers` entry wins over `mode`):
 
 | Kind | Resource | Who reads it today |
 | --- | --- | --- |

@@ -12,7 +12,7 @@ the next one, `0.8.0-preview.1`, when a contract names it.
 ::: warning A preview is not for production
 A preview is not finished. The next one can be different, also in ways that break your contract.
 Each release of forge-cli reads only the newest preview, and a contract that names an older one is
-told which version to write. The default stays `0.7.6`.
+told which version to write. The default is `0.7.7`.
 :::
 
 ## Try it on your machine
@@ -20,7 +20,7 @@ told which version to write. The default stays `0.7.6`.
 You need Python 3.11 or later. You need no cloud account, and the product stays on your machine.
 
 ```bash
-pip install "data-product-forge[local]==0.58.0"
+pip install "data-product-forge[local]==0.59.0"
 mkdir -p try-fluid-080/data
 cd try-fluid-080
 ```
@@ -243,14 +243,16 @@ On a local file the type also has to be one that DuckDB has. With `amount` decla
 A `duckdb` build that brings in data from a source lets a new column of the source through when
 the contract has no `schemaPolicy`, as for a contract of 0.7. To stop the run instead, write
 `schemaPolicy: strict` under `exposes[].contract`. From the stable 0.8.0 on, a missing
-`schemaPolicy` means `strict`, so write the one you want before then. See
+`schemaPolicy` means `strict`, so write the one you want before then. With several CSV or Parquet
+files, only the columns of the first file are looked at. See
 [Schema evolution](./advanced/source-aligned-acquisition.md#schema-evolution).
 
 ### A CSV file is read with your column types
 
-A CSV file has no types. Through FLUID 0.7 DuckDB guesses them from the first rows, and an amount
-or a postal code can stop the first load. In the preview a `duckdb` build reads the file with the
-types your contract declares.
+A CSV file has no types. Through FLUID 0.7 DuckDB guesses them from the first rows, and reads a
+column with your type only where the guess would stop the run. In the preview a `duckdb` build
+reads every column of the file with the types your contract declares. A JSON file and an SQLite
+table are read the same way *(since 0.59.0)*.
 
 Make a second folder, `try-csv-080`, and save this as `data/customers.csv`:
 
@@ -346,8 +348,6 @@ The build exits `1`. Nothing is written, so the earlier file stays as it was:
 
 The message holds no value of the row, on purpose. Open the file at the line it names.
 
-A JSON file is not read this way yet.
-
 ## What is not in 0.8.0
 
 FLUID 0.7.7 has the parts below. 0.8.0 leaves them to extensions of tools, and this version of
@@ -384,8 +384,8 @@ refuse such a contract.
 ## Go back
 
 Write `fluidVersion: 0.7.7`, or `0.7.6`, and run `fluid validate` and `fluid plan`. The first product
-on this page passes as both, and its build writes the same file. The CSV product does not: its build
-stops with `source schema drift detected`, because 0.7 guesses the types again.
+on this page passes as both, and its build writes the same file. So does the CSV product with the
+file shown above *(since 0.59.0)*: 0.7 reads your type where the guessed one would stop the run.
 
 - **On a cloud platform** your tables and columns stay as they are. Only the version number that
   Forge writes differs: on Snowflake and Databricks the next `fluid plan` shows that one value as a

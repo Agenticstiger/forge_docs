@@ -52,7 +52,7 @@ No registry configured; showing bundled blueprints. Set FLUID_API_URL or FLUID_P
 - A bundled blueprint renders locally. Any other id is fetched from the blueprint registry, which `FLUID_API_URL` or `FLUID_PUBLIC_REGISTRY` names, so without a registry it fails with `no_blueprint_marketplace`. The bundled ids are listed in [Blueprints](../advanced/blueprints.md#the-bundled-blueprints).
 - The contract is printed to the console. It is written to a file only with `-O`/`--output`, and that file is JSON whatever its extension is. JSON is valid YAML, so `fluid validate` reads it.
 - *(since 0.56.0, [forge-cli #1606](https://github.com/Agenticstiger/forge-cli/pull/1606))* When the `--output` file holds something else, the command stops, exits `1` and writes nothing. `--force` overwrites it.
-- The `fluid.starter` blueprint renders a contract with `fluidVersion: 0.7.6`.
+- The `fluid.starter` blueprint renders a contract with `fluidVersion: 0.7.7`.
 
 ## Options
 

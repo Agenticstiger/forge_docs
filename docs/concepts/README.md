@@ -47,8 +47,8 @@ Each page builds on the ones before it.
 | Page | What it explains |
 | --- | --- |
 | [The semantic layer](./semantic-layer.md) | Measures, dimensions and metrics declared in `exposes[].semantics`, and the three parts of the CLI that read them. |
-| [Rules about valid data](./data-rules.md) | `exposes[].contract.invariants[]`, identifier formats, placeholders and shared attributes: what valid data looks like, in one SQL subset (0.7.7 preview). |
-| [Data profile output port](./data-profile-port.md) | `kind: data_profile`: a port that will publish aggregate statistics about another expose and never a row, and the checks on its declaration (0.7.7 preview). |
+| [Rules about valid data](./data-rules.md) | `exposes[].contract.invariants[]`, identifier formats, placeholders and shared attributes: what valid data looks like, in one SQL subset (schema 0.7.7). |
+| [Data profile output port](./data-profile-port.md) | `kind: data_profile`: a port that will publish aggregate statistics about another expose and never a row, and the checks on its declaration (schema 0.7.7). |
 | [Product types](../data-products/product-type.md) | `metadata.productType` (SDP, ADP, CDP) beside the medallion layer, and the `consumes[]` composition rules `fluid validate` checks. |
 | [Consuming products from another mesh](./federation.md) | Pinning an upstream contract that lives in another repository or catalog, and what apply does when it changes. |
 | [The CLI and the Command Center](./command-center.md) | What `fluid publish` and `fluid apply` send to a FLUID Command Center, and how to turn reporting off. |
@@ -63,4 +63,4 @@ Each page builds on the ones before it.
 
 - **First time here?** Read [What is a contract](./contract.md), then [Builds, exposes, bindings](./builds-exposes-bindings.md).
 - **Taking a product to two clouds?** Read [Environments and overlays](./environments-and-overlays.md) and [Governance parity](./governance-parity.md), then follow [One contract, two clouds](../recipes/one-contract-two-clouds.md).
-- **Looking up a field?** The [contract reference](../reference/README.md) lists the fields of schema 0.7.6 and the 0.7.7 preview delta.
+- **Looking up a field?** The [contract reference](../reference/README.md) lists the fields of schema 0.7.7.

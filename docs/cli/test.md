@@ -79,6 +79,12 @@ Through 0.50.2, `fluid test` reused a cached copy of the resource's schema for u
 
 *(since 0.49.0, [forge-cli #1286](https://github.com/Agenticstiger/forge-cli/pull/1286))* A local file is keyed by the file it resolves to, with its size, inode and times, so two projects on one machine that bind the same relative file name no longer read each other's cached columns, and a file that was rewritten no longer keeps its old schema for the hour. A binding that no single file answers (a pattern, a folder, a file that is not there) is read each time. An expired entry is removed when the next one is written. The keys of warehouse, cloud and streaming resources are unchanged.
 
+*(since 0.59.0)* When what a `{{ env.NAME }}` holds does not fit the schema, or is no known platform, layer or column type, the message quotes `{{ env.NAME }}` as the contract writes it, not the value:
+
+```text
+exposes[0].contract.schema[0].type: '{{ env.READER_TYPE }}' is not valid under any of the given schemas
+```
+
 ## Quality rules the native engine runs
 
 The native engine evaluates each expose's `contract.dq.rules[]` against the data. The table is how a
@@ -294,7 +300,7 @@ A product whose rules fail, or cannot run, now exits `1` at `error` or `critical
 
 ### Condition rules
 
-*(since 0.49.0, [forge-cli #1279](https://github.com/Agenticstiger/forge-cli/pull/1279))* A `dq` rule of `type: condition` (schema 0.7.7, a preview) says that a share of the rows it covers must satisfy a FLUID SQL/1 `check`. It covers what no per-row rule can say: that the bookings of one reading room never overlap, or that a document has at most one approved current version. It needs `fluidVersion: "0.7.7"`; a 0.7.6 contract that uses it fails `fluid validate`.
+*(since 0.49.0, [forge-cli #1279](https://github.com/Agenticstiger/forge-cli/pull/1279))* A `dq` rule of `type: condition` (schema 0.7.7) says that a share of the rows it covers must satisfy a FLUID SQL/1 `check`. It covers what no per-row rule can say: that the bookings of one reading room never overlap, or that a document has at most one approved current version. It needs `fluidVersion: "0.7.7"`; a 0.7.6 contract that uses it fails `fluid validate`.
 
 ```yaml
 contract:

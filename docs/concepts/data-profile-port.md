@@ -1,6 +1,6 @@
 ---
 title: Data profile output port
-description: "Declare kind: data_profile, an output port that will publish aggregate statistics about another expose and never a row (0.7.7 preview): what it declares, what fluid validate checks and where it can be bound."
+description: "Declare kind: data_profile, an output port that will publish aggregate statistics about another expose and never a row (schema 0.7.7): what it declares, what fluid validate checks and where it can be bound."
 ---
 
 # Data profile output port
@@ -15,7 +15,7 @@ The contract holds only the declaration: which expose is profiled, which columns
 This release adds the kind, its `profile` block and the checks `fluid validate` runs on it. Nothing computes a profile yet: no command writes a profile state, no state format is published, and `fluid verify` does not check one. Declaring a profile today reserves the port and has its declaration checked; the statistics come in later releases.
 :::
 
-The kind needs `fluidVersion: 0.7.7`. That schema is an opt-in preview: a contract that does not declare it stays on 0.7.6, and a 0.7.6 contract with `kind: data_profile` fails `fluid validate`.
+The kind needs `fluidVersion: 0.7.7`. *(since 0.59.0)* It is the stable default. A 0.7.6 contract with `kind: data_profile` fails `fluid validate`.
 
 ## An example
 

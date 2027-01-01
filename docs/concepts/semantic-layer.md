@@ -181,11 +181,11 @@ the MCP compiler and the MetricFlow export, so the two consumers return the
 same number. Through the MCP `query` tool, the measure above compiles to
 `PERCENTILE_CONT(0.9) WITHIN GROUP (ORDER BY amount)`.
 
-### Relationships and validity windows need the 0.7.7 preview
+### Relationships and validity windows need schema 0.7.7
 
 *(since 0.31.0, [forge-cli #894](https://github.com/Agenticstiger/forge-cli/pull/894))*
 
-Two fields are in the **0.7.7 preview** schema only. `relationships` names a
+Two fields need schema **0.7.7**. `relationships` names a
 foreign key from one expose to another expose of the same contract. A
 `validityParams` entry on a time dimension marks one end of the validity window
 of a type II slowly changing dimension (SCD). This contract has an `orders`
@@ -312,9 +312,9 @@ Validation completed in 0.008s
 
 Validation Errors:
 ==================
- 1. exposes[0].semantics: 'relationships' (named relationships between exposes) is a field of the 0.7.7 preview schema: set the contract's fluidVersion to 0.7.7 to use it
- 2. exposes[1].semantics.dimensions[1].typeParams: 'validityParams' (the validity window of a slowly changing dimension) is a field of the 0.7.7 preview schema: set the contract's fluidVersion to 0.7.7 to use it
- 3. exposes[1].semantics.dimensions[2].typeParams: 'validityParams' (the validity window of a slowly changing dimension) is a field of the 0.7.7 preview schema: set the contract's fluidVersion to 0.7.7 to use it
+ 1. exposes[0].semantics: 'relationships' (named relationships between exposes) is a field of the 0.7.7 schema: set the contract's fluidVersion to 0.7.7 to use it
+ 2. exposes[1].semantics.dimensions[1].typeParams: 'validityParams' (the validity window of a slowly changing dimension) is a field of the 0.7.7 schema: set the contract's fluidVersion to 0.7.7 to use it
+ 3. exposes[1].semantics.dimensions[2].typeParams: 'validityParams' (the validity window of a slowly changing dimension) is a field of the 0.7.7 schema: set the contract's fluidVersion to 0.7.7 to use it
 ```
 
 On 0.7.7, `fluid validate` also checks what the schema cannot. With `to:
@@ -354,7 +354,7 @@ Validation Warnings:
 
 *(since 0.41.0, [forge-cli #1099](https://github.com/Agenticstiger/forge-cli/pull/1099))*
 
-A type II table repeats its natural key once per version, so a foreign key into it names an entity, not a row. Through 0.40.1, a FLUID SQL/1 path and a `sharedColumns` entry could not read such a table through a relationship, and `fluid validate` refused both (see [FLUID SQL/1](./data-rules.md#fluid-sql-1)). The 0.7.7 preview now has four more members. Two state the window's conventions, one describes the natural entity's life, and one lets a relationship read the version valid on a date. All four are optional. A contract that declares none of them validates and exports as before.
+A type II table repeats its natural key once per version, so a foreign key into it names an entity, not a row. Through 0.40.1, a FLUID SQL/1 path and a `sharedColumns` entry could not read such a table through a relationship, and `fluid validate` refused both (see [FLUID SQL/1](./data-rules.md#fluid-sql-1)). Schema 0.7.7 now has four more members. Two state the window's conventions, one describes the natural entity's life, and one lets a relationship read the version valid on a date. All four are optional. A contract that declares none of them validates and exports as before.
 
 This contract has a `station_version` expose, one row per version of a weather station, and a `reading` expose that relates to it twice:
 
@@ -637,7 +637,7 @@ The others, each from a contract changed in one place:
 | `openEnd` or `chain` on the `isStart` dimension | `exposes[station_version].semantics.dimensions[0].typeParams.validityParams.chain: chain describes how a version ends, so it belongs on the isEnd dimension. Move it there, or remove it.` |
 | A column with two sources, such as a `derive` on a column that `sharedColumns` already fills | `exposes[reading].contract.schema[sensor_model]: 2 sources: derive invariant model; sharedColumns of relationship station_on_date. ...` |
 
-The four new members are fields of the 0.7.7 preview. A contract that declares `fluidVersion: "0.7.6"` and uses `lifecycle` fails with `exposes[0].semantics.entities[0]: 'lifecycle' (the life cycle of a versioned entity) is a field of the 0.7.7 preview schema: set the contract's fluidVersion to 0.7.7 to use it`. `openEnd` and `chain` sit inside `validityParams`, and `asOf` on a relationship, which the 0.7.6 schema already reports as preview fields.
+The four new members are fields of schema 0.7.7. A contract that declares `fluidVersion: "0.7.6"` and uses `lifecycle` fails with `exposes[0].semantics.entities[0]: 'lifecycle' (the life cycle of a versioned entity) is a field of the 0.7.7 schema: set the contract's fluidVersion to 0.7.7 to use it`. `openEnd` and `chain` sit inside `validityParams`, and `asOf` on a relationship, which a contract for 0.7.6 already reports as fields of the 0.7.7 schema.
 
 ### Names dbt MetricFlow holds once
 
@@ -722,7 +722,7 @@ What the compiler does, as of 0.18.1:
   [`policy.authz.columnRestrictions`](./governance-policy.md#column-restrictions-policy-authz-columnrestrictions),
   which also rejects the column as a filter key.
 
-Relationships (0.7.7 preview) are returned by the `describe` tool with the rest
+Relationships (schema 0.7.7) are returned by the `describe` tool with the rest
 of the `semantics` block. A relationship that declares `asOf` can be read by `query`:
 name `<relationship>.<column>` as a dimension or a filter key, and the call reads
 the version of the target valid on each row's `asOf` value. See
@@ -826,7 +826,7 @@ A contract with no `semantics` block produces no `semantic_models.yml` at all.
 `entities: 5` in a contract nobody validated, is read as empty, with a
 warning; the generator used to stop with a `TypeError`.
 
-A dimension with `validityParams` (0.7.7 preview) is exported to dbt's
+A dimension with `validityParams` (schema 0.7.7) is exported to dbt's
 type II SCD shape. The two bounds become `validity_params` with `is_start` and
 `is_end`, and the model gets `primary_entity:` naming the natural entity. For
 `customer_history` above, the generated `semantic_models.yml` has:
@@ -915,7 +915,7 @@ expose's `semantics`. What the contract schema cannot hold (window groupings,
 cumulative and conversion metrics, `agg_params` on a contract older than
 0.7.6) is listed in the import report rather than written.
 
-With the 0.7.7 preview, the import also recovers what dbt holds for a type II
+With schema 0.7.7, the import also recovers what dbt holds for a type II
 SCD and for joins:
 
 - **`validity_params`** become `typeParams.validityParams` on the dimension.
@@ -972,13 +972,12 @@ semantic_model:
 - The sidecar is built from the forged logical model (`*.model.json`), not
   from the contract's `semantics` block. Editing `semantics` in the contract
   afterwards does not change it; re-forge to regenerate both.
-- The OSI document's relationships are also written into the contract. With the
-  0.7.7 preview, when both datasets of a relationship are exposes of the
+- The OSI document's relationships are also written into the contract. With schema
+  0.7.7, when both datasets of a relationship are exposes of the
   contract (the `flat` technique, one expose per dataset) and declare its
   columns, `fluid forge data-model` puts it on the from expose's
   `semantics.relationships` 1:1, composite keys included, and sets
-  `fluidVersion: 0.7.7`. A contract with no relationship keeps the stable
-  version.
+  `fluidVersion: 0.7.7`. *(since 0.59.0)* That is the stable default.
 - `--osi-sidecar-format json` writes `*.semantics.osi.json` instead. That is
   the form dbt Core 1.12 and later reads from a project's `OSI/` directory.
 - As of 0.18.1 the sidecar is always written: `--emit-osi-sidecar` is on by

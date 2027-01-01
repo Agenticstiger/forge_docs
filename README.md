@@ -19,8 +19,8 @@ The site is organised the way a reader uses it (get started, tutorials, how-to g
 
 ## Current Versioning
 
-- Current CLI release documented here: `0.58.0`
-- Contract schema: `fluidVersion: 0.7.6` is the stable default; `0.7.7` is an opt-in preview, and `0.8.0-preview.1` is a preview that is not for production
+- Current CLI release documented here: `0.59.0`
+- Contract schema: `fluidVersion: 0.7.7` is the stable default since `0.59.0`, and `0.8.0-preview.1` is a preview that is not for production
 
 Those are different on purpose. `fluid version` reports the installed CLI release, while `fluidVersion` inside a contract selects the contract schema version.
 
