@@ -9,6 +9,12 @@ FLUID is the set of rules a data contract follows. The `fluidVersion` line at th
 contract says which version of the rules. *(since 0.58.0)* `data-product-forge` reads a preview of
 the next one, `0.8.0-preview.1`, when a contract names it.
 
+The preview is out since 1 January 2027. FLUID's own pages say
+[what is new in it](https://open-data-protocol.github.io/fluid/releases/0.8.0-preview.1) and
+[how to take a contract from 0.7.7 to 0.8.0](https://open-data-protocol.github.io/fluid/releases/from-0.7.7-to-0.8.0).
+For an editor or another tool there is
+[the schema](https://open-data-protocol.github.io/fluid/schema/fluid-schema-0.8.0-preview.1.json).
+
 ::: warning A preview is not for production
 A preview is not finished. The next one can be different, also in ways that break your contract.
 Each release of forge-cli reads only the newest preview, and a contract that names an older one is
