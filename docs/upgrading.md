@@ -2899,6 +2899,12 @@ The known issues of 0.58.0 hold here too, except the ones this version repairs.
 - **A JSON number in a column declared as text lands as DuckDB writes the number:** `5.50` as `5.5`,
   `1e3` as `1000.0`, and a number with a fraction keeps its first 17 digits. 0.58.0 stopped such a
   load. Where the form counts, write the value as text in the file, in quotes.
+- **Two DuckDB builds that fill one output can leave rows out without a word.** The next position of
+  an incremental build is the greatest value of the `cursor_field` in the whole file or partitioned
+  table, and that can be the value of the other build. Rows of this build with lower values that
+  come after that do not land, and the run ends with exit code `0`. Every earlier version does this
+  too. Give each of the two builds an output of its own, and bring them together in a SQL build. A
+  BigQuery table that two builds fill is not affected.
 - **A declared date, time or timestamp can land as text when one value does not read as one, such as
   the word `unknown`.** The run ends with exit code `0`. This happens with `schemaPolicy: evolve_all`, and in
   every stream of a build after the first one, also with `schemaPolicy: strict`. In a contract of the
