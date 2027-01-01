@@ -2492,6 +2492,9 @@ Each of the other changes of this release carries an upgrade note in forge-cli's
 read as before. A contract without `fluidVersion` is still refused by `fluid validate`, `plan` and
 `apply`.
 
+The other changes hold in every `fluidVersion`: how files are read, the order of builds, variables
+in SQL, what `fluid validate` only warns of, and Databricks without its state.
+
 ### What the commands write
 
 `fluid init`, `fluid forge`, the templates and blueprints, `fluid market --instantiate`,
@@ -2561,6 +2564,196 @@ Write `fluidVersion: 0.7.6` in the contract. In a contract from `fluid import ai
 `meltano`, also replace `secretRef: env://PASSWORD` with `password: '{{ env.PASSWORD }}'`: with
 `secretRef`, 0.7.6 asks for the same allowlist entry. A later import of the same source keeps both.
 
+### Files are read as what they are
+
+A `duckdb` or `dlt` build that brings in a file with no `reader.format` reads it by the ending of
+its name: `.json`, `.ndjson` and `.jsonl` as JSON, `.parquet` and `.pq` as Parquet, `.csv`, `.tsv`
+and `.txt` as CSV. A `.gz`, `.zst` or `.bz2` after the ending is skipped. Through 0.58.0 such a
+file was read as a CSV, whatever its ending. A `reader.format` in the contract still wins. See
+[The format of a file](./advanced/source-aligned-acquisition.md#the-format-of-a-file).
+
+**This can stop:**
+
+- A `.avro`, `.orc` or `.xlsx` file:
+
+  ```text
+  data/parcels.avro ends in .avro, a format that is not read. Give the source a CSV, JSON or Parquet file, or, if the file holds one of these, name it in source.reader.format (csv, json, ndjson or parquet).
+  ```
+
+  Way out: give a CSV, JSON or Parquet file. If the file holds CSV, write `reader: {format: csv}`.
+- A file with an ending that is not known, such as `.dat`, whose source says
+  `connection.format: json`:
+
+  ```text
+  data/parcels.dat: the name does not say the format, and source.connection.format, which says json, is not read for a file source. Write source.reader.format: json.
+  ```
+
+- A file that holds CSV under a JSON or Parquet name. A `.json` file that holds CSV stops with
+  `Malformed JSON in file "data/parcels.json"`. Way out: write `reader: {format: csv}`.
+- A Parquet file whose own types differ from the declared ones, such as a `double` where the
+  contract says `decimal(12,2)`. The first load stops with `source schema drift detected`. Way out:
+  declare the types the file holds.
+
+A `dlt` build reads a JSON list as rows. One that named `reader: {format: json}` for a list in one
+line wrote the items into the table `_read_jsonl__value`. They are now the rows of `_read_jsonl`,
+and the next run does not fill the old child table.
+
+### Columns are read with the declared types
+
+A contract of 0.7 reads a column of a CSV file, a JSON file or an SQLite table with the type the
+contract declares **where the guessed type would have stopped the run**: a decimal amount, a postal
+code declared `string`, a `double` of whole numbers, an `integer` under `schemaPolicy: strict`, and
+`int64`, `float64`, `uuid` and `json`. Every other column, and every load that worked before, is
+read as before. A contract of the 0.8.0 preview now reads JSON files and SQLite tables with the
+declared types, as it already read CSV files. See
+[Declared column types](./advanced/source-aligned-acquisition.md#declared-column-types).
+
+**This can stop:**
+
+- A value that the declared type would change. Nothing of the stream is written:
+
+  ```text
+  a number with a fraction in a column of whole numbers: data/parcels.csv, data row 2, column 'pieces', declared integer. Nothing of stream 'data/parcels.csv' was written and its position did not move. Correct the value in the file, or declare a type that holds it.
+  ```
+
+- An `incremental_append` to a Parquet file, where an earlier run wrote a column with a guessed
+  type and it is now read with the declared one:
+
+  ```text
+  column 'postcode' is read as VARCHAR, as declared, but the file holds it as BIGINT from an earlier run: appending would change the earlier rows. Nothing was written and the position did not move. Move the file aside and load it again, or declare the column as BIGINT.
+  ```
+
+- In a contract of the 0.8.0 preview, a JSON file or an SQLite table with a value that its declared
+  type does not hold. A masked column there is masked from the text of the value.
+- A JSON file and an SQLite table give a number with a fraction as a double. Where it has more
+  digits than a double holds, for a `decimal(38,2)` column from about 90 trillion on, the load
+  stops. In a JSON file, write such a number as text, in quotes.
+
+Two things do not stop. A decimal with more places than declared is rounded, and the run says how
+many values were:
+
+```text
+duckdb.declared_types.rounded stream=data/parcels.csv: column 'weight', declared decimal(12,2), values rounded: 1. The other places are not kept.
+```
+
+And `schemaPolicy: evolve_all` in a contract of 0.7 still lands the guessed types, now with a warning:
+
+```text
+duckdb.declared_types.not_as_declared stream=data/parcels.csv: column 'postcode' lands as BIGINT, declared string. schemaPolicy evolve_all lands what the source is read as.
+```
+
+### An incremental load with a text cursor
+
+As text, `10` comes before `9`. Where the contract declares the `cursor_field` as text and the
+source holds numbers, or dates that sort another way as text, the load now stops. It ran and left
+rows out:
+
+```text
+the cursor_field 'scan_no' is declared string, but data/parcels.csv holds numbers: as text, 10 comes before 9. A later load would leave rows out. Nothing of stream 'data/parcels.csv' was written and its position did not move. Declare 'scan_no' as a number type, such as bigint.
+```
+
+Way out: declare the cursor with a number type, such as `bigint`, or a date or time type.
+
+Where the source itself holds the numbers as text, such as `"scan_no": "9"` in a JSON file, the
+load goes on as before and warns of the rows it leaves out:
+
+```text
+duckdb.cursor.rows_left_out stream=data/scans.json rows=2: the cursor_field scan_no is text, and as text 10 comes before 9, so these rows with a greater number are not loaded. Read it as a number, or use another cursor_field.
+```
+
+Way out: write the values as numbers in the source, or use another `cursor_field`.
+
+### Builds wait for the builds they name
+
+`fluid apply` follows `builds[].dependencies`. It ran the builds in the order of the contract, also
+after a build they named had failed.
+
+- A build is **skipped** when a build it waits for failed or was not run, with `condition: success`
+  or no condition. It writes nothing, and an older table stays as it is:
+
+  ```text
+  ⏭️  Build 'count_loans' skipped: it waits for build 'clean_loans', which did not succeed.
+  ```
+
+  Way out: repair the failed build. Where the build should run all the same, write
+  `condition: completion`. With `condition: always` it does not wait at all.
+- In `--mode amend-and-build`, the same skip happens when the build it waits for was not run
+  because its script or dbt project is missing. **The apply then exits `1`**, also when other
+  builds ran:
+
+  ```text
+  ❌ 1 build(s) were not run, because a build they wait for was not run. Fix the missing build artifact(s) reported above, write condition: completion where a build should run all the same, or pass --allow-skipped-builds if the skip is expected.
+  ```
+
+  Way out: add the missing script or project, write `condition: completion`, or pass
+  `--allow-skipped-builds`. With that option the waiting build runs, and warns that it reads what
+  is there from an earlier run. A skip that no build waits for still exits `0` when other builds ran.
+- Builds run in **another order** where the contract lists a build before one it waits for.
+- A plain local apply runs SQL builds only. Where one of them waits for a dbt or a Python build, it
+  runs as before and warns:
+
+  ```text
+  Build count_loans waits for fetch_loans, which this apply does not run: it reads what is there from an earlier run. --mode amend-and-build runs both.
+  ```
+
+See [Builds that wait for other builds](./cli/apply.md#builds-that-wait-for-other-builds).
+
+### Variables in the SQL of a plain local apply
+
+A plain local `fluid apply` fills in `{{ env.NAME }}` in the SQL of a build, as
+`--mode amend-and-build` does. It wrote the placeholder into the data and ended with success. A
+saved plan keeps the placeholder, and the value is filled in when the plan is applied.
+
+**This can stop:** the value goes into the SQL as it is. A single apostrophe, as in `King's`, now
+stops the statement:
+
+```text
+Parser Error: unterminated quoted string at or near "' AS branch FROM loans"
+```
+
+Way out: write the apostrophe twice in the value, `King''s`. Look also at a table that an earlier
+plain apply wrote: it can hold the text `{{ env.NAME }}`. Apply again.
+
+### `fluid validate` and what the machine lacks
+
+An unset `DATABRICKS_WAREHOUSE_ID`, a run-as account that the operator has not listed, and a dbt
+`repository` whose folder is not there are now warnings, not errors:
+
+```text
+✅ Valid FLUID contract (schema v0.7.7)
+⚠️  2 warning(s)
+...
+ 1. DATABRICKS_WAREHOUSE_ID is not set. Every Unity Catalog table statement runs on a SQL warehouse, and the warehouse comes from the environment, never the contract. Set DATABRICKS_WAREHOUSE_ID to the id of a SQL warehouse in the workspace DATABRICKS_HOST names (SQL Warehouses > the warehouse > Connection details). Not checked here: what the environment of the apply holds. `fluid plan` and `fluid apply` need it.
+ 2. builds[0] (orders_summary_dbt) repository './dbt_project' holds no dbt_project.yml: there is no such folder (looked from /home/dana/garden). Point repository at the dbt project directory, relative to the contract. Not checked here: the dbt project, which is not beside the contract. `fluid plan` and `fluid apply` need it.
+```
+
+A pipeline that counted on `fluid validate` failing here now passes, also with a mistyped
+`repository`. Way out: run `fluid validate --strict`. `fluid plan`, `fluid apply` and
+`fluid generate iac` refuse these as before. A folder that is there without a `dbt_project.yml`, or
+a path that leaves the workspace, is still an error.
+
+### Databricks: an apply without its earlier state
+
+A new checkout or a rebuilt CI agent starts with no state. `fluid apply` and `fluid plan --tofu` now
+find the dbt job and the owner alert by their names, say which ones, and change those. It made a
+second job and stopped part way at the alert.
+
+**This can stop** where the apply went on before: when this run's identity made several of that name,
+when only another identity made one, when the job lacks the tags of this product and build, when the
+alert was made for another product that watches the same table, or when the workspace does not
+answer. Nothing is changed then, and the message names the ids and the way on. For example:
+
+```text
+the workspace has 2 jobs named 'fluid gold.garden.orders_summary orders_summary_dbt (main.garden)' that this identity made (ids 1001, 1002), and the state of this run holds none of them, so nothing says which one is this contract's. Nothing was changed.
+```
+
+Also, every apply now **deletes** each file in the workspace folder `<test path>/fluid_dq/` of an
+uploaded dbt project that the contract does not write. Move a file that somebody put there by hand
+in the workspace before you apply. Files that the dbt project itself brings along stay.
+
+All messages and ways out are under
+[An apply without its earlier state](./providers/databricks.md#an-apply-without-its-earlier-state).
+
 ### Repaired
 
 In a contract of the 0.8.0 preview, a quality rule whose `selector` is an expression, or names a
@@ -2570,6 +2763,44 @@ column the output does not have, no longer fails `fluid test`. It is reported as
 ```text
  1. exposes[0].contract.dq.rules[1]: rule 'customer_is_named' names 'customer_id IS NOT NULL', which is no column but an expression, and forge-cli does not read expressions there, so fluid test reports it as not checked. Name the column alone, and write a condition over rows as an expression in contract.quality[].
 ```
+
+Also repaired:
+
+- A file of which no row landed is warned of, where the file is not empty:
+  `No row landed from data/parcels.json, which has 3 bytes. If it holds only a header, nothing is missing.`
+- A file with no ending or an unknown one is still read as a CSV, and now warns that its name does
+  not say the format. `source.connection.format` on a file source warns that the format belongs in
+  `source.reader.format`.
+- The run record of a `dlt` build of a file source says how many rows it loaded. It said 0.
+- With DuckDB 1.5.0, an incremental load of a text cursor kept only the first eight characters of
+  its position. It keeps the whole text.
+- A plain local apply reads the new file of a build it waits for, not the one of the last run.
+- An error of such a run, and of `fluid test` and `fluid contract-validation`, shows
+  `{{ env.NAME }}` as the contract writes it, not the value.
+- `fluid validate` notes a `buildId` that names no build, and dependencies that form a cycle.
+- `fluid verify` on Databricks reads the list of jobs to its end. It read the first page only.
+
+### Known issues of 0.59.0
+
+The known issues of 0.58.0 hold here too, except the ones this version repairs.
+
+- **An incremental DuckDB load keeps one position for a build, not one for each environment or
+  place.** A second environment in the same folder, or a new place for the output, gets only the
+  rows that came after the last load, and the run ends with exit code `0`. The same holds for a
+  Meltano build with a Singer target. Earlier versions do this too.
+  - Two environments: load each one from a folder of its own, such as a second checkout.
+  - One environment that gets a new place: delete `.fluid/runs/<product id>/<build id>/cursors/`
+    beside the contract once, before the first load into it. That run reads the whole source. If the
+    new output has some rows already, empty it first, or they are there twice.
+- **A whole number above 2^53 can still change without a word where DuckDB reads its column as a
+  double:** in a JSON file when one number of the column is above 2^63, and in an SQLite column of
+  the table type `NUMERIC`. Write such numbers as text in the file.
+- **A column that a folder names, such as `year=2026/`, and that DuckDB reads as a number or a date
+  keeps that type,** also where the contract declares text.
+- **A plain local apply does not fill in `{{ env.NAME }}` in
+  `properties.parameters.inputs[].path`.** The run stops with
+  `Input file not found: data/{{ env.BRANCH_NAME }}.csv`. Use `--mode amend-and-build`, which fills
+  it in.
 
 ## Changes in 0.58.0
 
@@ -2849,7 +3080,8 @@ The known issues of 0.57.0 hold here too, except those this version repairs.
 - **In a contract of the FLUID 0.8.0 preview, an incremental load of a CSV file can leave out rows
   when its `cursor_field` is declared `string` and holds numbers.** The position is compared as
   text, and as text `10` comes before `9`. The run ends with exit code 0 and says nothing. Declare
-  the cursor with the type it holds, `integer` or `bigint`. *(DuckDB builds, 0.58.0 and 0.59.0)*
+  the cursor with the type it holds, `integer` or `bigint`. *(DuckDB builds, 0.58.0)* Repaired in
+  0.59.0. For a source that holds the numbers as text, 0.59.0 warns and counts the rows.
 - **A `duckdb` build that brings in a CSV file of a 0.7 contract, or a JSON file, uses the types
   DuckDB guesses, not those the contract declares.** The first load then stops with
   `source schema drift detected` for a `decimal(12,2)` amount, for a postal code declared `string`
@@ -2858,11 +3090,12 @@ The known issues of 0.57.0 hold here too, except those this version repairs.
   you can also read every column as text, with `reader.options.all_varchar: true` in `source`, and
   declare each one as `string`. Then a column of numbers cannot be the `cursor_field` of an
   incremental load: as text, `10` comes before `9`, and the next load leaves rows out. A CSV file
-  of a 0.8.0 contract is read with the declared types, a JSON file not yet.
+  of a 0.8.0 contract is read with the declared types, a JSON file not. Repaired in 0.59.0.
 - **A JSON file is read as a CSV when the source names no `reader.format`.** The columns are named
   after pieces of the JSON text and no usable row lands, while `fluid apply` and `fluid verify`
   exit `0`. `fluid verify --strict` and `fluid test` exit `1`. 0.57.0 does this too. Write
-  `reader: {format: json}` in `source`, or `ndjson` for one document in each line.
+  `reader: {format: json}` in `source`, or `ndjson` for one document in each line. Repaired in
+  0.59.0.
 - **A `dlt` build that names no `dataset_name` lands its rows in the dataset `fluid_acquire`,** in
   a table named after dlt's resource, not in the table its output names, and `fluid apply`,
   `fluid verify` and `fluid test` end with success. 0.57.0 does this too. Name the dataset in

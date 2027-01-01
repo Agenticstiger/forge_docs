@@ -1273,6 +1273,86 @@ Each refusal names the build and the fix. These are from `fluid validate` on a c
 
 Removing a job, an uploaded file or a folder from the contract needs no `--allow-data-loss`, since no table data is lost. The job's run history goes with the job, and the apply says so.
 
+### An apply without its earlier state
+
+*(since 0.59.0)* A schema, a table, a grant or a tag has a name the contract gives, so a new
+checkout or a rebuilt CI agent adopts it. A job and an alert have an id that the workspace gave, and
+only the state held it. `fluid apply` and `fluid plan --tofu` now look for both by their
+[names](#object-names-and-two-deployments), but only for what the state does not hold. An apply
+that has its state looks for neither.
+
+| In the workspace | What the apply does |
+| --- | --- |
+| No job or alert of that name | Creates it. |
+| One, made by the identity of this run | Takes it over and says so. The plan shows what the contract changes on it. A job also has to carry the tags `fluid_product` and `fluid_build` of this product and build. An alert has to name this product in its summary. |
+| Several that this identity made | Stops. |
+| Only one or more that another identity made | Stops. |
+| The list cannot be read | Stops. |
+
+A stop comes before anything is imported or changed. The line for an object taken over is
+`found again: job '<name>' (id <id>), made by an earlier apply`. Jobs or alerts of the same name
+that another identity made, beside your own, are left as they are, and the run names their ids.
+
+The messages, with made-up names and ids. The alert messages have the same form as the job
+messages.
+
+`databricks-job-several`:
+
+```text
+the workspace has 2 jobs named 'fluid gold.garden.orders_summary orders_summary_dbt (main.garden)' that this identity made (ids 1001, 1002), and the state of this run holds none of them, so nothing says which one is this contract's. Nothing was changed.
+```
+
+Way out: delete the jobs you do not need in the workspace, keep one, and run `fluid apply` again.
+Or run it with the state that made one of them.
+
+`databricks-job-of-another-identity`:
+
+```text
+the workspace has the job 'fluid gold.garden.orders_summary orders_summary_dbt (main.garden)' already, made by another identity (id 1001 of ci@garden.example.com), and this run is dana@garden.example.com. Whoever made it can go on changing it, so it is not taken over, and a second job of that name could not be told from it. Nothing was changed.
+```
+
+Way out: run `fluid apply` as the identity that made it, or with the state that holds it. Or delete
+that job and run `fluid apply` again. Its run history goes with it. A hand-over from one identity
+to another needs the state.
+
+`databricks-job-of-another`:
+
+```text
+the workspace has a job named 'fluid gold.garden.orders_summary orders_summary_dbt (main.garden)' (id 1001) that is not this build's: it does not carry its tags fluid_product and fluid_build. A second job of that name could not be told from it. Nothing was changed.
+```
+
+Way out: rename or delete that job, then run `fluid apply` again.
+
+`databricks-alert-of-another`, when two products watch one table:
+
+```text
+the workspace has the alert 'fluid main.garden.orders_summary data quality' (id 9b2c) already, and it was made for the product 'gold.garden.orders_daily', not for 'gold.garden.orders_summary'. Two products that watch one table would take it from each other at every apply. Nothing was changed.
+```
+
+Way out: let one product watch the table: set `contract.dq.monitoring.enabled: false` on the expose
+of the other, and apply that one first. Or, if no product needs the alert any more, delete it in
+the workspace and run `fluid apply` again.
+
+`databricks-lookup-failed`:
+
+```text
+could not look in the workspace for job 'fluid gold.garden.orders_summary orders_summary_dbt (main.garden)': PERMISSION_DENIED: not allowed. An earlier apply may have made it, and applying now could make a second one. Nothing was changed.
+```
+
+Way out: let the identity of the run list the jobs and alerts of the workspace, then run
+`fluid apply` again.
+
+**Old tests of rules.** A test of a rule that the contract no longer has was only in the lost
+state, and `dbt build` went on running it. After every apply, each file in
+`<test path>/fluid_dq/` of the uploaded project that the contract does not write is deleted, and
+the run names it. forge-cli makes that folder, so a file that somebody put there by hand in the
+workspace goes too. Files that the dbt project itself brings along stay. `--mode dry-run` names the
+files and deletes none. A project from a Git URL is not touched.
+
+The look-up by name and the removal of old test files need `data-product-forge[databricks]`. Without
+it, a run that would look for a job or an alert says so and goes on as before, and no file is
+deleted.
+
 ### The keys task
 
 *(since 0.30.0, [forge-cli #860](https://github.com/Agenticstiger/forge-cli/pull/860))*
@@ -2345,7 +2425,7 @@ fluid apply capacity/contract.fluid.yaml --mode amend-and-build --yes
 fluid verify capacity/contract.fluid.yaml
 ```
 
-`DATABRICKS_WAREHOUSE_ID` is needed for a product whose only table is a pipeline's too: `fluid validate` refuses any Databricks contract without it. Between the two applies, the live run loaded four sites into the upstream, two of them bad:
+`DATABRICKS_WAREHOUSE_ID` is needed for a product whose only table is a pipeline's too: `fluid plan` and `fluid apply` refuse any Databricks contract without it, and `fluid validate` warns *(since 0.59.0; through 0.58.0 it refused too)*. Between the two applies, the live run loaded four sites into the upstream, two of them bad:
 
 ```sql
 INSERT INTO fluid_iactest_ldp.bronze_sites.sites VALUES
@@ -2543,7 +2623,7 @@ It keeps every other profile, writes the file back owner-only (`0600`) and never
 ## Limitations
 
 - **No live drift check in `fluid diff` through 0.44.0.** *(since 0.45.0, [forge-cli #1171](https://github.com/Agenticstiger/forge-cli/pull/1171))* `fluid diff` now reads the table's columns. Use `fluid verify` for the rest of what the table must hold, such as its nullability, governance tags, masks and retention.
-- **Jobs are not adopted.** A job's import id is a job id, which neither the contract nor `tofu` can look up by name. An apply that lost its state creates a second job. `fluid verify` flags the duplicate; delete the extra one.
+- **Jobs and alerts are taken over by name, and only by the identity that made them.** *(since 0.59.0)* Through 0.58.0 an apply that lost its state made a second job. See [An apply without its earlier state](#an-apply-without-its-earlier-state).
 - **Shared schemas.** A schema shared between products needs the packaging modes, which are refused for Databricks for now.
 - **dbt rebuild drops `NOT NULL`** unless the model declares it (above).
 - *(since 0.30.0, [forge-cli #871](https://github.com/Agenticstiger/forge-cli/pull/871))* **A failing rule does not stop the write.** The contract rules run as dbt tests after the model has replaced its table. A rule of severity `critical` or `error` fails the run and skips the models below it, and the table keeps what the model wrote. A build run from a Git URL cannot run the rules at all (see [Contract rules as dbt tests](#contract-rules-as-dbt-tests)).
@@ -2575,4 +2655,6 @@ The full matrix is in `HONESTLY_TESTED.md` in forge-cli. In short:
 
 *([forge-cli #873](https://github.com/Agenticstiger/forge-cli/pull/873), since 0.30.0)* A schema the contract stops using: 14 tests of the rules against the stand-in, 24 of the engine with `tofu` stubbed, and 2 through the real `fluid` CLI and `tofu` against the stand-in, in which a table with a metric view, a mask and a row filter moves to another schema, and a schema's last expose is removed. Not proven live: that the provider destroys the table before its schema and Unity Catalog then deletes the schema once its functions are dropped. A live run on 2026-11-03 measured only that Unity Catalog does not delete a schema that holds a function.
 
-Not proven live: a Git source, profile or OAuth auth, a run-as service principal, table adoption, a larger project, and re-adopting a job after lost state. *(since 0.30.0, [forge-cli #861](https://github.com/Agenticstiger/forge-cli/pull/861))* Nor are the reason line of a queued run and a run queued for the workspace's limit. *(since 0.30.0, [forge-cli #872](https://github.com/Agenticstiger/forge-cli/pull/872))* Nor, for a Lakeflow pipeline, are `replace-and-build`, a continuous pipeline, a table that exists outside its pipeline, a grant to a real group, a steward's tag, a tag list longer than one page, and a failing `critical` rule with today's output (one ran live on 2026-11-12, before the record was cut).
+*(since 0.59.0)* An apply without its earlier state: 53 unit tests, 9 tests through the real `fluid` CLI and `tofu` against the stand-in, and one manual run on a real workspace on 2027-01-01, with six cases: the state lost with a rule changed and with nothing changed, two jobs of one name, a job made by hand, a second product that watches the same table, and a dry run. Where the apply went through, the second plan was empty. Everything the run created was removed afterwards.
+
+Not proven live: a Git source, profile or OAuth auth, a run-as service principal, table adoption, and a larger project. *(since 0.30.0, [forge-cli #861](https://github.com/Agenticstiger/forge-cli/pull/861))* Nor are the reason line of a queued run and a run queued for the workspace's limit. *(since 0.30.0, [forge-cli #872](https://github.com/Agenticstiger/forge-cli/pull/872))* Nor, for a Lakeflow pipeline, are `replace-and-build`, a continuous pipeline, a table that exists outside its pipeline, a grant to a real group, a steward's tag, a tag list longer than one page, and a failing `critical` rule with today's output (one ran live on 2026-11-12, before the record was cut).

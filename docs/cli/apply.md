@@ -102,6 +102,80 @@ fluid apply runtime/plan.json --no-verify-plan-binding --yes
 fluid apply contract.fluid.yaml --no-verify-federation --yes
 ```
 
+### Builds that wait for other builds
+
+*(since 0.59.0)* A build runs when the builds in its `dependencies` have ended and their files are
+written. It ran in the order of the contract before.
+
+| `condition` | The build |
+| --- | --- |
+| `success`, or none | is skipped when a build it names failed or was not run. It writes nothing, and an older table stays as it is. |
+| `completion` | runs when the other build has ended. |
+| `always` | does not wait. |
+
+```yaml
+builds:
+  - id: count_loans
+    pattern: embedded-logic
+    engine: sql
+    dependencies:
+      - buildId: clean_loans
+    # ...
+  - id: clean_loans
+    # ...
+```
+
+Here `clean_loans` runs first. When it fails, `fluid apply` says:
+
+```text
+⏭️  Build 'count_loans' skipped: it waits for build 'clean_loans', which did not succeed.
+```
+
+**A build that was not run** (`--mode amend-and-build`). A build whose script or dbt project is
+missing is not run, and a build that waits for it (`success`, or none) is skipped too. The apply
+then exits `1`, also when other builds ran:
+
+```text
+⏭️  Build 'count_loans' skipped: it waits for build 'fetch_loans', which did not succeed.
+...
+❌ 1 build(s) were not run, because a build they wait for was not run. Fix the missing build artifact(s) reported above, write condition: completion where a build should run all the same, or pass --allow-skipped-builds if the skip is expected.
+```
+
+Way out: add the missing script or project, write `condition: completion`, or pass
+`--allow-skipped-builds`. With that option a build that was not run holds no other one up: the
+waiting build runs, and the run says:
+
+```text
+⚠️  Build 'count_loans' waits for build 'fetch_loans', which was not run here: it reads what is there from an earlier run.
+```
+
+A skip that no build waits for still exits `0` when other builds ran.
+
+This holds for a plain local apply and for `--mode amend-and-build`. With `--build-id` only that
+build runs and nothing is waited for. A plain local apply runs SQL builds only: where one waits for
+a dbt or a Python build, it runs and warns:
+
+```text
+Build count_loans waits for fetch_loans, which this apply does not run: it reads what is there from an earlier run. --mode amend-and-build runs both.
+```
+
+A `buildId` that names no build, and dependencies that form a cycle, are passed over;
+[`fluid validate`](./validate.md#validation-notes) notes them.
+
+### Variables in build SQL
+
+*(since 0.59.0)* A plain local `fluid apply` fills in `{{ env.NAME }}` in the SQL of a build, as
+`--mode amend-and-build` does. A saved plan keeps the placeholder, and the value is filled in when
+the plan is applied. The value goes into the SQL as it is, so write an apostrophe in it twice, as
+in SQL. An error shows `{{ env.NAME }}` and not the value:
+
+```text
+Conversion Error: Could not convert string '{{ env.MAX_DAYS }}' to INT32
+```
+
+A plain local apply does not fill in `{{ env.NAME }}` in `properties.parameters.inputs[].path`:
+it stops with `Input file not found`. Use `--mode amend-and-build`, which fills it in.
+
 ## Which engine runs
 
 `fluid apply` picks its engine from the contract's provider.
@@ -1288,7 +1362,7 @@ Options marked *native* are read only by the native engine. As of 0.18.1 the Ope
 | `--backup-state` | off | Accepted. Nothing in 0.18.1 reads it. |
 | `--validate-dependencies` | off | Accepted. Nothing in 0.18.1 reads it. |
 | `--force-pattern-drift` | off | Override apply-time plugin hooks that detect drift (for example a scaffold-bundle digest mismatch). Use with care: drift normally means the inputs have changed and a fresh generate is needed. |
-| `--allow-skipped-builds` | off | Exit 0 from a build-augmented mode even when every build was skipped (missing dbt project or driver script). Without this the apply exits 1, because DDL-only success on an empty table is a broken deployment reported green. *(since 0.58.0)* In a contract of the FLUID 0.8.0 preview one build that names nothing to run, and that no other tool runs, is enough for exit 1, also when other builds ran; this option passes it. |
+| `--allow-skipped-builds` | off | Exit 0 from a build-augmented mode even when every build was skipped (missing dbt project or driver script). Without this the apply exits 1, because DDL-only success on an empty table is a broken deployment reported green. *(since 0.58.0)* In a contract of the FLUID 0.8.0 preview one build that names nothing to run, and that no other tool runs, is enough for exit 1, also when other builds ran; this option passes it. *(since 0.59.0)* A build that waits for one that was not run also makes the apply exit 1, even when other builds ran; with this option it runs instead. See [Builds that wait for other builds](#builds-that-wait-for-other-builds). |
 | `--warehouse NAME` | none | *(since 0.56.0, [forge-cli #1595](https://github.com/Agenticstiger/forge-cli/pull/1595))* Run the Snowflake builds of a build-augmented mode on `NAME`. See [The `--warehouse` flag](./compute.md#the-warehouse-flag). |
 | `--adopt-tables` | off | *(since 0.37.0)* Take over existing Glue tables that match the contract. Without it, an existing table forge did not make for this product is refused. See [Adopting existing Glue tables](#adopting-existing-glue-tables-since-0-37-0). *(since 0.54.0, [forge-cli #1472](https://github.com/Agenticstiger/forge-cli/pull/1472), [forge-cli #1484](https://github.com/Agenticstiger/forge-cli/pull/1484))* On Snowflake it takes over existing objects the contract names that are not marked for the product: see [Taking over an existing object](../providers/snowflake.md#taking-over-an-existing-object). |
 

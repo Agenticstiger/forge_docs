@@ -105,6 +105,25 @@ With `--format json` the entries are in `consistency` and in `advice`. `--spec-o
 
 A column `type` has to read as one data type. `int, extra int` is refused before anything is written, nested columns included. On a local file the type also has to be one that DuckDB has: `bananas` is refused, as the clouds refuse a type their tables cannot hold. `--spec-only` accepts both.
 
+## What the machine lacks
+
+*(since 0.59.0)* A contract is not wrong because this machine lacks something. These are warnings,
+with codes of their own in `--format json`:
+
+| Code | Found |
+| --- | --- |
+| `ERR_CONTRACT_DATABRICKS_ENVIRONMENT` | `DATABRICKS_WAREHOUSE_ID` is not set, or a run-as account is not in `FLUID_DATABRICKS_RUN_AS_ALLOWLIST` |
+| `ERR_CONTRACT_DBT_PROJECT_NOT_CHECKED` | The folder that a dbt build's `repository` names is not there |
+
+```text
+ 1. DATABRICKS_WAREHOUSE_ID is not set. Every Unity Catalog table statement runs on a SQL warehouse, and the warehouse comes from the environment, never the contract. Set DATABRICKS_WAREHOUSE_ID to the id of a SQL warehouse in the workspace DATABRICKS_HOST names (SQL Warehouses > the warehouse > Connection details). Not checked here: what the environment of the apply holds. `fluid plan` and `fluid apply` need it.
+ 2. builds[0] (orders_summary_dbt) repository './dbt_project' holds no dbt_project.yml: there is no such folder (looked from /home/dana/garden). Point repository at the dbt project directory, relative to the contract. Not checked here: the dbt project, which is not beside the contract. `fluid plan` and `fluid apply` need it.
+```
+
+`fluid validate --strict` fails on them. `fluid plan`, `fluid apply` and `fluid generate iac` refuse
+them, as before. A folder that is there without a `dbt_project.yml`, and a path that leaves the
+workspace, stay errors. [`--spec-only`](#only-the-rules-of-fluid) asks nothing of the machine.
+
 ## Names are taken as written
 
 *(since 0.58.0)* FLUID 0.8.0 takes any name for a platform, format, engine, orchestrator, language or catalog, exactly as it is written. Forge falls back to no default for one it does not know: `GCP` is not `gcp`, and `kafka` is not `kafka_topic`. The message names the place, the names Forge knows there and the likely one:
@@ -141,7 +160,7 @@ A `quality[]` rule of a 0.8.0 contract on AWS or Snowflake gets a note too, sinc
 
 *(since 0.30.1, [forge-cli #876](https://github.com/Agenticstiger/forge-cli/pull/876))*
 
-A note is a finding that asks nothing of you. For example, a Databricks table that a dbt build writes keeps the comments dbt sets, so a contract that describes it gets a note saying `fluid apply` sets none. Other checks add notes too, such as the partition-registration note on a partitioned Glue table. The text output prints notes in their own section, after the warnings (here with `DATABRICKS_WAREHOUSE_ID` set; without it the contract is invalid):
+A note is a finding that asks nothing of you. For example, a Databricks table that a dbt build writes keeps the comments dbt sets, so a contract that describes it gets a note saying `fluid apply` sets none. Other checks add notes too, such as the partition-registration note on a partitioned Glue table. The text output prints notes in their own section, after the warnings (here with `DATABRICKS_WAREHOUSE_ID` set; without it the output also has [a warning](#what-the-machine-lacks)):
 
 ```text
 ✅ Valid FLUID contract (schema v0.7.5)
@@ -154,6 +173,12 @@ Validation Notes:
 
 - A note is not a warning. The `⚠️  N warning(s)` line does not count it, and `--strict` ignores it: the run above exits `0` under `--strict`, where a warning would exit `1`.
 - `--quiet` prints errors only, so it prints no notes.
+- *(since 0.59.0)* A `builds[].dependencies` entry that names no build, and dependencies that form a cycle, are notes. The exit code stays, and `fluid apply` passes these entries over:
+
+  ```text
+   1. builds[].dependencies: build 'count_loans' names 'clean_loan', which is no build. These entries are passed over, and the builds they name run in the order of the contract.
+  ```
+
 - *(since 0.57.0)* A DuckDB build gets a note for each quality gate it does not check (`ERR_CONTRACT_QUALITY_GATE_UNCHECKED`), and a Meltano build whose incremental mode reads the whole source gets one too. A DuckDB build in `incremental_dedup` or `incremental_merge` is an error (`ERR_CONTRACT_WRITE_MODE`).
 - *(since 0.57.0)* A `dq` rule that `fluid test` will report as [not checked](./test.md#rules-that-are-not-checked) gets a note:
 
@@ -1076,6 +1101,7 @@ Each of the other checks has one code, whatever its message says:
 | `ERR_CONTRACT_GCP_BINDING` | [GCP binding checks](#gcp-binding-checks-since-0-15-0) |
 | `ERR_CONTRACT_CONFLUENT_BINDING` | A Confluent Tableflow binding |
 | `ERR_CONTRACT_DATABRICKS_BINDING` | A Databricks binding |
+| `ERR_CONTRACT_DATABRICKS_ENVIRONMENT`, `ERR_CONTRACT_DBT_PROJECT_NOT_CHECKED` | *(since 0.59.0)* Warnings for [what the machine lacks](#what-the-machine-lacks) |
 | `ERR_CONTRACT_DBT_COLUMN_TYPE` | *(since 0.45.0, [forge-cli #1187](https://github.com/Agenticstiger/forge-cli/pull/1187))* A column of a dbt build whose type the build's adapter has no native type for ([Column types in a dbt project](./generate.md#column-types-in-a-dbt-project)) |
 | `ERR_CONTRACT_DBT_RUNTIME_PLATFORM` | *(since 0.45.0, [forge-cli #1187](https://github.com/Agenticstiger/forge-cli/pull/1187))* A dbt build that writes a Databricks table and sets no `execution.runtime.platform` ([dbt builds as jobs](../providers/databricks.md#dbt-builds-as-jobs)) |
 | `ERR_CONTRACT_DQ_RULE_NOT_EXECUTED` | *(since 0.46.0, [forge-cli #1240](https://github.com/Agenticstiger/forge-cli/pull/1240))* A data quality rule that `fluid test` reports as not executed whatever the data holds: a uniqueness rule that lists a column twice, leaves a name empty or names a column the expose does not declare, or a freshness rule that lists several columns ([Uniqueness over several columns](./test.md#uniqueness-over-several-columns)). *(since 0.47.0, [forge-cli #1244](https://github.com/Agenticstiger/forge-cli/pull/1244))* Also an `anomaly_detection` rule over several columns, and an `accuracy` rule, or an `anomaly_detection` rule over one column, over a column the schema declares as text, date, time, timestamp, boolean or binary, or with an empty element, or a part that is not a plain column name, in its list ([Rules that are not executed](./test.md#rules-that-are-not-executed)). A warning for a rule of severity `error` or `critical`, and a note for `warn` or `info` |
