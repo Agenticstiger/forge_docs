@@ -1523,8 +1523,9 @@ as declared, in all three.
 A value that the declared type would change stops the stream, such as a number too large for the
 type, a word in a column of numbers, or a whole number that a `double` does not hold exactly. So
 does `3.7` in a column of whole numbers in the 0.8.0 preview. In a contract before 0.8 such a column
-lands as `DOUBLE`, with the fraction, unless `schemaPolicy` is `strict`. Nothing of a stopped stream
-is written, and the message shows no value:
+lands as `DOUBLE`, with the fraction, unless `schemaPolicy` is `strict`. Where the fraction comes
+late in the file, it is rounded: see [the known issues](../upgrading.md#known-issues-of-0-59-0).
+Nothing of a stopped stream is written, and the message shows no value:
 
 ```text
 a value does not fit its declared type: data/parcels.csv, line 2, column 'pieces', declared integer. Nothing of stream 'data/parcels.csv' was written and its position did not move. Correct the value in the file, or declare a type that holds it.

@@ -2799,6 +2799,12 @@ The known issues of 0.58.0 hold here too, except the ones this version repairs.
   - One environment that gets a new place: delete `.fluid/runs/<product id>/<build id>/cursors/`
     beside the contract once, before the first load into it. That run reads the whole source. If the
     new output has some rows already, empty it first, or they are there twice.
+- **In a contract before FLUID 0.8, a number with a fraction that comes late is rounded without a
+  word in a column of whole numbers.** DuckDB takes the type from the first 20,480 rows of a CSV or
+  JSON file, and from the first 32 files of a JSON pattern. A later `3.7` in a column declared
+  `integer` then lands as `4`, and the run ends with exit code `0`. Earlier versions do this too.
+  Where fractions can come, declare the column `double` or `decimal(12,2)`. `schemaPolicy: strict`
+  stops such a load. A contract of the 0.8.0 preview stops it too.
 - **A whole number above 2^53 can still change without a word where DuckDB reads its column as a
   double:** in a JSON file when one number of the column is above 2^63, and in an SQLite column of
   the table type `NUMERIC`. Write such numbers as text in the file.
