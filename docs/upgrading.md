@@ -2799,6 +2799,11 @@ The known issues of 0.58.0 hold here too, except the ones this version repairs.
   - One environment that gets a new place: delete `.fluid/runs/<product id>/<build id>/cursors/`
     beside the contract once, before the first load into it. That run reads the whole source. If the
     new output has some rows already, empty it first, or they are there twice.
+- **An incremental DuckDB load adds every row again where no position is kept.** The position is in
+  the folder `.fluid` beside the contract. After a full refresh, or in a pipeline that does not keep
+  that folder, the next `incremental_append` reads the whole source and adds it to the rows that are
+  there. The run ends with exit code `0` and says nothing. Earlier versions do this too. Keep the
+  folder `.fluid` between the runs, or empty the output before such a run.
 - **In a contract before FLUID 0.8, a number with a fraction that comes late is rounded without a
   word in a column of whole numbers.** DuckDB takes the type from the first 20,480 rows of a CSV or
   JSON file, and from the first 32 files of a JSON pattern. A later `3.7` in a column declared
