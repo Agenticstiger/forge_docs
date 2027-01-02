@@ -286,6 +286,41 @@ The DuckDB runner applies the same rules when it lands data, and refuses what it
 - The run record carries a `masking` section only when masked output was written, for every masking strategy. *(since 0.47.0, [forge-cli #1249](https://github.com/Agenticstiger/forge-cli/pull/1249))* It is recorded once a stream's masked write, or a masked dead-letter row, has landed, whatever a later step makes of the stream. Through 0.46.0 a stream whose masked file was written and that then failed (the cursor could not be saved, say) counted as not written and left the section out. A landing refused before anything was written still records no `masking` section.
 - A local, non-partitioned file is written to a hidden temporary file, `.<file>.<token>.fluid-append`, beside the target and renamed over it, so a failed write leaves the previous file whole. A run killed during a full refresh leaves a hidden `.<file>.<run>.fluid-append` beside the target: delete it. A later incremental append removes such a file once it is a day old; in 0.46.0 a full refresh does not. *(since 0.47.0, [forge-cli #1249](https://github.com/Agenticstiger/forge-cli/pull/1249))* A full refresh removes such a file once it is a day old too. A temp younger than a day is kept, since a run still writing may own it. Only a regular file of that exact name shape beside this target is removed: another target's temp, a symbolic link, a directory and a file of another shape are left as they are. A landing path that is a symbolic link is replaced by a regular file, and the file the link pointed to is left as it was.
 
+## Keys that differ only in case
+
+*(since 0.60.0, not released yet)* Where the contract masks or restricts a column, keys of a source that
+differ only in case are one column, for contracts of every version. A `duckdb` build takes the first one
+and leaves the others out: of `mail` and `Mail` in the records of a JSON source, in the header of a CSV
+file, in a Parquet file or in a Postgres table, `mail` lands. This holds for the rules of every output of
+the build, and for the rows that a quality gate rejects. A name that a header has twice counts as well.
+DuckDB calls the second one `Mail_1`:
+
+```text
+duckdb.columns.another_spelling stream=members column 'Mail_1': left out. It is another spelling of a column that the contract masks or restricts, or cannot be told from one. Keys that differ only in case are one column, of which the first one is taken. Write the key in one way in the source, or give this column a rule of its own.
+```
+
+A source can have a column of that name too, which lands: the build asks each header, each schema or
+every record for it, and where that cannot be read, leaves the column out and names it. `Mail_1` also
+lands where the contract gives it a rule of its own.
+
+Where each record lands as a whole in a column `json`, such as with more than 200 keys, and the contract
+has no rule for that column, the keys that it masks or restricts are left out of it, in any spelling:
+
+```text
+duckdb.json.keys_left_out stream=members: a record lands in one column 'json', without the keys that the contract masks or restricts.
+```
+
+A record that is no object and holds such a key, such as in a list, stops the load. A mask still needs a
+column of its name.
+
+An incremental load adds rows to a file as it is. Where the file has a column from an earlier run that
+can be another spelling, the run says so. A run with `mode: full_refresh` writes the file without it.
+Partitions, tables, files in a bucket and the keys inside of a column `json` are not looked at for it.
+
+```text
+duckdb.columns.stay_in_the_file stream=members column 'mail_1': the file has it from an earlier run and keeps it. It can be another spelling of a column that the contract masks or restricts. A run with mode full_refresh writes the file without it.
+```
+
 ## What a distortion refuses
 
 A distortion refuses, before any write, what it cannot keep safe:
