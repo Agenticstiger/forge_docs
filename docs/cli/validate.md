@@ -73,7 +73,7 @@ Use it to ask whether a contract is right by FLUID. To build or apply a contract
 | **Not valid** | The schema's result, as before. A part that 0.8.0 does not have is one. | `1` |
 | **Not consistent** | What the schema cannot state: two outputs or two builds with one id, a build that names an output the contract does not have, a `requiredExtensions` entry that nothing uses, and an extension that stands in for a missing contract or `sql` without being required. | `1` |
 | **Advice** | The contract is valid. It may not say what you meant: a name that is not in the register, or a password written in `connection.password`. | Unchanged, also with `--strict` |
-| **Valid, but not for Forge** | FLUID accepts the contract and only Forge refuses it: a name it does not know, a `requiredExtensions` entry, a column type or a location field that it cannot use. `--spec-only` passes it. | `1` |
+| **Valid, but not for Forge** | FLUID accepts the contract and only Forge refuses it: a name it does not know, a `requiredExtensions` entry for an extension it does not read, a column type or a location field that it cannot use. `--spec-only` passes it. | `1` |
 
 ```text
 ❌ Not consistent FLUID contract (1 error(s)) (schema v0.8.0-preview.1)
@@ -372,7 +372,7 @@ A failure prints a stable `[ERR_<EVENT>]` slug, such as `[ERR_VERSION_BELOW_MINI
 | `--schema-version VERSION` | Validate against this schema version, for example `0.7.6`, instead of the version the contract declares. With `--fragment`, the version to check the fragment against. A value that is not a version stops the run with `invalid_schema_version`. See [Schema version flags](#schema-version-flags). |
 | `--min-version CONSTRAINT` | Fail with exit `2` when the schema version does not satisfy the constraint, for example `'>=0.7.5'`. A value that is not a constraint stops the run with `invalid_min_version` (exit `1`). |
 | `--max-version CONSTRAINT` | Fail with exit `2` when the schema version does not satisfy the constraint, for example `'<0.7.7'`. A value that is not a constraint stops the run with `invalid_max_version` (exit `1`). |
-| `--strict` | Treat warnings as errors. |
+| `--strict` | Treat warnings as errors. *(since 0.60.0)* Among them is [a reader option that nothing reads](../advanced/source-aligned-acquisition.md#reader-options-that-nothing-reads). |
 | `--spec-only` | *(since 0.57.0)* Check only the rules of FLUID. See [Only the rules of FLUID](#only-the-rules-of-fluid). |
 | `--offline` | Use only cached or bundled schemas. |
 | `--force-refresh` | Refresh cached schemas. |
@@ -426,7 +426,7 @@ Through 0.55.0 the workspace form ran the schema check only, and it ignored `--r
 | --- | --- |
 | `--env dev`, no `dev` overlay | An `overlay_base_env` notice. `dev` is the base by convention, so validation continues on the base contract. |
 | `--env gcp`, no `gcp` overlay, and the contract has overlay files or names environments in its `environments` block, `gcp` not among them | *(since 0.56.0, [forge-cli #1523](https://github.com/Agenticstiger/forge-cli/pull/1523))* A warning finding, `ERR_CONTRACT_OVERLAY_MISSING` (`overlay_not_found`), naming the overlays that exist. The result is for the **base** contract. `--strict` fails on it. |
-| `--env gcp`, no `gcp` overlay, and the contract's `environments` block names `gcp` | An `overlay_not_found` log line that says forge-cli applies nothing from that block. The run passes on the base contract, also with `--strict`. |
+| `--env gcp`, no `gcp` overlay, and the contract's `environments` block names `gcp` | An `overlay_not_found` log line that says forge-cli applies nothing from that block. The run passes on the base contract, also with `--strict`. *(since 0.60.0)* From FLUID 0.8 on the [entry is applied](../concepts/environments-and-overlays.md#the-environments-block) instead. |
 | `--env gcp`, and the contract has no overlay files and no `environments` block | An `overlay_not_found` log line that says `--env` changes nothing in the contract. The run passes on the base contract, also with `--strict`. |
 | `--env gcp`, no overlay, and `fluid.workspace.yaml` lists `gcp` under `expected-environments` for this product | The command fails with exit `1`. |
 
@@ -630,7 +630,7 @@ The fields that need `0.7.6` include `lifecycle.expire`, `binding.encryption.kms
 
 ### A version this CLI does not know
 
-*(since 0.57.0)* A `fluidVersion` of 0.7 or later that has no bundled schema, such as `"0.7"`, `"0.7.0"` or `0.8.0`, and any `requiredExtensions` entry, stop every command that would act on the contract with `ERR_CONTRACT_VERSION_UNKNOWN` or `ERR_CONTRACT_REQUIRED_EXTENSION_UNKNOWN` and exit `1`. Nothing is built, published, served, granted or deleted. That holds for `verify`, `test`, `contract-tests`, `contract-validation`, `privacy-audit` and `policy check` too; `fluid diff --baseline` exits `2`. A downloaded schema of that version does not change it. `fluid test` and `fluid contract-validation` report it under `contract_load_failed`.
+*(since 0.57.0)* A `fluidVersion` of 0.7 or later that has no bundled schema, such as `"0.7"`, `"0.7.0"` or `0.8.0`, and any `requiredExtensions` entry that this version does not know *(since 0.60.0, it reads all [ten extensions of Forge](../advanced/forge-extensions.md))*, stop every command that would act on the contract with `ERR_CONTRACT_VERSION_UNKNOWN` or `ERR_CONTRACT_REQUIRED_EXTENSION_UNKNOWN` and exit `1`. Nothing is built, published, served, granted or deleted. That holds for `verify`, `test`, `contract-tests`, `contract-validation`, `privacy-audit` and `policy check` too; `fluid diff --baseline` exits `2`. A downloaded schema of that version does not change it. `fluid test` and `fluid contract-validation` report it under `contract_load_failed`.
 
 `validate`, `docs`, `viz-graph`, `split` and `datamesh-manager status` still read the contract, and `validate` adds a note and fails with exit `1`:
 
@@ -1094,6 +1094,7 @@ Each of the other checks has one code, whatever its message says:
 | `ERR_CONTRACT_SOVEREIGNTY` | `sovereignty` against the regions the bindings resolve to |
 | `ERR_CONTRACT_AGENT_POLICY` | `exposes[].policy.agentPolicy` |
 | `ERR_CONTRACT_GOVERNANCE` | [Governance binding checks](#governance-binding-checks-since-0-17-0) |
+| `ERR_CONTRACT_READER_OPTION_NOT_READ` | *(since 0.60.0)* A warning (event `contract_reader_option_not_read`) for an entry of `source.reader.options` that nothing reads ([Reader options that nothing reads](../advanced/source-aligned-acquisition.md#reader-options-that-nothing-reads)) |
 | `ERR_CONTRACT_COMPUTE_CLASS` | *(since 0.54.0, [forge-cli #1464](https://github.com/Agenticstiger/forge-cli/pull/1464))* A `computeClass` that `fluid.compute.yaml` cannot answer ([What `fluid validate` checks](./compute.md#what-fluid-validate-checks)) |
 | `ERR_CONTRACT_SEMANTIC_VIEW` | *(since 0.54.0, [forge-cli #1489](https://github.com/Agenticstiger/forge-cli/pull/1489))* A note, never a failure: a Snowflake expose whose `semantics` get no semantic view ([Semantics a semantic view cannot hold](#semantics-a-semantic-view-cannot-hold)) |
 | `ERR_CONTRACT_ICEBERG_SINK` | A streaming Iceberg sink ([Iceberg catalog checks](#iceberg-catalog-checks)) |

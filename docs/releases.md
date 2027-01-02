@@ -5,10 +5,23 @@ description: Every forge-cli release, newest first, with what changed and where 
 
 # Releases
 
-These docs are verified against CLI `0.59.0`. Moving to a newer CLI? See [Upgrading](./upgrading.md).
+These docs are verified against CLI `0.60.0`. Moving to a newer CLI? See [Upgrading](./upgrading.md).
 Each version links to its upgrade steps, its release notes, or the forge-cli CHANGELOG.
 
 For what `fluid version`, `fluidVersion` and the schema versions mean, see [Understand the version numbers](./getting-started/README.md#understand-the-version-numbers).
+
+::: warning Before you upgrade to 0.60.0: runs that now stop, and runs that now go another way
+- In a contract from FLUID 0.8 on, `--env` applies the contract's `environments` block, and can change what is deployed.
+- In such a contract, an incremental load keeps a position for each place. A place with no rows gets the whole source, and a place with rows and no position can stop the run.
+- In such a contract, an append that would change earlier values stops, and a column that a folder names lands with its declared type.
+- In such a contract, what comes late in a file and cannot be taken stops the stream, and so do more than 200 keys of a JSON source that it does not declare. Parts of tools stand in extensions.
+- Where a contract masks or restricts a column, of keys that differ only in case only the first one is taken.
+- With every contract and DuckDB before 2.0, a partitioned landing into a bucket path that ends in a letter such as ü is refused.
+- `fluid validate --strict` fails on a reader option that nothing reads.
+- Two builds that fill one output warn, or stop from 0.8 on, until you load them again.
+
+Each has a way out in the [upgrade notes](./upgrading.md#changes-in-0-60-0).
+:::
 
 ::: warning Before you upgrade to 0.59.0: runs that now stop, and runs that now go another way
 - A script that runs `fluid import airbyte`, `singer` or `meltano` and then `fluid validate` or `fluid apply`: a password is written as `secretRef`, and the secret has to be allowed for its host.
@@ -93,6 +106,7 @@ Each one has a way out in the [upgrade notes](./upgrading.md#changes-in-0-57-0).
 
 | Version | Date | What changed |
 | --- | --- | --- |
+| [`0.60.0`](./upgrading.md#changes-in-0-60-0) | 2027-01-02 | `fluid contract upgrade` moves a contract to the [preview of FLUID 0.8.0](./try-fluid-0.8.0.md), where every tool part of 0.7.7 stands in [ten extensions of Forge](./advanced/forge-extensions.md). From 0.8 on, `--env` applies the `environments` block and an incremental load keeps a position for each place. A DuckDB build takes what comes late in a file, a `cursor_field` named like a word of SQL, and a JSON output without rows. Breaking: listed above this table. Steps are in the [upgrade notes](./upgrading.md#changes-in-0-60-0). |
 | [`0.59.0`](./upgrading.md#changes-in-0-59-0) | 2027-01-01 | [FLUID `0.7.7`](./reference/contract-0.7.7.md) is the default version and no longer a preview. `fluid import` writes a password as `secretRef`, keeps the version of a contract that is there and says when it does not, and a `selector` that is an expression in a contract of the 0.8.0 preview is reported as not checked. Files are read by their ending and with the declared types, a full refresh keeps the JSON fields and values that come late with DuckDB 2.0, builds wait for the builds they name, a plain local apply fills in variables in SQL, `fluid validate` only warns of what the machine lacks, and on Databricks an apply without its state takes over the job and the alert. |
 | [`0.58.0`](./upgrading.md#changes-in-0-58-0) | 2026-12-31 | A contract can try the [preview of FLUID 0.8.0](./try-fluid-0.8.0.md), which is not for production: `fluid validate` gives three results, names are taken as written, quality rules mean one thing, a column type is one data type and a CSV file is read with the declared types. `fluid test` on Snowflake finds lower case column names, `fluid test` on AWS looks in the region of the binding, a DuckDB build whose stream is a path can queue a rejected record, one with several such streams writes them, `fluid import` keeps the version of a contract that is there, each new change-data-capture connector gets a replication slot of its own, `fluid apply` restarts a failed connector or task once before it judges it, the page of a plan shows no password of the contract, and what an `agentPolicy` leaves out counts as FLUID says. No access is given past a rule on rows or columns that cannot be kept, and no task is scheduled without the approval it asks for. Breaking: what is listed above this table. The default stays 0.7.6. Steps and known issues are in the [upgrade notes](./upgrading.md#changes-in-0-58-0). |
 | [`0.57.0`](./upgrading.md#changes-in-0-57-0) | 2026-12-31 | A build that surely masks nothing is refused when its output declares masking, a DuckDB quality gate does what its severity and `onError` say, DuckDB and Meltano builds lose no rows without a word, a `valid_values` rule uses its threshold and can take its values from an `enum(...)` type, `fluid validate` names the experimental parts of 0.7.7 that a contract uses, `fluid test` reports a rule it cannot check as not checked, `fluid validate --spec-only` checks only the rules of FLUID, and `fluid init` writes contracts of 0.7.6. Breaking: what is listed above this table. Steps are in the [upgrade notes](./upgrading.md#changes-in-0-57-0). |

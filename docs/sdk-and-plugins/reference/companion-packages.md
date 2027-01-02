@@ -48,7 +48,7 @@ The PyPI name reflects the product brand (`data-product-forge`). The import path
 
 ```toml
 dependencies = [
-    "data-product-forge==0.59.0",  # pin exact for reproducibility
+    "data-product-forge==0.60.0",  # pin exact for reproducibility
 ]
 ```
 
@@ -87,7 +87,7 @@ Best practice:
 ### `data-product-forge` (CLI)
 
 - **Pre-1.0.** The `fluid_build.api` package follows SemVer ([API stability](../../advanced/api-stability.md)). CLI behaviour outside it can change in a minor or a patch release; the CHANGELOG lists the changes.
-- **Contract versions.** CLI 0.59.0 validates contracts declaring `fluidVersion` `0.7.1` through `0.7.7` (0.7.7 is the latest stable, and the default) and `0.8.0-preview.1`, a preview you opt in to by declaring it. `fluid version` prints the list.
+- **Contract versions.** CLI 0.60.0 validates contracts declaring `fluidVersion` `0.7.1` through `0.7.7` (0.7.7 is the latest stable, and the default) and `0.8.0-preview.1`, a preview you opt in to by declaring it. `fluid version` prints the list.
 - **Pre-releases** are tagged with PEP 440 suffixes (`0.8.4rc1`, `0.8.4b1`, etc.). They publish to PyPI but `pip install` skips them by default.
 
 ### `data-product-forge-sdk`

@@ -41,6 +41,25 @@ fluid mask CONTRACT --in DIR --out DIR [--expose ID]... [--json]
 - It prints counts to the console. How many non-null values of a scaled column came back unchanged is a count per column and appears only in `masking.json` and in `--json`.
 - A distortion needs a secret of at least 32 bytes in `FLUID_DISTORTION_SECRET`, in the variable `params.secretEnv` names, which must start with `FLUID_DISTORTION_` *(since 0.47.0, [forge-cli #1249](https://github.com/Agenticstiger/forge-cli/pull/1249))*, or in a keyring entry named `distortion.<name>`. Without it the run is refused (`mask_rule_refused`).
 
+*(since 0.60.0)* Keys that differ only in case are one column where the contract masks
+or restricts it, as [at a landing](../concepts/masking-distortions.md#keys-that-differ-only-in-case).
+`fluid mask` takes the first one, names the others in its report, and lists them in `masking.json` under
+`leftOut` of the expose:
+
+```text
+mask: wrote 1 expose(s) to masked
+  members: 1 row(s), 1 column(s) treated
+  members: column 'Mail_1' left out. It is another spelling of a column that the contract masks or restricts, or cannot be told from one. Keys that differ only in case are one column, of which the first one is taken. Write the key in one way in the source, or give this column a rule of its own.
+```
+
+Where it reads each record as a whole, as one map, and the map holds a key that the contract masks or
+restricts, it stops with `mask_rule_refused`:
+
+```text
+members.jsonl: each record is read as one column json, as a map of its keys, and holds a key that the contract masks or restricts
+next: write a record with at most 200 keys, and put those that are data into an object of it
+```
+
 ## Refusals
 
 `--expose X` is refused, with `mask_no_rules` and exit status 1 before any record is read or written, when X has no masking rule and no distortion recomputes it or relates it to a distorted column. Such an expose would have been copied as it was and passed for masked records.

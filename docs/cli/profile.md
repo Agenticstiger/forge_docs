@@ -700,6 +700,10 @@ CLI command error
 
 ## Releasing a table under differential privacy
 
+*(since 0.60.0)* In a 0.8.0 contract, the rules for releases (`privacy`) stand in
+the contract's extension `io.github.agenticstiger.forge.privacy`. See
+[Forge's parts in a 0.8.0 contract](../advanced/forge-extensions.md).
+
 *(since 0.38.0, [forge-cli #1040](https://github.com/Agenticstiger/forge-cli/pull/1040))* With `--privacy-unit`, `--request`, `--rho` and `--release-record`, the profile is a release of one table's requested statistics under zero-concentrated differential privacy, a profile of format 1-2-0, or 1-4-0 once it holds a rank correlation or a follow, or, *(since 0.43.0)*, 1-5-0 once it holds a null count, a noisy history or a noisy query, or, *(since 0.45.0)*, 1-6-0 once a history holds structural pairs. It holds a noisy level histogram of each required `enum` column the request lists, a noisy histogram of each required number, date or timestamp column on public bins, and noisy clique marginals chosen with OpenDP's AIM or, with `--clique-method mst`, its MST. *(since 0.40.0, [forge-cli #1074](https://github.com/Agenticstiger/forge-cli/pull/1074))* A request can also ask for noisy rank correlations, and a clique can hold a number or timestamp column. The selection needs the `[privacy]` extra, `pip install 'data-product-forge[profile,privacy]'`, and only when a selection runs.
 
 ```bash

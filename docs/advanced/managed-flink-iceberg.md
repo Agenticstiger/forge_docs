@@ -5,6 +5,10 @@ description: Declare a Kafka topic's records and how they become Iceberg rows in
 
 # Managed Flink to Iceberg (preview)
 
+*(since 0.60.0)* In a 0.8.0 contract, `properties.stream`, `mapping` and
+`parameters.flink.management` stand in the build's extension `io.github.agenticstiger.forge.streams`. See
+[Forge's parts in a 0.8.0 contract](./forge-extensions.md).
+
 *(since 0.27.0, [forge-cli #784](https://github.com/Agenticstiger/forge-cli/pull/784), which includes [#809](https://github.com/Agenticstiger/forge-cli/pull/809), [#817](https://github.com/Agenticstiger/forge-cli/pull/817) and [#819](https://github.com/Agenticstiger/forge-cli/pull/819))*
 
 forge-cli can compile, deploy and verify an append-only Kafka → Flink → Iceberg stream that the contract declares:

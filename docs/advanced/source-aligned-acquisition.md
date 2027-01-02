@@ -1197,6 +1197,10 @@ builds:
 
 ### Change events: `sink.changes`
 
+*(since 0.60.0)* In a 0.8.0 contract, `sink.changes` stands in the build's
+extension `io.github.agenticstiger.forge.streams`, as `changes`. See
+[Forge's parts in a 0.8.0 contract](./forge-extensions.md).
+
 *(since 0.51.0, [forge-cli #1370](https://github.com/Agenticstiger/forge-cli/pull/1370))* A change-data-capture build can keep the source's current rows in its Iceberg table, instead of one row per change event. `sink.changes` needs `fluidVersion: 0.7.7`.
 
 | Value | The table |
@@ -1523,8 +1527,10 @@ as declared, in all three.
 A value that the declared type would change stops the stream, such as a number too large for the
 type, a word in a column of numbers, or a whole number that a `double` does not hold exactly. So
 does `3.7` in a column of whole numbers in the 0.8.0 preview. In a contract before 0.8 such a column
-lands as `DOUBLE`, with the fraction, unless `schemaPolicy` is `strict`. Where the fraction comes
-late in the file, it is rounded: see [the known issues](../upgrading.md#known-issues-of-0-59-0).
+lands as `DOUBLE`, with the fraction, unless `schemaPolicy` is `strict`. In 0.59.0, where the
+fraction comes late in the file, it is rounded: see
+[the known issues](../upgrading.md#known-issues-of-0-59-0) and
+[What comes late in a file](#what-comes-late-in-a-file).
 Nothing of a stopped stream is written, and the message shows no value:
 
 ```text
@@ -1550,13 +1556,180 @@ the number as text, in quotes, in a JSON file. A whole number above 2^53 can sti
 word where DuckDB reads its column as a double: in a JSON file when another number of the column has
 a fraction or is above 2^63, and in an SQLite column of the table type `NUMERIC`.
 
-An `incremental_append` to a Parquet file stops where an earlier run wrote a column with a guessed
-type and it is now read with the declared one. Nothing is written: move the file aside and load it
-again, or declare the type the file holds.
+Before FLUID 0.8, an `incremental_append` to a Parquet file stops where an earlier run wrote a column
+with a guessed type and it is now read with the declared one. Nothing is written. Move the file aside,
+and with it the position of the stream, a file under `.fluid/runs` beside the contract, and load it
+again. Or declare the type the file holds. One run with `mode: full_refresh` is not enough there: the
+position stays, and the next run adds the newest rows a second time. From 0.8 on the column lands with
+its declared type and keeps its values.
 
 A Parquet file has its own types. Where they differ from the declared schema, the schema gate stops
 the run. A column that a folder names, such as `year=2026/`, has limits:
 see [the known issues](../upgrading.md#known-issues-of-0-59-0).
+
+### What comes late in a file
+
+*(since 0.60.0)* DuckDB takes the types of a file from its first 20,480 rows or
+records, and the types of several JSON files from the first 32. The columns of several CSV files, and
+the columns and types of several Parquet files, are those of the first one. In 0.59.0 what came after
+that could be rounded, null or left out, and the run ended with success. Now a `duckdb` build looks at
+all of the source. What it can take lands, in contracts of every version:
+
+| What comes late | CSV | JSON | Parquet |
+| --- | --- | --- | --- |
+| A fraction after whole numbers | Lands, the column is `DOUBLE` | Lands, the column is `DOUBLE` | A later file: lands, the column is `DOUBLE` |
+| `007` or `+41791234567` after plain numbers | Kept, the column is a text | | |
+| A text in quotes, where none was before | Lands without its quotes | | |
+| A new column or field | A column of a later file lands | A field of a later record, or of an object in it, lands | A column or a field of a later file lands |
+
+An incremental load keeps the types of its table: see below. A new column is added to it from FLUID
+0.8 on. Before 0.8 it adds only a column that the contract declares, and leaves any other out with the
+warning below, because a later run or a later contract can bring another type for it. The same holds for
+a column without a value in the first records, and for a field that only a later record adds to an
+object that the contract does not declare. A column that lands this way has no mask unless the contract
+names one for it. The run says so:
+
+```text
+duckdb.late_values.taken stream=visits columns 'locker': they come from later records or files.
+```
+
+**What a load cannot take** stops the stream from FLUID 0.8 on, and nothing of it is written. Before
+0.8 it lands as in 0.59.0, and the run warns. This is:
+
+- a column with a cursor, a mask, a partition or a check. Declare it, under a mask as `string`, and
+  else with a type that holds all values;
+- a value that needs any other type, such as a time in a CSV column of dates, also where the contract
+  declares `date`. Declare the column with a type that holds all of them, such as `timestamp`;
+- in an incremental load, what does not fit the table. The rows of earlier runs stay as they are;
+- more than 200 new keys in a JSON record, or in an object of it. Declare the object as `json`;
+- a source that DuckDB cannot read to its end, such as an address that fails twice in a row.
+
+From 0.8 on:
+
+```text
+values that come late in the files are not read: column 'day' (its later values have another type than the first ones): declare it with a type that holds all of them, such as string. Nothing of stream 'visits' was written and its position did not move.
+```
+
+Before 0.8:
+
+```text
+duckdb.late_values.left_out stream=visits column 'day' (its later values have another type than the first ones): declare it with a type that holds all of them, such as string. What comes after the first 20,480 rows or records, the first 32 JSON files, or in later CSV or Parquet files, is rounded, null or left out there. From FLUID 0.8 on it lands, or the run stops.
+```
+
+A column that an incremental load does not add before 0.8 is named the same way:
+
+```text
+duckdb.late_values.left_out stream=visits column 'note' (only later records or files have it, and before FLUID 0.8 an incremental load adds no column that the contract does not declare, as a later contract can declare another type for it): declare it as string. What comes after the first 20,480 rows or records, the first 32 JSON files, or in later CSV or Parquet files, is rounded, null or left out there. From FLUID 0.8 on it lands, or the run stops.
+```
+
+Where the later part cannot be looked at, a run from 0.8 on stops too: run it again, and where it
+stops again, correct the source. Before 0.8 it warns with
+`duckdb.csv.later_values_not_checked` (or `json`, `parquet`), which means that values may be rounded,
+null or left out. With DuckDB 1.5 a late field could also be lost without a word where the contract
+declares a column of objects or lists as `string`, and in CSV files where only the declared type can read
+a column. From 0.8 on such a load stops, and before that the same warning names the stream.
+
+**What it costs.** A CSV source is read up to two more times, and a JSON source once more, and some
+more times where something comes late. An http(s) source is fetched as often.
+
+**Where it is not done.** A build with SQL, `fluid test`, `fluid mask` and the MCP server still read a
+CSV or Parquet file with the types and columns of its start. In the SQL, name the type in the read:
+
+```sql
+SELECT * FROM read_csv('in/*.csv', types = {'amount': 'DOUBLE'})
+```
+
+From FLUID 0.8 on, a declared column also lands as declared in every stream of CSV, JSON and SQLite,
+or the stream stops. In 0.59.0 only the first stream was held to it. In a CSV or JSON file a later text
+that holds more than its declared `date`, `time` or `timestamp` keeps, such as a time of day or an
+offset, stops the stream too. A JSON column that is declared `string` or `json` holds every kind of
+value.
+
+Where a Parquet file that a load appends to has a JSON column, or a field of an object that DuckDB wrote
+as JSON because it held only empty lists or values of two kinds, or with DuckDB 1.5 only nulls, a later
+text lands beside the values that are there. From 0.8 on such a column stays JSON, and a declared one that has no value yet
+gets its declared type. Before 0.8 the column gets the type that it always got, and is written as JSON
+only where the load ended so far.
+
+#### Whole numbers of a JSON source
+
+A Parquet file has no type for whole numbers of both signs, or of 2^63 and more. The same holds for
+the numbers in a list or an object, and with DuckDB 2.0 for a CSV column with a number of 2^63 or more.
+From FLUID 0.8 on such a column lands as `BIGINT`, so every number keeps its digits. A value that does
+not fit stops the stream, also where a quality gate would put that row aside. The message names the
+column, the record and the type to declare, with which the gate gets the row. Before 0.8 it lands as
+`DOUBLE`, as in 0.59.0, and where a value loses digits the run warns:
+
+```text
+duckdb.whole_numbers.rounded stream=visits column 'id', rows with another value: 1: declare it as bigint. DuckDB has a type for whole numbers of both signs, or of 2**63 and more, that a Parquet file does not have. They land as DOUBLE, which does not hold every one above 2**53. From FLUID 0.8 on they land as BIGINT, and a value that does not fit stops the run.
+```
+
+DuckDB reads a JSON column with a whole number of 2^64 or more, or below -2^63, as `DOUBLE` in any
+case. Declare such a column `decimal(38,0)` or `string`.
+
+#### An append that would change a value
+
+An `incremental_append` to a Parquet file writes the file anew. Where a column would change a value of
+an earlier run, or the file would change a new value, a run from FLUID 0.8 on stops
+before it writes, and an earlier one warns with `duckdb.append.changes_values`:
+
+```text
+duckdb.append.changes_values column 'n' of the new rows is BIGINT, and in the file it is DOUBLE, which changes 1 of its new values. From FLUID 0.8 on such a run stops. Declare the column as decimal(38,9), or as string where it is no cursor. Move the file aside, and with it the position of this stream, a file under .fluid/runs beside the contract, and load it again.
+```
+
+#### JSON records with many keys
+
+DuckDB makes one map of a record with more than 200 keys, or with keys of which each is in few records,
+and one column `json` lands. From FLUID 0.8 on, where the contract declares columns, each key is a column
+instead. Where more than 200 keys are not declared, the stream stops:
+
+```text
+more than 200 keys of the records are not declared. Nothing of stream 'visits' was written and its position did not move. As columns they need gigabytes. Put the keys that are data into one object of the record, which the contract declares as json, and declare the others. Or, in a full refresh, declare one column json with the type json: each record then lands in it as a map.
+```
+
+With DuckDB 2.0 it also stops at a record with a key without a name (`""`) among so many. Before 0.8,
+and where no column is declared, the load is as it was, and the run says so:
+
+```text
+duckdb.json.records_as_map stream=visits: a record lands in one column 'json', as a map of its keys. DuckDB does that with more than 200 keys, and where each of them is in few records. Put the keys that are data into one object of the record, or, in a full refresh, declare a column json with the type json. From FLUID 0.8 on, where the contract declares columns, each key is a column, or the run stops.
+```
+
+#### Keys that differ only in case
+
+Where the contract masks or restricts a column, `mail` and `Mail` are one column, for contracts of every
+version: see [Keys that differ only in case](../concepts/masking-distortions.md#keys-that-differ-only-in-case).
+
+#### CSV files without a byte, and lines before the header
+
+Where the contract declares the columns, a CSV file without a byte is a file without rows, also among
+several. In 0.59.0 it stopped the load. An incremental load from empty files only needs its cursor among
+the declared columns.
+
+Each of several CSV files is read with its own lines before the header. Where the first file has such
+lines, such as the name of a report, and a later one has none, DuckDB 2.0 leaves as many lines out of the
+later one: its header and its first rows. From FLUID 0.8 on every row lands, or the stream stops where
+the later file writes its dates otherwise. Before 0.8 the load is as it was, and the run warns:
+
+```text
+duckdb.csv.lines_left_out stream=visits file 'data/b.csv': 3 line(s) at the start are left out, as in the first file, which has them before its header. Here they are the header and rows. Take them out of the first file, or write as many in each file. From FLUID 0.8 on each file is read with its own.
+```
+
+#### Reader options that nothing reads
+
+DuckDB is given `source.reader.options` of a CSV source only, and a `dlt` build is given none.
+`fluid validate` warns of the others (`contract_reader_option_not_read`), and `--strict` fails:
+
+```text
+builds[0] (load): source.reader.options sample_size: not read. DuckDB is given the options of a CSV source only.
+```
+
+The run warns too, with `duckdb.reader.option_not_read` or `dlt.reader.option_not_read`:
+
+```text
+duckdb.reader.option_not_read option=sample_size: DuckDB is given the options of a CSV source only. Take them away. Declare the types of the columns in the expose's contract.schema.
+```
+
+The data that lands is the same. Take the option out.
 
 ### The cursor of an incremental load
 
@@ -1575,9 +1748,124 @@ out:
 duckdb.cursor.rows_left_out stream=data/scans.json rows=2: the cursor_field scan_no is text, and as text 10 comes before 9, so these rows with a greater number are not loaded. Read it as a number, or use another cursor_field.
 ```
 
-The position belongs to the build, not to an environment or a place. A second environment in the
-same folder, or a new place for the output, gets only the rows that came after the last load, and
-the run ends with exit code `0`. See [the way around](../upgrading.md#known-issues-of-0-59-0).
+In 0.59.0 the position belongs to the build, not to an environment or a place. A second
+environment in the same folder, or a new place for the output, gets only the rows that came after
+the last load, and the run ends with exit code `0`. See
+[the way around](../upgrading.md#known-issues-of-0-59-0). 0.60.0 changes
+this: see [One position for each place](#one-position-for-each-place).
+
+#### One position for each place
+
+*(since 0.60.0)* In a contract from FLUID 0.8 on, an incremental load of a
+DuckDB build, and of a Meltano build with a Singer target, keeps a position for each place its rows
+go to:
+
+- A place that holds no rows yet gets the whole source.
+- Environments that write to one place share its position. One place written in several ways is one
+  place.
+- Places that differ only in a date are one place, such as `loans/2027-01-31/` or
+  `year=2027/month=01/day=31`: each run brings the next rows. A year alone, or a number for each
+  run, makes another place each time.
+
+Before 0.8 a build still has one position for every place, and the run warns when it goes on into
+another place.
+
+Take the contract of a library, with `cursor_field: loan_id` and an
+[environment](../concepts/environments-and-overlays.md#the-environments-block) `prod` that moves the
+output from `out/dev/loans.parquet` to `out/prod/loans.parquet`:
+
+```bash
+fluid apply contract.fluid.yaml --mode amend-and-build --build-id load_loans --yes
+fluid apply contract.fluid.yaml --mode amend-and-build --build-id load_loans --yes --env prod
+```
+
+The second command says that it starts anew for the new place, and reads all rows:
+
+```text
+environment_applied
+...
+acquisition.position.starts_anew stream=loans: this is the first load into out/prod/loans.parquet, so the run reads the whole source. The position of the other place stays as it is.
+...
+✅ Executed: 1
+❌ Failed: 0
+```
+
+#### What the folder `.fluid` holds
+
+The positions are files beside the contract, and so are the records of the runs:
+
+```text
+.fluid/runs/library.loans/load_loans/cursors/loans.json
+.fluid/runs/library.loans/load_loans/places/17d19b691ea5c3b1/cursors/loans.json
+.fluid/runs/library.loans/load_loans/runs/<run-id>.json
+```
+
+The first file is the position of the build's first place, and each further place has a folder below
+`places/`. A file says the place, the environment and the value:
+
+```json
+{
+  "environment": "prod",
+  "place": "out/prod/loans.parquet",
+  "run": "0101MBA5C0AKSD5KZ7",
+  "stream": "loans",
+  "updated_at": "2027-01-02T02:58:56Z",
+  "value": "4"
+}
+```
+
+**Keep `.fluid` from one run to the next.** A fresh runner of a pipeline, or a container without a
+volume, starts without it. Cache the folder in CI, or mount it into the container, together with the
+contract's folder. Without it the run has to work out from the rows in the place where to go on, and
+it cannot always do that.
+
+#### When the place has rows and no position
+
+That happens after a lost `.fluid`, and after a full refresh. From FLUID 0.8 on the run goes on after
+the greatest value of the `cursor_field` in the place, as dbt does. For a BigQuery table it asks with
+a query, and BigQuery charges the reading of that column. Before 0.8 the run reads the whole source
+and adds it, and warns first.
+
+#### Several builds that fill one output
+
+Each build gets its own position, from the rows that it has landed itself. The run records say whose
+rows are in the place, so keep them. The first load of a build into a place that others fill brings
+all of its rows. Where rows can be its own and no position is kept, a run of a contract from 0.8 on
+stops, and before 0.8 it warns. A release before 0.60.0 could take the position of one build from the
+rows of another, and rows that it left out do not come back by themselves: the next run says how to
+load them.
+
+#### The messages and what to do
+
+Every message names the stream, and most name the files to delete. "Empty the place" means to remove
+the rows of the output: the file, the folder of partitions or the rows of the table.
+
+| Message | What it means | What to do |
+| --- | --- | --- |
+| `acquisition.position.starts_anew` | First load into this place: the run reads the whole source | Nothing, if the place is new. If the path is another one in each run, put the date of the run in it, such as `{{ env.RUN_DATE }}` |
+| `acquisition.position.from_the_place` | Rows are there and no position: the run goes on after the greatest value there | Rows with a lower value that are missing stay missing. To have every row once, empty the place, delete the file it names and run again |
+| `acquisition.position.shared_value` | Several rows of the source have that greatest value, and some can be missing. None of them is loaded | To have each row once, do as above |
+| `acquisition.position.none_kept` | Rows are there, or the place cannot be looked at, and no position: the whole source is added, so rows can be there twice | Keep `.fluid`, or empty the place before the run |
+| `acquisition.position.other_place` | Before 0.8: the build goes on into another place with its one position, so only newer rows arrive there | Do what the message says, or move to 0.8. To load two environments before 0.8, give each its own folder, such as a second checkout |
+| `acquisition.position.another_date` | The last run wrote to the place of another date, for another environment. The two count as one place | If they are two places, give one another name: then each gets every row |
+| `acquisition.position.file_gone` | The file that an earlier run wrote is not there. Only newer rows are loaded | To have all of them, empty the place, delete the file it names and run again |
+| `acquisition.position.refreshed_since` | A full refresh wrote the place after the position was reached. Rows can come twice or be left out | Do what the message says |
+| `acquisition.position.replaced_since` | A full refresh of another build replaced the rows of this one, and the run does not bring them back | Do what the message says |
+| `acquisition.position.first_beside` | The first load of this build into a place that others fill: it brings all of its rows | Nothing, unless the message says that rows can come twice: then check that this is not an old build under a new name |
+| `acquisition.position.of_every_build` | A release before 0.60.0 kept a position that can be that of another build, so rows can be missing | Empty the place, delete the folders it names and run each of these builds again |
+| `acquisition.position.not_proven` | Nothing shows how far the rows go: the run goes on from the last position of the build | To have each row once, do what the message says |
+| `acquisition.position.unreadable` | A position file is damaged or too long. Before 0.8, where the file is no JSON, the run then reads the whole source and adds it | Put back a copy, or delete it as the message says |
+
+A run that cannot know where to go on stops before it writes, with
+`duckdb.refused position`. It says that the place holds rows that no position is kept for, and why
+the greatest value there does not help, for example:
+
+```text
+duckdb.refused position: the place of stream 'loans' holds rows, and no position is kept for them. This run would add every row again, and the greatest lent_on there does not say where to go on: the rows there have no column 'lent_on'. Bring back the folder .fluid that the last run wrote, or empty the place: then this run loads every row once.
+```
+
+The same refusal is given when other builds fill the place, when a position file is damaged, and for
+`of_every_build` in a contract from 0.8 on. Bring back `.fluid`, or do what the message says.
 
 ## Masking at landing
 

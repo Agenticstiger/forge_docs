@@ -1,6 +1,6 @@
 ---
 title: Upgrading
-description: How to upgrade and pin data-product-forge, the checklist for each step from 0.15.x to 0.59.0, and what moving the local engine from DuckDB 1.x to 2.x changes, including what breaks, what to do, and how to check it.
+description: How to upgrade and pin data-product-forge, the checklist for each step from 0.15.x to 0.60.0, and what moving the local engine from DuckDB 1.x to 2.x changes, including what breaks, what to do, and how to check it.
 ---
 
 # Upgrading
@@ -19,7 +19,7 @@ fluid version
 $ fluid version
 ╭─────────────────────────── 📦 Version Information ───────────────────────────╮
 │ FLUID CLI                                                                    │
-│ Version: 0.59.0                                                              │
+│ Version: 0.60.0                                                              │
 │ API: v1                                                                      │
 │                                                                              │
 │ Supported Specifications:                                                    │
@@ -41,7 +41,7 @@ DuckDB.
 **Pin an exact version in CI and production:**
 
 ```bash
-pip install "data-product-forge[local]==0.59.0"
+pip install "data-product-forge[local]==0.60.0"
 ```
 
 A range such as `>=0.16,<0.17` is not safe for CLI behaviour. Patch releases have changed
@@ -57,7 +57,7 @@ through the checklist below.
 ```console
 $ fluid generate ci contract.fluid.yaml --system jenkins
 ...
-  |- FLUID_PACKAGE_SPEC default: data-product-forge[local]==0.59.0
+  |- FLUID_PACKAGE_SPEC default: data-product-forge[local]==0.60.0
 ```
 
 Upgrading the CLI on your machine does not upgrade that pipeline. Regenerate it, or set
@@ -65,7 +65,7 @@ Upgrading the CLI on your machine does not upgrade that pipeline. Regenerate it,
 
 ## Contracts do not need a new `fluidVersion`
 
-Upgrading the CLI does not change the schema your contracts declare. `0.59.0` reads
+Upgrading the CLI does not change the schema your contracts declare. `0.60.0` reads
 `fluidVersion` `0.7.1` to `0.7.7`, and `0.8.0-preview.1` as a preview (the list `fluid version`
 prints). `0.7.7` is stable and the default since `0.59.0`: the contracts forge-cli
 writes declare it. `0.7.6` was the default from `0.26.0` to `0.58.0`. A contract that declares
@@ -165,6 +165,7 @@ when they apply.
 | `0.56.x` | [Changes in 0.57.0](#changes-in-0-57-0) |
 | `0.57.x` | [Changes in 0.58.0](#changes-in-0-58-0) |
 | `0.58.x` | [Changes in 0.59.0](#changes-in-0-59-0) |
+| `0.59.x` | [Changes in 0.60.0](#changes-in-0-60-0) |
 | Anything before `0.24.0`, if you read forge's ODCS or ODPS output | [Read this first if you consume the exported artifacts](#read-this-first-if-you-consume-the-exported-artifacts) (`0.23.0` and `0.24.0`) |
 | Anything before `0.23.0`, and any DuckDB upgrade | [DuckDB 1.x to 2.x](#duckdb-1-x-to-2-x) (`0.22.0` and `0.23.0`) |
 
@@ -2486,6 +2487,85 @@ Each of the other changes of this release carries an upgrade note in forge-cli's
 - **OpenTofu keeps its data directory outside the project, and a local apply keeps its state beside the contract.** See [Environment variables](./advanced/environment-variables.md) and [Local provider](./providers/local.md#where-paths-resolve).
 - **Printed text masks a short credential value only at 6 characters or more.** See [Production troubleshooting](./advanced/production-troubleshooting.md).
 
+## Changes in 0.60.0
+
+### What you gain
+
+- `fluid contract upgrade` [moves a contract](./cli/contract.md#fluid-contract-upgrade) from 0.7.7 to the FLUID 0.8.0 preview.
+- A 0.8.0 contract can hold every tool part of 0.7.7 again, in [ten extensions of Forge](./advanced/forge-extensions.md): rules about data, streams, Spark, Kafka, operations, compute classes, privacy, placeholders, data profiles and outside producers. The container kinds `athenaWorkgroup`, `emrApplication`, `kmsKey`, `lfTagVocabulary`, `mwaaEnvironment` and `schemaRegistry` work too. `fluid_build.api` reads the extensions (API 1.6).
+- From 0.8 on, `--env` applies the contract's own [`environments` block](./concepts/environments-and-overlays.md#the-environments-block).
+- From 0.8 on, an incremental load keeps [a position for each place](./advanced/source-aligned-acquisition.md#one-position-for-each-place).
+- A `duckdb` build [takes what comes late in a file](./advanced/source-aligned-acquisition.md#what-comes-late-in-a-file): numbers, fields, columns and texts in quotes that were changed or left out. A whole number of a JSON source keeps its digits from 0.8 on.
+- From 0.8 on, JSON records with more than 200 keys land as [the columns that the contract declares](./advanced/source-aligned-acquisition.md#json-records-with-many-keys).
+- [Keys that differ only in case](./concepts/masking-distortions.md#keys-that-differ-only-in-case) are one column where the contract masks or restricts it.
+- A column named like a word of SQL, such as `at`, `order` or `end`, works as the `cursor_field`, in a quality gate and for late rows.
+- An incremental load into a JSON file goes on when its first run finds no row, also with an empty file that an earlier version left. A JSON source without a record adds nothing. A CSV file without a byte is a file without rows, where the contract declares its columns.
+- A late row (`allowedLateness`) comes once, and splitting late rows off changes no value. An append to a CSV or JSON output writes the earlier rows again as they are.
+- A JSON column takes every later value in an append, and one declared `string` or `json` holds every kind of value.
+- From 0.8 on, a contract that declares one column lands JSON records whose keys change.
+- A DuckDB build with a `connection.s3` block reads its rows back from that store, such as MinIO.
+- `fluid test` gives the code and the advice of every other command for a contract it cannot read, such as `ERR_CONTRACT_VERSION_UNKNOWN`. A value that does not fit its declared type names the column also when it is called `n`. The warning `Script not found` names the two paths that were tried.
+- A 0.8.0 contract reads one JSON file faster where a column declared `bigint` or `int64` holds whole numbers only.
+
+### Runs that now stop, or go another way: every contract
+
+- **Keys that differ only in case lose all but the first** where the contract masks or restricts the column (`duckdb.columns.another_spelling`). `fluid mask` does the same, and stops where it reads a record as one map that holds such a key. Write the key in one way, or give the second column a rule of its own.
+- **Partitions below a folder whose name ends in a letter such as `ü` are written there** on this machine. A build with such a path in a bucket is refused with DuckDB before 2.0: end it with a letter from `a` to `z` or a digit, or install DuckDB 2.0.
+- **Two builds that fill one output no longer take each other's position.** A position that an earlier release kept can be that of the other build, and rows it left out do not come by themselves. The next run says so: it warns before 0.8 and stops from 0.8 on. Empty the output, delete the folders of these builds below `.fluid/runs/`, and run each of them again.
+- **A damaged position file stops a Meltano build** from 0.8 on, and warns before. A file that is JSON and holds no position stops the run with its name. Put back a copy, or do what the message says.
+- A run of 0.59.0 or earlier after a run of 0.60.0 in the same folder knows only one position for a build. It can load rows a second time in a 0.8.0 contract with more than one place, and with Meltano.
+- What comes late can make a column `DOUBLE` or text, and an output can have one more column, without a mask unless the contract names one. In a masked CSV column, a text in quotes that comes late is hashed without its quotes, so its hash is another one.
+- A CSV source is read up to two more times and a JSON source once more, and some more times where something comes late. An http(s) source is fetched as often.
+- **`fluid validate --strict` fails on [a reader option that nothing reads](./advanced/source-aligned-acquisition.md#reader-options-that-nothing-reads)**, and `validate` and the run warn of it. Take it out.
+
+### Contracts before 0.8
+
+Runs go on as before, and say more:
+
+- What comes late and cannot be taken lands as in 0.59.0, with `duckdb.late_values.left_out`. So does a new column that an incremental load does not add, because the contract does not declare it. Declare the column as the message says.
+- A source that cannot be looked at warns with `duckdb.csv.later_values_not_checked`, or `json` or `parquet`.
+- A whole number of a JSON source that a Parquet file cannot hold lands as `DOUBLE`, and `duckdb.whole_numbers.rounded` says so.
+- A JSON record with many keys lands as one map, with `duckdb.json.records_as_map`.
+- Where a later CSV file has no lines before its header and the first has, DuckDB 2.0 leaves out rows, with `duckdb.csv.lines_left_out`. Write as many such lines in each file.
+- An incremental load warns where rows can be twice or missing: a place that holds rows and no position, an output that moved, a file of an earlier run that is gone, a full refresh after the last load. See [the messages](./advanced/source-aligned-acquisition.md#the-messages-and-what-to-do).
+- An append to a Parquet file that changes a value warns with `duckdb.append.changes_values`, or stops where the schema check stopped it before.
+- A column that a folder names, such as `year=2026/`, is read as declared only where the load stopped before.
+- The `environments` block is passed over, as before.
+
+### Contracts from 0.8 on
+
+- **`--env` changes what is deployed** where the `environments` block has an entry of that name, `dev` included. 0.58.0 and 0.59.0 applied the base contract and warned. Run `fluid plan --tofu --env <name>` first: where the entry names another place, the plan makes the new tables and removes the ones that this environment made from the base contract. `fluid apply` refuses that without `--allow-data-loss`, and names the state to move away if you want to keep them. Check each environment with `fluid validate --env <name>`.
+- **A plan or a bundle whose contract still has the entry is refused** for that environment, such as one that 0.59.0 made. Make it again.
+- **An incremental load into a place with no rows yet reads the whole source**, also where the build has loaded into another place. If the path is another one in each run, put the date of the run in it, such as `{{ env.RUN_DATE }}`.
+- **A place with rows and no position goes on after the greatest value there**, or the run stops with `duckdb.refused position` before it writes. Bring back `.fluid`, or empty the place. **Keep `.fluid` between runs**, in CI and containers too. For a BigQuery table the run asks for that value with a query, which BigQuery charges.
+- **What comes late and cannot be taken stops the stream**, and nothing of it is written: a column with a cursor, a mask, a partition or a check, a value that needs another type, what does not fit the table of an incremental load, and more than 200 new keys of a JSON object. Declare the column with a type that holds all values, or the object as `json`. A source that cannot be looked at stops too.
+- **A declared column lands as declared in every stream of CSV, JSON and SQLite, or the stream stops**, also at a later time of day or offset in a declared date, time or timestamp. Correct the value, or declare a type that holds it.
+- **More than 200 keys that the contract does not declare stop the stream.** Put those that are data into one object that you declare as `json`.
+- **A whole number column of a JSON source with numbers of both signs is `BIGINT`, not `DOUBLE`.** A value that does not fit stops the stream, also where a quality gate would put the row aside. A table in a cloud from an earlier run holds it as a floating-point number: declare it `double`, or load the table anew.
+- **An append that would change a value stops**, and leaves the file and the position as they were. Declare the column as the message says, and run once with `mode: full_refresh`.
+- **A column that a folder names lands with its declared type.** An append to a Parquet file with the old type can stop: run once with `mode: full_refresh`, or declare the type the file holds. A load can also stop at a folder name that the type does not hold, and a text `cursor_field` over numbers in such a column stops: declare a number type.
+- **A part of a tool at its old place is refused.** Four extensions must be in [`requiredExtensions`](./advanced/forge-extensions.md#requiredextensions), and `streams` where a build uses it. A required extension that no object has is refused, and so is a name that is nearly that of one that protects data.
+- A container kind whose name is nearly a known one, such as `Bucket`, is refused. Write it as the message says.
+- `fluid bundle` refuses a contract with an extension of Forge that cannot be read.
+- **An older release passes over the rules about data.** Upgrade every machine and pipeline before you upgrade a contract, or list the extension in `requiredExtensions`.
+
+### Known issues
+
+Of the [known issues of 0.59.0](#known-issues-of-0-59-0) three are left: a JSON number in a column declared as text lands as DuckDB writes it, `5.50` as `5.5`; a whole number above 2^53 can change beside a fraction, as said below, and in an SQLite column of the table type `NUMERIC`; and a plain local apply does not fill in `{{ env.NAME }}` in `properties.parameters.inputs[].path`. Those of 0.58.0 that 0.59.0 did not repair hold here too.
+
+- **An environment cannot take a member away.** Where an entry, or an overlay file, names another platform than the contract, the members of the contract's `location` stay, and `fluid validate` stops at one that the other platform does not read. Let the contract name the cloud, and the entry `dev` the file on your computer. Where an entry or an overlay file changes only the format on one platform, such as files in S3 to a Redshift table, the `bucket` of the contract stays too, and the plan of that environment makes it a bucket of its own. Look for it in `fluid plan --tofu --env <name>` before the first apply.
+- An entry of `environments` needs a whole `binding`: its `platform`, its `format` and a `location`.
+- `labels` in the `metadata` of an entry of `environments` stop every command with that `--env` (`metadata: Additional properties are not allowed ('labels' was unexpected)`): the schema of the preview takes them there, and the contract has no place for them. Write them as the `labels` of the entry itself, `environments.<name>.labels`.
+- **Before 0.8, JSON records with more than 200 keys land in a BigQuery table as rows without a value,** and the run ends with exit code `0`. DuckDB has one map of them and none of the declared columns. Earlier versions do this without a word, and now the warning `duckdb.json.records_as_map` names the way out. Databricks stops such a load. From 0.8 on the declared columns land.
+- In a CSV column of `true` and `false`, a later `1`, `yes`, `n` or `t` is one of them too. Declare the column `string` where that matters.
+- With the reader options `ignore_errors`, `store_rejects` or `strict_mode: false` DuckDB cuts a late text in quotes that holds the delimiter, or leaves its row out. In a CSV file of one column, such a text with a line end in it is two rows.
+- Before 0.8, in a column declared `timestamp` that has dates only in the first rows, the offset of a later text is dropped.
+- A build with SQL, `fluid test`, `fluid mask` and the MCP server still read a CSV or Parquet file with the types and columns of its start. In the SQL, name the type in the read.
+- In a CSV column of numbers with fractions, a late `007` is still `7.0`.
+- A Parquet column is compared with its declared type in the first stream only, and not under `schemaPolicy: evolve_all`.
+- A column that has fractions as well is a `DOUBLE`, and a whole number above 2^53 in it is another one. Declare it `decimal(38,9)` or `string`.
+- DuckDB reads a JSON column with a whole number of 2^64 or more, or below -2^63, as `DOUBLE`, and DuckDB 1.5 does so with a CSV column from 2^63 on. Declare it `decimal(38,0)` or `string`.
+
 ## Changes in 0.59.0
 
 `0.59.0` makes FLUID `0.7.7` the default version. A contract that names a version keeps it and is
@@ -2837,11 +2917,13 @@ The known issues of 0.58.0 hold here too, except the ones this version repairs.
   - One environment that gets a new place: delete `.fluid/runs/<product id>/<build id>/cursors/`
     beside the contract once, before the first load into it. That run reads the whole source. If the
     new output has some rows already, empty it first, or they are there twice.
+  *Repaired in 0.60.0 for contracts from FLUID 0.8 on; before 0.8 the run names it.*
 - **An incremental DuckDB load adds every row again where no position is kept.** The position is in
   the folder `.fluid` beside the contract. After a full refresh, or in a pipeline that does not keep
   that folder, the next `incremental_append` reads the whole source and adds it to the rows that are
   there. The run ends with exit code `0` and says nothing. Earlier versions do this too. Keep the
   folder `.fluid` between the runs, or empty the output before such a run.
+  *Repaired in 0.60.0 for contracts from FLUID 0.8 on; before 0.8 the run names it.*
 - **A number with a fraction that comes late is rounded in a column of whole numbers:** in a contract
   before FLUID 0.8, and in one of the 0.8.0 preview where it does not declare the column. DuckDB
   takes the type from the first 20,480 rows of a CSV or JSON file, and from the first 32 files of a
@@ -2850,6 +2932,7 @@ The known issues of 0.58.0 hold here too, except the ones this version repairs.
   versions round too. Where fractions can come, declare the column `double` or `decimal(12,2)`.
   `schemaPolicy: strict` stops a load of one file, and so does a contract of the 0.8.0 preview that
   declares whole numbers.
+  *Repaired in 0.60.0 for a full refresh. Where an append goes into a column of whole numbers, a contract from 0.8 on stops and an earlier one warns.*
 - **An `incremental_append` to a Parquet file can change rows of an earlier run without a word.** The
   file is written anew, and the wider type of a column counts for the rows that are there too. When
   the first records of the new files hold another kind of value, such as a fraction in a column of
@@ -2857,11 +2940,14 @@ The known issues of 0.58.0 hold here too, except the ones this version repairs.
   and a text, a date or a time gets quotes. Earlier versions do this too. Declare the column in a
   contract for the FLUID 0.8.0 preview, and such a run stops. In other contracts, declare an id as
   `string`.
+  *Repaired in 0.60.0 for contracts from FLUID 0.8 on, which stop; before 0.8 the run warns.*
 - **An incremental load leaves out what comes late in its JSON files** with DuckDB 2.0: see
   [JSON files: values that were lost](#json-files-values-that-were-lost).
+  *Repaired in 0.60.0. Before 0.8 an incremental load adds no column that the contract does not declare, and names it.*
 - **An `incremental_append` to a JSON file rounds the fractions that earlier rows hold** in a column
   declared as a whole number: the next run writes `3.7` back as `4.0`. Earlier versions do this too.
   Declare such a column `double` or `decimal(12,2)`.
+  *Repaired in 0.60.0.*
 - **A CSV file whose first text in quotes comes after 20,480 rows is not read right.** DuckDB then
   takes the file for one without quotes. A text with a comma stops the load (`Expected Number of
   Columns`, or `the file cannot be read as CSV` for a contract of the 0.8.0 preview), and a text
@@ -2877,11 +2963,13 @@ The known issues of 0.58.0 hold here too, except the ones this version repairs.
 
   An append to a CSV output reads its own file in the same way and changes such a text each time
   again: take a Parquet output there.
+  *Repaired in 0.60.0.*
 - **A JSON file in which most fields are in few records can land as one column with the name
   `json`.** DuckDB makes one map of a record whose fields are in fewer than a tenth of the records
   on average, such as 300 records with two fields of which three have 30 more. The run ends with
   exit code `0`. Earlier versions do this too. `schemaPolicy: strict` stops such a run, and
   `fluid test` finds it where the contract declares the columns.
+  *Repaired in 0.60.0 for contracts from FLUID 0.8 on that declare columns; before 0.8 the run warns.*
 - **With several CSV or Parquet files, a column that the first file does not have is left out without
   a word.** DuckDB takes the columns of a pattern such as `data/*.csv` from its first file. A column
   that only a later file has does not land, and the run ends with exit code `0`, also with
@@ -2889,37 +2977,93 @@ The known issues of 0.58.0 hold here too, except the ones this version repairs.
   too. `fluid test` finds it where the contract declares the column: `Field 'note' is missing from
   actual schema`. Declare the column and write `schemaPolicy: strict`, and the run stops. A column
   that a later file lacks stops the run in any case.
+  *Repaired in 0.60.0. Before 0.8 an incremental load adds only a column that the contract declares.*
 - **A whole number above 2^53 can still change without a word where DuckDB reads its column as a
   double:** in a JSON file when another number of the column has a fraction or is above 2^63, and in
   an SQLite column of the table type `NUMERIC`. Write such numbers as text in the file.
+  *In 0.60.0 this stays beside a fraction and in SQLite. Beside a negative number or one above 2^63 it is repaired from FLUID 0.8 on, and named before.*
 - **In a contract before FLUID 0.8, a field that first comes after 20,480 records of a single JSON
   file is left out without a word, when another field that the contract does not declare is null in
   all records before it.** Earlier versions do this for every contract, and with DuckDB 2.0 only.
   Declare the field that is null, and the run stops.
+  *Repaired in 0.60.0.*
 - **A JSON number in a column declared as text lands as DuckDB writes the number:** `5.50` as `5.5`,
   `1e3` as `1000.0`, and a number with a fraction keeps its first 17 digits. 0.58.0 stopped such a
   load. Where the form counts, write the value as text in the file, in quotes.
+  *Stays in 0.60.0.*
 - **Two DuckDB builds that fill one output can leave rows out without a word.** The next position of
   an incremental build is the greatest value of the `cursor_field` in the whole file or partitioned
   table, and that can be the value of the other build. Rows of this build with lower values that
   come after that do not land, and the run ends with exit code `0`. Every earlier version does this
   too. Give each of the two builds an output of its own, and bring them together in a SQL build. A
   BigQuery table that two builds fill is not affected.
+  *Repaired in 0.60.0. Rows that were left out do not come back by themselves.*
 - **A declared date, time or timestamp can land as text when one value does not read as one, such as
   the word `unknown`.** The run ends with exit code `0`. This happens with `schemaPolicy: evolve_all`, and in
   every stream of a build after the first one, also with `schemaPolicy: strict`. In a contract of the
   FLUID 0.8.0 preview a number column stops there, and a date should too. Look at the type of such a
   column after a load.
+  *Repaired in 0.60.0 for contracts from FLUID 0.8 on; before 0.8 the run warns.*
 - **A column that a folder names, such as `year=2026/`, is not read as declared.** In a JSON file it
   keeps the type DuckDB gives it where that is a number or a date, also where the contract declares
   text. A CSV file stops with `Binder Error: COLUMN_TYPES error: Columns with names: "year" do not
   exist in the CSV File`: in the 0.8.0 preview as soon as the contract declares the column, in an
   earlier contract where it declares text. 0.58.0 does this too. Leave the column out of the
   contract: it lands with DuckDB's type.
+  *Repaired in 0.60.0 for contracts from FLUID 0.8 on, and before 0.8 where the load stopped.*
+- **With DuckDB before 2.0, partitions below a folder whose name ends in a letter such as `é` or
+  `ü` land in another folder, and the run ends with success.** This is a DuckDB build of an AWS
+  table with `partitionBy`, whose `path` is on this machine or in a bucket. DuckDB cuts such letters
+  off the end of the last folder: the partitions of `out/cafè` go into `out/caf`, and those of
+  `out/日本` into `out`.
+  The folder that the contract names stays empty, and the `key=value` folders are beside it under the
+  shorter name. A folder such as `bücher` or a parent folder with such a letter is not affected. End
+  the `path` with a letter from `a` to `z` or a digit.
+  *Repaired in 0.60.0 for a folder on this machine; a bucket path is refused.*
+- **An incremental load whose `cursor_field` is named like a word of SQL, such as `at`, `order` or
+  `end`, writes the rows and then fails.** The message is `Parser Error: syntax error at or near`. No
+  position is kept, so every further try adds the same rows again. To find rows that a Parquet output
+  has twice, run `SELECT *, COUNT(*) FROM 'out/orders.parquet' GROUP BY ALL HAVING COUNT(*) > 1;`
+  in DuckDB. Rename the column in the source and in `cursor_field`, for example to `ordered_at`,
+  remove the output file, and run the build again. A `full_refresh` build takes such a column.
+  *Repaired in 0.60.0.*
+- **An incremental load into a JSON file fails when its first run finds no row, and every later run
+  fails too.** The first run says `Binder Error: Referenced column ... not found` and leaves an empty
+  file. Later runs say `the file already holds column 'json', which contract.schema does not
+  declare`, also when the source has rows by then. Delete the empty file, and run the build when the
+  source has a row. A Parquet or CSV output takes a first run without rows.
+  *Repaired in 0.60.0.*
+- **In a column of dates in a CSV file, a value with a time that comes late loses its time without a
+  word.** DuckDB takes the type from the first 20,480 rows. A later `2026-01-05 10:00:00` then lands
+  as `2026-01-05`, also where the contract declares `date`, and also in the 0.8.0 preview. To find
+  such values, run `SELECT * FROM read_csv('data/orders.csv', all_varchar = true) WHERE
+  length(ordered_on) > 10;` in DuckDB. To keep the times, declare the column `timestamp`, or let
+  DuckDB read the whole file for the types:
+
+  ```yaml
+  source:
+    reader:
+      format: csv
+      options: { sample_size: -1 }
+  ```
+
+  Then remove the output file and run the build again. For an incremental build, remove the folder
+  of the build below `.fluid/runs/` too.
+  *Repaired in 0.60.0 for contracts from FLUID 0.8 on, which stop; before 0.8 the run warns.*
+- **With several Parquet files read as one source, a later `3.7` lands as `4` when the first file
+  has whole numbers.** DuckDB takes the type of a column from the first file, in the order of the
+  names. The run ends with exit code `0`, also where the contract declares `bigint`, also with
+  `schemaPolicy: strict` and in the 0.8.0 preview. Declaring the column `double` stops the run with
+  `source schema drift detected`. To see the types of the files, run
+  `SELECT file_name, name, type FROM parquet_schema('data/*.parquet');` in DuckDB. Write the column
+  as `DOUBLE` in the first file, or give a file that has it as `DOUBLE` a name that comes first. The
+  reader option `union_by_name` does not help.
+  *Repaired in 0.60.0.*
 - **A plain local apply does not fill in `{{ env.NAME }}` in
   `properties.parameters.inputs[].path`.** The run stops with
   `Input file not found: data/{{ env.BRANCH_NAME }}.csv`. Use `--mode amend-and-build`, which fills
   it in.
+  *Stays in 0.60.0.*
 
 ## Changes in 0.58.0
 

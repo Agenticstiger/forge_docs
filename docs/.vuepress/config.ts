@@ -468,7 +468,8 @@ export default defineUserConfig({
             '/advanced/typed-cli-errors.md',
             '/advanced/typed-errors.md',
             '/advanced/api-stability.md',
-            '/advanced/contract-loading-api.md'
+            '/advanced/contract-loading-api.md',
+            '/advanced/forge-extensions.md'
           ]
         },
         {

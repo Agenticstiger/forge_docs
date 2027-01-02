@@ -61,6 +61,7 @@ The sidebar also lists [Forge data model](../forge-data-model.md) here, which li
 | [Forge agent errors](./typed-errors.md) | A forge run raised `RateLimitError` or `ContextOverflowError`: is it retryable, and what do I change? |
 | [API stability](./api-stability.md) | Which imports are safe to build a plugin on, and what notice do I get before one changes? |
 | [Contract loading API](./contract-loading-api.md) | How does my Python code load a contract exactly as `fluid plan` sees it, with `fluid_build.api.load_contract`? |
+| [Forge's parts in FLUID 0.8.0](./forge-extensions.md) | Where do the rules about data stand in a 0.8.0 contract, and what do other versions do with them? |
 
 The contract schema itself is in the [contract reference](../reference/README.md).
 

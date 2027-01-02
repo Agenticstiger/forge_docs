@@ -62,7 +62,7 @@ Hello from the my-first-product data product,2026-10-05 10:35:49.479853+02
 
 [Getting Started](./getting-started/README.md) walks through each step with its output, then makes the product read a CSV and adds a data-quality rule. It explains why it uses the `fluid.starter` blueprint rather than `fluid init --quickstart`.
 
-This site documents CLI `0.59.0`, with contract schema [`0.7.7`](./reference/contract-0.7.7.md) as the stable default. It also reads a [preview of FLUID 0.8.0](./try-fluid-0.8.0.md), which is not for production. `fluid version` is the CLI release you installed; `fluidVersion` inside a contract is the [schema version](./reference/README.md) it is written against. Which version each scaffold writes is in [Understand the version numbers](./getting-started/README.md#understand-the-version-numbers).
+This site documents CLI `0.60.0`, with contract schema [`0.7.7`](./reference/contract-0.7.7.md) as the stable default. It also reads a [preview of FLUID 0.8.0](./try-fluid-0.8.0.md), which is not for production. `fluid version` is the CLI release you installed; `fluidVersion` inside a contract is the [schema version](./reference/README.md) it is written against. Which version each scaffold writes is in [Understand the version numbers](./getting-started/README.md#understand-the-version-numbers).
 
 ## Follow one product from laptop to production
 

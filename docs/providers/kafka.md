@@ -112,6 +112,10 @@ exposes:
 
 ## The topic block
 
+*(since 0.60.0)* In a 0.8.0 contract, the topic block stands in the binding's
+extension `io.github.agenticstiger.forge.kafka`, as `topic`. See
+[Forge's parts in a 0.8.0 contract](../advanced/forge-extensions.md).
+
 `binding.properties.topic` is the typed description of the topic. The topic's name is `binding.location.topic`, else the `exposeId`: 1 to 249 characters of letters, digits, `.`, `_` and `-`, and not `.` or `..`. *(since 0.49.0, [forge-cli #1286](https://github.com/Agenticstiger/forge-cli/pull/1286))* These name rules apply only to an expose that has the block; an expose with no block validates whatever it is called.
 
 *(since 0.56.0)* The `0.7.7` schema checks this block only on `platform: kafka` with `format: kafka_topic`, so another binding may give `properties.topic` any value again, such as `topic: orders` on a Pub/Sub binding. On a Kafka topic a text value is still refused: the topic's name is `binding.location.topic`.
