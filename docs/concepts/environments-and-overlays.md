@@ -212,7 +212,7 @@ of that name, with `fluid plan` and every other command that takes `--env`:
 - The overlay file of the environment comes after the entry, so the file wins.
 - The entry is checked by the schema, and the result as any contract is.
 
-An entry can hold `metadata` (`owner`, `tags`, `labels`), `exposes` (`exposeId`, `binding`, `qos`,
+An entry can hold `metadata` (`owner`, `tags`), `exposes` (`exposeId`, `binding`, `qos`,
 `tags`, `labels`, `extensions`), `tags`, `labels` and `extensions`. It cannot change anything else,
 such as the builds, the columns or the allowed regions. It cannot add an output, and it cannot take a
 member away. A `binding` in an entry is a whole one, with its `platform`, its `format` and a
