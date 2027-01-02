@@ -1523,8 +1523,10 @@ as declared, in all three.
 A value that the declared type would change stops the stream, such as a number too large for the
 type, a word in a column of numbers, or a whole number that a `double` does not hold exactly. So
 does `3.7` in a column of whole numbers in the 0.8.0 preview. In a contract before 0.8 such a column
-lands as `DOUBLE`, with the fraction, unless `schemaPolicy` is `strict`. Where the fraction comes
-late in the file, it is rounded: see [the known issues](../upgrading.md#known-issues-of-0-59-0).
+lands as `DOUBLE`, with the fraction, unless `schemaPolicy` is `strict`. In 0.59.0, where the
+fraction comes late in the file, it is rounded: see
+[the known issues](../upgrading.md#known-issues-of-0-59-0) and
+[What comes late in a file](#what-comes-late-in-a-file).
 Nothing of a stopped stream is written, and the message shows no value:
 
 ```text
@@ -1557,6 +1559,100 @@ again, or declare the type the file holds.
 A Parquet file has its own types. Where they differ from the declared schema, the schema gate stops
 the run. A column that a folder names, such as `year=2026/`, has limits:
 see [the known issues](../upgrading.md#known-issues-of-0-59-0).
+
+### What comes late in a file
+
+*(since 0.60.0, not released yet)* DuckDB takes the types of a file from its first 20,480 rows or
+records, and the types of several JSON files from the first 32. The columns of several CSV files, and
+the columns and types of several Parquet files, are those of the first one. In 0.59.0 what came after
+that could be rounded, null or left out, and the run ended with success. Now a `duckdb` build looks at
+all of the source. What it can take lands, in contracts of every version:
+
+| What comes late | CSV | JSON | Parquet |
+| --- | --- | --- | --- |
+| A fraction after whole numbers | Lands, the column is `DOUBLE` | Lands, the column is `DOUBLE` | A later file: lands, the column is `DOUBLE` |
+| `007` or `+41791234567` after plain numbers | Kept, the column is a text | | |
+| A text in quotes, where none was before | Lands without its quotes | | |
+| A new column or field | A column of a later file lands | A field of a later record, or of an object in it, lands | A column or a field of a later file lands |
+
+An incremental load keeps the types of its table: see below. A column that lands this way has no mask
+unless the contract names one for it. The run says so:
+
+```text
+duckdb.late_values.taken stream=visits columns 'locker': they come from later records or files.
+```
+
+**What a load cannot take** stops the stream from FLUID 0.8 on, and nothing of it is written. Before
+0.8 it lands as in 0.59.0, and the run warns. This is:
+
+- a column with a cursor, a mask, a partition or a check. Declare it, under a mask as `string`, and
+  else with a type that holds all values;
+- a value that needs any other type, such as a time in a CSV column of dates. Declare the column with
+  a type that holds all of them, such as `timestamp`;
+- in an incremental load, what does not fit the table. The rows of earlier runs stay as they are;
+- more than 200 new keys in a JSON record, or in an object of it. Declare the object as `json`;
+- a source that DuckDB cannot read to its end, such as an address that fails twice in a row.
+
+From 0.8 on:
+
+```text
+values that come late in the files are not read: column 'day' (its later values have another type than the first ones): declare it with a type that holds all of them, such as string. Nothing of stream 'visits' was written and its position did not move.
+```
+
+Before 0.8:
+
+```text
+duckdb.late_values.left_out stream=visits column 'day' (its later values have another type than the first ones): declare it with a type that holds all of them, such as string. What comes after the first 20,480 rows or records, the first 32 JSON files, or in later CSV or Parquet files, is rounded, null or left out there. From FLUID 0.8 on such a run stops.
+```
+
+Where the later part cannot be looked at, a run from 0.8 on stops too: run it again, and where it
+stops again, correct the source. Before 0.8 it warns with
+`duckdb.csv.later_values_not_checked` (or `json`, `parquet`), which means that values may be rounded,
+null or left out.
+
+**What it costs.** A CSV source is read up to two more times, and a JSON source once more, and some
+more times where something comes late. An http(s) source is fetched as often.
+
+**Where it is not done.** A build with SQL, `fluid test`, `fluid mask` and the MCP server still read a
+CSV or Parquet file with the types and columns of its start. In the SQL, name the type in the read:
+
+```sql
+SELECT * FROM read_csv('in/*.csv', types = {'amount': 'DOUBLE'})
+```
+
+From FLUID 0.8 on, a declared column also lands as declared in every stream of CSV, JSON and SQLite,
+or the stream stops. In 0.59.0 only the first stream was held to it. A JSON column that is declared
+`string` or `json` holds every kind of value.
+
+#### Whole numbers of a JSON source
+
+A Parquet file has no type for whole numbers of both signs, or of 2^63 and more. From FLUID 0.8 on
+such a column lands as `BIGINT`, and a value that does not fit stops the stream. Before 0.8 it lands
+as `DOUBLE`, as in 0.59.0, and where a value loses digits the run warns:
+
+```text
+duckdb.whole_numbers.rounded stream=visits column 'id', rows with another value: 1: declare it as bigint. DuckDB has a type for whole numbers of both signs, or of 2**63 and more, that a Parquet file does not have. They land as DOUBLE, which does not hold every one above 2**53. From FLUID 0.8 on they land as BIGINT, and a value that does not fit stops the run.
+```
+
+DuckDB reads a JSON column with a whole number of 2^64 or more, or below -2^63, as `DOUBLE` in any
+case. Declare such a column `decimal(38,0)` or `string`.
+
+#### Reader options that nothing reads
+
+DuckDB is given `source.reader.options` of a CSV source only, and a `dlt` build is given none.
+`fluid validate` warns of the others (`contract_reader_option_not_read`), and `--strict` fails:
+
+```text
+builds[0] (load): source.reader.options sample_size: not read. DuckDB is given the options of a CSV source only.
+```
+
+The run warns too, with `duckdb.reader.option_not_read` or `dlt.reader.option_not_read`:
+
+```text
+duckdb.reader.option_not_read option=sample_size: DuckDB is given the options of a CSV source only. Take them away. Declare the types of the columns in the expose's contract.schema.
+```
+
+The data that lands is the same. Take the option out.
 
 ### The cursor of an incremental load
 
