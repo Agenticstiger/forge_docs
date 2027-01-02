@@ -1781,7 +1781,7 @@ the rows of the output: the file, the folder of partitions or the rows of the ta
 | `acquisition.position.first_beside` | The first load of this build into a place that others fill: it brings all of its rows | Nothing, unless the message says that rows can come twice: then check that this is not an old build under a new name |
 | `acquisition.position.of_every_build` | A release before 0.60.0 kept a position that can be that of another build, so rows can be missing | Empty the place, delete the folders it names and run each of these builds again |
 | `acquisition.position.not_proven` | Nothing shows how far the rows go: the run goes on from the last position of the build | To have each row once, do what the message says |
-| `acquisition.position.unreadable` | A position file is damaged or too long | Put back a copy, or delete it as the message says |
+| `acquisition.position.unreadable` | A position file is damaged or too long. Before 0.8, where the file is no JSON, the run then reads the whole source and adds it | Put back a copy, or delete it as the message says |
 
 A run that cannot know where to go on stops before it writes, with
 `duckdb.refused position`. It says that the place holds rows that no position is kept for, and why
