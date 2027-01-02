@@ -2916,6 +2916,48 @@ The known issues of 0.58.0 hold here too, except the ones this version repairs.
   exist in the CSV File`: in the 0.8.0 preview as soon as the contract declares the column, in an
   earlier contract where it declares text. 0.58.0 does this too. Leave the column out of the
   contract: it lands with DuckDB's type.
+- **With DuckDB before 2.0, partitions below a folder whose name ends in a letter such as `é` or
+  `ü` land in another folder, and the run ends with success.** This is a DuckDB build of an AWS
+  table with `partitionBy` and a `path` on this machine. DuckDB cuts such letters off the end of the
+  last folder: the partitions of `out/cafè` go into `out/caf`, and those of `out/日本` into `out`.
+  The folder that the contract names stays empty, and the `key=value` folders are beside it under the
+  shorter name. A folder such as `bücher` or a parent folder with such a letter is not affected. End
+  the `path` with a letter from `a` to `z` or a digit.
+- **An incremental load whose `cursor_field` is named like a word of SQL, such as `at`, `order` or
+  `end`, writes the rows and then fails.** The message is `Parser Error: syntax error at or near`. No
+  position is kept, so every further try adds the same rows again. To find rows that a Parquet output
+  has twice, run `SELECT *, COUNT(*) FROM 'out/orders.parquet' GROUP BY ALL HAVING COUNT(*) > 1;`
+  in DuckDB. Rename the column in the source and in `cursor_field`, for example to `ordered_at`,
+  remove the output file, and run the build again. A `full_refresh` build takes such a column.
+- **An incremental load into a JSON file fails when its first run finds no row, and every later run
+  fails too.** The first run says `Binder Error: Referenced column ... not found` and leaves an empty
+  file. Later runs say `the file already holds column 'json', which contract.schema does not
+  declare`, also when the source has rows by then. Delete the empty file, and run the build when the
+  source has a row. A Parquet or CSV output takes a first run without rows.
+- **In a column of dates in a CSV file, a value with a time that comes late loses its time without a
+  word.** DuckDB takes the type from the first 20,480 rows. A later `2026-01-05 10:00:00` then lands
+  as `2026-01-05`, also where the contract declares `date`, and also in the 0.8.0 preview. To find
+  such values, run `SELECT * FROM read_csv('data/orders.csv', all_varchar = true) WHERE
+  length(ordered_on) > 10;` in DuckDB. To keep the times, declare the column `timestamp`, or let
+  DuckDB read the whole file for the types:
+
+  ```yaml
+  source:
+    reader:
+      format: csv
+      options: { sample_size: -1 }
+  ```
+
+  Then remove the output file and run the build again. For an incremental build, remove the folder
+  of the build below `.fluid/runs/` too.
+- **With several Parquet files read as one source, a later `3.7` lands as `4` when the first file
+  has whole numbers.** DuckDB takes the type of a column from the first file, in the order of the
+  names. The run ends with exit code `0`, also where the contract declares `bigint`, also with
+  `schemaPolicy: strict` and in the 0.8.0 preview. Declaring the column `double` stops the run with
+  `source schema drift detected`. To see the types of the files, run
+  `SELECT file_name, name, type FROM parquet_schema('data/*.parquet');` in DuckDB. Write the column
+  as `DOUBLE` in the first file, or give a file that has it as `DOUBLE` a name that comes first. The
+  reader option `union_by_name` does not help.
 - **A plain local apply does not fill in `{{ env.NAME }}` in
   `properties.parameters.inputs[].path`.** The run stops with
   `Input file not found: data/{{ env.BRANCH_NAME }}.csv`. Use `--mode amend-and-build`, which fills
