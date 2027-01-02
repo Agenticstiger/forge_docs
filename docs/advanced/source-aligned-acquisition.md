@@ -1575,9 +1575,124 @@ out:
 duckdb.cursor.rows_left_out stream=data/scans.json rows=2: the cursor_field scan_no is text, and as text 10 comes before 9, so these rows with a greater number are not loaded. Read it as a number, or use another cursor_field.
 ```
 
-The position belongs to the build, not to an environment or a place. A second environment in the
-same folder, or a new place for the output, gets only the rows that came after the last load, and
-the run ends with exit code `0`. See [the way around](../upgrading.md#known-issues-of-0-59-0).
+In 0.59.0 the position belongs to the build, not to an environment or a place. A second
+environment in the same folder, or a new place for the output, gets only the rows that came after
+the last load, and the run ends with exit code `0`. See
+[the way around](../upgrading.md#known-issues-of-0-59-0). 0.60.0, which is not released yet, changes
+this: see [One position for each place](#one-position-for-each-place).
+
+#### One position for each place
+
+*(since 0.60.0, not released yet)* In a contract from FLUID 0.8 on, an incremental load of a
+DuckDB build, and of a Meltano build with a Singer target, keeps a position for each place its rows
+go to:
+
+- A place that holds no rows yet gets the whole source.
+- Environments that write to one place share its position. One place written in several ways is one
+  place.
+- Places that differ only in a date are one place, such as `loans/2027-01-31/` or
+  `year=2027/month=01/day=31`: each run brings the next rows. A year alone, or a number for each
+  run, makes another place each time.
+
+Before 0.8 a build still has one position for every place, and the run warns when it goes on into
+another place.
+
+Take the contract of a library, with `cursor_field: loan_id` and an
+[environment](../concepts/environments-and-overlays.md#the-environments-block) `prod` that moves the
+output from `out/dev/loans.parquet` to `out/prod/loans.parquet`:
+
+```bash
+fluid apply contract.fluid.yaml --mode amend-and-build --build-id load_loans --yes
+fluid apply contract.fluid.yaml --mode amend-and-build --build-id load_loans --yes --env prod
+```
+
+The second command says that it starts anew for the new place, and reads all rows:
+
+```text
+environment_applied
+...
+acquisition.position.starts_anew stream=loans: this is the first load into out/prod/loans.parquet, so the run reads the whole source. The position of the other place stays as it is.
+...
+✅ Executed: 1
+❌ Failed: 0
+```
+
+#### What the folder `.fluid` holds
+
+The positions are files beside the contract, and so are the records of the runs:
+
+```text
+.fluid/runs/library.loans/load_loans/cursors/loans.json
+.fluid/runs/library.loans/load_loans/places/17d19b691ea5c3b1/cursors/loans.json
+.fluid/runs/library.loans/load_loans/runs/<run-id>.json
+```
+
+The first file is the position of the build's first place, and each further place has a folder below
+`places/`. A file says the place, the environment and the value:
+
+```json
+{
+  "environment": "prod",
+  "place": "out/prod/loans.parquet",
+  "run": "0101MBA5C0AKSD5KZ7",
+  "stream": "loans",
+  "updated_at": "2027-01-02T02:58:56Z",
+  "value": "4"
+}
+```
+
+**Keep `.fluid` from one run to the next.** A fresh runner of a pipeline, or a container without a
+volume, starts without it. Cache the folder in CI, or mount it into the container, together with the
+contract's folder. Without it the run has to work out from the rows in the place where to go on, and
+it cannot always do that.
+
+#### When the place has rows and no position
+
+That happens after a lost `.fluid`, and after a full refresh. From FLUID 0.8 on the run goes on after
+the greatest value of the `cursor_field` in the place, as dbt does. For a BigQuery table it asks with
+a query, and BigQuery charges the reading of that column. Before 0.8 the run reads the whole source
+and adds it, and warns first.
+
+#### Several builds that fill one output
+
+Each build gets its own position, from the rows that it has landed itself. The run records say whose
+rows are in the place, so keep them. The first load of a build into a place that others fill brings
+all of its rows. Where rows can be its own and no position is kept, a run of a contract from 0.8 on
+stops, and before 0.8 it warns. A release before 0.60.0 could take the position of one build from the
+rows of another, and rows that it left out do not come back by themselves: the next run says how to
+load them.
+
+#### The messages and what to do
+
+Every message names the stream, and most name the files to delete. "Empty the place" means to remove
+the rows of the output: the file, the folder of partitions or the rows of the table.
+
+| Message | What it means | What to do |
+| --- | --- | --- |
+| `acquisition.position.starts_anew` | First load into this place: the run reads the whole source | Nothing, if the place is new. If the path is another one in each run, put the date of the run in it, such as `{{ env.RUN_DATE }}` |
+| `acquisition.position.from_the_place` | Rows are there and no position: the run goes on after the greatest value there | Rows with a lower value that are missing stay missing. To have every row once, empty the place, delete the file it names and run again |
+| `acquisition.position.shared_value` | Several rows of the source have that greatest value, and some can be missing. None of them is loaded | To have each row once, do as above |
+| `acquisition.position.none_kept` | Rows are there, or the place cannot be looked at, and no position: the whole source is added, so rows can be there twice | Keep `.fluid`, or empty the place before the run |
+| `acquisition.position.other_place` | Before 0.8: the build goes on into another place with its one position, so only newer rows arrive there | Do what the message says, or move to 0.8. To load two environments before 0.8, give each its own folder, such as a second checkout |
+| `acquisition.position.another_date` | The last run wrote to the place of another date, for another environment. The two count as one place | If they are two places, give one another name: then each gets every row |
+| `acquisition.position.file_gone` | The file that an earlier run wrote is not there. Only newer rows are loaded | To have all of them, empty the place, delete the file it names and run again |
+| `acquisition.position.refreshed_since` | A full refresh wrote the place after the position was reached. Rows can come twice or be left out | Do what the message says |
+| `acquisition.position.replaced_since` | A full refresh of another build replaced the rows of this one, and the run does not bring them back | Do what the message says |
+| `acquisition.position.first_beside` | The first load of this build into a place that others fill: it brings all of its rows | Nothing, unless the message says that rows can come twice: then check that this is not an old build under a new name |
+| `acquisition.position.of_every_build` | A release before 0.60.0 kept a position that can be that of another build, so rows can be missing | Empty the place, delete the folders it names and run each of these builds again |
+| `acquisition.position.not_proven` | Nothing shows how far the rows go: the run goes on from the last position of the build | To have each row once, do what the message says |
+| `acquisition.position.unreadable` | A position file is damaged or too long | Put back a copy, or delete it as the message says |
+
+A run that cannot know where to go on stops before it writes, with
+`duckdb.refused position`. It says that the place holds rows that no position is kept for, and why
+the greatest value there does not help, for example:
+
+```text
+duckdb.refused position: the place of stream 'loans' holds rows, and no position is kept for them. This run would add every row again, and the greatest lent_on there does not say where to go on: the rows there have no column 'lent_on'. Bring back the folder .fluid that the last run wrote, or empty the place: then this run loads every row once.
+```
+
+The same refusal is given when other builds fill the place, when a position file is damaged, and for
+`of_every_build` in a contract from 0.8 on. Bring back `.fluid`, or do what the message says.
 
 ## Masking at landing
 
