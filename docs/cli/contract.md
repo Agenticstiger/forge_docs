@@ -216,11 +216,12 @@ about data; streams, mappings, Spark and Kafka settings; alerts, Airflow setting
 compute classes; the rules for releases, the audience and clearance of a consumer and the masks that
 distort; placeholders; data profiles; and outside producers. It sets `fluidVersion`, and writes
 `requiredExtensions` with the names that have to be there. Where an environment needs another list
-than the contract, it writes the list into the overlay of that environment. It changes the contract,
-its `$ref` files and its overlays.
+than the contract, its overlay file gets the whole list. It changes the contract, its `$ref` files and
+its overlays. An object that the move leaves empty goes with it.
 
 **What it keeps.** It changes the text in place, and keeps the other bytes and the comments. Where a
-part cannot be edited in place, it writes that block anew and says so:
+part cannot be moved as text, its object is written anew, or the whole file where that is not enough,
+and the command names it and each comment that was not kept:
 
 ```text
 contract.fluid.yaml: written anew, its layout is not kept: the part at /exposes/0/contract/schema/2
@@ -228,7 +229,9 @@ contract.fluid.yaml: written anew, its layout is not kept: the part at /exposes/
 
 **What it never writes.** A new file is written only if the new files say what the old ones said, for
 the base, for every overlay and for every environment of the `environments` block, and pass the
-checks of the new version.
+checks of the new version. No environment loses a mask or a clearance by the move: where an overlay
+could not say the same afterwards, the command names the place and writes nothing. It does the same
+for a part that cannot move as it stands, such as the life cycles of two entities with one name.
 
 Take a contract of a library with an identifier format, an invariant and a condition rule. The whole
 file, [before and after](../advanced/forge-extensions.md#an-example-before-and-after), is on the
@@ -267,6 +270,14 @@ One named `<contract>.<env>.yaml` with the same `id` is upgraded with the contra
 is right for it by itself too. With another `id` it is left alone, and so are the overlays under its
 name.
 
+Forge's own files beside a contract, `fluid.workspace.yaml`, `fluid.compute.yaml` and
+`fluid.config.yaml`, are never an environment. A bare `<env>.yaml` with which the contract is not valid
+today is left alone and named:
+
+```text
+Left alone: prod.yaml is read by --env prod, and the contract is not valid with it today (exposes[1]: 'kind' is a required property), so it is taken for no environment. If you meant it as one, repair it
+```
+
 **What stops it.** Nothing is written, and the exit code is `1`:
 
 - a part that cannot move as it stands, such as an Airflow task runner of the whole contract:
@@ -277,7 +288,13 @@ name.
   The contract stays on fluidVersion 0.7.7 until they are changed. Nothing was written.
   ```
 
-  The same holds where an overlay could not say the same mask or clearance afterwards.
+  The same holds where an overlay could not say the same mask or clearance afterwards, and for a part
+  that stands behind a pointer into a file, such as `$ref: f.yaml#/defs/columns`:
+
+  ```text
+  Not upgraded: the new contract would not say the same as the old one: first difference at /exposes/0/contract/schema/1/placeholders, written in f.yaml. Move that part by hand. Nothing was written.
+  ```
+
 - a contract before 0.7.7, or one that already holds a Forge extension:
 
   ```text

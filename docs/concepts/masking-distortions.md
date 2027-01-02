@@ -271,6 +271,10 @@ CLI command error
 
 Name an expose that declares a rule, or leave `--expose` out.
 
+*(since 0.60.0, not released yet)* In a 0.8.0 contract, a member of `params` that `scale`, `shift` or
+`permute` does not have, such as `salt` or `maxFactor`, is refused by the schema of the extension. The
+schema of 0.7.7 takes it, and there only `fluid validate` and a landing refuse it.
+
 ## At landing
 
 The DuckDB runner applies the same rules when it lands data, and refuses what it cannot keep equal one expose at a time.

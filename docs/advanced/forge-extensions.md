@@ -57,13 +57,41 @@ The table says which ones Forge asks for. A contract that leaves one of them out
 0.59.0 knows no required extension and refuses a contract that lists one. Where nothing asks for the
 entry, as with the rules about data, **0.59.0 passes `fluid validate` and runs none of them.** List
 the extension yourself if that must not happen. A required extension that Forge does not know stops
-every command that would act on the contract, and one that the contract does not use is not
-consistent.
+every command that would act on the contract.
 
-A name that is nearly `privacy` or `profiles` is refused, because these protect data:
+An extension of Forge that `requiredExtensions` lists and that no object of the contract has is
+refused too. `fluid validate` calls the contract not consistent, and a command that acts says:
 
 ```text
-/exposes/0/extensions/io.github.agenticstiger.forge.privcy: this version of Forge reads no extension of this name, and it is nearly the name of one that protects data. Write io.github.agenticstiger.forge.privacy.
+/requiredExtensions/0: the contract requires io.github.agenticstiger.forge.privacy, and no object of it has this extension, so nothing of what it asks for would be done. Write the extension where it belongs, or take the name out of requiredExtensions. Nothing was built.
+```
+
+Where the contract has extensions that Forge does not read, the message names them, because one of
+them is probably the one that was meant. Where the extension stands in an overlay alone, the contract
+is right with that `--env` and refused without it.
+
+An `extensions` that is no object is refused by every command that acts on the contract, as
+`fluid validate` refuses it.
+
+## Names that are nearly one of Forge's
+
+Two extensions protect data, `privacy` and `profiles`. A name that is meant as one of them and is
+none is refused, with the right name:
+
+- a slip of the pen, such as `io.github.agenticstiger.forge.privcy`;
+- a shortened name, such as `forge.privacy`;
+- `io.github.agenticstiger.forge.` in front of what `privacy` or `profiles` holds, such as `io.github.agenticstiger.forge.masking`.
+
+```text
+/exposes/0/extensions/io.github.agenticstiger.forge.privcy: this version of Forge reads no extension of this name, and it reads like one of Forge that protects data. Write io.github.agenticstiger.forge.privacy.
+```
+
+A name of another owner or product, such as `org.example.privacy` or
+`io.github.agenticstiger.flux.masking`, passes with a warning, where the same object has none of
+Forge:
+
+```text
+/exposes/0/extensions/org.example.privacy: Forge does not read this extension, so for Forge it hides and limits nothing here. If it was meant as the one of Forge, write io.github.agenticstiger.forge.privacy.
 ```
 
 Another name that is close to one of Forge's gets a warning and has no effect.
@@ -342,6 +370,13 @@ exposes:
         - {name: started_on, type: date}
 ```
 
+A member of `params` that `scale`, `shift` or `permute` does not have, such as `salt`, is refused by
+the schema of the extension:
+
+```text
+/exposes/0/extensions/io.github.agenticstiger.forge.privacy/masking/0/params/salt: Additional properties are not allowed ('salt' was unexpected)
+```
+
 The masks of the core and those of the extension are one list. `maskingPositions` says where the
 ones of the extension stand in it; without it they stand at the end. `fluid validate` passes the
 contract with two warnings: `shift` names no `params.family`, and `TBD` is a placeholder. It also
@@ -451,7 +486,7 @@ environments:
               topic: {partitions: 12}
 ```
 
-Anything else of an extension is refused there. An overlay file can change it, as in 0.7.7:
+An entry changes nothing else of an extension of Forge. An overlay file can, as in 0.7.7:
 
 ```text
 /environments/prod/exposes/0/extensions/io.github.agenticstiger.forge.privacy: an environment does not change this extension here. Change it in the contract, or in the overlay file of the environment. Nothing was applied.

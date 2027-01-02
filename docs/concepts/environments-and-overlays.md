@@ -216,8 +216,10 @@ An entry can hold `metadata` (`owner`, `tags`, `labels`), `exposes` (`exposeId`,
 `tags`, `labels`, `extensions`), `tags`, `labels` and `extensions`. It cannot change anything else,
 such as the builds, the columns or the allowed regions. It cannot add an output, and it cannot take a
 member away. A `binding` in an entry is a whole one, with its `platform`, its `format` and a
-`location`, also where only one of them differs. An extension of Forge, such as the
-[data rules](../advanced/forge-extensions.md), stays in the contract or in an overlay file.
+`location`, also where only one of them differs. It changes none of the
+[extensions of Forge](../advanced/forge-extensions.md#what-an-environment-can-change), which stay in
+the contract or in an overlay file. The one exception is the `topic` and the `registry` of a Kafka
+binding, one setting at a time.
 
 Here a library has two environments. The base contract writes `out/dev/loans.parquet`:
 
