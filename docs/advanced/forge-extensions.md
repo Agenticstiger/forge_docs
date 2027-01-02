@@ -457,11 +457,16 @@ exposes:
 The container kinds `athenaWorkgroup`, `emrApplication`, `kmsKey`, `lfTagVocabulary`,
 `mwaaEnvironment` and `schemaRegistry` stand under `packaging.containers`, where 0.7.7 has them.
 `mwaaEnvironment: isolated` is refused, as in 0.7.7. A name that is nearly a known one, such as
-`Bucket`, `kmskey` or `buckets`, is refused by `fluid validate` and by the commands that act. Any
-other unknown kind gets a warning:
+`Bucket`, `kmskey` or `buckets`, is refused by `fluid validate` and by the commands that act:
 
 ```text
-packaging.containers.ledger: forge knows no container of this kind, so it does nothing with it.
+packaging (invalid-container-kind): packaging.containers.Bucket is no container forge knows. Did you mean bucket?
+```
+
+Any other unknown kind gets a warning:
+
+```text
+packaging.containers.ledger: Forge creates no container of this kind, so nothing was done for it
 ```
 
 ## What an environment can change
