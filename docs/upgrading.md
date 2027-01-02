@@ -3031,6 +3031,7 @@ The known issues of 0.58.0 hold here too, except the ones this version repairs.
 
   Then remove the output file and run the build again. For an incremental build, remove the folder
   of the build below `.fluid/runs/` too.
+  *Repaired in 0.60.0 for contracts from FLUID 0.8 on, which stop; before 0.8 the run warns.*
 - **With several Parquet files read as one source, a later `3.7` lands as `4` when the first file
   has whole numbers.** DuckDB takes the type of a column from the first file, in the order of the
   names. The run ends with exit code `0`, also where the contract declares `bigint`, also with
