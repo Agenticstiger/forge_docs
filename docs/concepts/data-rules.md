@@ -5,7 +5,7 @@ description: Declare in the contract what valid data looks like (derived columns
 
 # Rules about valid data
 
-*(since 0.60.0, not released yet)* In a 0.8.0 contract, these rules stand in `io.github.agenticstiger.forge.data-rules`, and
+*(since 0.60.0)* In a 0.8.0 contract, these rules stand in `io.github.agenticstiger.forge.data-rules`, and
 placeholders in `io.github.agenticstiger.forge.placeholders`. See
 [Forge's parts in a 0.8.0 contract](../advanced/forge-extensions.md).
 

@@ -5,7 +5,7 @@ description: "Declare kind: data_profile, an output port that will publish aggre
 
 # Data profile output port
 
-*(since 0.60.0, not released yet)* In a 0.8.0 contract, the output says `kind: other`, and
+*(since 0.60.0)* In a 0.8.0 contract, the output says `kind: other`, and
 `kind: data_profile` and `profile` stand in its extension `io.github.agenticstiger.forge.profiles`. See
 [Forge's parts in a 0.8.0 contract](../advanced/forge-extensions.md).
 

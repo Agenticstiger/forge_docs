@@ -5,7 +5,7 @@ description: Check a consumed Kafka topic against its schema registry at plan an
 
 # Schema registry (preview)
 
-*(since 0.60.0, not released yet)* In a 0.8.0 contract, the registry of a produced topic stands in the
+*(since 0.60.0)* In a 0.8.0 contract, the registry of a produced topic stands in the
 binding's extension `io.github.agenticstiger.forge.kafka`, and that of a consumed stream inside the stream of `io.github.agenticstiger.forge.streams`. See
 [Forge's parts in a 0.8.0 contract](./forge-extensions.md).
 

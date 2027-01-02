@@ -5,7 +5,7 @@ description: Access grants, column restrictions, masking, sovereignty and agent 
 
 # Governance & Policy
 
-*(since 0.60.0, not released yet)* In a 0.8.0 contract, the masks `scale`, `shift` and `permute`, the
+*(since 0.60.0)* In a 0.8.0 contract, the masks `scale`, `shift` and `permute`, the
 rules for releases and a consumer's audience and clearance stand in `io.github.agenticstiger.forge.privacy`. See
 [Forge's parts in a 0.8.0 contract](../advanced/forge-extensions.md).
 

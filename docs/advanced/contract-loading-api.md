@@ -251,7 +251,7 @@ caller chooses its own paths. `env` must be a single path component or `None`.
 
 ### `load_contract_from_text(text, *, suffix=".yaml", base_dir=None, overlay=None, logger=None) -> LoadedContract`
 
-*(since 0.60.0, not released yet)* Both in-memory forms also take `env=None` and `overlay_dir=None`. With `env`, in a contract from FLUID 0.8 on, the [entry of that name](../concepts/environments-and-overlays.md#from-fluid-0-8-on) in `environments` is applied first. No overlay file is looked up: pass it as `overlay`.
+*(since 0.60.0)* Both in-memory forms also take `env=None` and `overlay_dir=None`. With `env`, in a contract from FLUID 0.8 on, the [entry of that name](../concepts/environments-and-overlays.md#from-fluid-0-8-on) in `environments` is applied first. No overlay file is looked up: pass it as `overlay`.
 
 ```python
 from fluid_build.api import load_contract_from_text

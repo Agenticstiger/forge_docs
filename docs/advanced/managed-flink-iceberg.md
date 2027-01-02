@@ -5,7 +5,7 @@ description: Declare a Kafka topic's records and how they become Iceberg rows in
 
 # Managed Flink to Iceberg (preview)
 
-*(since 0.60.0, not released yet)* In a 0.8.0 contract, `properties.stream`, `mapping` and
+*(since 0.60.0)* In a 0.8.0 contract, `properties.stream`, `mapping` and
 `parameters.flink.management` stand in the build's extension `io.github.agenticstiger.forge.streams`. See
 [Forge's parts in a 0.8.0 contract](./forge-extensions.md).
 

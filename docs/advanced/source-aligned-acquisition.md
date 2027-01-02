@@ -1197,7 +1197,7 @@ builds:
 
 ### Change events: `sink.changes`
 
-*(since 0.60.0, not released yet)* In a 0.8.0 contract, `sink.changes` stands in the build's
+*(since 0.60.0)* In a 0.8.0 contract, `sink.changes` stands in the build's
 extension `io.github.agenticstiger.forge.streams`, as `changes`. See
 [Forge's parts in a 0.8.0 contract](./forge-extensions.md).
 
@@ -1566,7 +1566,7 @@ see [the known issues](../upgrading.md#known-issues-of-0-59-0).
 
 ### What comes late in a file
 
-*(since 0.60.0, not released yet)* DuckDB takes the types of a file from its first 20,480 rows or
+*(since 0.60.0)* DuckDB takes the types of a file from its first 20,480 rows or
 records, and the types of several JSON files from the first 32. The columns of several CSV files, and
 the columns and types of several Parquet files, are those of the first one. In 0.59.0 what came after
 that could be rounded, null or left out, and the run ended with success. Now a `duckdb` build looks at
@@ -1748,12 +1748,12 @@ duckdb.cursor.rows_left_out stream=data/scans.json rows=2: the cursor_field scan
 In 0.59.0 the position belongs to the build, not to an environment or a place. A second
 environment in the same folder, or a new place for the output, gets only the rows that came after
 the last load, and the run ends with exit code `0`. See
-[the way around](../upgrading.md#known-issues-of-0-59-0). 0.60.0, which is not released yet, changes
+[the way around](../upgrading.md#known-issues-of-0-59-0). 0.60.0 changes
 this: see [One position for each place](#one-position-for-each-place).
 
 #### One position for each place
 
-*(since 0.60.0, not released yet)* In a contract from FLUID 0.8 on, an incremental load of a
+*(since 0.60.0)* In a contract from FLUID 0.8 on, an incremental load of a
 DuckDB build, and of a Meltano build with a Singer target, keeps a position for each place its rows
 go to:
 

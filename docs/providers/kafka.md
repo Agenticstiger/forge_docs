@@ -112,7 +112,7 @@ exposes:
 
 ## The topic block
 
-*(since 0.60.0, not released yet)* In a 0.8.0 contract, the topic block stands in the binding's
+*(since 0.60.0)* In a 0.8.0 contract, the topic block stands in the binding's
 extension `io.github.agenticstiger.forge.kafka`, as `topic`. See
 [Forge's parts in a 0.8.0 contract](../advanced/forge-extensions.md).
 

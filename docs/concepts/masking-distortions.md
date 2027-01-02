@@ -5,7 +5,7 @@ description: The scale, shift and permute masking strategies move numbers, dates
 
 # Masking that keeps a column's type
 
-*(since 0.60.0, not released yet)* In a 0.8.0 contract, the masks `scale`, `shift` and `permute`,
+*(since 0.60.0)* In a 0.8.0 contract, the masks `scale`, `shift` and `permute`,
 `contributorKey`, `perturbation` and `sensitiveSums` stand in the output's extension `io.github.agenticstiger.forge.privacy`. See
 [Forge's parts in a 0.8.0 contract](../advanced/forge-extensions.md).
 
@@ -271,7 +271,7 @@ CLI command error
 
 Name an expose that declares a rule, or leave `--expose` out.
 
-*(since 0.60.0, not released yet)* In a 0.8.0 contract, a member of `params` that `scale`, `shift` or
+*(since 0.60.0)* In a 0.8.0 contract, a member of `params` that `scale`, `shift` or
 `permute` does not have, such as `salt` or `maxFactor`, is refused by the schema of the extension. The
 schema of 0.7.7 takes it, and there only `fluid validate` and a landing refuse it.
 
@@ -288,7 +288,7 @@ The DuckDB runner applies the same rules when it lands data, and refuses what it
 
 ## Keys that differ only in case
 
-*(since 0.60.0, not released yet)* Where the contract masks or restricts a column, keys of a source that
+*(since 0.60.0)* Where the contract masks or restricts a column, keys of a source that
 differ only in case are one column, for contracts of every version. A `duckdb` build takes the first one
 and leaves the others out: of `mail` and `Mail` in the records of a JSON source, in the header of a CSV
 file, in a Parquet file or in a Postgres table, `mail` lands. This holds for the rules of every output of

@@ -191,7 +191,7 @@ As of 0.18.1 the second suggestion named `azure`, which no provider serves, and 
 
 ### contract_extension_not_read
 
-*(since 0.60.0, not released yet)* `ERR_CONTRACT_EXTENSION_NOT_READ`. An extension of Forge holds something that cannot be read, such as a value that is no object, or stands where it does not belong. The same code stands for an `extensions` that is no object, for a required extension of Forge that no object of the contract has, and for a [name that is nearly one of an extension that protects data](./forge-extensions.md#names-that-are-nearly-one-of-forge-s). Nothing was built. The message names the place as a JSON Pointer. The documentation link lands on [Typed CLI errors, Validation & schema](./typed-cli-errors.md#validation-schema).
+*(since 0.60.0)* `ERR_CONTRACT_EXTENSION_NOT_READ`. An extension of Forge holds something that cannot be read, such as a value that is no object, or stands where it does not belong. The same code stands for an `extensions` that is no object, for a required extension of Forge that no object of the contract has, and for a [name that is nearly one of an extension that protects data](./forge-extensions.md#names-that-are-nearly-one-of-forge-s). Nothing was built. The message names the place as a JSON Pointer. The documentation link lands on [Typed CLI errors, Validation & schema](./typed-cli-errors.md#validation-schema).
 
 - Write the part the message names as the extension's schema says: its place is the JSON Pointer in the message
 - Write each part once, in the extension, not at its place of FLUID 0.7.7 as well
@@ -200,7 +200,7 @@ As of 0.18.1 the second suggestion named `azure`, which no provider serves, and 
 
 ### contract_extension_unread
 
-*(since 0.60.0, not released yet)* A warning, not a stop: a name looks like an extension of Forge and is none, such as `io.github.agenticstiger.forge.data-rule` or `org.example.privacy`, so Forge does nothing with it. `fluid validate` lists it, and the other commands log it once.
+*(since 0.60.0)* A warning, not a stop: a name looks like an extension of Forge and is none, such as `io.github.agenticstiger.forge.data-rule` or `org.example.privacy`, so Forge does nothing with it. `fluid validate` lists it, and the other commands log it once.
 
 - Write the name of the extension as the message gives it; a small letter for each capital one too
 - If a later data-product-forge has the extension, upgrade to it. A contract that lists the extension in requiredExtensions is refused instead of built without it

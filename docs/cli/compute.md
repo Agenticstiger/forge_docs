@@ -74,7 +74,7 @@ The file must be a regular file of at most 256 KB, in UTF-8 YAML, with no key wr
 
 ## Naming a class on a build
 
-*(since 0.60.0, not released yet)* In a 0.8.0 contract, `computeClass` stands in the build's extension
+*(since 0.60.0)* In a 0.8.0 contract, `computeClass` stands in the build's extension
 `io.github.agenticstiger.forge.snowflake`. See
 [Forge's parts in a 0.8.0 contract](../advanced/forge-extensions.md).
 

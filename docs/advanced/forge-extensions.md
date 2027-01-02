@@ -5,7 +5,7 @@ description: "Where the parts of FLUID 0.7.7 that belong to Forge stand in a 0.8
 
 # Forge's own parts in a FLUID 0.8.0 contract
 
-*(since 0.60.0, not released yet)* A preview of FLUID 0.8.0 is not for production: see
+*(since 0.60.0)* A preview of FLUID 0.8.0 is not for production: see
 [Try FLUID 0.8.0](../try-fluid-0.8.0.md). The stable default stays `0.7.7`, where these parts stand
 at their own places.
 

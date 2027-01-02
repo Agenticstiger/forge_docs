@@ -41,7 +41,7 @@ fluid mask CONTRACT --in DIR --out DIR [--expose ID]... [--json]
 - It prints counts to the console. How many non-null values of a scaled column came back unchanged is a count per column and appears only in `masking.json` and in `--json`.
 - A distortion needs a secret of at least 32 bytes in `FLUID_DISTORTION_SECRET`, in the variable `params.secretEnv` names, which must start with `FLUID_DISTORTION_` *(since 0.47.0, [forge-cli #1249](https://github.com/Agenticstiger/forge-cli/pull/1249))*, or in a keyring entry named `distortion.<name>`. Without it the run is refused (`mask_rule_refused`).
 
-*(since 0.60.0, not released yet)* Keys that differ only in case are one column where the contract masks
+*(since 0.60.0)* Keys that differ only in case are one column where the contract masks
 or restricts it, as [at a landing](../concepts/masking-distortions.md#keys-that-differ-only-in-case).
 `fluid mask` takes the first one, names the others in its report, and lists them in `masking.json` under
 `leftOut` of the expose:

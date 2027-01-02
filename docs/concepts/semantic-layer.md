@@ -5,7 +5,7 @@ description: Declare measures, dimensions and metrics once in exposes[].semantic
 
 # The semantic layer
 
-*(since 0.60.0, not released yet)* In a 0.8.0 contract, `lifecycle` of an entity and `minChildren`
+*(since 0.60.0)* In a 0.8.0 contract, `lifecycle` of an entity and `minChildren`
 of a relationship stand in the output's extension `io.github.agenticstiger.forge.data-rules`. See
 [Forge's parts in a 0.8.0 contract](../advanced/forge-extensions.md).
 

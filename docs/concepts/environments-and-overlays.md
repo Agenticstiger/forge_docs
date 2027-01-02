@@ -203,7 +203,7 @@ that is neither in the block nor an overlay fails, as above. Use overlay files f
 
 ### From FLUID 0.8 on
 
-*(since 0.60.0, not released yet)* In a contract from FLUID 0.8 on, `--env <name>` applies the entry
+*(since 0.60.0)* In a contract from FLUID 0.8 on, `--env <name>` applies the entry
 of that name, with `fluid plan` and every other command that takes `--env`:
 
 - An object changes member by member. What the entry does not name stays.

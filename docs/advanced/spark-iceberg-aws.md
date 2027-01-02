@@ -5,7 +5,7 @@ description: Declare a Kafka stream, or batch SQL over catalog tables, in the co
 
 # Spark to Iceberg on AWS (preview)
 
-*(since 0.60.0, not released yet)* In a 0.8.0 contract, `parameters.spark` stands in the build's
+*(since 0.60.0)* In a 0.8.0 contract, `parameters.spark` stands in the build's
 extension `io.github.agenticstiger.forge.spark`, and `properties.stream` and `mapping` in `io.github.agenticstiger.forge.streams`. See
 [Forge's parts in a 0.8.0 contract](./forge-extensions.md).
 
@@ -1430,7 +1430,7 @@ spark_cluster_posture
 
 ## Iceberg table maintenance
 
-*(since 0.60.0, not released yet)* In a 0.8.0 contract, `iceberg.maintenance` stands in the output's
+*(since 0.60.0)* In a 0.8.0 contract, `iceberg.maintenance` stands in the output's
 extension `io.github.agenticstiger.forge.operations`, as `icebergMaintenance`. See
 [Forge's parts in a 0.8.0 contract](./forge-extensions.md).
 

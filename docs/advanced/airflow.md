@@ -515,7 +515,7 @@ With `orchestration.engine: none` stage 11 deletes nothing: on a local path it n
 
 ## Running each build in a container or a pod
 
-*(since 0.60.0, not released yet)* In a 0.8.0 contract, `airflow.taskRunner` stands in the build's
+*(since 0.60.0)* In a 0.8.0 contract, `airflow.taskRunner` stands in the build's
 extension `io.github.agenticstiger.forge.operations`. See
 [Forge's parts in a 0.8.0 contract](./forge-extensions.md).
 
@@ -611,7 +611,7 @@ See [`fluid apply RELEASE_DIR`](../cli/apply.md#applying-from-a-sealed-release) 
 
 ```dockerfile
 FROM python:3.12-slim
-RUN pip install --no-cache-dir "data-product-forge[local]==0.59.0"
+RUN pip install --no-cache-dir "data-product-forge[local]==0.60.0"
 WORKDIR /workspace
 ```
 
@@ -623,7 +623,7 @@ WORKDIR /workspace
 
 ## Writer pools
 
-*(since 0.60.0, not released yet)* In a 0.8.0 contract, `airflow.poolPerOutputTable` stands in the
+*(since 0.60.0)* In a 0.8.0 contract, `airflow.poolPerOutputTable` stands in the
 extension `io.github.agenticstiger.forge.operations` of the contract or a build. See
 [Forge's parts in a 0.8.0 contract](./forge-extensions.md).
 
@@ -653,7 +653,7 @@ orchestration:
 
 ## Alerts
 
-*(since 0.60.0, not released yet)* In a 0.8.0 contract, `alerts` stands in the contract's extension
+*(since 0.60.0)* In a 0.8.0 contract, `alerts` stands in the contract's extension
 `io.github.agenticstiger.forge.operations`. See
 [Forge's parts in a 0.8.0 contract](./forge-extensions.md).
 

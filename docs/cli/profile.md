@@ -700,7 +700,7 @@ CLI command error
 
 ## Releasing a table under differential privacy
 
-*(since 0.60.0, not released yet)* In a 0.8.0 contract, the rules for releases (`privacy`) stand in
+*(since 0.60.0)* In a 0.8.0 contract, the rules for releases (`privacy`) stand in
 the contract's extension `io.github.agenticstiger.forge.privacy`. See
 [Forge's parts in a 0.8.0 contract](../advanced/forge-extensions.md).
 

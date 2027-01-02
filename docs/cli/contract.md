@@ -13,7 +13,7 @@ fluid contract <subcommand> [options]
 | [`digest`](#fluid-contract-digest) | Print the canonical `sha256` of a contract, the value `consumes[].upstreamDigest` pins. | 0.16.0 |
 | [`apply-suggestion`](#fluid-contract-apply-suggestion) | Merge a suggestion file into a contract, with per-field provenance gating. | 0.8.3 |
 | [`migrate-product-type`](#fluid-contract-migrate-product-type) | Fill the missing twin of `metadata.layer` / `metadata.productType`. | 0.8.3 |
-| [`upgrade`](#fluid-contract-upgrade) | Move a contract from FLUID 0.7.7 to the newest preview. | 0.60.0, not released yet |
+| [`upgrade`](#fluid-contract-upgrade) | Move a contract from FLUID 0.7.7 to the newest preview. | 0.60.0 |
 
 ## Subcommands
 
@@ -193,7 +193,7 @@ If both fields are set and disagree (`layer: Bronze` with `productType: CDP`), t
 
 ### `fluid contract upgrade`
 
-*(since 0.60.0, not released yet)* Move a contract from FLUID 0.7.7 to the newest preview that this
+*(since 0.60.0)* Move a contract from FLUID 0.7.7 to the newest preview that this
 `data-product-forge` bundles, today `0.8.0-preview.1`. A preview is not for production: see
 [Try FLUID 0.8.0](../try-fluid-0.8.0.md).
 

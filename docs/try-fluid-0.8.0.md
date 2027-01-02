@@ -26,7 +26,7 @@ told which version to write. The default is `0.7.7`.
 You need Python 3.11 or later. You need no cloud account, and the product stays on your machine.
 
 ```bash
-pip install "data-product-forge[local]==0.59.0"
+pip install "data-product-forge[local]==0.60.0"
 mkdir -p try-fluid-080/data
 cd try-fluid-080
 ```
@@ -359,7 +359,7 @@ The message holds no value of the row, on purpose. Open the file at the line it 
 FLUID 0.7.7 has parts that belong to one tool. 0.8.0 leaves them to extensions of tools. 0.59.0
 reads no extension, and a contract that needs one of those parts stays on `fluidVersion: 0.7.7`.
 
-*(since 0.60.0, not released yet)* Forge reads them all again, in
+*(since 0.60.0)* Forge reads them all again, in
 [ten extensions](./advanced/forge-extensions.md): rules about data, streams, Spark, Kafka, alerts
 and other operations, compute classes, privacy, placeholders, data profiles and outside producers.
 The container kinds of 0.7.7 work too. `fluid contract upgrade`
@@ -375,7 +375,7 @@ at the top of the contract, on an output, a binding, a column, a build, an entry
 `consumers`, an environment and an output listed under an environment; Forge leaves its content
 out of standard exports and says so. `requiredExtensions`, at the top only, names extensions that
 nobody may ignore: 0.59.0 knows none, so `fluid validate`, `fluid plan` and `fluid apply`
-refuse such a contract. *(since 0.60.0, not released yet)* It knows
+refuse such a contract. *(since 0.60.0)* It knows
 the [extensions of Forge](./advanced/forge-extensions.md).
 
 ## Go back

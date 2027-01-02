@@ -153,7 +153,7 @@ To name the host of a committed `profiles.yml` yourself, write it as one whole v
 
 ### Streams written outside forge-cli: `producer`
 
-*(since 0.60.0, not released yet)* In a 0.8.0 contract, `producer` stands in the output's extension
+*(since 0.60.0)* In a 0.8.0 contract, `producer` stands in the output's extension
 `io.github.agenticstiger.forge.producers`. See
 [Forge's parts in a 0.8.0 contract](../advanced/forge-extensions.md).
 

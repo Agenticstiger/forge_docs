@@ -1,6 +1,6 @@
 ---
 title: Upgrading
-description: How to upgrade and pin data-product-forge, the checklist for each step from 0.15.x to 0.59.0, and what moving the local engine from DuckDB 1.x to 2.x changes, including what breaks, what to do, and how to check it.
+description: How to upgrade and pin data-product-forge, the checklist for each step from 0.15.x to 0.60.0, and what moving the local engine from DuckDB 1.x to 2.x changes, including what breaks, what to do, and how to check it.
 ---
 
 # Upgrading
@@ -19,7 +19,7 @@ fluid version
 $ fluid version
 ╭─────────────────────────── 📦 Version Information ───────────────────────────╮
 │ FLUID CLI                                                                    │
-│ Version: 0.59.0                                                              │
+│ Version: 0.60.0                                                              │
 │ API: v1                                                                      │
 │                                                                              │
 │ Supported Specifications:                                                    │
@@ -41,7 +41,7 @@ DuckDB.
 **Pin an exact version in CI and production:**
 
 ```bash
-pip install "data-product-forge[local]==0.59.0"
+pip install "data-product-forge[local]==0.60.0"
 ```
 
 A range such as `>=0.16,<0.17` is not safe for CLI behaviour. Patch releases have changed
@@ -57,7 +57,7 @@ through the checklist below.
 ```console
 $ fluid generate ci contract.fluid.yaml --system jenkins
 ...
-  |- FLUID_PACKAGE_SPEC default: data-product-forge[local]==0.59.0
+  |- FLUID_PACKAGE_SPEC default: data-product-forge[local]==0.60.0
 ```
 
 Upgrading the CLI on your machine does not upgrade that pipeline. Regenerate it, or set
@@ -65,7 +65,7 @@ Upgrading the CLI on your machine does not upgrade that pipeline. Regenerate it,
 
 ## Contracts do not need a new `fluidVersion`
 
-Upgrading the CLI does not change the schema your contracts declare. `0.59.0` reads
+Upgrading the CLI does not change the schema your contracts declare. `0.60.0` reads
 `fluidVersion` `0.7.1` to `0.7.7`, and `0.8.0-preview.1` as a preview (the list `fluid version`
 prints). `0.7.7` is stable and the default since `0.59.0`: the contracts forge-cli
 writes declare it. `0.7.6` was the default from `0.26.0` to `0.58.0`. A contract that declares
@@ -165,7 +165,7 @@ when they apply.
 | `0.56.x` | [Changes in 0.57.0](#changes-in-0-57-0) |
 | `0.57.x` | [Changes in 0.58.0](#changes-in-0-58-0) |
 | `0.58.x` | [Changes in 0.59.0](#changes-in-0-59-0) |
-| `0.59.x` | [Changes in 0.60.0](#changes-in-0-60-0) (not released yet) |
+| `0.59.x` | [Changes in 0.60.0](#changes-in-0-60-0) |
 | Anything before `0.24.0`, if you read forge's ODCS or ODPS output | [Read this first if you consume the exported artifacts](#read-this-first-if-you-consume-the-exported-artifacts) (`0.23.0` and `0.24.0`) |
 | Anything before `0.23.0`, and any DuckDB upgrade | [DuckDB 1.x to 2.x](#duckdb-1-x-to-2-x) (`0.22.0` and `0.23.0`) |
 
@@ -2488,8 +2488,6 @@ Each of the other changes of this release carries an upgrade note in forge-cli's
 - **Printed text masks a short credential value only at 6 characters or more.** See [Production troubleshooting](./advanced/production-troubleshooting.md).
 
 ## Changes in 0.60.0
-
-**Not released yet.**
 
 ### What you gain
 
