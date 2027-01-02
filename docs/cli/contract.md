@@ -210,13 +210,25 @@ fluid contract upgrade contract.fluid.yaml --out new.fluid.yaml
 
 Without one of them, the change is shown as a diff and nothing is written.
 
-**What it changes.** It sets `fluidVersion` and moves the parts that a
-[Forge extension](../advanced/forge-extensions.md) holds into that extension, in the contract, in its
-`$ref` files and in its overlays. Every other byte stays, with its comments.
+**What it moves.** Every part of 0.7.7 that is a tool's moves into its
+[Forge extension](../advanced/forge-extensions.md#the-parts-their-extensions-and-places): the rules
+about data; streams, mappings, Spark and Kafka settings; alerts, Airflow settings, table upkeep and
+compute classes; the rules for releases, the audience and clearance of a consumer and the masks that
+distort; placeholders; data profiles; and outside producers. It sets `fluidVersion`, and writes
+`requiredExtensions` with the names that have to be there. Where an environment needs another list
+than the contract, it writes the list into the overlay of that environment. It changes the contract,
+its `$ref` files and its overlays.
+
+**What it keeps.** It changes the text in place, and keeps the other bytes and the comments. Where a
+part cannot be edited in place, it writes that block anew and says so:
+
+```text
+contract.fluid.yaml: written anew, its layout is not kept: the part at /exposes/0/contract/schema/2
+```
 
 **What it never writes.** A new file is written only if the new files say what the old ones said, for
 the base, for every overlay and for every environment of the `environments` block, and pass the
-checks of the new version. It does not add `requiredExtensions` for the rules about data.
+checks of the new version.
 
 Take a contract of a library with an identifier format, an invariant and a condition rule. The whole
 file, [before and after](../advanced/forge-extensions.md#an-example-before-and-after), is on the
@@ -257,12 +269,26 @@ name.
 
 **What stops it.** Nothing is written, and the exit code is `1`:
 
-- a part that no extension holds yet, such as placeholder rules:
+- a part that cannot move as it stands, such as an Airflow task runner of the whole contract:
 
   ```text
-  Not upgraded: these parts have no place in an extension that this data-product-forge reads:
-     /exposes/0/contract/schema/5/placeholders: placeholder rules
-  Such a contract stays on fluidVersion 0.7.7 until Forge reads that extension. Nothing was written.
+  Not upgraded: no extension of Forge can take these parts as they stand:
+     /orchestration/airflow/taskRunner: a task runner is not read at the contract: it is a field of a build, builds[].extensions.io.github.agenticstiger.forge.operations.airflow.taskRunner
+  The contract stays on fluidVersion 0.7.7 until they are changed. Nothing was written.
+  ```
+
+  The same holds where an overlay could not say the same mask or clearance afterwards.
+- a contract before 0.7.7, or one that already holds a Forge extension:
+
+  ```text
+  Not upgraded: the contract is on fluidVersion 0.7.6. Move it to 0.7.7 first: set fluidVersion: 0.7.7, then run fluid validate. Nothing was written.
+  ```
+
+- an environment that does not compose, such as an entry for an output that the contract does not
+  have:
+
+  ```text
+  Not upgraded: 0.8.0-preview.1 applies the environments block of the contract, which 0.7.7 passes over, and that would stop: '/environments/prod/exposes/0' names the output 'returns', and the contract has none of that name (it has loans). ...
   ```
 
 - a `$ref` file or an overlay that would be written and that another contract below the folder reads
@@ -276,11 +302,10 @@ name.
 
   A contract in another folder that reads a changed file is not looked for, and the command says so.
   Upgrade it too.
-- an environment that does not compose, or a contract that already holds a Forge extension.
 
 **Before you upgrade a contract**, upgrade every machine and pipeline that reads it. 0.59.0 passes
-`fluid validate` on an upgraded contract and runs none of its rules about data, because it reads no
-extension. To make such a version refuse the contract, write
+`fluid validate` on an upgraded contract whose only extension is that of the rules about data, and
+runs none of them. To make such a version refuse the contract, write
 `requiredExtensions: [io.github.agenticstiger.forge.data-rules]` at the top. To go back, restore the
 files from version control.
 
