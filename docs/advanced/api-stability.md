@@ -3,7 +3,7 @@
 The `fluid_build.api` package is the **stable extension surface** that out-of-tree runners, providers, catalog registrars, lineage emitters, and pre-land hooks target. Anything outside this package is internal and may change without notice.
 
 ::: tip Where this fits
-The public API shipped alongside the source-aligned acquisition stack (schema `0.7.3`) at version `1.0`. As of CLI `0.18.0` it is at version `1.1` (`__api_version__ = "1.1"`): 1.1 added the [contract-loading API](./contract-loading-api.md) (`load_contract`, `load_contract_from_text`, `load_contract_from_dict`). *(since 0.42.0, [forge-cli #1116](https://github.com/Agenticstiger/forge-cli/pull/1116))* `1.3` adds `verify_release` and `ReleaseVerification` (`fluid_build.api.release`), the check behind [`fluid runs verify-release`](../cli/runs.md#fluid-runs-verify-release). *(since 0.42.0, [forge-cli #1122](https://github.com/Agenticstiger/forge-cli/pull/1122))* `1.4` adds `report_verdict` (`fluid_build.api.verify_report`): whether a `fluid verify --out` report is a pass, and why not, the verdict [`fluid runs receipt record`](../cli/runs.md#fluid-runs-receipt-record) takes.
+The public API shipped alongside the source-aligned acquisition stack (schema `0.7.3`) at version `1.0`. As of CLI `0.18.0` it is at version `1.1` (`__api_version__ = "1.1"`): 1.1 added the [contract-loading API](./contract-loading-api.md) (`load_contract`, `load_contract_from_text`, `load_contract_from_dict`). *(since 0.42.0, [forge-cli #1116](https://github.com/Agenticstiger/forge-cli/pull/1116))* `1.3` adds `verify_release` and `ReleaseVerification` (`fluid_build.api.release`), the check behind [`fluid runs verify-release`](../cli/runs.md#fluid-runs-verify-release). *(since 0.42.0, [forge-cli #1122](https://github.com/Agenticstiger/forge-cli/pull/1122))* `1.4` adds `report_verdict` (`fluid_build.api.verify_report`): whether a `fluid verify --out` report is a pass, and why not, the verdict [`fluid runs receipt record`](../cli/runs.md#fluid-runs-receipt-record) takes. *(since 0.60.0, not released yet)* `1.6` adds the [extensions of Forge](./forge-extensions.md#from-python) (`expand_extensions`, `written_contract`, `written_path`, `forge_extensions`, `ExtensionNotRead`), and `env` for `load_contract_from_text` and `load_contract_from_dict`.
 :::
 
 ## SemVer policy
@@ -43,6 +43,7 @@ The package is organized by extension point. Each module exports a Protocol (PEP
 | `fluid_build.api.schema` | `SchemaPolicy`, `SchemaFingerprint`, `SchemaEvolutionDecision` | Customize schema-evolution decisioning |
 | `fluid_build.api.security` | `ImageSignatureVerifier`, `SovereigntyChecker` | Add custom image-signing / sovereignty checks |
 | `fluid_build.api.contract` | `load_contract`, `load_contract_from_text`, `load_contract_from_dict`, `LoadedContract`, `ContractOrigin`, `ContractLoadError` | Read a contract from Python exactly as `fluid plan` sees it (API 1.1) |
+| `fluid_build.api.extensions` | `expand_extensions`, `written_contract`, `written_path`, `forge_extensions`, `ExtensionNotRead` | Read what an extension of Forge says in a 0.8 contract (API 1.6, not released yet) |
 | `fluid_build.api.conformance` | `RunnerConformance` (test suite) | Verify your runner conforms to the Protocol |
 
 ## Writing a runner

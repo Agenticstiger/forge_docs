@@ -356,17 +356,21 @@ The message holds no value of the row, on purpose. Open the file at the line it 
 
 ## What is not in 0.8.0
 
-FLUID 0.7.7 has the parts below. 0.8.0 leaves them to extensions of tools, and this version of
-Forge reads no extension yet.
+FLUID 0.7.7 has the parts below. 0.8.0 leaves them to extensions of tools. 0.59.0 reads no
+extension. *(since 0.60.0, not released yet)* Forge reads the
+[rules about data](./advanced/forge-extensions.md): invariants, condition rules, life cycles, the
+fewest children of a relationship, identifier formats and shared attributes. `fluid contract
+upgrade` [moves a contract](./cli/contract.md#fluid-contract-upgrade) that holds them. The other
+parts of the table wait for their extensions.
 
 | Area | Parts |
 | --- | --- |
 | Streaming and jobs | Spark settings, Spark packages, Kafka streams, the settings of a Kafka topic that Forge creates, a schema registry, record mapping, applying changes to a table (`sink.changes`), managed Flink jobs |
 | Running a pipeline | alerts, Airflow pools, an Airflow task runner, a compute class |
-| Outputs and models | upkeep of Iceberg tables, exposure profiles, data profile outputs, the producer of an output, the life cycle of an entity, the fewest children of a relationship |
-| Rules | invariants, condition rules, rules over groups of rows, the filter (`when`) of a rule |
+| Outputs and models | upkeep of Iceberg tables, exposure profiles, data profile outputs, the producer of an output, the life cycle of an entity (read from 0.60.0), the fewest children of a relationship (read from 0.60.0) |
+| Rules | invariants and condition rules (read from 0.60.0), rules over groups of rows, the filter (`when`) of a rule |
 | Privacy | the privacy policy, the contributor key, perturbation of values (the `permute`, `scale` and `shift` masks too), the protection of sensitive sums, the audience and clearance of a consumer |
-| Columns | the format of an identifier, placeholder rules, Protobuf field numbers, a shared attribute |
+| Columns | the format of an identifier and a shared attribute (read from 0.60.0), placeholder rules, Protobuf field numbers |
 | Packaging containers | `athenaWorkgroup`, `emrApplication`, `kmsKey`, `lfTagVocabulary`, `mwaaEnvironment`, `schemaRegistry` |
 
 A Debezium sink that writes a table with a key needs `sink.changes`, so it stays on 0.7.7 as
@@ -384,8 +388,9 @@ Keep such a contract on `fluidVersion: 0.7.7` until Forge reads these parts agai
 at the top of the contract, on an output, a binding, a column, a build, an entry of `consumes` or
 `consumers`, an environment and an output listed under an environment; Forge leaves its content
 out of standard exports and says so. `requiredExtensions`, at the top only, names extensions that
-nobody may ignore: Forge knows none yet, so `fluid validate`, `fluid plan` and `fluid apply`
-refuse such a contract.
+nobody may ignore: 0.59.0 knows none, so `fluid validate`, `fluid plan` and `fluid apply`
+refuse such a contract. *(since 0.60.0, not released yet)* It knows
+[`io.github.agenticstiger.forge.data-rules`](./advanced/forge-extensions.md).
 
 ## Go back
 

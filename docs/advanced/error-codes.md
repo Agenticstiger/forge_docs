@@ -189,6 +189,22 @@ As of 0.18.1 the second suggestion named `azure`, which no provider serves, and 
 
 - Use a valid PEP 440 / semver version string for the maximum bound
 
+### contract_extension_not_read
+
+*(since 0.60.0, not released yet)* `ERR_CONTRACT_EXTENSION_NOT_READ`. An extension of Forge holds something that cannot be read, such as a value that is no object, or stands where it does not belong. Nothing was built. The message names the place as a JSON Pointer. The documentation link lands on [Typed CLI errors, Validation & schema](./typed-cli-errors.md#validation-schema).
+
+- Write the part the message names as the extension's schema says: its place is the JSON Pointer in the message
+- Write each part once, in the extension, not at its place of FLUID 0.7.7 as well
+
+`fluid validate` reports such a fault in its list of errors, and `fluid apply` and `fluid plan` stop with their own validation error where the schema already refuses it.
+
+### contract_extension_unread
+
+*(since 0.60.0, not released yet)* A warning, not a stop: a name looks like an extension of Forge and is none, such as `io.github.agenticstiger.forge.data-rule`, so it has no effect. `fluid validate` lists it, and the other commands log it once.
+
+- Write the name of the extension as the message gives it; a small letter for each capital one too
+- If a later data-product-forge has the extension, upgrade to it. A contract that lists the extension in requiredExtensions is refused instead of built without it
+
 ## Validation
 
 ### validation_failed

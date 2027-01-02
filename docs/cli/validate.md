@@ -73,7 +73,7 @@ Use it to ask whether a contract is right by FLUID. To build or apply a contract
 | **Not valid** | The schema's result, as before. A part that 0.8.0 does not have is one. | `1` |
 | **Not consistent** | What the schema cannot state: two outputs or two builds with one id, a build that names an output the contract does not have, a `requiredExtensions` entry that nothing uses, and an extension that stands in for a missing contract or `sql` without being required. | `1` |
 | **Advice** | The contract is valid. It may not say what you meant: a name that is not in the register, or a password written in `connection.password`. | Unchanged, also with `--strict` |
-| **Valid, but not for Forge** | FLUID accepts the contract and only Forge refuses it: a name it does not know, a `requiredExtensions` entry, a column type or a location field that it cannot use. `--spec-only` passes it. | `1` |
+| **Valid, but not for Forge** | FLUID accepts the contract and only Forge refuses it: a name it does not know, a `requiredExtensions` entry for an extension it does not read, a column type or a location field that it cannot use. `--spec-only` passes it. | `1` |
 
 ```text
 ❌ Not consistent FLUID contract (1 error(s)) (schema v0.8.0-preview.1)
@@ -426,7 +426,7 @@ Through 0.55.0 the workspace form ran the schema check only, and it ignored `--r
 | --- | --- |
 | `--env dev`, no `dev` overlay | An `overlay_base_env` notice. `dev` is the base by convention, so validation continues on the base contract. |
 | `--env gcp`, no `gcp` overlay, and the contract has overlay files or names environments in its `environments` block, `gcp` not among them | *(since 0.56.0, [forge-cli #1523](https://github.com/Agenticstiger/forge-cli/pull/1523))* A warning finding, `ERR_CONTRACT_OVERLAY_MISSING` (`overlay_not_found`), naming the overlays that exist. The result is for the **base** contract. `--strict` fails on it. |
-| `--env gcp`, no `gcp` overlay, and the contract's `environments` block names `gcp` | An `overlay_not_found` log line that says forge-cli applies nothing from that block. The run passes on the base contract, also with `--strict`. |
+| `--env gcp`, no `gcp` overlay, and the contract's `environments` block names `gcp` | An `overlay_not_found` log line that says forge-cli applies nothing from that block. The run passes on the base contract, also with `--strict`. *(since 0.60.0, not released yet)* From FLUID 0.8 on the [entry is applied](../concepts/environments-and-overlays.md#the-environments-block) instead. |
 | `--env gcp`, and the contract has no overlay files and no `environments` block | An `overlay_not_found` log line that says `--env` changes nothing in the contract. The run passes on the base contract, also with `--strict`. |
 | `--env gcp`, no overlay, and `fluid.workspace.yaml` lists `gcp` under `expected-environments` for this product | The command fails with exit `1`. |
 
@@ -630,7 +630,7 @@ The fields that need `0.7.6` include `lifecycle.expire`, `binding.encryption.kms
 
 ### A version this CLI does not know
 
-*(since 0.57.0)* A `fluidVersion` of 0.7 or later that has no bundled schema, such as `"0.7"`, `"0.7.0"` or `0.8.0`, and any `requiredExtensions` entry, stop every command that would act on the contract with `ERR_CONTRACT_VERSION_UNKNOWN` or `ERR_CONTRACT_REQUIRED_EXTENSION_UNKNOWN` and exit `1`. Nothing is built, published, served, granted or deleted. That holds for `verify`, `test`, `contract-tests`, `contract-validation`, `privacy-audit` and `policy check` too; `fluid diff --baseline` exits `2`. A downloaded schema of that version does not change it. `fluid test` and `fluid contract-validation` report it under `contract_load_failed`.
+*(since 0.57.0)* A `fluidVersion` of 0.7 or later that has no bundled schema, such as `"0.7"`, `"0.7.0"` or `0.8.0`, and any `requiredExtensions` entry that this version does not know *(since 0.60.0, not released yet, it knows the [data rules](../advanced/forge-extensions.md))*, stop every command that would act on the contract with `ERR_CONTRACT_VERSION_UNKNOWN` or `ERR_CONTRACT_REQUIRED_EXTENSION_UNKNOWN` and exit `1`. Nothing is built, published, served, granted or deleted. That holds for `verify`, `test`, `contract-tests`, `contract-validation`, `privacy-audit` and `policy check` too; `fluid diff --baseline` exits `2`. A downloaded schema of that version does not change it. `fluid test` and `fluid contract-validation` report it under `contract_load_failed`.
 
 `validate`, `docs`, `viz-graph`, `split` and `datamesh-manager status` still read the contract, and `validate` adds a note and fails with exit `1`:
 

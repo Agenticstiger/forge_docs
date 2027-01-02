@@ -1,6 +1,6 @@
 # `fluid contract`
 
-Work on a contract file: compute the digest that downstream products pin, merge reviewed field suggestions into a contract, and fill in the missing `layer` / `productType` twin.
+Work on a contract file: compute the digest that downstream products pin, merge reviewed field suggestions into a contract, fill in the missing `layer` / `productType` twin, and move a contract to the FLUID 0.8.0 preview.
 
 ## Syntax
 
@@ -13,6 +13,7 @@ fluid contract <subcommand> [options]
 | [`digest`](#fluid-contract-digest) | Print the canonical `sha256` of a contract, the value `consumes[].upstreamDigest` pins. | 0.16.0 |
 | [`apply-suggestion`](#fluid-contract-apply-suggestion) | Merge a suggestion file into a contract, with per-field provenance gating. | 0.8.3 |
 | [`migrate-product-type`](#fluid-contract-migrate-product-type) | Fill the missing twin of `metadata.layer` / `metadata.productType`. | 0.8.3 |
+| [`upgrade`](#fluid-contract-upgrade) | Move a contract from FLUID 0.7.7 to the newest preview. | 0.60.0, not released yet |
 
 ## Subcommands
 
@@ -190,12 +191,105 @@ A contract with neither field set is counted as "still missing both twins" and l
 If both fields are set and disagree (`layer: Bronze` with `productType: CDP`), the command should name the contract. As of 0.18.1 it stops with `Unexpected error: metadata.layer='Bronze' and metadata.productType='CDP' are inconsistent`, `CLI unhandled exception` and exit code `2`, and it does not say which file. Fix the contract by hand; [`fluid validate`](./validate.md) reports the conflict per file.
 :::
 
+### `fluid contract upgrade`
+
+*(since 0.60.0, not released yet)* Move a contract from FLUID 0.7.7 to the newest preview that this
+`data-product-forge` bundles, today `0.8.0-preview.1`. A preview is not for production: see
+[Try FLUID 0.8.0](../try-fluid-0.8.0.md).
+
+```bash
+fluid contract upgrade contract.fluid.yaml            # show the change
+fluid contract upgrade contract.fluid.yaml --write    # change the files
+fluid contract upgrade contract.fluid.yaml --out new.fluid.yaml
+```
+
+| Option | Description |
+| --- | --- |
+| `--write` | Change the contract, and the overlays and `$ref` files that hold a part. |
+| `--out <file>` | Write the new contract to this file, which must not exist. |
+
+Without one of them, the change is shown as a diff and nothing is written.
+
+**What it changes.** It sets `fluidVersion` and moves the parts that a
+[Forge extension](../advanced/forge-extensions.md) holds into that extension, in the contract, in its
+`$ref` files and in its overlays. Every other byte stays, with its comments.
+
+**What it never writes.** A new file is written only if the new files say what the old ones said, for
+the base, for every overlay and for every environment of the `environments` block, and pass the
+checks of the new version. It does not add `requiredExtensions` for the rules about data.
+
+Take a contract of a library with an identifier format, an invariant and a condition rule. The whole
+file, [before and after](../advanced/forge-extensions.md#an-example-before-and-after), is on the
+extensions page.
+
+```bash
+fluid contract upgrade contract.fluid.yaml --write
+```
+
+```text
+fluidVersion 0.7.7 -> 0.8.0-preview.1
+Parts that move into an extension:
+   /exposes/0/contract/schema/1/identifierFormat -> /exposes/0/contract/schema/1/extensions/io.github.agenticstiger.forge.data-rules/identifierFormat
+   /exposes/0/contract/invariants -> /exposes/0/extensions/io.github.agenticstiger.forge.data-rules/invariants
+   /exposes/0/contract/dq/rules/0 -> /exposes/0/extensions/io.github.agenticstiger.forge.data-rules/conditions/0
+Written: contract.fluid.yaml
+contract_upgrade_complete
+```
+
+Run it again and it says `contract.fluid.yaml is already on fluidVersion 0.8.0-preview.1; nothing to
+change.`
+
+**The `environments` block.** 0.7.7 passes over it, and 0.8.0 applies it
+([how](../concepts/environments-and-overlays.md#from-fluid-0-8-on)). The command says what changes
+with each `--env`, for example:
+
+```text
+0.7.7 passes over the environments block of a contract, and 0.8.0-preview.1 applies it. So these change too:
+   --env prod: /exposes/0/binding/location/path
+```
+
+**Overlays and other contracts in the folder.** An overlay, or a `$ref` file, that holds a part is
+changed with the contract, and listed as `Written: overlays/prod.yaml`. A contract beside it under a
+bare name, such as `cards.yaml` beside `loans.yaml`, is left alone: upgrade it by a call of its own.
+One named `<contract>.<env>.yaml` with the same `id` is upgraded with the contract, and only when that
+is right for it by itself too. With another `id` it is left alone, and so are the overlays under its
+name.
+
+**What stops it.** Nothing is written, and the exit code is `1`:
+
+- a part that no extension holds yet, such as placeholder rules:
+
+  ```text
+  Not upgraded: these parts have no place in an extension that this data-product-forge reads:
+     /exposes/0/contract/schema/5/placeholders: placeholder rules
+  Such a contract stays on fluidVersion 0.7.7 until Forge reads that extension. Nothing was written.
+  ```
+
+- a `$ref` file or an overlay that would be written and that another contract below the folder reads
+  too:
+
+  ```text
+  Not upgraded: these files have to change and belong to another contract too:
+     columns.yaml is read by holds.fluid.yaml
+  That contract would stop working. Give loans.fluid.yaml a copy of its own of columns.yaml first, then upgrade it. Nothing was written.
+  ```
+
+  A contract in another folder that reads a changed file is not looked for, and the command says so.
+  Upgrade it too.
+- an environment that does not compose, or a contract that already holds a Forge extension.
+
+**Before you upgrade a contract**, upgrade every machine and pipeline that reads it. 0.59.0 passes
+`fluid validate` on an upgraded contract and runs none of its rules about data, because it reads no
+extension. To make such a version refuse the contract, write
+`requiredExtensions: [io.github.agenticstiger.forge.data-rules]` at the top. To go back, restore the
+files from version control.
+
 ## Exit codes
 
 | Code | Meaning |
 | --- | --- |
 | `0` | The subcommand succeeded. |
-| `1` | User error (missing file, bad suggestion, guardrail violation, empty contract), or `migrate-product-type --check` found contracts that need migration. |
+| `1` | User error (missing file, bad suggestion, guardrail violation, empty contract), `migrate-product-type --check` found contracts that need migration, or `upgrade` did not upgrade. |
 | `2` | `migrate-product-type` met a contract whose `layer` and `productType` disagree (an unhandled exception), or an argument error. |
 
 ## See also
