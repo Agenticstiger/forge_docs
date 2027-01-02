@@ -14,7 +14,8 @@ For what `fluid version`, `fluidVersion` and the schema versions mean, see [Unde
 - In a contract from FLUID 0.8 on, `--env` applies the contract's `environments` block, and can change what is deployed.
 - In such a contract, an incremental load keeps a position for each place. A place with no rows gets the whole source, and a place with rows and no position can stop the run.
 - In such a contract, an append that would change earlier values stops, and a column that a folder names lands with its declared type.
-- In such a contract, what comes late in a file and cannot be taken stops the stream, and parts of tools stand in extensions.
+- In such a contract, what comes late in a file and cannot be taken stops the stream, and so do more than 200 keys of a JSON source that it does not declare. Parts of tools stand in extensions.
+- Where a contract masks or restricts a column, of keys that differ only in case only the first one is taken.
 - With every contract and DuckDB before 2.0, a partitioned landing into a bucket path that ends in a letter such as ü is refused.
 - `fluid validate --strict` fails on a reader option that nothing reads.
 - Two builds that fill one output warn, or stop from 0.8 on, until you load them again.
