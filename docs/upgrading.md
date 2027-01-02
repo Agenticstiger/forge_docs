@@ -2542,8 +2542,8 @@ Runs go on as before, and say more:
 - **A declared column lands as declared in every stream of CSV, JSON and SQLite, or the stream stops**, also at a later time of day or offset in a declared date, time or timestamp. Correct the value, or declare a type that holds it.
 - **More than 200 keys that the contract does not declare stop the stream.** Put those that are data into one object that you declare as `json`.
 - **A whole number column of a JSON source with numbers of both signs is `BIGINT`, not `DOUBLE`.** A value that does not fit stops the stream, also where a quality gate would put the row aside. A table in a cloud from an earlier run holds it as a floating-point number: declare it `double`, or load the table anew.
-- **An append that would change a value stops**, and leaves the file and the position as they were. Declare the column as the message says, move the file aside and load it again.
-- **A column that a folder names lands with its declared type.** An append to a Parquet file with the old type can stop: move the file aside and load it again, or declare the type the file holds. A load can also stop at a folder name that the type does not hold, and a text `cursor_field` over numbers in such a column stops: declare a number type.
+- **An append that would change a value stops**, and leaves the file and the position as they were. Declare the column as the message says, and run once with `mode: full_refresh`.
+- **A column that a folder names lands with its declared type.** An append to a Parquet file with the old type can stop: run once with `mode: full_refresh`, or declare the type the file holds. A load can also stop at a folder name that the type does not hold, and a text `cursor_field` over numbers in such a column stops: declare a number type.
 - **A part of a tool at its old place is refused.** Four extensions must be in [`requiredExtensions`](./advanced/forge-extensions.md#requiredextensions), and `streams` where a build uses it. A required extension that no object has is refused, and so is a name that is nearly that of one that protects data.
 - A container kind whose name is nearly a known one, such as `Bucket`, is refused. Write it as the message says.
 - `fluid bundle` refuses a contract with an extension of Forge that cannot be read.
@@ -2551,7 +2551,7 @@ Runs go on as before, and say more:
 
 ### Known issues
 
-Of the [known issues of 0.59.0](#known-issues-of-0-59-0) three are left: a JSON number in a column declared as text lands as DuckDB writes it, `5.50` as `5.5`; in an SQLite column of the table type `NUMERIC` a whole number above 2^53 can change; and a plain local apply does not fill in `{{ env.NAME }}` in `properties.parameters.inputs[].path`. Those of 0.58.0 that 0.59.0 did not repair hold here too.
+Of the [known issues of 0.59.0](#known-issues-of-0-59-0) three are left: a JSON number in a column declared as text lands as DuckDB writes it, `5.50` as `5.5`; a whole number above 2^53 can change beside a fraction, as said below, and in an SQLite column of the table type `NUMERIC`; and a plain local apply does not fill in `{{ env.NAME }}` in `properties.parameters.inputs[].path`. Those of 0.58.0 that 0.59.0 did not repair hold here too.
 
 - **An environment cannot take a member away.** Where an entry, or an overlay file, names another platform than the contract, the members of the contract's `location` stay, and `fluid validate` stops at one that the other platform does not read. Let the contract name the cloud, and the entry `dev` the file on your computer.
 - An entry of `environments` needs a whole `binding`: its `platform`, its `format` and a `location`.

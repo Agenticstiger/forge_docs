@@ -1557,8 +1557,8 @@ word where DuckDB reads its column as a double: in a JSON file when another numb
 a fraction or is above 2^63, and in an SQLite column of the table type `NUMERIC`.
 
 An `incremental_append` to a Parquet file stops where an earlier run wrote a column with a guessed
-type and it is now read with the declared one. Nothing is written: move the file aside and load it
-again, or declare the type the file holds.
+type and it is now read with the declared one. Nothing is written: run once with `mode: full_refresh`,
+or declare the type the file holds.
 
 A Parquet file has its own types. Where they differ from the declared schema, the schema gate stops
 the run. A column that a folder names, such as `year=2026/`, has limits:
@@ -1610,13 +1610,13 @@ values that come late in the files are not read: column 'day' (its later values 
 Before 0.8:
 
 ```text
-duckdb.late_values.left_out stream=visits column 'day' (its later values have another type than the first ones): declare it with a type that holds all of them, such as string. What comes after the first 20,480 rows or records, the first 32 JSON files, or in later CSV or Parquet files, is rounded, null or left out there. From FLUID 0.8 on such a run stops.
+duckdb.late_values.left_out stream=visits column 'day' (its later values have another type than the first ones): declare it with a type that holds all of them, such as string. What comes after the first 20,480 rows or records, the first 32 JSON files, or in later CSV or Parquet files, is rounded, null or left out there. From FLUID 0.8 on it lands, or the run stops.
 ```
 
 A column that an incremental load does not add before 0.8 is named the same way:
 
 ```text
-duckdb.late_values.left_out stream=visits column 'note' (only later records or files have it, and before FLUID 0.8 an incremental load adds no column that the contract does not declare, as a later contract can declare another type for it): declare it as string. What comes after the first 20,480 rows or records, the first 32 JSON files, or in later CSV or Parquet files, is rounded, null or left out there. From FLUID 0.8 on such a run stops.
+duckdb.late_values.left_out stream=visits column 'note' (only later records or files have it, and before FLUID 0.8 an incremental load adds no column that the contract does not declare, as a later contract can declare another type for it): declare it as string. What comes after the first 20,480 rows or records, the first 32 JSON files, or in later CSV or Parquet files, is rounded, null or left out there. From FLUID 0.8 on it lands, or the run stops.
 ```
 
 Where the later part cannot be looked at, a run from 0.8 on stops too: run it again, and where it
@@ -1643,8 +1643,8 @@ offset, stops the stream too. A JSON column that is declared `string` or `json` 
 value.
 
 Where a Parquet file that a load appends to has a JSON column, or a field of an object that DuckDB wrote
-as JSON because it held only nulls, empty lists or values of two kinds, a later text lands beside the
-values that are there. From 0.8 on such a column stays JSON, and a declared one that has no value yet
+as JSON because it held only empty lists or values of two kinds, or with DuckDB 1.5 only nulls, a later
+text lands beside the values that are there. From 0.8 on such a column stays JSON, and a declared one that has no value yet
 gets its declared type. Before 0.8 the column gets the type that it always got, and is written as JSON
 only where the load ended so far.
 
