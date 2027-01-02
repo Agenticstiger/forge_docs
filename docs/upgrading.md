@@ -2498,6 +2498,8 @@ Each of the other changes of this release carries an upgrade note in forge-cli's
 - From 0.8 on, `--env` applies the contract's own [`environments` block](./concepts/environments-and-overlays.md#the-environments-block).
 - From 0.8 on, an incremental load keeps [a position for each place](./advanced/source-aligned-acquisition.md#one-position-for-each-place).
 - `fluid test` gives the code and the advice of every other command for a contract it cannot read, such as `ERR_CONTRACT_VERSION_UNKNOWN`. A value that does not fit its declared type names the column also when it is called `n`.
+- A DuckDB build with a `connection.s3` block reads its rows back from that store, such as MinIO. In 0.59.0 it asked Amazon, so an incremental load failed after it had written.
+- The warning `Script not found` names the two paths that were tried.
 
 ### Runs that now stop, or go another way: every contract
 
