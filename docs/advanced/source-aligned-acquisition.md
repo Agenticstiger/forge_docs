@@ -1556,9 +1556,12 @@ the number as text, in quotes, in a JSON file. A whole number above 2^53 can sti
 word where DuckDB reads its column as a double: in a JSON file when another number of the column has
 a fraction or is above 2^63, and in an SQLite column of the table type `NUMERIC`.
 
-An `incremental_append` to a Parquet file stops where an earlier run wrote a column with a guessed
-type and it is now read with the declared one. Nothing is written: run once with `mode: full_refresh`,
-or declare the type the file holds.
+Before FLUID 0.8, an `incremental_append` to a Parquet file stops where an earlier run wrote a column
+with a guessed type and it is now read with the declared one. Nothing is written. Move the file aside,
+and with it the position of the stream, a file under `.fluid/runs` beside the contract, and load it
+again. Or declare the type the file holds. One run with `mode: full_refresh` is not enough there: the
+position stays, and the next run adds the newest rows a second time. From 0.8 on the column lands with
+its declared type and keeps its values.
 
 A Parquet file has its own types. Where they differ from the declared schema, the schema gate stops
 the run. A column that a folder names, such as `year=2026/`, has limits:
