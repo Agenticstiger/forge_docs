@@ -1591,8 +1591,10 @@ duckdb.late_values.taken stream=visits columns 'locker': they come from later re
 
 - a column with a cursor, a mask, a partition or a check. Declare it, under a mask as `string`, and
   else with a type that holds all values;
-- a value that needs any other type, such as a time in a CSV column of dates. Declare the column with
-  a type that holds all of them, such as `timestamp`;
+- a value that needs any other type, such as a time in a CSV column of dates that the contract does
+  not declare. Declare the column with a type that holds all of them, such as `timestamp`. A column
+  that the contract declares `date` still takes such a late value as a date: see
+  [the known issues](../upgrading.md#known-issues-of-0-59-0);
 - in an incremental load, what does not fit the table. The rows of earlier runs stay as they are;
 - more than 200 new keys in a JSON record, or in an object of it. Declare the object as `json`;
 - a source that DuckDB cannot read to its end, such as an address that fails twice in a row.
