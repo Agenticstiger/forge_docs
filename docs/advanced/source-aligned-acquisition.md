@@ -1579,8 +1579,12 @@ all of the source. What it can take lands, in contracts of every version:
 | A text in quotes, where none was before | Lands without its quotes | | |
 | A new column or field | A column of a later file lands | A field of a later record, or of an object in it, lands | A column or a field of a later file lands |
 
-An incremental load keeps the types of its table: see below. A column that lands this way has no mask
-unless the contract names one for it. The run says so:
+An incremental load keeps the types of its table: see below. A new column is added to it from FLUID
+0.8 on. Before 0.8 it adds only a column that the contract declares, and leaves any other out with the
+warning below, because a later run or a later contract can bring another type for it. The same holds for
+a column without a value in the first records, and for a field that only a later record adds to an
+object that the contract does not declare. A column that lands this way has no mask unless the contract
+names one for it. The run says so:
 
 ```text
 duckdb.late_values.taken stream=visits columns 'locker': they come from later records or files.
@@ -1609,10 +1613,18 @@ Before 0.8:
 duckdb.late_values.left_out stream=visits column 'day' (its later values have another type than the first ones): declare it with a type that holds all of them, such as string. What comes after the first 20,480 rows or records, the first 32 JSON files, or in later CSV or Parquet files, is rounded, null or left out there. From FLUID 0.8 on such a run stops.
 ```
 
+A column that an incremental load does not add before 0.8 is named the same way:
+
+```text
+duckdb.late_values.left_out stream=visits column 'note' (only later records or files have it, and before FLUID 0.8 an incremental load adds no column that the contract does not declare, as a later contract can declare another type for it): declare it as string. What comes after the first 20,480 rows or records, the first 32 JSON files, or in later CSV or Parquet files, is rounded, null or left out there. From FLUID 0.8 on such a run stops.
+```
+
 Where the later part cannot be looked at, a run from 0.8 on stops too: run it again, and where it
 stops again, correct the source. Before 0.8 it warns with
 `duckdb.csv.later_values_not_checked` (or `json`, `parquet`), which means that values may be rounded,
-null or left out.
+null or left out. With DuckDB 1.5 a late field could also be lost without a word where the contract
+declares a column of objects or lists as `string`, and in CSV files where only the declared type can read
+a column. From 0.8 on such a load stops, and before that the same warning names the stream.
 
 **What it costs.** A CSV source is read up to two more times, and a JSON source once more, and some
 more times where something comes late. An http(s) source is fetched as often.
@@ -1625,14 +1637,25 @@ SELECT * FROM read_csv('in/*.csv', types = {'amount': 'DOUBLE'})
 ```
 
 From FLUID 0.8 on, a declared column also lands as declared in every stream of CSV, JSON and SQLite,
-or the stream stops. In 0.59.0 only the first stream was held to it. A JSON column that is declared
-`string` or `json` holds every kind of value.
+or the stream stops. In 0.59.0 only the first stream was held to it. In a CSV or JSON file a later text
+that holds more than its declared `date`, `time` or `timestamp` keeps, such as a time of day or an
+offset, stops the stream too. A JSON column that is declared `string` or `json` holds every kind of
+value.
+
+Where a Parquet file that a load appends to has a JSON column, or a field of an object that DuckDB wrote
+as JSON because it held only nulls, empty lists or values of two kinds, a later text lands beside the
+values that are there. From 0.8 on such a column stays JSON, and a declared one that has no value yet
+gets its declared type. Before 0.8 the column gets the type that it always got, and is written as JSON
+only where the load ended so far.
 
 #### Whole numbers of a JSON source
 
-A Parquet file has no type for whole numbers of both signs, or of 2^63 and more. From FLUID 0.8 on
-such a column lands as `BIGINT`, and a value that does not fit stops the stream. Before 0.8 it lands
-as `DOUBLE`, as in 0.59.0, and where a value loses digits the run warns:
+A Parquet file has no type for whole numbers of both signs, or of 2^63 and more. The same holds for
+the numbers in a list or an object, and with DuckDB 2.0 for a CSV column with a number of 2^63 or more.
+From FLUID 0.8 on such a column lands as `BIGINT`, so every number keeps its digits. A value that does
+not fit stops the stream, also where a quality gate would put that row aside. The message names the
+column, the record and the type to declare, with which the gate gets the row. Before 0.8 it lands as
+`DOUBLE`, as in 0.59.0, and where a value loses digits the run warns:
 
 ```text
 duckdb.whole_numbers.rounded stream=visits column 'id', rows with another value: 1: declare it as bigint. DuckDB has a type for whole numbers of both signs, or of 2**63 and more, that a Parquet file does not have. They land as DOUBLE, which does not hold every one above 2**53. From FLUID 0.8 on they land as BIGINT, and a value that does not fit stops the run.
@@ -1640,6 +1663,53 @@ duckdb.whole_numbers.rounded stream=visits column 'id', rows with another value:
 
 DuckDB reads a JSON column with a whole number of 2^64 or more, or below -2^63, as `DOUBLE` in any
 case. Declare such a column `decimal(38,0)` or `string`.
+
+#### An append that would change a value
+
+An `incremental_append` to a Parquet file writes the file anew. Where a column would change a value of
+an earlier run, or the file would change a new value of a declared column, a run from FLUID 0.8 on stops
+before it writes, and an earlier one warns with `duckdb.append.changes_values`:
+
+```text
+duckdb.append.changes_values column 'n' of the new rows is BIGINT, and in the file it is DOUBLE, which changes 1 of its new values. From FLUID 0.8 on such a run stops. Declare the column as decimal(38,9), or as string where it is no cursor. Move the file aside, and with it the position of this stream, a file under .fluid/runs beside the contract, and load it again.
+```
+
+#### JSON records with many keys
+
+DuckDB makes one map of a record with more than 200 keys where each of them is in few records, and one
+column `json` lands. From FLUID 0.8 on, where the contract declares columns, each key is a column
+instead. Where more than 200 keys are not declared, the stream stops:
+
+```text
+more than 200 keys of the records are not declared. Nothing of stream 'visits' was written and its position did not move. As columns they need gigabytes. Put the keys that are data into one object of the record, which the contract declares as json, and declare the others. Or, in a full refresh, declare one column json with the type json: each record then lands in it as a map.
+```
+
+With DuckDB 2.0 it also stops at a record with a key without a name (`""`) among so many. Before 0.8,
+and where no column is declared, the load is as it was, and the run says so:
+
+```text
+duckdb.json.records_as_map stream=visits: a record lands in one column 'json', as a map of its keys. DuckDB does that with more than 200 keys, and where each of them is in few records. Put the keys that are data into one object of the record, or, in a full refresh, declare a column json with the type json. From FLUID 0.8 on, where the contract declares columns, each key is a column, or the run stops.
+```
+
+#### Keys that differ only in case
+
+Where the contract masks or restricts a column, `mail` and `Mail` are one column, for contracts of every
+version: see [Keys that differ only in case](../concepts/masking-distortions.md#keys-that-differ-only-in-case).
+
+#### CSV files without a byte, and lines before the header
+
+Where the contract declares the columns, a CSV file without a byte is a file without rows, also among
+several. In 0.59.0 it stopped the load. An incremental load from empty files only needs its cursor among
+the declared columns.
+
+Each of several CSV files is read with its own lines before the header. Where the first file has such
+lines, such as the name of a report, and a later one has none, DuckDB 2.0 leaves as many lines out of the
+later one: its header and its first rows. From FLUID 0.8 on every row lands, or the stream stops where
+the later file writes its dates otherwise. Before 0.8 the load is as it was, and the run warns:
+
+```text
+duckdb.csv.lines_left_out stream=visits file 'data/b.csv': 3 line(s) at the start are left out, as in the first file, which has them before its header. Here they are the header and rows. Take them out of the first file, or write as many in each file. From FLUID 0.8 on each file is read with its own.
+```
 
 #### Reader options that nothing reads
 
