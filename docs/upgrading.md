@@ -165,6 +165,7 @@ when they apply.
 | `0.56.x` | [Changes in 0.57.0](#changes-in-0-57-0) |
 | `0.57.x` | [Changes in 0.58.0](#changes-in-0-58-0) |
 | `0.58.x` | [Changes in 0.59.0](#changes-in-0-59-0) |
+| `0.59.x` | [Changes in 0.60.0](#changes-in-0-60-0) (not released yet) |
 | Anything before `0.24.0`, if you read forge's ODCS or ODPS output | [Read this first if you consume the exported artifacts](#read-this-first-if-you-consume-the-exported-artifacts) (`0.23.0` and `0.24.0`) |
 | Anything before `0.23.0`, and any DuckDB upgrade | [DuckDB 1.x to 2.x](#duckdb-1-x-to-2-x) (`0.22.0` and `0.23.0`) |
 
@@ -2485,6 +2486,51 @@ Each of the other changes of this release carries an upgrade note in forge-cli's
 - **`fluid privacy-audit` states an interval and a verdict and joins the privacy unit across related tables.** See [`fluid privacy-audit`](./cli/privacy-audit.md).
 - **OpenTofu keeps its data directory outside the project, and a local apply keeps its state beside the contract.** See [Environment variables](./advanced/environment-variables.md) and [Local provider](./providers/local.md#where-paths-resolve).
 - **Printed text masks a short credential value only at 6 characters or more.** See [Production troubleshooting](./advanced/production-troubleshooting.md).
+
+## Changes in 0.60.0
+
+**Not released yet.** This section describes what is merged for 0.60.0 so far, and can still change.
+
+### What you gain
+
+- `fluid contract upgrade` [moves a contract](./cli/contract.md#fluid-contract-upgrade) from 0.7.7 to the FLUID 0.8.0 preview.
+- A 0.8.0 contract has [rules about data](./advanced/forge-extensions.md) again, in an extension of Forge. `fluid_build.api` reads it (API 1.6).
+- From 0.8 on, `--env` applies the contract's own [`environments` block](./concepts/environments-and-overlays.md#the-environments-block).
+- From 0.8 on, an incremental load keeps [a position for each place](./advanced/source-aligned-acquisition.md#one-position-for-each-place).
+- `fluid test` gives the code and the advice of every other command for a contract it cannot read, such as `ERR_CONTRACT_VERSION_UNKNOWN`. A value that does not fit its declared type names the column also when it is called `n`.
+
+### Runs that now stop, or go another way: every contract
+
+- **A partitioned landing into a path with a letter outside ASCII is refused with DuckDB before 2.0**, also when only a parent folder has one, such as `Bücher/out/orders`, where 0.59.0 wrote the partitions in place. Use a path with the letters `a` to `z`, or DuckDB 2.0 or later.
+- **Two builds that fill one output no longer take each other's position.** A position that an earlier release kept can be that of the other build, and rows it left out do not come by themselves. The next run says so: it warns before 0.8 and stops from 0.8 on. Empty the output, delete the folders of these builds below `.fluid/runs/`, and run each of them again.
+- **A damaged position file stops a Meltano build** from 0.8 on, and warns before. A file that is JSON and holds no position stops the run with its name. Put back a copy, or do what the message says.
+- A run of 0.59.0 or earlier after a run of 0.60.0 in the same folder knows only one position for a build. It can load rows a second time. The next run of 0.60.0 goes on after the rows that are there.
+
+### Contracts before 0.8
+
+- An incremental load goes on as before, and warns where rows can be twice or missing: a place that holds rows and no position, an output that moved, a file of an earlier run that is gone, a full refresh after the last load. See [the messages](./advanced/source-aligned-acquisition.md#the-messages-and-what-to-do).
+- An `incremental_append` to a Parquet file that changes earlier values warns, and from 0.8 on it stops:
+
+  ```text
+  duckdb.append.changes_values column 'amount' of the file is BIGINT, and with the new rows it is DOUBLE, which changes 1 of its earlier values. From FLUID 0.8 on such a run stops. Declare the column as decimal(38,9) or as string, move the file aside and load it again.
+  ```
+
+- A column that a folder names, such as `year=2026/`, is read as declared only where the load stopped before.
+- The `environments` block is passed over, as before.
+
+### Contracts from 0.8 on
+
+- **`--env` changes what is deployed** where the `environments` block has an entry of that name, `dev` included. 0.58.0 and 0.59.0 applied the base contract and warned. Run `fluid plan --tofu --env <name>` first: where the entry names another place, the plan makes new tables and removes the ones that this environment made from the base contract. `fluid apply` refuses that without `--allow-data-loss`.
+- **A `plan.json` or bundle made by 0.59.0 for such an environment is refused.** Make it again.
+- **An incremental load into a place with no rows yet reads the whole source**, also where the build has loaded into another place. If the path is another one in each run, put the date of the run in it, such as `{{ env.RUN_DATE }}`.
+- **A place with rows and no position goes on after the greatest value there**, or the run stops with `duckdb.refused position` before it writes. Bring back `.fluid`, or empty the place. **Keep `.fluid` between runs**, in CI and containers too.
+- **An append that would change earlier values stops**, and leaves the file and the position as they were. Declare the column as the message says, move the file aside and load it again.
+- **A column that a folder names lands with its declared type.** An append to a Parquet file with the old type can stop: move the file aside and load it again, or declare the type the file holds. A load can also stop at a folder name that the type does not hold, and a text `cursor_field` over numbers in such a column stops: declare a number type.
+- **An older release passes over the rules about data.** Upgrade every machine and pipeline before you upgrade a contract, or list the extension in [`requiredExtensions`](./advanced/forge-extensions.md#requiredextensions).
+
+### Known issues
+
+The known issues of 0.59.0 hold here too, except the ones this version repairs: partitions below a folder with such a letter are refused now, builds that fill one output take their own positions, and an incremental load keeps positions as said above.
 
 ## Changes in 0.59.0
 
