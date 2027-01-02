@@ -5,6 +5,10 @@ description: Check a consumed Kafka topic against its schema registry at plan an
 
 # Schema registry (preview)
 
+*(since 0.60.0, not released yet)* In a 0.8.0 contract, the registry of a produced topic stands in the
+binding's extension `io.github.agenticstiger.forge.kafka`, and that of a consumed stream inside the stream of `io.github.agenticstiger.forge.streams`. See
+[Forge's parts in a 0.8.0 contract](./forge-extensions.md).
+
 *(since 0.31.0, [forge-cli #913](https://github.com/Agenticstiger/forge-cli/pull/913), [forge-cli #932](https://github.com/Agenticstiger/forge-cli/pull/932), [forge-cli #938](https://github.com/Agenticstiger/forge-cli/pull/938), [forge-cli #939](https://github.com/Agenticstiger/forge-cli/pull/939))*
 
 A Kafka topic's records have a schema, and a registry holds it. The contract can name that registry in two places, and forge-cli does one thing for each:

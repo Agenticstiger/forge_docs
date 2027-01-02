@@ -5,6 +5,10 @@ description: Declare a Kafka stream, or batch SQL over catalog tables, in the co
 
 # Spark to Iceberg on AWS (preview)
 
+*(since 0.60.0, not released yet)* In a 0.8.0 contract, `parameters.spark` stands in the build's
+extension `io.github.agenticstiger.forge.spark`, and `properties.stream` and `mapping` in `io.github.agenticstiger.forge.streams`. See
+[Forge's parts in a 0.8.0 contract](./forge-extensions.md).
+
 *(since 0.31.0, [forge-cli #902](https://github.com/Agenticstiger/forge-cli/pull/902), [forge-cli #903](https://github.com/Agenticstiger/forge-cli/pull/903), [forge-cli #904](https://github.com/Agenticstiger/forge-cli/pull/904), [forge-cli #912](https://github.com/Agenticstiger/forge-cli/pull/912), [forge-cli #918](https://github.com/Agenticstiger/forge-cli/pull/918), [forge-cli #919](https://github.com/Agenticstiger/forge-cli/pull/919), [forge-cli #924](https://github.com/Agenticstiger/forge-cli/pull/924), [forge-cli #927](https://github.com/Agenticstiger/forge-cli/pull/927), [forge-cli #934](https://github.com/Agenticstiger/forge-cli/pull/934), [forge-cli #950](https://github.com/Agenticstiger/forge-cli/pull/950))*
 
 A build with `engine: spark` and `parameters.spark` (under `builds[].properties`) lands records in an Iceberg table that the Glue catalog holds (*(since 0.33.0, [forge-cli #975](https://github.com/Agenticstiger/forge-cli/pull/975))* With `runtime: local`, in an Iceberg REST catalog: see [Running a build on this machine](#running-a-build-on-this-machine)):
@@ -1425,6 +1429,10 @@ spark_cluster_posture
 - **Permissions.** The three read actions in [The caller's permissions](#the-caller-s-permissions).
 
 ## Iceberg table maintenance
+
+*(since 0.60.0, not released yet)* In a 0.8.0 contract, `iceberg.maintenance` stands in the output's
+extension `io.github.agenticstiger.forge.operations`, as `icebergMaintenance`. See
+[Forge's parts in a 0.8.0 contract](./forge-extensions.md).
 
 *(since 0.38.0, [forge-cli #1057](https://github.com/Agenticstiger/forge-cli/pull/1057))* A contract declares each Iceberg table's maintenance in `exposes[].iceberg.maintenance` (schema 0.7.7), and forge runs it beside the table's stream. The block is additive: a table without it is maintained as before, by whatever you run yourself. A stream appends all day, so a table that nobody compacts collects small files, snapshots and orphan files.
 

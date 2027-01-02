@@ -1197,6 +1197,10 @@ builds:
 
 ### Change events: `sink.changes`
 
+*(since 0.60.0, not released yet)* In a 0.8.0 contract, `sink.changes` stands in the build's
+extension `io.github.agenticstiger.forge.streams`, as `changes`. See
+[Forge's parts in a 0.8.0 contract](./forge-extensions.md).
+
 *(since 0.51.0, [forge-cli #1370](https://github.com/Agenticstiger/forge-cli/pull/1370))* A change-data-capture build can keep the source's current rows in its Iceberg table, instead of one row per change event. `sink.changes` needs `fluidVersion: 0.7.7`.
 
 | Value | The table |

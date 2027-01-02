@@ -5,6 +5,10 @@ description: The scale, shift and permute masking strategies move numbers, dates
 
 # Masking that keeps a column's type
 
+*(since 0.60.0, not released yet)* In a 0.8.0 contract, the masks `scale`, `shift` and `permute`,
+`contributorKey`, `perturbation` and `sensitiveSums` stand in the output's extension `io.github.agenticstiger.forge.privacy`. See
+[Forge's parts in a 0.8.0 contract](../advanced/forge-extensions.md).
+
 *(since 0.46.0, schema 0.7.7)*
 
 The string strategies of [`policy.privacy.masking`](./governance-policy.md#masking-policy-privacy-masking) (`hash`, `mask`, `tokenize` and `encrypt`) land a string, whatever the column was. Three more strategies, `scale`, `shift` and `permute`, keep the column's type:

@@ -153,6 +153,10 @@ To name the host of a committed `profiles.yml` yourself, write it as one whole v
 
 ### Streams written outside forge-cli: `producer`
 
+*(since 0.60.0, not released yet)* In a 0.8.0 contract, `producer` stands in the output's extension
+`io.github.agenticstiger.forge.producers`. See
+[Forge's parts in a 0.8.0 contract](../advanced/forge-extensions.md).
+
 *(since 0.49.0, [forge-cli #1279](https://github.com/Agenticstiger/forge-cli/pull/1279))* Some streams are written by something this product does not run: a source system, a connector, a simulator, a scanner gateway. Mark such an expose with `producer` (schema 0.7.7) so that `fluid apply` leaves the stream to its producer instead of stopping the whole product:
 
 ```yaml

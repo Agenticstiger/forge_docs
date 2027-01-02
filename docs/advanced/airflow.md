@@ -515,6 +515,10 @@ With `orchestration.engine: none` stage 11 deletes nothing: on a local path it n
 
 ## Running each build in a container or a pod
 
+*(since 0.60.0, not released yet)* In a 0.8.0 contract, `airflow.taskRunner` stands in the build's
+extension `io.github.agenticstiger.forge.operations`. See
+[Forge's parts in a 0.8.0 contract](./forge-extensions.md).
+
 *(since 0.48.0, [forge-cli #1275](https://github.com/Agenticstiger/forge-cli/pull/1275))* By default each task runs `fluid apply` on the Airflow worker, so the worker needs the checkout and `fluid`. For a DAG that runs a `fluid apply`, `--task-kind container` runs it in a `DockerOperator` and `--task-kind kubernetes` in a `KubernetesPodOperator`, from an image that holds the checkout and `fluid`:
 
 ```bash
@@ -619,6 +623,10 @@ WORKDIR /workspace
 
 ## Writer pools
 
+*(since 0.60.0, not released yet)* In a 0.8.0 contract, `airflow.poolPerOutputTable` stands in the
+extension `io.github.agenticstiger.forge.operations` of the contract or a build. See
+[Forge's parts in a 0.8.0 contract](./forge-extensions.md).
+
 *(since 0.38.0, [forge-cli #1062](https://github.com/Agenticstiger/forge-cli/pull/1062))* Two DAGs that write the same table can run together, because Airflow knows nothing about the table. `orchestration.airflow.poolPerOutputTable: true` (contract 0.7.7) makes each task of a `fluid apply` DAG that writes an output table run in a one-slot Airflow pool named after that table, so the writers of one table take turns, across DAGs and across products. It is off by default, and a DAG changes only when the contract sets it.
 
 ```yaml
@@ -644,6 +652,10 @@ orchestration:
 - **Concurrency.** *(since 0.38.0, [forge-cli #1062](https://github.com/Agenticstiger/forge-cli/pull/1062))* The DAGs `fluid generate schedule` writes for AWS, GCP and Snowflake set `max_active_runs=1`, as the `fluid apply` DAGs already did, so two runs of one DAG never write the same tables at the same time.
 
 ## Alerts
+
+*(since 0.60.0, not released yet)* In a 0.8.0 contract, `alerts` stands in the contract's extension
+`io.github.agenticstiger.forge.operations`. See
+[Forge's parts in a 0.8.0 contract](./forge-extensions.md).
 
 The DAGs forge generates can alert on a failure, a retry, a success and a missed SLA, through Airflow's own notifiers. The contract declares the routes in a top-level `alerts` block (contract 0.7.7). *(since 0.38.0, [forge-cli #1056](https://github.com/Agenticstiger/forge-cli/pull/1056))*
 

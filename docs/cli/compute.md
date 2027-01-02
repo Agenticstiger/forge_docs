@@ -74,6 +74,10 @@ The file must be a regular file of at most 256 KB, in UTF-8 YAML, with no key wr
 
 ## Naming a class on a build
 
+*(since 0.60.0, not released yet)* In a 0.8.0 contract, `computeClass` stands in the build's extension
+`io.github.agenticstiger.forge.snowflake`. See
+[Forge's parts in a 0.8.0 contract](../advanced/forge-extensions.md).
+
 A build names a class with `execution.runtime.resources.computeClass`. The [0.7.7 schema](./validate.md#schema-versions-stable-and-preview) documents the field. This is the contract of the examples, in `/work/library` beside the policy and a `fluid.workspace.yaml` that holds `version: 1`:
 
 ```yaml
