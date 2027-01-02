@@ -2501,6 +2501,7 @@ Each of the other changes of this release carries an upgrade note in forge-cli's
 - `fluid test` gives the code and the advice of every other command for a contract it cannot read, such as `ERR_CONTRACT_VERSION_UNKNOWN`. A value that does not fit its declared type names the column also when it is called `n`.
 - A DuckDB build with a `connection.s3` block reads its rows back from that store, such as MinIO. In 0.59.0 it asked Amazon, so an incremental load failed after it had written.
 - The warning `Script not found` names the two paths that were tried.
+- A 0.8.0 contract reads one JSON file faster where a column declared `bigint` or `int64` holds whole numbers only.
 - A late row (`allowedLateness`) comes once. In 0.59.0 a run without a new row could add it again.
 - A column named like a word of SQL, such as `at`, `order` or `end`, works as the `cursor_field`, in a quality gate and for late rows.
 - An incremental load into a JSON file goes on when its first run finds no row, also with an empty file that an earlier version left. A JSON source without a record adds nothing.
