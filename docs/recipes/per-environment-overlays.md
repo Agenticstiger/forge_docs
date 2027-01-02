@@ -156,9 +156,12 @@ misspelt env: `--env prdo`, which is not in the list, still only warns. Take
 env names in CI from one list, as in the matrix below. See
 [Workspaces](../concepts/workspaces.md#expected-environments).
 
-The contract schema also has a top-level `environments:` block. It validates,
-but forge-cli applies nothing from it and it does not make a missing overlay an
-error. Put per-environment values in overlay files.
+The contract schema also has a top-level `environments:` block. It validates
+and does not make a missing overlay an error. Before FLUID 0.8, forge-cli
+applies nothing from it: put per-environment values in overlay files. *(since
+0.60.0, not released yet)* In a contract from FLUID 0.8 on, `--env` applies the
+entry of that name, and the overlay file comes after it. See
+[The `environments:` block](../concepts/environments-and-overlays.md#the-environments-block).
 
 ## Env-var templates inside an overlay
 

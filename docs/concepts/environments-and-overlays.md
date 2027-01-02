@@ -185,16 +185,95 @@ contract already binds to (`--env local` for a local base). *(since 0.56.0,
 second logs `overlay_base_env` at INFO, as `dev` does. Before, it printed the
 `overlay_not_found` warning.
 
-## The `environments:` block applies nothing
+## The `environments:` block
 
-The contract schema defines a top-level `environments:` map, and a contract
-that carries one validates. forge-cli applies nothing from it: no command reads
-a value out of it. It is mentioned only in the missing-overlay warning ("The
-contract's environments block names 'staging', but forge-cli applies nothing
-from that block; an overlay is what changes a binding"). A name that only this
-block lists does not make a missing overlay an error. With `--strict`, a name
+The contract schema defines a top-level `environments:` map. What `--env` does with it depends on the
+`fluidVersion`.
+
+**Before FLUID 0.8**, and in 0.59.0 and earlier releases for every version, forge-cli applies nothing
+from it: no command reads a value out of it. It is mentioned only in the missing-overlay warning:
+
+```text
+The contract's environments block names 'prod', but forge-cli applies nothing from that block; an overlay is what changes a binding.
+```
+
+A name that only this block lists does not make a missing overlay an error. With `--strict`, a name
 that is neither in the block nor an overlay fails, as above. Use overlay files for values and
 `expected-environments` for the list of environments.
+
+### From FLUID 0.8 on
+
+*(since 0.60.0, not released yet)* In a contract from FLUID 0.8 on, `--env <name>` applies the entry
+of that name, with `fluid plan` and every other command that takes `--env`:
+
+- An object changes member by member. What the entry does not name stays.
+- An output is found by its `exposeId`.
+- A list is replaced as a whole, such as `metadata.tags`.
+- The overlay file of the environment comes after the entry, so the file wins.
+- The entry is checked by the schema, and the result as any contract is.
+
+An entry can hold `metadata` (`owner`, `tags`, `labels`), `exposes` (`exposeId`, `binding`, `qos`,
+`tags`, `labels`, `extensions`), `tags`, `labels` and `extensions`. It cannot change anything else,
+such as the builds, the columns or the allowed regions. It cannot add an output, and it cannot take a
+member away. A `binding` in an entry is a whole one, with its `platform`, its `format` and a
+`location`, also where only one of them differs. An extension of Forge, such as the
+[data rules](../advanced/forge-extensions.md), stays in the contract or in an overlay file.
+
+Here a library has two environments. The base contract writes `out/dev/loans.parquet`:
+
+```yaml
+metadata:
+  layer: Bronze
+  owner:
+    team: library-data
+    email: data@example.org
+  tags: [library]
+# builds and exposes as usual; the output is exposeId: loans
+environments:
+  prod:
+    metadata:
+      owner: {team: library-operations}
+      tags: [library, production]
+    exposes:
+      - exposeId: loans
+        binding:
+          platform: local
+          format: parquet
+          location:
+            path: out/prod/loans.parquet
+  staging:
+    exposes:
+      - exposeId: loans
+        binding:
+          platform: local
+          format: parquet
+          location:
+            path: out/staging/loans.parquet
+```
+
+```bash
+fluid plan contract.fluid.yaml --env prod --out runtime/prod.json
+fluid plan contract.fluid.yaml --env staging --out runtime/staging.json
+```
+
+Both print `environment_applied`. The contract in `runtime/prod.json` has the owner
+`{team: library-operations, email: data@example.org}`, the tags `[library, production]` and the path
+`out/prod/loans.parquet`, and no `environments` block. In `runtime/staging.json` only the path differs
+from the base.
+
+An entry that changes an output the contract does not have stops the command and names the ones it
+has:
+
+```text
+'/environments/prod/exposes/0' names the output 'returns', and the contract has none of that name (it has loans). An environment changes an output that is there; it cannot add one.
+```
+
+Without `--env`, `fluid validate` warns of such an entry, and `--strict` fails. Check each environment
+with `fluid validate --env <name>`: without `--env` an entry is checked by the schema alone. A name
+that YAML reads as true or false, such as `no`, needs quotes.
+
+A `plan.json` or a bundle whose contract still has the entry, such as one that 0.59.0 made for that
+environment, is refused: make it again.
 
 ## `{{ env.NAME }}` placeholders
 
