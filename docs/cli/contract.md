@@ -229,7 +229,7 @@ contract.fluid.yaml: written anew, its layout is not kept: the part at /exposes/
 
 **What it never writes.** A new file is written only if the new files say what the old ones said, for
 the base, for every overlay and for every environment of the `environments` block, and pass the
-checks of the new version. No environment loses a mask or a clearance by the move: where an overlay
+checks of the new version as the old ones pass those of 0.7.7. No environment loses a mask or a clearance by the move: where an overlay
 could not say the same afterwards, the command names the place and writes nothing. It does the same
 for a part that cannot move as it stands, such as the life cycles of two entities with one name.
 
@@ -271,8 +271,8 @@ is right for it by itself too. With another `id` it is left alone, and so are th
 name.
 
 Forge's own files beside a contract, `fluid.workspace.yaml`, `fluid.compute.yaml` and
-`fluid.config.yaml`, are never an environment. A bare `<env>.yaml` with which the contract is not valid
-today is left alone and named:
+`fluid.config.yaml`, are never an environment. A bare `<env>.yaml` that holds parts of a contract, and
+with which the contract is not valid today, is left alone and named:
 
 ```text
 Left alone: prod.yaml is read by --env prod, and the contract is not valid with it today (exposes[1]: 'kind' is a required property), so it is taken for no environment. If you meant it as one, repair it

@@ -1667,7 +1667,7 @@ case. Declare such a column `decimal(38,0)` or `string`.
 #### An append that would change a value
 
 An `incremental_append` to a Parquet file writes the file anew. Where a column would change a value of
-an earlier run, or the file would change a new value of a declared column, a run from FLUID 0.8 on stops
+an earlier run, or the file would change a new value, a run from FLUID 0.8 on stops
 before it writes, and an earlier one warns with `duckdb.append.changes_values`:
 
 ```text
@@ -1676,8 +1676,8 @@ duckdb.append.changes_values column 'n' of the new rows is BIGINT, and in the fi
 
 #### JSON records with many keys
 
-DuckDB makes one map of a record with more than 200 keys where each of them is in few records, and one
-column `json` lands. From FLUID 0.8 on, where the contract declares columns, each key is a column
+DuckDB makes one map of a record with more than 200 keys, or with keys of which each is in few records,
+and one column `json` lands. From FLUID 0.8 on, where the contract declares columns, each key is a column
 instead. Where more than 200 keys are not declared, the stream stops:
 
 ```text

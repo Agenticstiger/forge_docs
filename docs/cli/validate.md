@@ -372,7 +372,7 @@ A failure prints a stable `[ERR_<EVENT>]` slug, such as `[ERR_VERSION_BELOW_MINI
 | `--schema-version VERSION` | Validate against this schema version, for example `0.7.6`, instead of the version the contract declares. With `--fragment`, the version to check the fragment against. A value that is not a version stops the run with `invalid_schema_version`. See [Schema version flags](#schema-version-flags). |
 | `--min-version CONSTRAINT` | Fail with exit `2` when the schema version does not satisfy the constraint, for example `'>=0.7.5'`. A value that is not a constraint stops the run with `invalid_min_version` (exit `1`). |
 | `--max-version CONSTRAINT` | Fail with exit `2` when the schema version does not satisfy the constraint, for example `'<0.7.7'`. A value that is not a constraint stops the run with `invalid_max_version` (exit `1`). |
-| `--strict` | Treat warnings as errors. |
+| `--strict` | Treat warnings as errors. *(since 0.60.0, not released yet)* Among them is [a reader option that nothing reads](../advanced/source-aligned-acquisition.md#reader-options-that-nothing-reads). |
 | `--spec-only` | *(since 0.57.0)* Check only the rules of FLUID. See [Only the rules of FLUID](#only-the-rules-of-fluid). |
 | `--offline` | Use only cached or bundled schemas. |
 | `--force-refresh` | Refresh cached schemas. |
@@ -630,7 +630,7 @@ The fields that need `0.7.6` include `lifecycle.expire`, `binding.encryption.kms
 
 ### A version this CLI does not know
 
-*(since 0.57.0)* A `fluidVersion` of 0.7 or later that has no bundled schema, such as `"0.7"`, `"0.7.0"` or `0.8.0`, and any `requiredExtensions` entry that this version does not know *(since 0.60.0, not released yet, it reads all [ten extensions of Forge](../advanced/forge-extensions.md), and `--strict` fails on [a reader option that nothing reads](../advanced/source-aligned-acquisition.md#reader-options-that-nothing-reads))*, stop every command that would act on the contract with `ERR_CONTRACT_VERSION_UNKNOWN` or `ERR_CONTRACT_REQUIRED_EXTENSION_UNKNOWN` and exit `1`. Nothing is built, published, served, granted or deleted. That holds for `verify`, `test`, `contract-tests`, `contract-validation`, `privacy-audit` and `policy check` too; `fluid diff --baseline` exits `2`. A downloaded schema of that version does not change it. `fluid test` and `fluid contract-validation` report it under `contract_load_failed`.
+*(since 0.57.0)* A `fluidVersion` of 0.7 or later that has no bundled schema, such as `"0.7"`, `"0.7.0"` or `0.8.0`, and any `requiredExtensions` entry that this version does not know *(since 0.60.0, not released yet, it reads all [ten extensions of Forge](../advanced/forge-extensions.md))*, stop every command that would act on the contract with `ERR_CONTRACT_VERSION_UNKNOWN` or `ERR_CONTRACT_REQUIRED_EXTENSION_UNKNOWN` and exit `1`. Nothing is built, published, served, granted or deleted. That holds for `verify`, `test`, `contract-tests`, `contract-validation`, `privacy-audit` and `policy check` too; `fluid diff --baseline` exits `2`. A downloaded schema of that version does not change it. `fluid test` and `fluid contract-validation` report it under `contract_load_failed`.
 
 `validate`, `docs`, `viz-graph`, `split` and `datamesh-manager status` still read the contract, and `validate` adds a note and fails with exit `1`:
 
