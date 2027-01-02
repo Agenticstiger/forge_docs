@@ -2918,8 +2918,9 @@ The known issues of 0.58.0 hold here too, except the ones this version repairs.
   contract: it lands with DuckDB's type.
 - **With DuckDB before 2.0, partitions below a folder whose name ends in a letter such as `é` or
   `ü` land in another folder, and the run ends with success.** This is a DuckDB build of an AWS
-  table with `partitionBy` and a `path` on this machine. DuckDB cuts such letters off the end of the
-  last folder: the partitions of `out/cafè` go into `out/caf`, and those of `out/日本` into `out`.
+  table with `partitionBy`, whose `path` is on this machine or in a bucket. DuckDB cuts such letters
+  off the end of the last folder: the partitions of `out/cafè` go into `out/caf`, and those of
+  `out/日本` into `out`.
   The folder that the contract names stays empty, and the `key=value` folders are beside it under the
   shorter name. A folder such as `bücher` or a parent folder with such a letter is not affected. End
   the `path` with a letter from `a` to `z` or a digit.
